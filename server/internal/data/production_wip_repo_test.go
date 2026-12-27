@@ -383,6 +383,99 @@ func TestProductionWIPAggregateReadRejectsConcessionDrift(t *testing.T) {
 	}
 }
 
+func changeSchedulingForTest(ctx context.Context, data *Data, orderID, actorID int, status, command string) error {
+	task, err := getSourceWorkflowTaskWithClient(ctx, data.postgres, biz.WorkflowSourceTaskProductionSchedulingGroup, orderID)
+	if err != nil {
+		return err
+	}
+	uc := biz.NewWorkflowUsecase(NewWorkflowRepo(data, log.NewStdLogger(io.Discard)))
+	_, err = uc.UpdateTaskStatus(ctx, &biz.WorkflowTaskStatusUpdate{
+		ID: task.ID, ExpectedVersion: task.Version, TaskStatusKey: status, Reason: "核对生产计划",
+		CommandKey: command, IdempotencyKey: fmt.Sprintf("schedule-%d-%s", orderID, status),
+	}, actorID, biz.PMCRoleKey)
+	return err
+}
+
+func TestProductionSchedulingRejectBeforeIssue(t *testing.T) {
+	ctx := context.Background()
+	f, warehouse, lot, facts := openProductionMaterialIssueFixture(t, "schedule-reject")
+	flow := releaseProductionWIPRoute(t, ctx, f, "MO-REJECT", 10, false)
+	issue, err := facts.CreateProductionMaterialIssueFromOrder(ctx, productionMaterialIssueInput(
+		"MI-SCHEDULE", "issue-schedule", flow.ProductionOrderID, flow.ProductionOrderItems[0].ID, flow.MaterialRequirements[0].ID, warehouse, lot, decimal.NewFromInt(1),
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	over := &biz.ProductionExceptionSubmit{
+		DecisionNo: "EX-PENDING", DecisionType: biz.ProductionExceptionOverIssue,
+		ProductionOrderID: flow.ProductionOrderID, ProductionOrderItemID: flow.ProductionOrderItems[0].ID,
+		ProductionMaterialRequirementID: &flow.MaterialRequirements[0].ID, RequestedQuantity: decimal.NewFromInt(1),
+		Reason: "损耗超领", IdempotencyKey: "ex-over-pending", RequestedBy: f.actorID,
+	}
+	decision, err := facts.SubmitProductionException(ctx, over)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = changeSchedulingForTest(ctx, f.data, flow.ProductionOrderID, f.actorID, "rejected", "reject_task_action"); err != nil {
+		t.Fatal(err)
+	}
+	approver := f.client.AdminUser.Create().SetUsername("over-reject-approver").SetPasswordHash("test").SaveX(ctx)
+	repo := NewOperationalFactRepo(f.data, log.NewStdLogger(io.Discard))
+	action := &biz.ProductionExceptionMutation{ID: decision.ID, ExpectedVersion: decision.Version, ActorID: approver.ID, Reason: "排产已退回"}
+	if _, err := repo.decideProductionException(ctx, action, biz.ProductionExceptionApproved, nil, nil); !errors.Is(err, biz.ErrProductionSchedulingRejected) {
+		t.Fatalf("approve after rejection: %v", err)
+	}
+	if _, err := repo.decideProductionException(ctx, action, biz.ProductionExceptionRejected, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	over.DecisionNo, over.IdempotencyKey = "EX-AFTER", "ex-over-after"
+	if _, err := facts.SubmitProductionException(ctx, over); !errors.Is(err, biz.ErrProductionSchedulingRejected) {
+		t.Fatalf("new exception after rejection: %v", err)
+	}
+	if _, err := facts.SaveProductionMaterialIssueDraft(ctx, &biz.ProductionFactDraftSave{
+		ID: issue.ID, ExpectedVersion: issue.Version, WarehouseID: warehouse, LotID: &lot,
+		OccurredAt: issue.OccurredAt, Quantity: decimal.NewFromInt(2),
+	}); !errors.Is(err, biz.ErrProductionSchedulingRejected) {
+		t.Fatalf("edit draft after rejection: %v", err)
+	}
+	issueInput := func(no string) *biz.ProductionMaterialIssueFromOrderCreate {
+		return productionMaterialIssueInput(no, "issue-"+no, flow.ProductionOrderID, flow.ProductionOrderItems[0].ID, flow.MaterialRequirements[0].ID, warehouse, lot, decimal.NewFromInt(1))
+	}
+	retry := issueInput("MI-SCHEDULE")
+	retry.IdempotencyKey = "issue-schedule"
+	if replay, err := facts.CreateProductionMaterialIssueFromOrder(ctx, retry); err != nil || replay.ID != issue.ID {
+		t.Fatalf("old draft replay: %v", err)
+	}
+	if _, err := facts.CreateProductionMaterialIssueFromOrder(ctx, issueInput("MI-REJECTED")); !errors.Is(err, biz.ErrProductionSchedulingRejected) {
+		t.Fatalf("new draft after rejection: %v", err)
+	}
+	assertFulfillmentTask(t, ctx, f.client, "production_execute", flow.Batches[0].ID, "withdrawn", biz.ProductionRoleKey)
+	if _, err = facts.PostProductionFact(ctx, operationalFactStatusMutation(issue.ID, issue.Version, f.actorID, "")); !errors.Is(err, biz.ErrProductionSchedulingRejected) {
+		t.Fatalf("issue after rejection: %v", err)
+	}
+	root := flow.Batches[0]
+	source := createOutsourcingFactSourceFixture(t, ctx, f.client, inventoryTestFixtures{unitID: f.unitID, materialID: f.materialID, productID: f.productID}, "RJ", flow.MaterialRequirements[0].PlannedQuantity)
+	if _, err = f.uc.AssignProductionWIPExecution(ctx, &biz.ProductionWIPAction{
+		ProductionOrderID: flow.ProductionOrderID, BatchID: root.ID, ExpectedVersion: root.Version, ActorID: f.actorID, IdempotencyKey: "bind-after-rejection", ExecutionMode: biz.ProductionWIPExecutionOutsourced,
+		OutsourcingAllocations: []biz.ProductionWIPOutsourcingAllocationInput{{OutsourcingOrderItemID: source.materialLine.ID, ProductionOrderMaterialRequirementID: &flow.MaterialRequirements[0].ID}},
+	}); !errors.Is(err, biz.ErrProductionSchedulingRejected) {
+		t.Fatalf("assign after rejection: %v", err)
+	}
+	if _, err = f.uc.StartProductionWIPOperation(ctx, &biz.ProductionWIPAction{
+		ProductionOrderID: flow.ProductionOrderID, BatchID: root.ID, ExpectedVersion: root.Version, ActorID: f.actorID, IdempotencyKey: "start-after-rejection",
+	}); !errors.Is(err, biz.ErrProductionSchedulingRejected) {
+		t.Fatalf("start after rejection: %v", err)
+	}
+	assertProductionMaterialBalance(t, ctx, f, warehouse, lot, decimal.NewFromInt(30))
+	if got := f.client.ProductionFact.GetX(ctx, issue.ID); got.Status != biz.OperationalFactStatusDraft {
+		t.Fatal("rejected schedule changed draft")
+	}
+	if _, err := facts.CancelPostedProductionFact(ctx, operationalFactStatusMutation(issue.ID, issue.Version, f.actorID, "撤销未领用草稿")); err != nil {
+		t.Fatalf("cancel draft: %v", err)
+	}
+	assertProductionMaterialBalance(t, ctx, f, warehouse, lot, decimal.NewFromInt(30))
+}
+
 func TestProductionWIPExternalReturnCreatesFirstQualityDraftAndReplaysExactly(t *testing.T) {
 	ctx := context.Background()
 	f := openProductionOrderRepoTest(t, "production_wip_external")
@@ -492,6 +585,9 @@ func TestProductionWIPExternalReturnCreatesFirstQualityDraftAndReplaysExactly(t 
 		t.Fatalf("cancel material issue while WIP is planned = %#v err=%v", cancelled, err)
 	}
 	issueFact := createAndPostIssue("repost")
+	if err := changeSchedulingForTest(ctx, f.data, aggregate.ProductionOrderID, f.actorID, "rejected", "reject_task_action"); !errors.Is(err, biz.ErrProductionSchedulingCommitted) {
+		t.Fatalf("reject after material issue: %v", err)
+	}
 	started, err := f.uc.StartProductionWIPOperation(ctx, &biz.ProductionWIPAction{
 		ProductionOrderID: aggregate.ProductionOrderID, BatchID: root.ID, ExpectedVersion: assignedRoot.Version,
 		ActorID: f.actorID, IdempotencyKey: "outsource-start",
@@ -505,6 +601,14 @@ func TestProductionWIPExternalReturnCreatesFirstQualityDraftAndReplaysExactly(t 
 	}
 	if _, err := factRepo.CancelPostedOutsourcingFact(ctx, operationalFactStatusMutation(issueFact.ID, issueFact.Version, f.actorID, "撤销已投入 WIP 的委外发料")); !errors.Is(err, biz.ErrProductionWIPOutsourcingSourceDependency) {
 		t.Fatalf("cancel material issue used by started WIP error = %v", err)
+	}
+	if err := changeSchedulingForTest(ctx, f.data, aggregate.ProductionOrderID, f.actorID, "rejected", "reject_task_action"); !errors.Is(err, biz.ErrProductionSchedulingCommitted) {
+		t.Fatalf("reject after dispatch: %v", err)
+	}
+	for _, step := range [][2]string{{"blocked", "block_task_action"}, {"ready", "resume_task_action"}, {"done", "complete_task_action"}} {
+		if err := changeSchedulingForTest(ctx, f.data, aggregate.ProductionOrderID, f.actorID, step[0], step[1]); err != nil {
+			t.Fatalf("recover scheduling %s: %v", step[0], err)
+		}
 	}
 	receivedInput := &biz.ProductionWIPAction{
 		ProductionOrderID: aggregate.ProductionOrderID, BatchID: root.ID, ExpectedVersion: startedRoot.Version,

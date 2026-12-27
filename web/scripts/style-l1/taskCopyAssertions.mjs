@@ -93,7 +93,7 @@ export async function assertTaskCopy(
 }
 
 export async function assertTaskMenuCopy(page, surface, label, expected, options = {}) {
-  const trigger = surface.getByRole('button', { name: '更多操作', exact: true })
+  const trigger = surface.getByRole('button', { name: '复制选项', exact: true })
   await trigger.click()
   const item = page.getByRole('menu').getByRole('menuitem', { name: `复制${label}`, exact: true })
   await item.waitFor()

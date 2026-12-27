@@ -48,6 +48,8 @@ pnpm start
 
 日常开发使用同一个 [永绅 ERP 入口](http://127.0.0.1:15200/erp)。电脑和手机共用前端，重复启动可复用同配置实例。数据库或后端预检失败时，启动器保留[迁移恢复页](http://127.0.0.1:15200/__dev/database-migration)，不会自动迁移。
 
+从仓库根执行 `pnpm --dir web status:dev`，只读核对后端、ERP、独立控制台及其专用库。启动控制台用 `make -C server workbench`。
+
 默认端口见 [config/dev-ports.env](config/dev-ports.env)。ERP 使用 `15200`，独立控制台使用 `15202`，后端 HTTP 使用 `8300`。隔离验证、本机覆盖与故障处理见 [Web README](web/README.md#启动命令)。
 
 ### 岗位任务端

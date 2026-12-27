@@ -28,6 +28,7 @@ export default function BusinessFlowDiagram({
   detailed = false,
   legend,
   connectionScope,
+  directionBreakpoint,
 }) {
   const [localKey, setLocalKey] = useState(null)
   const [status, setStatus] = useState('loading')
@@ -99,7 +100,7 @@ export default function BusinessFlowDiagram({
             </p>
             <DiagramViewer
               graph={part}
-              notation={flow.notation ?? notation}
+              notation={notation}
               label={`${label}打印图 ${index + 1}`}
               printSize
               themeMode="light"
@@ -121,7 +122,8 @@ export default function BusinessFlowDiagram({
       ) : (
         <DiagramViewer
           graph={graph}
-          notation={flow.notation ?? notation}
+          directionBreakpoint={directionBreakpoint}
+          notation={notation}
           nodeLegend={hasNodeLegend ? nodeLegend : null}
           connectionScope={connectionScope ?? flow.key}
           label={label}

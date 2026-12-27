@@ -21,6 +21,9 @@ import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import Select from '@/common/components/select/AppSelect'
 import useBusinessNavigate from '../../hooks/useBusinessNavigate.js'
+import { BUSINESS_ROUTE_PATHS } from '../../utils/masterDataOrderView.mjs'
+import { routeWithQuery } from '../../utils/routeQuery.mjs'
+import useCreatedDocumentNotice from '../business-list/useCreatedDocumentNotice.jsx'
 import useWorkflowTaskBusinessResult from '../../hooks/useWorkflowTaskBusinessResult.js'
 import { workflowTaskReturnNavigation } from '../../utils/workflowTaskNavigation.mjs'
 import { productionTaskWipAction } from '../../utils/productionTaskHandling.mjs'
@@ -548,6 +551,10 @@ cancelText: '继续填写',
 onCancel: () => resolve(false),
     }))
   }, [modal, saving])
+  const [outsourcingNotice, showOutsourcing] = useCreatedDocumentNotice(
+    open && selectedBatch?.id, canReadOutsourcingContracts
+  )
+  // 页面守卫覆盖路由、刷新和关闭，弹窗仅在没有页面守卫的容器中接管离开确认。
   const registerLeave = outlet?.registerPageLeaveGuard
   useEffect(() => {
     if (!open) return undefined
@@ -804,6 +811,7 @@ onCancel: () => resolve(false),
                     />
                   </Form.Item>
                 ) : null}
+                {outsourcingNotice}
                 {canAssign && canReadOutsourcingContracts ? (
                   <Button
                     disabled={saving || !selectedBatch}
@@ -1198,7 +1206,7 @@ onCancel: () => resolve(false),
     <BusinessFormModal
       taskInline
       form={actionForm}
-      dirty={dirty}
+      dirty={dirty && !registerLeave}
       open={open}
       loading={loading}
       confirmLoading={saving}
@@ -1235,7 +1243,7 @@ onCancel: () => resolve(false),
       }
       maskClosable={!saving}
       keyboard={!saving}
-      onCancel={saving ? undefined : close}
+      onCancel={saving ? undefined : registerLeave ? close : onCancel}
       destroyOnHidden
     >
       {taskNavigation?.businessReceipt && !outlet?.taskBusiness ? <Alert type="success" showIcon message={taskNavigation.businessReceipt.message} /> : null}
@@ -1695,10 +1703,17 @@ onCancel: () => resolve(false),
             operation={currentOperation}
             requirements={availableFabricRequirements}
             onCancel={() => setPrepareOutsourcingOpen(false)}
-            onPrepared={() => {
+            onPrepared={(result) => {
               setPrepareOutsourcingOpen(false)
+              showOutsourcing({
+                message: '已生成委外草稿，待核价并确认合同',
+                number: result.outsourcing_order_no,
+                label: '打开加工合同',
+                to: routeWithQuery(BUSINESS_ROUTE_PATHS.processingContracts, {
+                  outsourcing_order_id: result.outsourcing_order_id,
+                }),
+              })
               onChanged?.()
-              onCancel()
             }}
           />
         </Space>

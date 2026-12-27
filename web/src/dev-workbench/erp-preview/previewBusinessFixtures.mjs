@@ -328,7 +328,7 @@ export async function installPreviewBusiness(page, state, tasks, actor) {
     }))
     return respond({
       ...stylePaginatedRpcData(payments, 'payments', params),
-      totals: posted.map(({ currency, direction, amount }) => ({ currency, direction, amount, count: 1 })),
+      totals: payments.map(({ currency, direction, amount, status }) => ({ currency, direction, amount, status, count: 1 })),
     })
   })
 

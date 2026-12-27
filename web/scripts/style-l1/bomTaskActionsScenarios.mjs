@@ -24,7 +24,6 @@ export function createBOMTaskActionsScenarios({
     let requests = []
     let failOnce = true
     let trackingReads = 0
-    let taskReads = 0
     const task = {
       id: 98902,
       task_code: 'FOLLOWUP-BOM-TASK',
@@ -95,11 +94,6 @@ export function createBOMTaskActionsScenarios({
         requests = []
         failOnce = true
         trackingReads = 0
-        taskReads = 0
-        await page.route('**/src/erp/pages/SalesOrdersPage.jsx*', async (route) => {
-          await new Promise((resolve) => setTimeout(resolve, 300))
-          await route.continue()
-        })
         await page.route('**/rpc/sales_order', async (route) => {
           const { id, method, params } = route.request().postDataJSON()
           if (method !== 'list_sales_orders' || !params.bom_id)
@@ -144,7 +138,6 @@ export function createBOMTaskActionsScenarios({
         })
         await page.route('**/rpc/workflow', async (route) => {
           const { id, method, params = {} } = route.request().postDataJSON()
-          if (method === 'get_task' && params.task_id === task.id) taskReads += 1
           if (method === 'list_tracking') {
             assert.equal(params.scope, 'visible')
             assert.equal(params.source_type, 'sales_order')
@@ -258,23 +251,25 @@ export function createBOMTaskActionsScenarios({
           .getByRole('button', { name: task.task_name, exact: true })
           .click()
         const drawer = page.locator('.erp-task-action-drawer:visible')
-        const readsBeforeLeaving = taskReads
-        await drawer.getByRole('button', { name: /进入单据办理$/u }).click()
-        await page.waitForURL(
-          mobile ? /\/m\/engineering\/handle\/sales\//u : /\/erp\/sales\//u
-        )
-        await page.getByRole('heading', { name: '销售订单', exact: true }).waitFor()
-        assert.equal(taskReads, readsBeforeLeaving, '离开 BOM 时不能提前消费返回任务标记')
-        await page
-          .getByRole('button', { name: '返回原任务', exact: true })
-          .click()
-        await drawer
-          .getByText(task.task_name, { exact: true })
-          .first()
-          .waitFor()
-        assert(taskReads > readsBeforeLeaving, '返回时重新读取原任务')
+        await drawer.getByText(task.task_name, { exact: true }).first().waitFor()
+        const originalURL = page.url()
+        assert.equal(await drawer.getByRole('button', { name: /进入单据办理|查看单据/u }).count(), 0)
+        const inspect = drawer.getByRole('button', { name: '查看办理资料', exact: true })
+        await inspect.click()
+        const steps = drawer.getByRole('tablist', { name: '任务处理步骤' })
+        await steps.getByRole('tab', { name: '任务办理', selected: true }).waitFor()
+        await steps.getByRole('tab', { name: '任务信息' }).click()
+        await inspect.waitFor()
+        assert.equal(page.url(), originalURL)
+        await drawer.getByText(relatedOrder.order_no, { exact: false }).first().waitFor()
         await drawer.locator('.app-panel-close').click()
         await drawer.waitFor({ state: 'hidden' })
+        await sources.getByRole('button', { name: '流程跟踪', exact: true }).click()
+        const tracking = page.getByRole('dialog', { name: '流程跟踪' })
+        await tracking.getByText('当前单据暂无可见流程', { exact: true }).waitFor()
+        assert.equal(page.url(), originalURL)
+        assert.equal(trackingReads, 1, '流程跟踪只按所选订单读取一次')
+        await tracking.getByRole('button', { name: '返回相关任务', exact: true }).last().click()
         await sources.getByRole('button', { name: /新建跟进任务$/u }).click()
         const create = page.getByRole('dialog', {
           name: '新建跟进任务',
@@ -327,7 +322,7 @@ export function createBOMTaskActionsScenarios({
           { await page.getByRole('button', { name: /更多操作/u }).click() }
         await taskButton.click()
         await sources
-          .getByText('此 BOM 尚未在销售订单的工程与打样中关联。', {
+          .getByText('此 BOM 尚未在销售订单的工程资料中关联。', {
             exact: true,
           })
           .waitFor()
@@ -340,33 +335,12 @@ export function createBOMTaskActionsScenarios({
         )
         assert.deepEqual(
           requests.map((item) => item.bom_id),
-          [1, 1, 1, 2]
+          [1, 1, 2],
+          '首单失败重试一次，原位核对任务不重读关联订单，换 BOM 后只读取新单'
         )
-        if (mobile) {
-          await sources.getByRole('button', { name: '关闭', exact: true }).click()
-          await page
-            .locator('tr[data-row-key="1"]')
-            .first()
-            .locator('td')
-            .nth(1)
-            .click()
-          if (!(await taskButton.count())) {
-            await page.getByRole('button', { name: /更多操作/u }).click()
-          }
-          await taskButton.click()
-          await selectOrder(relatedOrder.order_no)
-          await sources.getByRole('button', { name: '流程跟踪', exact: true }).click()
-          await page.waitForURL(/\/m\/engineering\/tasks\?tracking=visible/u)
-          await page.getByText('当前单据暂无可见流转记录', { exact: true }).waitFor()
-          assert.equal(trackingReads, 1, '手机流程跟踪按所选订单读取且没有重复请求')
-        } else {
-          await sources.getByRole('button', { name: '打开销售订单', exact: true }).click()
-          await page.waitForURL(/\/erp\/sales\//u)
-        }
-        await assertNoHorizontalOverflow(
-          page,
-          `bom-related-task-actions-${mobile ? 'mobile' : 'desktop'}`
-        )
+        assert.equal(await sources.getByRole('button', { name: /打开销售订单|查看工程任务|打开任务管理/ }).count(), 0)
+        assert.equal(await sources.locator('a[href*="/erp/"]').count(), 0)
+        await assertNoHorizontalOverflow(page, 'bom-related-task-actions-desktop')
       },
     }
   })

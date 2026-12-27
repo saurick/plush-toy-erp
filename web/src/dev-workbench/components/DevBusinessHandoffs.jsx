@@ -1,13 +1,11 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { DevReferenceLink, DevRouteAction } from './DevReadingNavigation.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { WorkbenchDiagramCanvas } from './WorkbenchDiagramCanvas.jsx'
 import BusinessChainDesignPicker from './flow-state/BusinessChainDesignPicker.jsx'
 import { BUSINESS_CHAIN_GROUPS, DEV_FLOW_STATE_CATALOG as catalog } from '../config/devFlowStateCatalog.mjs'
-import { businessChainHandoffs, businessChainHandoffPeer, handoffWireKinds } from '../config/devBusinessChainReading.mjs'
+import { businessChainHandoffs, businessChainHandoffPeer, businessHandoffLegend } from '../config/devBusinessChainReading.mjs'
 import { PURCHASE_CHAIN_KEY } from '../config/devPurchaseChainContracts.mjs'
-import { devFlowExplorerChainURL } from '../config/devRoutes.mjs'
 import BusinessChainHandoffMap from './flow-state/BusinessChainHandoffMap.jsx'
 import { WorkbenchSection } from './WorkbenchPattern.jsx'
 import './flow-state/businessChainDesigner.css'
@@ -20,20 +18,9 @@ export default function DevBusinessHandoffs() {
   const [params, setParams] = useSearchParams()
   const chain = chains.get(params.get('chain')) || chains.get(PURCHASE_CHAIN_KEY)
   const edges = useMemo(() => businessChainHandoffs(catalog, chain.key), [chain.key])
-  const connections = useMemo(() => ({
-    scope: chain.key,
-    labels: { main: '业务交接', reference: '横切影响' },
-    nodes: [...new Set(edges.flatMap((edge) => [edge.fromChainKey, edge.toChainKey]))]
-      .map((key) => ({ key, label: label(key) })),
-    edges: edges.map((edge) => ({
-      key: edge.key, from: edge.fromChainKey, to: edge.toChainKey, kind: handoffWireKinds[edge.kind], label: edge.label,
-    })),
-  }), [chain.key, edges])
+  const connections = useMemo(() => businessHandoffLegend(chain.key, edges, label), [chain.key, edges])
   const selected = edges.find((edge) => edge.key === params.get('relation'))
-  const peer = selected && new URLSearchParams({
-    chain: businessChainHandoffPeer(selected, chain.key),
-    relation: selected.key,
-  })
+  const peer = selected && chains.get(businessChainHandoffPeer(selected, chain.key))
   const select = (key, relation) => {
     const next = new URLSearchParams(params)
     next.set('chain', key)
@@ -41,11 +28,7 @@ export default function DevBusinessHandoffs() {
     else next.delete('relation')
     setParams(next, { preventScrollReset: true })
   }
-  const nodeLink = (key, node, title) => (
-    <DevReferenceLink buttonType="default" to={devFlowExplorerChainURL(key, node)}>
-      {title} · {node ? chains.get(key).nodes.find((item) => item.key === node).label : label(key)}
-    </DevReferenceLink>
-  )
+  const endpoint = (key, node) => node ? chains.get(key).nodes.find((item) => item.key === node).label : label(key)
   return (
     <WorkbenchSection
       className="erp-dev-handoffs"
@@ -55,7 +38,6 @@ export default function DevBusinessHandoffs() {
       tools={(
         <div className="erp-dev-handoffs__actions">
           <BusinessChainDesignPicker kind="chain" groups={BUSINESS_CHAIN_GROUPS} value={chain.key} onChange={(value) => select(value)} />
-          <DevReferenceLink buttonType="default" to={devFlowExplorerChainURL(chain.key)}>查看链内步骤</DevReferenceLink>
         </div>
       )}
     >
@@ -81,10 +63,10 @@ export default function DevBusinessHandoffs() {
               <strong>{direction(selected)}</strong>
               <p>{selected.label}</p>
             </div>
-            <div className="erp-dev-handoffs__actions">
-              {nodeLink(selected.fromChainKey, selected.fromNodeKey, '来源')}
-              {nodeLink(selected.toChainKey, selected.toNodeKey, '接收')}
-              <DevRouteAction to={`?${peer}`}>看对方上下游</DevRouteAction>
+            <div>
+              <strong>交接对象</strong>
+              <p>{endpoint(selected.fromChainKey, selected.fromNodeKey)} → {endpoint(selected.toChainKey, selected.toNodeKey)}</p>
+              <p>{peer.label} · {peer.summary}</p>
             </div>
           </div>
         ) : !edges.length && <p>未登记跨链交接。</p>}

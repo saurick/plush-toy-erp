@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createElement as h } from 'react'
+import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { RpcErrorCode } from '../../common/consts/errorCodes.generated.js'
 import {
@@ -19,6 +21,22 @@ import {
 } from '../erp-preview/offlineTransport.mjs'
 import { readPreviewUnits } from '../erp-preview/previewUnits.mjs'
 import { unitExamples } from '../erp-preview/unitExamples.generated.mjs'
+
+test('工作中心在预览中使用分段切换，独立运行仍遵循 ERP 导航样式', async (t) => {
+  const view = await createReactTestHarness(t)
+  const { default: Tabs, EmbeddedWorkCenter } = await import('../../erp/components/WorkCenterSecondaryTabs.jsx')
+  const props = {
+    'aria-label': '待办显示方式',
+    options: [{ value: 'list', label: '列表' }, { value: 'calendar', label: '日历' }],
+    value: 'list',
+  }
+  for (const embedded of [false, true, false]) {
+    await view.render(h(EmbeddedWorkCenter.Provider, { value: embedded }, h(Tabs, props)))
+    const tabs = view.container.querySelector('[role="tablist"][aria-label="待办显示方式"]')
+    assert.equal(tabs.classList.contains('erp-navigation-tabs--boxed'), embedded)
+    assert.equal(tabs.classList.contains('erp-navigation-tabs'), !embedded)
+  }
+})
 
 test('the three bookmarks accept ERP paths and preserve query strings and legal return sources', () => {
   const roleKeys = ERP_DESIGN_PREVIEW_ROLES.map(({ value }) => value)

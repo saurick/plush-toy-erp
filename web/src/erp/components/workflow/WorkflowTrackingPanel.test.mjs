@@ -19,7 +19,7 @@ test('tracking tab and session changes cancel older reads and never restore stal
   const node = document.createElement('div')
   document.body.appendChild(node)
   const root = createRoot(node)
-  const render = (scope, sessionKey = 'session-one') => act(async () => root.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Panel, { scope, sessionKey, refreshKey: 0 }))))
+  const render = (scope, sessionKey = 'session-one') => act(async () => root.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Panel, { scope, recordType: 'task', sessionKey, refreshKey: 0 }))))
   const response = (title) => ({ data: {
     items: [{ kind: 'task', id: 1, process_key: '', title, source_type: 'sales_order', source_id: 1, source_no: 'SO-TRACK', display_context: null, status: 'done', resolution_kind: null, started_at: 1791367200, updated_at: 1791367200, completed_at: 1791367200, initiator_name: '业务', initiator_role_key: 'sales', current_tasks: [] }],
     total: 1,
@@ -58,7 +58,7 @@ test('tracking pagination cancels stale pages, retries the requested page and co
   function Probe() {
     navigate = useNavigate()
     location = useLocation()
-    return createElement(Panel, { scope: 'started', sessionKey: 'session', refreshKey: 0 })
+    return createElement(Panel, { scope: 'started', recordType: 'task', sessionKey: 'session', refreshKey: 0 })
   }
   JsonRpc.prototype.call = (method, params, options) => new Promise((resolve, reject) => {
     assert.equal(method, 'list_tracking')
@@ -112,7 +112,7 @@ test('tracking pagination cancels stale pages, retries the requested page and co
   assert.equal(calls[8].params.offset, 0)
   await respond(calls[8], 0, '无记录')
   assert.equal(new URLSearchParams(location.search).get('track_page_started'), '1')
-  assert.match(node.textContent, /暂无你发起的流程记录/)
+  assert.match(node.textContent, /暂无你发起的任务记录/)
 })
 
 test('tracking scopes keep their names and clearing a source reloads the current filters from the first page', async (t) => {
@@ -154,6 +154,7 @@ test('tracking scopes keep their names and clearing a source reloads the current
     search = params
     return createElement(Panel, {
       scope: params.get('tracking'),
+      recordType: 'task',
       sessionKey: 'session',
       refreshKey: 0,
       onScopeChange: (scope) => setParams((current) => {
@@ -163,17 +164,17 @@ test('tracking scopes keep their names and clearing a source reloads the current
       }),
     })
   }
-  const initial = '/?tracking=visible&track_source_type=sales_order&track_source_id=12&track_page_visible=2&track_page_started=3&track_page_participated=4&track_search_visible=小熊&track_owner_role_key_visible=engineering&track_search_started=保留其他范围'
+  const initial = '/?tracking=visible&view=task&track_source_type=sales_order&track_source_id=12&track_page_visible=2&track_page_started=3&track_page_participated=4&track_search_visible=小熊&track_owner_role_key_visible=engineering&track_search_started=保留其他范围'
   await harness.render(createElement(MemoryRouter, { initialEntries: [initial], future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Probe)))
   assert.equal(calls.at(-1).params.offset, 20)
-  const scopes = () => document.querySelector('[role="group"][aria-label="跟踪范围"]')
-  assert.deepEqual([...scopes().querySelectorAll('button')].map((button) => button.textContent), ['相关流程', '我发起的', '我参与的'])
-  const choose = (label) => harness.click([...scopes().querySelectorAll('button')].find((button) => button.textContent === label))
+  const scopes = () => document.querySelector('[aria-label="跟踪范围"]')
+  assert.deepEqual([...scopes().querySelectorAll('label')].map((button) => button.textContent), ['全部相关', '我发起的', '我参与的'])
+  const choose = (label) => harness.click([...scopes().querySelectorAll('label')].find((button) => button.textContent === label))
   await choose('我发起的')
   assert.equal(calls.at(-1).params.scope, 'started')
   assert.equal(calls.at(-1).params.source_id, 12)
   assert.equal(calls.at(-1).params.offset, 40)
-  await choose('相关流程')
+  await choose('全部相关')
   assert.equal(calls.at(-1).params.scope, 'visible')
   assert.equal(calls.at(-1).params.source_id, 12)
   assert.equal(calls.at(-1).params.offset, 20)
@@ -181,7 +182,7 @@ test('tracking scopes keep their names and clearing a source reloads the current
   const scopedRequest = calls.at(-1)
   await harness.click(harness.button('清除单据范围'))
   assert.equal(scopedRequest.signal.aborted, true)
-  assert.deepEqual(calls.at(-1).params, { scope: 'visible', record_type: 'flow', keyword: '小熊', owner_role_key: 'engineering', limit: 20, offset: 0 })
+  assert.deepEqual(calls.at(-1).params, { scope: 'visible', record_type: 'task', keyword: '小熊', owner_role_key: 'engineering', limit: 20, offset: 0 })
   assert.equal(search.has('track_source_type'), false)
   assert.equal(search.has('track_source_id'), false)
   for (const scope of ['visible', 'started', 'participated']) assert.equal(search.has(`track_page_${scope}`), false)
@@ -226,14 +227,14 @@ current_tasks: [
   const [{ MemoryRouter }, { default: Panel }] = await Promise.all([
     import('react-router-dom'), import('./WorkflowTrackingPanel.jsx'),
   ])
-  await harness.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Panel, { scope: 'visible' })))
+  await harness.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Panel, { scope: 'visible', recordType: 'flow' })))
   const rows = [...document.querySelectorAll('.erp-workflow-tracking-entry')]
   assert.equal(rows.length, 3)
   assert.match(rows[0].querySelector('.erp-workflow-tracking-document').textContent, /销售订单 · SO-FIRST/u)
   const handoffs = [...rows[0].querySelectorAll('.erp-workflow-tracking-progress-line')].map((line) => line.textContent)
   assert.deepEqual(handoffs, ['核对材料岗位：工程 · 处理人：工程小李 · 待处理', '仓库点数岗位：仓库已阻塞'])
   assert.equal(rows[0].querySelector('[data-tracking-entry]').getAttribute('aria-label'), '流程跟踪：SO-FIRST · 销售订单受理')
-  assert.equal(rows[1].querySelector('.erp-workflow-tracking-progress').textContent, '销售订单受理正常结束')
-  assert.equal(rows[2].querySelector('.erp-workflow-tracking-progress').textContent, '销售订单受理等待后续业务处理')
+  assert.match(rows[1].querySelector('.erp-workflow-tracking-progress').textContent, /^结束于 .+\d{2}:\d{2}$/u)
+  assert.equal(rows[2].querySelector('.erp-workflow-tracking-progress').textContent, '等待后续业务处理')
   assert.doesNotMatch(rows.map((row) => row.textContent).join(''), /发起人甲/u)
 })

@@ -1,8 +1,10 @@
 import React, { useLayoutEffect, useRef } from 'react'
-import { ConnectionStroke, ConnectionTarget, useConnectionLegend } from '@/common/components/diagram/DiagramConnections.jsx'
+import { ConnectionStroke, ConnectionTarget } from '@/common/components/diagram/DiagramConnections.jsx'
+import { useConnectionLegend } from '@/common/components/diagram/useDiagramLegend.mjs'
 import { alignedTrack } from '@/common/components/diagram/diagramRouting.mjs'
 import { handoffWireKinds, groupBusinessChainHandoffs } from '../../config/devBusinessChainReading.mjs'
-import { BusinessChainArrows, chainWireStyle } from './BusinessChainLegend.jsx'
+import { BusinessChainArrows } from './BusinessChainLegend.jsx'
+import { chainWireStyle } from '../../config/devBusinessChainLegend.mjs'
 import { roundedBusinessChainRoute } from '../../config/devBusinessChainDesignView.mjs'
 import BusinessChainEdgeLabel, { positionBusinessChainEdgeLabels } from './BusinessChainEdgeLabel.jsx'
 

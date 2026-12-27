@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Button } from 'antd'
-import { ArrowRightOutlined, QuestionCircleOutlined } from '@ant-design/icons'
+import { QuestionCircleOutlined } from '@ant-design/icons'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
@@ -45,7 +45,7 @@ export function ReadingHelp() {
           </section>
           <section>
             <strong>按岗位看交接</strong>
-            <p>打开「岗位分工」逐岗查找动作，或用「全部步骤」对照输入、结果和来源。选中表内动作后回到对应环节。</p>
+            <p>打开「岗位分工」逐岗查找动作，或用「全部步骤」对照输入、结果和来源。「动作对应表」按环节对照登记入口、决策和用例，可选一个实测批次核对。选中表内动作后回到对应环节。</p>
             <p>有登记流程的动作可切换到「岗位交接」。在制变更与整批异常的审批图在环节详情下方。沿实线箭头看下一步，按网关出口文字区分通过、驳回和撤回。</p>
           </section>
           <section>
@@ -59,14 +59,14 @@ export function ReadingHelp() {
               只后，库存才从 97 恢复到 100。
             </p>
           </section>
-          <BpmnLegend />
+          <BpmnLegend references={false} />
         </div>
       </AppPanel>
     </>
   )
 }
 
-function Matching({ data, model, go }) {
+function Matching({ data, model }) {
   const [filter, setFilter] = useState(false)
   const display = filter ? data.pending : data.matches
   return (
@@ -84,9 +84,6 @@ function Matching({ data, model, go }) {
             {filter ? '看全部原文' : `只看差异 · ${data.pending.length}`}
           </ToolbarButton>
         )}
-        <ToolbarButton type="primary" onClick={() => go('route')}>
-          按建议编排 <ArrowRightOutlined aria-hidden="true" />
-        </ToolbarButton>
       </div>
       <div className="erp-proposal__facts">
         {model.quantities.map((q, i) => (
@@ -143,7 +140,7 @@ function Matching({ data, model, go }) {
   )
 }
 
-function Assembly({ data, go }) {
+function Assembly({ data }) {
   const [selected, setSelected] = useState(data.groups[0]?.key)
   const group = data.groups.find((s) => s.key === selected)
   return (
@@ -157,9 +154,6 @@ function Assembly({ data, go }) {
               : '当前没有匹配的整单用例，可逐项核对原图与已登记动作。'}
           </span>
         </div>
-        <ToolbarButton type="primary" onClick={() => go('proof')}>
-          核对试跑范围 <ArrowRightOutlined aria-hidden="true" />
-        </ToolbarButton>
       </div>
       {group && (
         <div className="erp-proposal__route">
@@ -293,8 +287,8 @@ export default function BusinessFlowProposal({ scene, plan, run }) {
       {source && !source.current && (
         <WorkbenchNotice tone="error" title="目录已调整，请在桌面端会话重新核对方案。历史记录仅供回查。" />
       )}
-      {data && tab === 'model' && <Matching data={data} model={source.model} go={go} />}
-      {data && tab === 'route' && <Assembly data={data} go={go} />}
+      {data && tab === 'model' && <Matching data={data} model={source.model} />}
+      {data && tab === 'route' && <Assembly data={data} />}
       {data && tab === 'proof' && <BusinessFlowReceipt {...{ source, data, path, loading }} />}
     </>
   )

@@ -63,6 +63,14 @@ export function appendBusinessStateSteps(catalog, nodes, relations) {
         chainLabel: parent.chainLabel,
         label,
         condition: transition.guard,
+        // 只解释 ReviewEngineeringMaterialRequest 的复核限制，不能据此授予操作权限。
+        ...(transition.action === 'finance_review_engineering_material_request' && {
+          interruption: {
+            reason: '复核人与初审人相同',
+            result: '不能批准采购',
+            recovery: '由另一位具备复核权限的财务人员核对原申请。',
+          },
+        }),
         stateInput: true,
         stateOutput: true,
         guards: [],
@@ -107,6 +115,9 @@ export function appendBusinessStateSteps(catalog, nodes, relations) {
       const label = '汇总用料并自动送审'
       const submission = {
         ...step,
+        // 工程资料完成后自动送审。两级审批的权限和动作只属于后面的人工转换。
+        responsibility: { mode: 'system', ownerPoolKeys: [], capabilityKeys: [] },
+        actionRefs: step.actionRefs.filter((ref) => ref.kind !== 'state_transition'),
         stateTransitionRefs: [],
         processNodeRefs: [],
         preconditionStateRefs: step.preconditionStateRefs.filter(
@@ -125,8 +136,8 @@ export function appendBusinessStateSteps(catalog, nodes, relations) {
         machineKeys: [flow.key],
         statePreviewStart: ordered[0].from,
         atomicEvidence: {
-          step,
           ...describeDevBusinessChainStep(catalog, submission),
+          step: submission,
           stateOutput: true,
           label,
           chainLabel: parent.chainLabel,
@@ -200,7 +211,7 @@ export function appendBusinessProcessNodes(catalog, nodes, relations) {
           source,
           roles,
           steps,
-          processNode: { definitionKey: definition.key, nodeKey: source.key },
+          processNode: { definitionKey: definition.key, nodeKey: source.key, processKey: definition.processKey },
           entry: source.key === definition.initial,
           terminal: source.type === 'end',
           machineKeys: [

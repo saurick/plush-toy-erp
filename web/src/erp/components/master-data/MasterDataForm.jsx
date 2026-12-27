@@ -127,7 +127,7 @@ function SKUUnitNetWeightField({ form, products, unitOptions }) {
               return
             }
             if (!form?.getFieldValue('default_unit_id')) {
-              throw new Error('请先选择 SKU 默认单位')
+              throw new Error('请选择产品规格（SKU）的默认单位')
             }
             if (!normalizeNetWeightG(value)) {
               throw new Error('规格单重必须大于 0，且最多保留 6 位小数')

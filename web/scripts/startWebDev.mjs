@@ -1,13 +1,16 @@
 #!/usr/bin/env node
-import { execFile, spawn } from 'node:child_process'
+import { execFile } from 'node:child_process'
+import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 import { constants as fsConstants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
-import { createRequire } from 'node:module'
 import { promisify } from 'node:util'
 import { pathToFileURL } from 'node:url'
+import { loadEnv } from 'vite'
+import { productChangeRuntimeFile, productChangeStateDirectory } from '../dev-server/devProductChangeDatabase.mjs'
 
 import { isDevPortAvailable, loadDevPorts, validateDevAuxPort } from '../../scripts/dev-ports.mjs'
 import {
@@ -31,16 +34,17 @@ import {
   resolveWorkbenchDevPort,
   selectWebDevPort,
 } from './localPort.mjs'
-import { prepareWebInstance, stopWebInstance, webInstanceSignature } from './devWebInstance.mjs'
+import { prepareWebInstance, stopWebInstance, verifyWebEntry, webInstanceSignature, WORKBENCH_VITE_CONFIG } from './devWebInstance.mjs'
 import { writeTerminalMessage } from '../../scripts/terminal-log.mjs'
 import { resolveDevCustomerKey } from '../dev-server/devCustomerConfigPlugin.mjs'
 import { checkDevCustomerPackage, printCustomerDevPlan } from './devCustomerEntry.mjs'
-import { attachDevLogFile } from './devLogFile.mjs'
+import { rotateWebOutputs } from '../../scripts/qa/output-rotation.mjs'
+import { launchVite } from './devViteService.mjs'
+import { presentWebLogs, showLogs } from '../../scripts/local-web-inspect.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..')
 const devPorts = loadDevPorts(repoRoot)
 const execFileAsync = promisify(execFile)
-const require = createRequire(import.meta.url)
 
 export const DEV_GITLAB_KEYCHAIN = Object.freeze({
   account: os.userInfo().username,
@@ -220,6 +224,19 @@ export async function startStoppedLocalBackend(
   writeLine(
     '[start-web] 本地后端未运行，正在启动当前工作区后端；完成后开放电脑版和手机版'
   )
+  // make writes to a pipe, so restore semantic colors only after the complete
+  // line has been assembled and redacted (credentials may cross chunks).
+  let pending = ''
+  const forward = (line) => {
+    const text = redactDatabaseMigrationDiagnostic(line.trimEnd())
+    if (!text) return
+    let tone = 'info'
+    if (/^\[local-runtime\] started bundle=\S+ migration=\S+ health=passed ready=passed business=passed/u.test(text)) tone = 'success'
+    else if (text.includes('[失败]')) tone = 'error'
+    else if (/\[(?:等待|恢复|重试|提示)\]/u.test(text)) tone = 'warning'
+    else if (/\[(?:耗时|异步)\]/u.test(text)) tone = 'muted'
+    writeLine(text, tone)
+  }
   try {
     await execute('make', ['run', 'ARGS=--source=frontend'], {
       cwd: path.join(repoRoot, 'server'),
@@ -230,10 +247,15 @@ export async function startStoppedLocalBackend(
         PLUSH_GITLAB_TOKEN: '',
       },
       timeout: 600_000,
-      onStdout: (chunk) =>
-        writeLine(redactDatabaseMigrationDiagnostic(chunk).trimEnd()),
+      onStdout: (chunk) => {
+        const lines = (pending + chunk).split('\n')
+        pending = lines.pop()
+        lines.forEach(forward)
+      },
     })
+    if (pending) forward(pending)
   } catch (error) {
+    if (pending) forward(pending)
     if (error?.diagnostic) {
       writeLine(redactDatabaseMigrationDiagnostic(error.diagnostic), 'error')
     }
@@ -259,6 +281,7 @@ export async function resolveWebRuntimeStartup(
   if (options.stop) return { complete: false, apiOrigin: options.apiOrigin, recoveryMode: '', recoveryReason: '' }
   const localBackend = isLoopbackAPIOrigin(options.apiOrigin)
   const check = async () => {
+    if (localBackend && !options.frontendOnly) writeLine('[start-web] 正在核对数据库和后端状态')
     const controller = new AbortController()
     let timer
     try {
@@ -271,6 +294,9 @@ export async function resolveWebRuntimeStartup(
         preflight(options, {
           signal: controller.signal,
           endpointTimeoutMs: stopped ? 1000 : undefined,
+          writeLine: (line) => {
+            if (!localBackend || options.frontendOnly) writeLine(line, 'warning')
+          },
         }),
         new Promise((_, reject) => {
           timer = setTimeout(() => {
@@ -376,64 +402,124 @@ export function createViteChildEnvironment({
   return childEnvironment
 }
 
-export function runManagedVite(
+// Include the effective launch policy, never credentials or raw DSNs.
+export function webLaunchSettings(root, env = process.env, loaded = loadEnv('development', path.join(root, 'web'), '')) {
+  return {
+    access: loaded.PLUSH_DEV_WORKBENCH_ACCESS || 'local',
+    httpsOrigin: loaded.PLUSH_DEV_HTTPS_ORIGIN || '',
+    hmrHost: env.ERP_VITE_HMR_HOST || '',
+    hmrPort: env.ERP_VITE_HMR_CLIENT_PORT || '',
+    changeState: productChangeStateDirectory(env),
+    changeConnectionFile: path.resolve(productChangeRuntimeFile(env)),
+  }
+}
+
+export async function runManagedVite(
   viteArgs,
   startup,
   gitlabCredential,
   env = process.env,
-  { configFile = 'vite.config.mjs' } = {}
+  { configFile = 'vite.config.mjs', isolated = false } = {}
 ) {
   const childEnvironment = createViteChildEnvironment({
     ...startup,
     gitlabCredential,
     env,
   })
-  const viteCLI = path.join(
-    path.dirname(require.resolve('vite/package.json')),
-    'bin',
-    'vite.js'
-  )
-  const child = spawn(
-    process.execPath,
-    [
-      '--import',
-      new URL('./viteParentLifetime.mjs', import.meta.url).href,
-      viteCLI,
-      '--config',
-      configFile,
-      ...viteArgs,
-    ],
-    {
-      env: childEnvironment,
-      cwd: path.join(repoRoot, 'web'),
-      stdio: ['inherit', 'pipe', 'pipe', 'ipc'],
-    }
-  )
   const port = env.ERP_VITE_PORT || String(devPorts.web)
-  attachDevLogFile(child, repoRoot, port)
-  return new Promise((resolve, reject) => {
-    let stoppingSignal = ''
-    const handlers = new Map(
-      ['SIGINT', 'SIGTERM', 'SIGHUP'].map((signal) => [
-        signal,
-        () => {
-          stoppingSignal = signal
-          if (child.connected) child.disconnect()
-        },
-      ])
-    )
-    const onExit = () => {
-      if (child.connected) child.disconnect()
+  const workbench = configFile === WORKBENCH_VITE_CONFIG
+  const label = workbench ? 'start-workbench' : 'start-web'
+  const startedAt = performance.now()
+  writeTerminalMessage(`[${label}] [启动] 正在启动 Vite，等待端口 ${port} 和页面入口就绪`)
+  // Headless layout checks and isolated ports are owned by their caller.
+  const persistent = !isolated && (workbench || !startup.frontendOnly || Boolean(process.stdout.isTTY))
+  childEnvironment.ERP_VITE_PORT = String(port)
+  const child = launchVite(['--config', configFile, ...viteArgs], childEnvironment, persistent)
+  const lifetime = new AbortController()
+  const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(20_000)])
+  let cancelled = false
+  const cancel = () => {
+    cancelled = true
+    lifetime.abort()
+    if (child.connected) child.disconnect()
+  }
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', 'exit']
+  for (const name of signals) process.on(name, cancel)
+  // Closing our IPC endpoint does not guarantee a child 'close' event.
+  const closed = new Promise((resolve) => {
+    const done = (code, reason) => {
+      lifetime.abort()
+      resolve({ code, reason })
     }
-    for (const [signal, handler] of handlers) process.once(signal, handler)
-    process.once('exit', onExit)
-    child.once('error', reject)
-    child.once('close', (code, signal) => {
-      for (const [name, handler] of handlers) process.off(name, handler)
-      process.off('exit', onExit)
-      resolve(stoppingSignal || signal ? 130 : (code ?? 1))
-    })
+    child.once('exit', done)
+    child.once('error', () => { if (!child.pid) done(1) })
   })
+  const slow = setTimeout(() => {
+    writeTerminalMessage(`[${label}] [等待] 端口 ${port} 启动已用 10 秒，仍在核对页面`, { tone: 'warning' })
+  }, 10_000)
+  slow.unref()
+  let pid
+  let entry
+  let diagnostic
+  try {
+    if (persistent) {
+      const [started] = await once(child, 'message', { signal })
+      diagnostic = started.error
+      pid = started.pid
+      if (!pid) throw new Error('Vite 服务未启动')
+    } else {
+      await once(child, 'spawn', { signal })
+      pid = child.pid
+    }
+    entry = await verifyWebEntry({
+      port, pid, signature: env.ERP_DEV_START_SIGNATURE, workbench, signal,
+    })
+    if (persistent) {
+      // Disconnect alone may mean a crash. Wait for the verified PID to be
+      // acknowledged before detaching the launcher from the service.
+      const accepted = once(child, 'message', { signal })
+      child.send('ready')
+      const [reply] = await accepted
+      diagnostic = reply.error
+      if (reply.serving !== pid) throw new Error('Vite 服务未确认就绪')
+      child.unref()
+    }
+  } catch {
+    if (child.connected) child.disconnect()
+    const reason = diagnostic || (cancelled ? '已取消启动' : signal.reason?.name === 'TimeoutError'
+      ? '页面就绪检查超过 20 秒' : 'Vite 进程身份或页面入口未通过检查')
+    const stopped = await Promise.race([closed, delay(6000, null, { ref: false })])
+    const detail = stopped ? '本次启动进程已退出' : `端口 ${port} 的退出状态未确认，请核对服务状态`
+    if (!stopped) child.unref()
+    writeTerminalMessage(`[${label}] [失败] ${reason}，${detail}`, { tone: 'error', stream: process.stderr })
+    if (persistent && !cancelled && !diagnostic) {
+      await showLogs({ port, once: true, full: true }, { project: repoRoot }).catch(() =>
+        writeTerminalMessage(`[${label}] 未能读取端口 ${port} 的最近日志`, { tone: 'warning' }))
+    }
+    return cancelled ? 130 : !stopped || diagnostic ? 2 : 1
+  } finally {
+    clearTimeout(slow)
+    if (persistent || !entry) for (const name of signals) process.off(name, cancel)
+  }
+
+  const restricted = entry.recovery || (!workbench && startup.frontendOnly)
+  const state = entry.recovery ? '恢复页已就绪' : restricted ? '仅前端已就绪' : '页面入口已就绪'
+  const duration = ((performance.now() - startedAt) / 1000).toFixed(1)
+  writeTerminalMessage(`[${label}] [就绪] ${state} ${entry.url}，PID=${pid}，耗时 ${duration} 秒${persistent ? '' : '。Ctrl+C 停止本次前端'}`, {
+    tone: restricted ? 'warning' : 'success',
+  })
+  if (!entry.recovery) rotateWebOutputs(repoRoot, { port })
+  if (persistent) {
+    await presentWebLogs({ port, pid, workbench, project: repoRoot })
+    return 0
+  }
+  const { code, reason } = await closed
+  for (const name of signals) process.off(name, cancel)
+  if (cancelled || ['SIGTERM', 'SIGINT'].includes(reason) || [143, 130].includes(code)) {
+    writeTerminalMessage(`[${label}] 本次前端已停止，其他服务继续运行`, { tone: 'muted' })
+    return 0
+  }
+  return reason ? 130 : (code ?? 1)
 }
 
 export async function stopLocalWebFrontend(port, {
@@ -457,7 +543,7 @@ export function runERPDevVite(
     ERP_VITE_PORT: String(options.port),
     ERP_DEV_START_SIGNATURE: options.signature,
     ...(isCodexDevSession(env) && !env.BROWSER ? { BROWSER: 'none' } : {}),
-  })
+  }, { isolated: options.isolated })
 }
 
 async function main() {
@@ -494,6 +580,7 @@ async function main() {
     ...options,
     projectRoot: repoRoot,
     customerKey: options.customer,
+    launchSettings: webLaunchSettings(repoRoot),
   })
   const target = {
     ...startup,
@@ -509,12 +596,14 @@ async function main() {
   })
   const url = `http://127.0.0.1:${port}/erp`
   writeWebStartupSummary({ startup, port, customerKey: options.customer, isolated: options.isolated, route: '/erp' })
-  const reuse = (pid) => {
+  const reuse = async (pid) => {
+    await verifyWebEntry({ port, pid, signature: options.signature, signal: AbortSignal.timeout(5000) })
     writeTerminalMessage(
       `[start-web] 已复用本工作区前端（PID ${pid}）：${url}`,
       { tone: startup.complete ? 'success' : 'warning' }
     )
     launchDevBrowser(url)
+    return presentWebLogs({ port, pid, project: repoRoot })
   }
   if (instance.reused) return reuse(instance.pid)
   if (['file', 'keychain'].includes(gitlabCredential.source)) {

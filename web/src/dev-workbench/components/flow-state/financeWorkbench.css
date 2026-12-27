@@ -117,9 +117,6 @@
 .erp-dev-finance__explanation p {
   margin: 0;
 }
-.erp-dev-finance__detail-actions {
-  margin-top: 12px;
-}
 .erp-dev-finance__detail {
   display: grid;
   gap: 12px;
@@ -131,8 +128,7 @@
 }
 [data-flow-print-current] .erp-dev-finance__scenario-controls,
 [data-flow-print-current] .erp-dev-finance__tabs,
-[data-flow-print-current] .erp-dev-finance__detail,
-[data-flow-print-current] .erp-dev-finance__detail-actions {
+[data-flow-print-current] .erp-dev-finance__detail {
   display: none;
 }
 

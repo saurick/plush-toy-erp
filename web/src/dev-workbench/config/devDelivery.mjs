@@ -135,6 +135,10 @@ const IDEMPOTENCY_BASIS_LABELS = Object.freeze({
   version: '版本',
   delivery_inputs: '发布输入',
 })
+export function formatDeliveryText(text) {
+  return text.replace(/(?<=\p{Script=Han})(?=[A-Za-z0-9])|(?<=[A-Za-z0-9])(?=\p{Script=Han})/gu, ' ')
+}
+
 export function resolveDevVersionCenterView(value) {
   const normalized = String(value || '').trim()
   return DEV_VERSION_CENTER_VIEW_VALUES.has(normalized)

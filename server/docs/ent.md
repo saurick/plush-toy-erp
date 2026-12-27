@@ -14,7 +14,7 @@ CHECK/UNIQUE/FK 约束。
 
 <!-- dev-docs:overview -->
 
-| 遇到什么情况 | 先走哪条路径 |
+| 适用条件 | 处理路径 |
 | --- | --- |
 | 新增或修改表结构 | [生成结构迁移](#生成结构迁移)，以 Ent schema 运行 `make data`，核对 SQL、Ent 与零漂移。 |
 | 做一次性回填或清理 | [受控数据迁移](#受控数据迁移)，用独立 Atlas migration 并用存量备份验证升级。 |
@@ -24,7 +24,6 @@ CHECK/UNIQUE/FK 约束。
 
 1.  **修改 Ent Schema (Go 代码)**:
     修改位于 `server/internal/data/model/schema/*.go` 的 Go 文件。
-    例如：在 `Fields()` 方法中添加 `field.String("new_col")`。
 
 2.  **生成迁移文件**:
     在 `server/` 目录下运行以下命令：

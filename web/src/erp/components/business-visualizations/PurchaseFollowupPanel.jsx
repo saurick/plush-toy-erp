@@ -91,7 +91,6 @@ export default function PurchaseFollowupPanel({
   loading,
   error,
   onRetry,
-  onOpen,
   viewState = {},
   onViewStateChange,
   keyword = '',
@@ -139,20 +138,6 @@ export default function PurchaseFollowupPanel({
     ...(board?.access?.finance ? ['unsettled'] : []),
   ]
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0)
-  const actionColumns = [
-    ...columns,
-    {
-      title: '办理入口',
-      key: 'action',
-      fixed: 'right',
-      width: 125,
-      render: (_, row) => (
-        <Button type="link" onClick={() => onOpen?.(row)}>
-          {row.source_type === 'purchase_order' ? '打开采购单' : '打开收货单'}
-        </Button>
-      ),
-    },
-  ]
   return (
     <>
       <BusinessOperationPanel
@@ -344,9 +329,8 @@ export default function PurchaseFollowupPanel({
             )}
             <BusinessDataTable
               rowKey="key"
-              columns={actionColumns}
+              columns={columns}
               dataSource={rows}
-              onOpenRecord={onOpen}
               pagination={{
                 current: Math.max(1, Number(viewState.page) || 1),
                 pageSize: 25,

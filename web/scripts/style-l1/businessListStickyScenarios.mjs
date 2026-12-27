@@ -272,7 +272,7 @@ export function createBusinessListStickyScenarios({ customerRuntimeEffectiveSess
         await root.evaluate((node) => { node.scrollTop = node.scrollHeight })
         await assertStickyGeometry(page)
         await root.evaluate((node) => { node.scrollTop = 0 })
-        assert(await page.getByRole('heading', { name: purchase ? '采购订单' : '销售订单', exact: true }).isVisible())
+        assert(await page.getByRole('heading', { name: purchase ? '采购订单（PO）' : '销售订单（SO）', exact: true }).isVisible())
       },
     }
   })

@@ -157,6 +157,35 @@ func TestProductionOrderAdjustmentReplaysAndUsesReplacementInWIPAndIssue(t *test
 		ready.Items[0].RemainingQuantity.String() != "8" || ready.Items[0].IssuableQuantity.String() != "9" {
 		t.Fatalf("posted substitute issue not reflected consistently: %#v err=%v", ready, err)
 	}
+	progress := biz.NewBusinessProgressUsecase(NewBusinessProgressRepo(f.data))
+	checkProgress := func(issued, status string, pending int) {
+		t.Helper()
+		for view, id := range map[string]int{"orders": f.client.SalesOrder.Query().OnlyX(ctx).ID, "production": order.Order.ID} {
+			q := biz.BusinessProgressQuery{View: view, ID: id, Access: biz.BusinessProgressAccess{Sales: true, Production: true}}
+			detail, err := progress.Detail(ctx, q)
+			if err != nil || detail.Row.MaterialTotal != 1 || detail.Row.MaterialPending != pending || len(detail.Sections.Materials) != 1 {
+				t.Fatalf("%s: material summary = %+v, %v", view, detail, err)
+			}
+			row := detail.Sections.Materials[0]
+			if row.ID != original.ID || row.ParentID != order.Order.ID || !row.MaterialReplaced ||
+				row.Number != substitute.Code || row.Label != substitute.Name || row.OriginalQuantity != original.PlannedQuantity.String() ||
+				row.Quantity != "11" || row.IssuedQuantity != issued || row.Status != status || row.Note != "" {
+				t.Fatalf("%s: adjusted material = %+v", view, row)
+			}
+		}
+	}
+	checkProgress("3", "PENDING", 1)
+	last, err := facts.CreateProductionMaterialIssueFromOrder(ctx, productionMaterialIssueInput(
+		"PLAN-LAST", "plan-last", order.Order.ID, item.ID, original.ID, warehouseID, subLot.ID, decimal.NewFromInt(8),
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkProgress("3", "PENDING", 1)
+	if _, err = facts.PostProductionFact(ctx, operationalFactStatusMutation(last.ID, last.Version, f.actorID, "")); err != nil {
+		t.Fatal(err)
+	}
+	checkProgress("11", "ISSUED", 0)
 }
 
 func TestProductionMaterialReturnAfterHandworkPostsAndReversesOriginalBatch(t *testing.T) {
@@ -199,6 +228,18 @@ func TestProductionMaterialReturnAfterHandworkPostsAndReversesOriginalBatch(t *t
 		created.SourceID == nil || *created.SourceID != issue.ID || created.LotID == nil || *created.LotID != lotID {
 		t.Fatalf("handwork complete, before finished-goods receipt should permit original-batch draft: %#v %v", created, err)
 	}
+	checkReview := func(wantReturn, wantNet string, count int) {
+		t.Helper()
+		_, rows, err := f.uc.GetMaterialReview(ctx, order.Order.ID, biz.WarehouseDataScope{Mode: biz.DataScopeModeAll})
+		if err != nil || len(rows) != 1 || rows[0].Returned.String() != wantReturn || rows[0].Net.String() != wantNet || rows[0].Difference == nil || !rows[0].Difference.Equal(rows[0].Net.Sub(requirement.PlannedQuantity)) || len(rows[0].Entries) != count {
+			t.Fatalf("review %v: %#v", err, rows)
+		}
+		_, hidden, err := f.uc.GetMaterialReview(ctx, order.Order.ID, biz.WarehouseDataScope{Mode: biz.DataScopeModeNone})
+		if err != nil || len(hidden) != 1 || len(hidden[0].Entries) != 0 {
+			t.Fatalf("restricted review %v: %#v", err, hidden)
+		}
+	}
+	checkReview("0", "10", 1)
 	checkStock("20")
 	deniedCtx := biz.WithWarehouseDataScope(ctx, biz.WarehouseDataScope{Mode: biz.DataScopeModeNone})
 	if _, err := facts.PostProductionFact(deniedCtx, operationalFactStatusMutation(created.ID, created.Version, f.actorID, "")); !errors.Is(err, biz.ErrDataScopeForbidden) {
@@ -209,6 +250,7 @@ func TestProductionMaterialReturnAfterHandworkPostsAndReversesOriginalBatch(t *t
 		t.Fatalf("posting material return failed: %#v %v", posted, err)
 	}
 	checkStock("25")
+	checkReview("5", "5", 2)
 	replay, err := facts.PostProductionFact(ctx, operationalFactStatusMutation(created.ID, created.Version, f.actorID, ""))
 	if err != nil || replay.ID != posted.ID {
 		t.Fatalf("posting replay failed: %#v %v", replay, err)
@@ -227,4 +269,5 @@ func TestProductionMaterialReturnAfterHandworkPostsAndReversesOriginalBatch(t *t
 		t.Fatalf("return reversal failed: %#v %v", cancelled, err)
 	}
 	checkStock("20")
+	checkReview("0", "10", 1)
 }

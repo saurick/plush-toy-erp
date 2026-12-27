@@ -11,6 +11,7 @@
 | 任务 | 主要入口 | 说明 |
 | --- | --- | --- |
 | 源码单元与合同测试 | `pnpm test` / `runUnitTests.mjs` | [自动发现、筛选与覆盖率](#源码测试--unit-tests) |
+| 显式交互 | `pnpm lint` / [导航规则](explicitNavigationRule.mjs) | [触发动作和去向](../../docs/engineering/前端实现与交互约定.md#explicit-navigation)与正常页签、路由的正反例，浏览器同时核对首次可见、切换和恢复。 |
 | 样式边界检查 | `pnpm css` / `stylelint/styleBoundaries.mjs`、`stylelint/styleDeclarationOwnership.mjs` | 检查属性归属、作用域及跨文件重复声明（含简写与分写重叠）。按钮与选中项用浅底色、文字或图标标识，左侧单独加粗的边框、内阴影和贴边伪元素色条由 CI 检查。保留 1px 细边框与键盘焦点轮廓。[共享控件样式边界](../../docs/engineering/前端实现与交互约定.md#共享控件样式边界--shared-control-style-boundary)的实际层叠仍须浏览器核对 |
 | 页面级浏览器回归（Style L1） | `pnpm style:l1` / `style-l1/` | [场景组织](#style-l1-场景组织)；默认 mock / 前端态，失败区分页面、mock wiring 与浏览器基础设施 |
 | 合同登录与移动认证 | `smoke:purchase-contract-real-login` / `smoke:processing-contract-real-login` / `smoke:mobile-auth-login-route` | [输入预检和执行边界](#写入和输出边界) |
@@ -56,7 +57,7 @@ node scripts/purchaseReceiptRealWriteBrowserE2E.mjs --preflight-report output/pu
 pnpm smoke:mobile-auth-login-route
 pnpm smoke:purchase-contract-real-login
 pnpm smoke:processing-contract-real-login
-pnpm smoke:purchase-receipt-real-write
+pnpm smoke:purchase-receipt-real-write --print-input-template
 pnpm start
 pnpm start:frontend-only
 pnpm start:yoyoosun --print-plan
@@ -92,6 +93,8 @@ Chromium、系统 Chrome 和 WebKit 的默认报告分别写入 `output/playwrig
 
 [诊断记录](/__dev/quality-gates?view=run)按浏览器分别读取 Chromium 与 Chrome 默认目录最近的 `scenario-results.json`。逐项记录场景名、`browser`、`browserVersion`、`playwrightVersion`、计划场景数 `selectedCount`、记录时间 `recordedAt` 和结果。两份报告可以来自不同批次，比较前核对场景与代码版本。自定义输出目录按批次隔离，不进入此处统计。
 
+本机临时复验可把 `STYLE_L1_OUTPUT_DIR` 指向仓库 `output/style-l1/tmp-<批次>`。macOS 下测试通过且完成收尾后，按[本机产物轮转](../../scripts/qa/README.md#output-rotation)异步检查更早的临时批次。截图保留 7 天，报告保留 30 天。默认诊断、当前批次、失败或混有额外文件的批次不动。
+
 ### 宽度、压力与移动导航
 
 宽度不超过 600px 的场景默认启用移动设备和触摸模拟，可由场景显式覆盖。WebKit 首次运行或升级后执行 `pnpm exec playwright install webkit`，用 `STYLE_L1_BROWSER=webkit` 复验。剪贴板场景使用既有受控探针，不能据此确认 iPhone 系统剪贴板权限。
@@ -106,7 +109,23 @@ Chromium、系统 Chrome 和 WebKit 的默认报告分别写入 `output/playwrig
 
 `mobile-input-controls-light` / `mobile-input-controls-dark` 通过现有 fixture 入口加载真实移动任务处理组件和样式，拦截流程上下文读取，验证多行输入、聚焦字号、必填提示、批准数量的六位小数和可选清空、错误后的焦点与提示关联、动作切换，以及缩小视口后的提交区。fixture 的提交仅写组件本地状态，不写业务数据库；缩小视口的结果不能替代 iPhone 软键盘实测。
 
+<a id="local-site-inspection"></a>
+
+### 站点状态与日志
+
+在 `web/` 执行以下只读命令。按站点检查时核对监听进程归属、实例身份、页面入口与恢复状态，不启动或停止服务。页面通过只说明对应 Vite 入口可用。核对默认配置、后端及专用库用 `pnpm status:dev`。
+
+| 操作 | ERP | Workbench |
+| --- | --- | --- |
+| 核对页面，未就绪返回非零 | `pnpm status` | `pnpm status:workbench` |
+| 跟随 Vite 日志 | `pnpm logs` | `pnpm logs:workbench` |
+| 只查看最近 30 行 | `pnpm logs --once --lines 30` | `pnpm logs:workbench --once --lines 30` |
+
+默认使用各自的登记端口。临时端口追加 `--port 15273` 等实际端口号。日志按端口读取，可查看已停止实例的历史内容。手动查历史默认在最近 50 行中筛选，`--lines` 支持 1 至 1000，回读限最近 1 MiB 内的完整行。要读已保存的完整内容，用 `pnpm run logs --log-full` 或 `pnpm run logs:workbench --log-full`，可与 `--once` 和 `--lines` 组合。跟随期间按 `Ctrl+C` 仅退出查看。未找到日志、文件身份异常或参数错误时返回非零。专用库日志从仓库根用 `make -C server workbench_db ARGS=logs` 查看。
+
 ### 辅助端口与客户调试入口
+
+macOS 下 ERP 和独立控制台核对新 Vite 的页面入口后，按[本机产物轮转](../../scripts/qa/README.md#output-rotation)异步检查超过 7 天的闲置端口缓存。当前端口、其他监听、打开文件和容器挂载受保护。检查未完成时原缓存保留，启动继续。
 
 受管前端脚本的默认辅助端口按用途分开：共享真实登录 `15210`、采购合同 `15211`、委外合同 `15212`、采购入库 E2E `15213`、移动认证 `15220`、试用浏览器 `15230`、移动 Workflow `15240`，CI Browser 三条隔离 lane 使用 `15250`、`15251`、`15252`。
 
@@ -172,7 +191,7 @@ Workflow 计划还核对老板阻塞 / 完成 / 退回、跨角色催办、reaso
 
 前端启动日志复用仓库 `terminal-log.mjs`：访问地址使用青色加粗，预检通过和已验证服务复用使用绿色，迁移恢复或仅前端模式的复用提示使用黄色，启动错误使用红色加粗。非终端输出、设置 `NO_COLOR`、`FORCE_COLOR=0` 或 `TERM=dumb` 时保留纯文本，`--print-plan` 保留原有计划格式。
 
-普通启动用固定摘要显示前端地址、后端 API / RPC 代理、客户配置和正常 / 迁移恢复 / 仅前端模式。可恢复的预检失败显示最多 6000 字符的脱敏诊断，业务入口继续保留恢复页。`start:yoyoosun` 仅在 `--print-plan` 时输出完整计划，日常启动沿用固定摘要。
+普通启动显示前端地址、后端 API / RPC 代理、客户配置和正常 / 迁移恢复 / 仅前端模式。两个前端均在启动后确认页面与实例，等待 10 秒时提示进度，检查上限为 20 秒。恢复模式保持黄色提示。正常模式显示「页面入口已就绪」后，才异步提交可选轮转。页面入口可用不代表业务测试或客户验收通过。前端等待后端启动验证，逐行转发脱敏进度。Vite 的标准输出和错误按原通道显示，文件副本不含终端颜色控制符。启动不等待后台轮转，可用 `make -C server dev_status` 从仓库根查看最近回执。可恢复的预检失败显示最多 6000 字符的脱敏诊断，业务入口继续保留恢复页。`start:yoyoosun` 仅在 `--print-plan` 时输出完整计划，日常启动沿用固定摘要。
 
 - 新增浏览器级页面回归时，优先复用 `style-l1/` 下已有 mock、assertion 和 scenario 拆分。
 - 修改 API shape、页面字段映射或业务页主路径时，同步更新对应 mock 和页面级浏览器回归场景（Style L1），避免脚本继续验证旧前端契约。
@@ -211,7 +230,9 @@ CI 浏览器主路径包含 `dev-diagram-geometry`。本地定向复验用 `STYL
 
 [绘图入口检查](style-l1/diagramGeometrySources.mjs)按调用位置核对前端共享图形查看器、核对图、拓扑组件及控制台内联 SVG。新增调用须关联真实浏览器场景，同时在相应图源清单接入生成器或在专用场景实测。场景登记不代表已经执行。定向静态检查在仓库根运行 `node scripts/qa/run-test-gate.mjs --kind node --label focused -- node --test --test-reporter=tap web/scripts/style-l1/diagramGeometry.test.mjs`。
 
-固定拓扑从页面使用的节点顺序和关系生成横竖两套路径，静态检查交叉、重叠、穿节点和穿标签。浏览器读取实际可见线条、节点和文字，坐标还原到画布单位，失败记录给出关系和冲突对象。交付核对、验证路径分别检查 1920、1024 和 390 像素的两种方向。基础设施图按场景检查 1920 和 1024 像素的两种方向。直线、斜线和二次、三次曲线统一检查显示笔画。未登记的绘图入口、无法解析的指令、可见交叉或重合、标签和按钮压住节点均阻断。报告的 `separated` 统计切开笔画的关系数，`controls` 记录独立测量的文字和控件数。固定拓扑不得借用断口。
+固定拓扑从页面使用的节点顺序和关系生成横竖两套路径，静态检查交叉、重叠、穿节点和穿标签。浏览器读取实际可见线条、节点和文字，坐标还原到画布单位，失败记录给出关系和冲突对象。交付核对、验证路径分别检查 1920、1024 和 390 像素的两种方向。基础设施图按场景检查 1920 和 1024 像素的两种方向。直线、斜线和二次、三次曲线统一检查完整路径。图源缺失、指令无法解析、交叉、重合、显示与命中不一致、断线、标签和按钮压住节点均阻断。固定拓扑只用连续线。复杂图的接续必须有同号两端，逐一核对唯一编号、圆心与路径端点及占位。报告的 `crossings` 和 `overlaps` 按冲突关系对计数，`continuations` 统计接续关系，`controls` 记录独立测量的文字和控件数。
+
+权限图的静态反例和浏览器场景共用财务岗位销售订单样例。保留总览，另在 1920 和 1024 像素窗口核对模块横竖两向。两个功能各影响四个页面，八条关系应连续且可独立选择。比对 SVG 导出和画布路径，并以键盘和点击查证。
 
 静态图例和审批泳道在 1920、1024、760、390 像素窗口下实测。按这四个窗口的实际可用宽度挂载各链路全部岗位泳道动作组，覆盖分支和翻页。图例核对 SVG 图元和目录单元格，泳道核对岗位栏以外的动作区、输入输出文字、箭头和审批路径。仅主线为空的组合须同时验证数据、渲染结果及对应完整图。
 
@@ -267,6 +288,10 @@ STYLE_L1_SCENARIOS=master-workbook-create,sales-workbook-delivery,sales-workbook
 
 `test/reactRuntime.mjs` 为 Node 组件与 hook 行为测试提供 JSX 加载和可恢复的 DOM 环境。`createReactTestHarness(t)` 统一管理 React root、当前事件循环的刷新及测试后的卸载和环境恢复；完整页面布局、焦点几何和浏览器交互由对应 Style L1 场景验证。这些 helper 不进入产品运行时。
 
+[JSX 加载器](test/jsxTestLoader.mjs)在每个测试进程注册一次。普通 `.mjs` 保持原生加载，引用 `import.meta.env` 的模块使用明确的测试环境，`MODE` 为 `test`，`DEV`、`PROD` 与 `SSR` 均为假。客户预览和生产构建分支另行验证，不读取本机业务环境变量。
+
+每个 RPC 用例用 [mockRpc(t)](test/rpcApiTestHarness.mjs) 独立安装处理器并在结束时恢复。默认遵循请求取消，断言中止原因和零副作用。需要验证已取消请求仍迟到成功的场景，使用 `allowLateResponse: true`，同时核对原信号已取消、旧结果未回填。[工作流 Hook](test/workflowHookHarness.mjs) 按请求控制完成顺序，[移动任务](test/mobileTaskActionHarness.mjs) 通过真实 Hook、权限预检和回执校验验证重试。用 `accessScopeKey` 区分账号授权，用 `receiptScopeKey` 区分查询与回执。测试切换时要分别挂起预检和写入，核对请求次数、原幂等键与当前页的刷新、草稿。[分页夹具](test/rpcPageContract.mjs)为预检、正常查询和异常查询分配独立参数，预期筛选值不传给客户端。
+
 happy-dom 的文本框 computed style 会将 `none` / `hidden` 边框宽度保留为 `initial`。DOM helper 仅在读取文本框计算样式时将这两种边框宽度解析为浏览器的 `0px`，保留作者样式和可见边框，避免自动高度计算得到 `NaN`；回归由 `test/reactRuntime.test.mjs` 守住。此适配不模拟排版尺寸，上游修正 CSSOM 后可随回归移除。
 
 `test/statusOwnershipFixture.mjs` 为状态归属测试提供彼此不同的领域状态值。测试通过 Node 原生模块解析 hook 替换这一依赖，直接导入生产模块文件，并在测试结束后解除 hook；不改写或执行重组后的生产源码。
@@ -285,7 +310,8 @@ happy-dom 的文本框 computed style 会将 `none` / `hidden` 边框宽度保�
 
 `selection-action-menu-growth`、`selection-action-menu-narrow`、`selection-action-menu-split` 和 `selection-action-menu-rail` 分别覆盖短窗、窄窗、左右分栏和滚动后的侧栏。用真实操作条展示 30 个动作和 30 个子菜单选项，检查菜单边界、长文字换行、滚动、键盘焦点和重开位置。点击末项后核对实际响应的选项，模拟操作只更新样例自身。
 
-### 如何单跑场景并复查布局
+<a id="如何单跑场景并复查布局"></a>
+### 场景单跑与布局复查
 
 可用 `STYLE_L1_SCENARIOS=global-tab-sliding-light,global-tab-sliding-dark pnpm style:l1` 定向运行。
 
@@ -315,18 +341,27 @@ pnpm start
 
 本机覆盖使用 `config/dev-ports.local.env`，完整提供 `DEV_HTTP_PORT`、`DEV_STYLE_PORT` 和 `DEV_AUX_PORT_START`。原有文件或终端若单独指定了 `DEV_WEB_PORT`，先移除该项。只想验证另一端口时使用 `pnpm start:isolated`。
 
-| 要做什么 | 命令 | 端口与行为 |
+| 任务 | 命令 | 端口与行为 |
 | --- | --- | --- |
+| 核对三端 | `pnpm status:dev` | 只读并行核对默认端口的后端与数据库、ERP、控制台和专用库。任一端未就绪、源码或配置不符时返回非零，其他端仍分别报告。辅助端口和仅前端模式不代表默认业务入口通过。 |
 | 启动 ERP | `pnpm start` 或 `pnpm start:yoyoosun` | 人工终端默认固定使用 15200。先预检，再复用同工作区、后端、客户配置、参数、开发服务代码及恢复状态相同的实例。只替换确认属于本工作区的过期 ERP Vite 实例。 |
 | 显式重启 ERP | `pnpm restart` | 默认使用 15200。指定辅助端口用 `pnpm restart -- --port 15201`。先预检并核对进程归属，重启只执行一次。 |
-| 启动独立控制台 | 在 `server/` 执行 `make workbench` | 默认 15202，用独立 Vite 实例加载控制台，和专用库日志显示在同一终端。 |
+| 启动独立控制台 | 在 `server/` 执行 `make workbench` | 默认 15202。专用库先检查，实例匹配时直接复用。 |
+| 重启或停止控制台 | 在 `server/` 执行 `make workbench_restart` 或 `make workbench_stop` | 重启后跟随 Vite 与专用库日志。停止只影响控制台前端。 |
+| 单独管理控制台前端 | `pnpm start:workbench`、`pnpm restart:workbench`、`pnpm stop:workbench` | 专用库已就绪时使用。可用 `--port 15274` 指定辅助端口，不能占用 ERP 主端口。 |
 | 停止前端 | `pnpm stop`、`pnpm stop:yoyoosun` | 指定辅助端口可用 `pnpm start:yoyoosun --stop --port 15201`。只核对进程归属，数据库故障时也可停前端。后端由自己的入口管理。[服务端入口](../../server/README.md#快速开始) |
 
-实例摘要覆盖 `web/dev-server`、Vite 启动入口、`web/pnpm-lock.yaml` 与迁移服务加载的共享脚本。依赖或补丁变化后，在 `web/` 执行 `pnpm install --frozen-lockfile` 和 `pnpm start`，核对日常端口已载入新版依赖。文档、页面及测试的变化不影响实例复用，页面和文档继续热更新。竞争失败时只允许复用同配置胜出的实例。
+两端分开校验应用类型、PID、启动配置和页面入口。实例摘要覆盖 `web/dev-server`、Vite 启动入口、`web/pnpm-lock.yaml`、读库检查、专用库文件位置、访问策略与热更新参数。校验期间若进程被替换，不报告就绪，也不停止新进程。依赖或补丁变化后，在 `web/` 执行 `pnpm install --frozen-lockfile` 和 `pnpm start`，核对日常端口已载入新版依赖。文档、页面及测试的变化不影响实例复用，页面和文档继续热更新。竞争失败时只允许复用同配置胜出的实例。
 
 启动先检查客户公开配置，再核对数据库和后端状态。预检未通过时，空闲端口仍提供恢复页。若原端口有正常业务实例或无法确认实例模式，启动和重启都保留原进程，可用 `pnpm start:isolated` 查看恢复页。进程核对有超时，连续核对监听 PID、工作目录、Vite 命令和启动时间。macOS 用系统端口表定位，Linux 用 `lsof`。只向已确认的本工作区 Vite 发送 `SIGTERM`。归属不明、现场变化或端口仍占用时停止。
 
-启动、重启及复用均沿用下文浏览器页签策略。
+日常启动、重启和复用都沿用下文浏览器页签策略。人工终端在原标签页[跟随日志](#local-site-inspection)。自动回放只从当前 PID 的最近 50 行里选取最后三条告警或异常摘要。无法确认启动边界时直接开始跟随，不显示旧进程的历史。实时错误及项目内堆栈按行显示。依赖库和 Node 内部栈帧默认收起，轮转时接续日志。服务退出时提示并等待下次启动，不自动拉起服务。按 `Ctrl+C` 只退出查看。要停止服务，用表中的停止命令。
+
+常规 `hmr update`、`page reload` 默认只记录 DEBUG 事件和数量，不输出长路径清单。React 无法局部刷新时显示文件和不兼容的导出名，同一原因 60 秒内只提示一次，每次原始诊断仍按脱敏规则记录。真实错误和标准错误流不合并。若需逐文件跟踪，先在 `web/` 执行 `DEBUG=vite:hmr pnpm restart`，或在 `server/` 执行 `DEBUG=vite:hmr make workbench_restart`，再用上述 `--log-full` 查看。另一次普通重启会恢复日常采集。未采集的路径清单无法事后还原。
+
+日志继续写到 `output/dev-workbench/web-logs/vite-<端口>.log`。新记录为逐行 JSON，旧文本和轮转文件仍可读。在仓库根目录用 `node scripts/read-dev-logs.mjs erp` 或 `node scripts/read-dev-logs.mjs workbench` 查询已留存的分级日志，详见[本机终端与机器读取](../../docs/engineering/observability/集中日志接入与运维.md#local-readable-logs)。
+
+日常站点由[本地 Vite 启动器](devViteService.mjs)管理。启动器在页面核验通过前断开会取消本次启动。通过后由独立进程收集 Vite 输出并按端口轮转，因此切换、关闭终端或中断查看不会停止服务。这个进程随 Vite 结束，Vite 也在收集进程退出后通过 IPC 关闭。非交互、CI 和 Codex 的日常入口在核验后输出日志命令并返回。
 
 [启动器回归](startWebDev.test.mjs)在隔离端口运行两个 Vite 进程。它核对主端口的 HTTP 响应和 PID，并在整个 pnpm 重启命令退出后确认指定端口只启动过一个替代进程。
 
@@ -342,7 +377,7 @@ ERP 开发入口在每次迁移准备、执行或后端重启请求前，都会�
 
 Codex 会话通过 `CODEX_THREAD_ID` / `CODEX_CI` 自动选择辅助端口；人工临时验证可用 `pnpm start:isolated`。自动选择范围是 `15201-15299`，会跳过独立控制台的 `15202`。终端输出实际 URL，HMR 与监听端口同步，耗尽时阻断。
 
-启动器直接管理 Vite 子进程，通过信号和 IPC 在中断、终端关闭或启动器被强制结束后释放其监听端口；不会清理其他会话的服务。直接运行 Vite 时也会按 Codex 环境选择并固定辅助端口，生命周期由调用方管理。
+临时验证（`--isolated`，包括 Codex 自动分配的端口）和非交互的 `--frontend-only` 仍由调用方管理。新建的临时 Vite 在启动器中断、终端关闭或父进程退出时通过 IPC 释放监听端口。复用既有进程不会取得停止权限。在自动化中需要保持日常服务时，使用 `pnpm start --local`。直接运行 Vite 时也会按 Codex 环境选择并固定辅助端口，生命周期由调用方管理。
 
 指定端口可用 `pnpm start --port 15201`，启动器按 `--port`、`ERP_VITE_PORT`、`PORT` 的顺序选择，并在启动或停止前检查范围和控制台保留端口。启动器把结果传给 Vite。直接修改 Vite CLI 的 `--port` 造成监听与配置不一致时会被拒绝。`API_ORIGIN` 仍可显式覆盖，否则代理从同一清单的 HTTP `8300` 推导。
 
@@ -366,7 +401,7 @@ Windows / WSL 保留已有 Chrome、Edge、Brave 的受管复用方式：仅检�
 
 `pnpm start` 默认先执行共享本地 runtime preflight：本机 `API_ORIGIN` 会先检查当前工作区 schema / migration 与开发库 Atlas status，再要求后端 `/healthz` 与 `/readyz` 同时通过并核对运行制品身份；预检和 Vite 的 `/rpc`、`/templates` 代理共用同一 `API_ORIGIN`。
 
-预检只读，不会 apply migration。本地预检最多等待 15 秒。存在待迁移项、检查失败或超时时，保留原有业务进程。在空闲端口启动的恢复实例保留业务地址并显示服务不可用提示，业务组件和 `/rpc`、`/templates` 保持关闭。
+预检只读，不会 apply migration。单轮本地预检最多等待 15 秒。macOS 下两个固定的[启动检查](../../scripts/qa/native/README.md#startup-admission)独立串行，普通 QA 仍按原规则排队。存在待迁移项、检查失败或超时时，保留原有业务进程。在空闲端口启动的恢复实例保留业务地址并显示服务不可用提示，业务组件和 `/rpc`、`/templates` 保持关闭。
 
 受限模式保留控制台全部页面路由，侧栏菜单与深链正常切换，文档、设计等本地资料仍可查阅。固定恢复 API、只读实例摘要与同源 GET `/__dev/api/runtime-status` 保持可用，需求变更 API 继续经控制台访问控制读写专用数据库。其余 DEV API 保持阻断，相关页面按实际读取结果提示不可用。等待页每次检查结束后等待 3 秒再读取状态，并发读取共用同一检查。健康恢复后重新通过完整启动检查和同目标 health / ready，才能自动继续打开原业务页面。
 
@@ -465,7 +500,7 @@ pnpm start:yoyoosun
 
 真实 smoke 在 `web/` 执行，依赖后端和经确认的测试账号。管理员凭据由受控本地配置或 `REAL_LOGIN_ADMIN_USERNAME / REAL_LOGIN_ADMIN_PASSWORD` 提供；报告不得保存密码或 token。`REAL_LOGIN_PREVIEW_MAX_MS` 可覆盖合同 PDF 预览默认 `10000ms` 阈值。
 
-采购入库真实写入 smoke 会保留 `PR-BROWSER-*` 记录，以取消冲正收口；`pnpm smoke:purchase-receipt-real-write` 已传 `--accept-persistent-test-data`，直接运行脚本时需显式传入该参数或 `PURCHASE_RECEIPT_E2E_ACCEPT_PERSISTENT_TEST_DATA=1`。
+采购入库真实写入 smoke 会保留 `PR-BROWSER-*` 记录，以取消冲正收口；先用 `pnpm smoke:purchase-receipt-real-write --print-input-template` 核对所需参数。确认目标开发库并提供 `PURCHASE_RECEIPT_E2E_DATABASE_NAME` 后，获准写入时使用 `pnpm smoke:purchase-receipt-real-write --accept-persistent-test-data`。也可仅在本次调用中显式提供 `PURCHASE_RECEIPT_E2E_ACCEPT_PERSISTENT_TEST_DATA=1`。未确认时拒绝写入。
 
 默认只允许 loopback；扩展到已准备的开发 / 测试地址需要 `--allow-external-base-url`，不能直接用于生产或目标客户库。缺少主数据时可用同一命令的 `--seed-core-demo` 准备模拟前置。
 

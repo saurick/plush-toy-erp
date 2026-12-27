@@ -1,10 +1,11 @@
 import React from 'react'
-import { Tag } from 'antd'
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
+import { statusTagColor } from '../../utils/businessStatusTone.mjs'
 import SearchMatch from '@/common/components/SearchMatch'
 import { ProcessStatus, WorkflowTaskStatus } from '@/common/consts/statuses.generated.mjs'
 import { getWorkflowTaskSourceNo } from '../../utils/dashboardTaskDisplay.mjs'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
-import { getWorkflowTaskEventStatusLabel } from '../../utils/workflowTaskEventPresentation.mjs'
+import { formatWorkflowTaskEventTime, getWorkflowTaskEventStatusLabel } from '../../utils/workflowTaskEventPresentation.mjs'
 import { getWorkflowResponsibilityParts } from '../../utils/workflowTaskLabels.mjs'
 import { isFlowTracking, trackingHandoff, trackingResponsibilityParts, trackingStatus, trackingStatusColor, trackingTitle } from '../../utils/workflowTracking.mjs'
 import WorkflowResponsibilities from './WorkflowResponsibilities.jsx'
@@ -12,7 +13,7 @@ import { WorkflowTaskSource } from './WorkflowTaskCopy.jsx'
 import { WorkflowTaskAssociation } from './WorkflowTaskIdentity.jsx'
 
 export function trackingEntryLabel(entry) {
-  return `流程跟踪：${[getWorkflowTaskSourceNo(entry), trackingTitle(entry)].filter(Boolean).join(' · ')}`
+  return `${entry.kind === 'task' ? '任务跟踪' : '流程跟踪'}：${[getWorkflowTaskSourceNo(entry), trackingTitle(entry)].filter(Boolean).join(' · ')}`
 }
 
 export function WorkflowTrackingDocument({ entry, keyword, copyable = true }) {
@@ -35,21 +36,21 @@ export function WorkflowTrackingDocument({ entry, keyword, copyable = true }) {
   )
 }
 
-function WorkflowTrackingCurrentTask({ task }) {
+function WorkflowTrackingCurrentTask({ task, standalone }) {
   const blocked = task.status === WorkflowTaskStatus.BLOCKED
-  const responsibility = blocked
+  const responsibility = blocked || standalone
     ? getWorkflowResponsibilityParts({ roleKey: task.owner_role_key, assigneeName: task.assignee_name })
     : trackingResponsibilityParts(task)
   return (
     <div className="erp-workflow-tracking-progress-line">
-      <strong><SearchMatch>{getWorkflowTaskDisplayName(task)}</SearchMatch></strong>
+      {!standalone && <strong><SearchMatch>{getWorkflowTaskDisplayName(task)}</SearchMatch></strong>}
       <WorkflowResponsibilities items={[responsibility]} />
-      {blocked ? <Tag color="error">{getWorkflowTaskEventStatusLabel(task.status)}</Tag> : null}
+      {blocked && !standalone && <BusinessStatusTag color={statusTagColor('task', task.status)}>{getWorkflowTaskEventStatusLabel(task.status)}</BusinessStatusTag>}
     </div>
   )
 }
 
-export function WorkflowTrackingProgress({ entry }) {
+export function WorkflowTrackingProgress({ entry, concise = false }) {
   const tasks = entry.current_tasks
   const processBlocked = isFlowTracking(entry) && entry.status === ProcessStatus.BLOCKED &&
     !tasks.some((task) => task.status === WorkflowTaskStatus.BLOCKED)
@@ -57,13 +58,14 @@ export function WorkflowTrackingProgress({ entry }) {
     <div className="erp-workflow-tracking-progress">
       {tasks.length ? (
         <>
-          {tasks.map((task) => <WorkflowTrackingCurrentTask key={task.task_id} task={task} />)}
-          {processBlocked ? <Tag color={trackingStatusColor(entry)}>{trackingStatus(entry)}</Tag> : null}
+          {tasks.map((task) => <WorkflowTrackingCurrentTask key={task.task_id} task={task} standalone={concise && entry.kind === 'task'} />)}
+          {processBlocked ? <BusinessStatusTag color={trackingStatusColor(entry)}>{trackingStatus(entry)}</BusinessStatusTag> : null}
         </>
       ) : (
         <div className="erp-workflow-tracking-progress-line">
-          <strong><SearchMatch>{trackingTitle(entry)}</SearchMatch></strong>
-          <Tag color={trackingStatusColor(entry)}>{trackingHandoff(entry)}</Tag>
+          {concise
+            ? <span>{entry.completed_at ? `结束于 ${formatWorkflowTaskEventTime(entry.completed_at).replace(/:\d{2}$/u, '')}` : trackingHandoff(entry)}</span>
+            : <><strong><SearchMatch>{trackingTitle(entry)}</SearchMatch></strong><BusinessStatusTag color={trackingStatusColor(entry)}>{trackingHandoff(entry)}</BusinessStatusTag></>}
         </div>
       )}
     </div>

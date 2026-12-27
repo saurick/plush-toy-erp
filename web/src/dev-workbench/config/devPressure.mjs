@@ -74,7 +74,7 @@ function invalid() {
 }
 function summary(value) {
   if (
-    !ID.test(value?.id) ||
+    !isDevPressureReportID(value?.id) ||
     !['quick', 'capacity'].includes(value.profile) ||
     !isDate(value.startedAt) ||
     !isDate(value.completedAt) ||
@@ -211,7 +211,7 @@ export async function readDevPressureReports({
   signal,
   fetchImpl = (...args) => globalThis.fetch(...args),
 } = {}) {
-  if (id && !ID.test(id)) invalid()
+  if (id !== '' && !isDevPressureReportID(id)) invalid()
   const response = await fetchImpl(
     `${DEV_PRESSURE_REPORTS_API_PATH}${id ? `?id=${encodeURIComponent(id)}` : ''}`,
     {
@@ -223,7 +223,11 @@ export async function readDevPressureReports({
     }
   )
   if (!response.ok) invalid()
-  return normalizeDevPressureReports(await response.json())
+  const data = normalizeDevPressureReports(await response.json())
+  if (id && data.report && data.report.id !== id) {
+    throw Object.assign(new Error('返回的压力报告与所选批次不一致'), { reports: data.reports })
+  }
+  return data
 }
 export function formatPressureNumber(value, digits = 0) {
   return Number.isFinite(value)

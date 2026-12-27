@@ -9,7 +9,8 @@ import React, {
   useState,
 } from 'react'
 import { Button } from 'antd'
-import { ConnectionProvider, ConnectionSurface, useConnectionLegend, useDiagramLegendVisibility } from './DiagramConnections.jsx'
+import { ConnectionProvider, ConnectionSurface } from './DiagramConnections.jsx'
+import { useConnectionLegend, useDiagramLegendVisibility } from './useDiagramLegend.mjs'
 import { assertMermaidConnections, mermaidConnections } from './mermaidConnections.mjs'
 import { ERP_LIGHT_PALETTE, ERP_DARK_PALETTE } from '../../theme/erpThemePalette.mjs'
 import { DiagramPresentationContext } from './DiagramPresentationContext.mjs'
@@ -116,6 +117,7 @@ export function MermaidRenderer({
   printSize = false,
   nativeSize: useNativeSize = false,
   preserveReadingZoom = false,
+  directionBreakpoint,
   initialReadingViewport,
   readingEntryKey,
   readingViewportRef,
@@ -148,7 +150,7 @@ export function MermaidRenderer({
   const accent = fixedTheme ? null : appearance.accent
   const useFlowchartHtmlLabels = !printSize && flowchartHtmlLabels !== false
   const suppliedLegend = useConnectionLegend()
-  const { visible: legendVisible, notation } = useDiagramLegendVisibility()
+  const { notation } = useDiagramLegendVisibility()
   const readSourceConnections = !printSize && !suppliedLegend
   const reserveInteractionSpace = Boolean(onNodeSelect && interactiveNodes?.length)
   // 首次交互阅读统一适应全图。只有返回已有阅读位置时才恢复用户选择。
@@ -182,9 +184,11 @@ export function MermaidRenderer({
       target: nodes.get(to)?.label,
     })))
   }, [interactiveNodes, interactiveEdges, suppliedLegend])
-  const activeDirection = direction || sourceDirection
+  const [vertical, setVertical] = useState(false)
+  const automaticDirection = directionBreakpoint && vertical && sourceDirection === 'LR' ? 'TB' : ''
+  const activeDirection = direction || automaticDirection || sourceDirection
   const nextDirection = toggleMermaidDirection(activeDirection)
-  const renderedChart = withMermaidDirection(chart, direction)
+  const renderedChart = withMermaidDirection(chart, direction || automaticDirection)
   const diagramRef = useRef(null)
   const { panning, resetPan, pointerHandlers } = useDiagramPan()
 
@@ -193,6 +197,23 @@ export function MermaidRenderer({
   const fullscreenReturnFocusRef = useRef(null)
   const shouldRestoreFullscreenFocus = useRef(true)
   const viewportRef = useRef(null)
+  // 用已挂载的查看器测量分栏，首帧画布还在等待 SVG。拖动结束后再排版，保留手动方向和缩放。
+  useLayoutEffect(() => {
+    const container = diagramRef.current
+    if (!directionBreakpoint || direction || zoomMode !== 'fit-all' || !container) return undefined
+    let disposed = false
+    const measure = () => {
+      if (disposed || deferSplitMeasure(container, measure)) return
+      if (container.clientWidth > 0) setVertical(container.clientWidth < directionBreakpoint)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(container)
+    return () => {
+      disposed = true
+      observer.disconnect()
+    }
+  }, [directionBreakpoint, direction, zoomMode, fullscreenOpen])
   const canvasRef = useRef(null)
   const [readingRestore, setReadingRestore] = useState(initialReadingViewport)
   const previousChart = useRef({ chart, initialZoomMode, readingEntryKey })
@@ -586,13 +607,13 @@ export function MermaidRenderer({
           let svgElement = prepareDrawing(svg)
           if (workbenchFlow && svgElement) {
             const siblings = fanOutSignature && JSON.parse(fanOutSignature)
-            const layout = (figure) => layoutMermaidFlow(figure, source, flowLinks, palette, siblings, fanOutViewport)
+            const layout = (figure) => layoutMermaidFlow(figure, source, flowLinks, palette, siblings, fanOutViewport, sourceLegend)
             references = layout(svgElement)
             const unresolved = (figure) => figure.querySelectorAll('[data-flow-overflow]').length
-            const cuts = (figure) => figure.querySelectorAll('[data-wire-route]').length
+            const pairs = (figure) => figure.querySelectorAll('path[data-continuation]').length
             const crowdedLabels = unresolved(svgElement)
-            const crossings = cuts(svgElement)
-            if (crowdedLabels || crossings) {
+            const continuations = pairs(svgElement)
+            if (crowdedLabels || continuations) {
               // Compare one roomier layout before keeping an authored label that has no clear local position.
               const kind = stateDiagram ? 'state' : 'flowchart'
               const spacing = `\n%%{init: {"${kind}": {"nodeSpacing": 110, "rankSpacing": 128, "padding": 32}}}%%`
@@ -601,7 +622,7 @@ export function MermaidRenderer({
               if (expanded) {
                 const expandedReferences = layout(expanded)
                 if (unresolved(expanded) < crowdedLabels ||
-                  (unresolved(expanded) === crowdedLabels && cuts(expanded) < crossings)) {
+                  (unresolved(expanded) === crowdedLabels && pairs(expanded) < continuations)) {
                   svgElement = expanded
                   references = expandedReferences
                 }
@@ -746,9 +767,7 @@ export function MermaidRenderer({
       setInlineViewportHeight(viewportRef.current?.clientHeight)
     }
     restoreDefaultZoom()
-    setDirection((previous) =>
-      toggleMermaidDirection(previous || getMermaidDirection(chart))
-    )
+    setDirection(nextDirection)
   }
 
   const openFullscreen = () => {
@@ -834,6 +853,8 @@ export function MermaidRenderer({
             ) : null}
           </div>
           <ConnectionSurface
+            legendExtra={nodeLegend}
+            standaloneLegendId={`${diagramId}-legend`}
             selectedEdgeKey={selectedEdge?.key}
             intrinsicWidth={fanOutSignature ? undefined : renderState.intrinsicWidth}
             preserveNaturalWidth={Boolean(sourceLegend)}
@@ -872,7 +893,6 @@ export function MermaidRenderer({
               />
             </div>
           </ConnectionSurface>
-          {nodeLegend && <div id={`${diagramId}-legend`} data-diagram-legend-target hidden={!legendVisible}>{nodeLegend}</div>}
           {renderState.references?.length > 0 && (
             <div className="erp-markdown-mermaid__references" aria-label="连线说明">
               {renderState.references.map(({ id, text }) => {

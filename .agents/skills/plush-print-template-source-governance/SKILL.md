@@ -15,7 +15,7 @@ description: 项目打印模板源治理（plush-toy-erp）。Use to interpret c
 
 <!-- dev-docs:overview -->
 
-| 要判断什么 | 优先看什么 | 细节 |
+| 判定事项 | 主要依据 | 细节 |
 | --- | --- | --- |
 | 源版本、重复区域、噪点、图片锚点 | 源文件清单与对应区域 | [源文件识别](references/source-analysis.md) |
 | 字段、编辑与图片 | 当前打印窗口右侧纸面 DOM 与编辑前后值 | [模板实现](references/template-runtime.md) |

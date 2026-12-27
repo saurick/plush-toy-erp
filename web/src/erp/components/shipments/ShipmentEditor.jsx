@@ -33,9 +33,7 @@ import { DateInput } from '../business-list/BusinessDateInputs.jsx'
 import BusinessAttachmentPanel from '../business-list/BusinessAttachmentPanel.jsx'
 import BusinessCopyButton from '../business-list/BusinessCopyButton.jsx'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
-import BusinessLink from '../business-list/BusinessLink.jsx'
 import {
-  shipmentApprovalPath,
   shipmentApprovalState,
 } from '../../utils/shipmentApproval.mjs'
 import BusinessFormPage from '../business-list/BusinessFormPage.jsx'
@@ -1240,7 +1238,6 @@ function ShipmentItemsTable({
 }
 
 export default function ShipmentEditor({
-  canReadApproval = false,
   canCreate = false,
   canUpdate = false,
   canImportSalesOrderSource = false,
@@ -1334,11 +1331,6 @@ export default function ShipmentEditor({
             </BusinessStatusTag>
             {modalSelectedShipment.finance_release_note ? (
               <span>{modalSelectedShipment.finance_release_note}</span>
-            ) : null}
-            {canReadApproval ? (
-              <BusinessLink to={shipmentApprovalPath(modalSelectedShipment)}>
-                查看审批
-              </BusinessLink>
             ) : null}
           </Space>
         </BusinessFormSection>

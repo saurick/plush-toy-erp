@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { registerJSXTestLoader, installTestDOM } from '../../../../scripts/test/reactRuntime.mjs'
 
-test('task collaboration has one menu, respects disabled actions and returns the stable trigger', async (t) => {
+test('task collaboration shows each action, respects disabled actions and returns the actual trigger', async (t) => {
   const dom = installTestDOM()
   registerJSXTestLoader()
   const { default: Actions, WorkflowTaskActionGroup } = await import('./WorkflowTaskSecondaryActions.jsx')
@@ -14,12 +14,13 @@ test('task collaboration has one menu, respects disabled actions and returns the
   const actions = [{ key: 'block', label: '标记任务受阻', onClick: (trigger) => calls.push(trigger === node.querySelector('button')) }, { key: 'assign', label: '指派任务', disabled: true, onClick: () => calls.push(false) }]
   t.after(async () => { await act(async () => root.unmount()); node.remove(); dom.restore() })
   await act(async () => root.render(createElement(Actions, { actions })))
-  assert.equal(node.querySelectorAll('button').length, 1)
-  assert.equal(node.textContent.trim(), '更多')
-  await act(async () => node.querySelector('button').click())
-  const item = (label) => [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent.trim() === label)
-  assert.equal(item('指派任务').getAttribute('aria-disabled'), 'true')
-  await act(async () => item('标记任务受阻').click())
+  const items = [...node.querySelectorAll('[role="group"] button')]
+  assert.deepEqual(items.map((item) => item.textContent.trim()), ['标记任务受阻', '指派任务'])
+  assert.equal(node.querySelector('[aria-haspopup="menu"]'), null)
+  assert.equal(items[1].disabled, true)
+  await act(async () => items[1].click())
+  assert.deepEqual(calls, [])
+  await act(async () => items[0].click())
   assert.deepEqual(calls, [true])
   await act(async () => root.render(createElement(Actions, { actions, disabled: true })))
   assert.equal(node.querySelector('button').disabled, true)

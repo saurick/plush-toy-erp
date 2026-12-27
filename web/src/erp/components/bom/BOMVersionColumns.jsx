@@ -1,5 +1,6 @@
 import React from 'react'
 import { Tag } from 'antd'
+import { BOM_VERSION_LABEL } from '../../config/businessModules.mjs'
 import ProductIdentity from '../master-data/ProductIdentity.jsx'
 
 import { formatUnixDate } from '../../utils/masterDataOrderView.mjs'
@@ -52,7 +53,7 @@ export function buildBOMVersionColumns({ productOptions = [] }) {
         productId={value}
         name={option?.identity?.name || referenceLabel(productOptions, value, '产品')}
         code={option?.identity?.code}
-        copyCode={{ label: '产品编号', revealOnHover: true }}
+        copyCode={{ label: '产品编号' }}
       />
     )
   }
@@ -74,10 +75,11 @@ export function buildBOMVersionColumns({ productOptions = [] }) {
     },
     {
       defaultPriority: 20,
-      title: 'BOM 版本',
+      title: BOM_VERSION_LABEL,
       exportTitle: 'BOM 版本',
       dataIndex: 'version',
-      copyable: true,
+      detailLabel: BOM_VERSION_LABEL,
+      copyable: { label: BOM_VERSION_LABEL },
       width: 180,
       sorter: (a, b) =>
         String(a?.version || '').localeCompare(String(b?.version || '')),

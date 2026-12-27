@@ -37,8 +37,9 @@ test('startup summary identifies frontend, backend, customer and actual mode', (
     const output = []
     writeWebStartupSummary({
       startup: { apiOrigin: 'http://127.0.0.1:8300/', frontendOnly: mode === 'frontend-only', recoveryMode: mode === 'recovery' ? 'database-migration' : '' },
-      port: 15200, customerKey: 'demo',
-    }, (line, tone) => output.push({line, tone}))
+      port: 15200,
+      customerKey: 'demo',
+    }, (line, tone) => output.push({ line, tone }))
     assert.match(output[0].line, /客户=demo/u)
     assert.match(output[0].line, new RegExp(mode === 'normal' ? '模式=正常开发' : mode === 'recovery' ? '模式=迁移恢复' : '模式=仅前端'))
     assert.equal(output[0].tone, mode === 'normal' ? 'info' : 'warning')
@@ -50,9 +51,9 @@ test('startup summary identifies frontend, backend, customer and actual mode', (
 test('recoverable startup failure displays bounded redacted diagnostics', async () => {
   const output = []
   const error = new LocalRuntimePreflightError('workspace_migration_invalid', '工作区规则检查失败')
-  error.diagnostic = 'old-output'.repeat(900) + "\n[qa:db-guard] missing migration\npostgres://user:private-password@db.example/erp\npassword='private spaced password'"
-  const startup = await resolveWebRuntimeStartup({apiOrigin: 'http://127.0.0.1:8300', frontendOnly: false}, {
-    preflight: async () => {throw error},
+  error.diagnostic = `${'old-output'.repeat(900)}\n[qa:db-guard] missing migration\npostgres://user:private-password@db.example/erp\npassword='private spaced password'`
+  const startup = await resolveWebRuntimeStartup({ apiOrigin: 'http://127.0.0.1:8300', frontendOnly: false }, {
+    preflight: async () => { throw error },
     writeLine: (line) => output.push(line),
   })
   assert.equal(startup.recoveryReason, 'workspace_migration_invalid')
@@ -245,7 +246,7 @@ test('pnpm restart replaces only the selected Vite process when two ports are li
     fs.symlinkSync(path.join(source, dependency), path.join(root, dependency), 'dir')
   }
   for (const file of [
-    'startWebDev.mjs', 'devCustomerEntry.mjs', 'devLogFile.mjs', 'devWebInstance.mjs',
+    'startWebDev.mjs', 'devCustomerEntry.mjs', 'devLogFile.mjs', 'devViteService.mjs', 'devWebInstance.mjs',
     'localPort.mjs', 'openDevBrowser.js', 'viteParentLifetime.mjs',
   ]) {
     const entry = path.join('web/scripts', file)
@@ -262,16 +263,22 @@ test('pnpm restart replaces only the selected Vite process when two ports are li
     fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
   )
   fs.writeFileSync(path.join(web, 'package.json'), JSON.stringify({
-    name: 'plush-dual-vite-fixture', version: '1.0.0', type: 'module',
-    packageManager, scripts: { start, stop, restart },
+    name: 'plush-dual-vite-fixture',
+    version: '1.0.0',
+    type: 'module',
+    packageManager,
+    scripts: { start, stop, restart },
   }))
-  fs.writeFileSync(path.join(web, 'index.html'), '<!doctype html><title>Dual-port Vite fixture</title>')
+  fs.writeFileSync(path.join(web, 'index.html'), '<!doctype html><title>Dual-port Vite fixture</title><script type="module" src="/src/index.jsx"></script>')
+  fs.mkdirSync(path.join(web, 'fixtures'))
+  fs.writeFileSync(path.join(web, 'fixtures/index.jsx'), 'export default 1')
   fs.writeFileSync(path.join(web, 'vite.config.mjs'), `
 import { appendFileSync } from 'node:fs'
 
 export default {
   server: { host: '127.0.0.1', port: Number(process.env.ERP_VITE_PORT), strictPort: true },
   optimizeDeps: { noDiscovery: true },
+  resolve: { alias: { '/src/index.jsx': import.meta.dirname + '/fixtures/index.jsx' } },
   plugins: [{
     name: 'fixture-listening-events',
     configureServer(server) {
@@ -280,6 +287,13 @@ export default {
       server.httpServer.once('listening', () => {
         const { port } = server.httpServer.address()
         appendFileSync('listeners.jsonl', JSON.stringify({ port, pid: process.pid }) + '\\n')
+      })
+      server.middlewares.use('/__dev/api/web-instance', (_request, response) => {
+        response.setHeader('Content-Type', 'application/json')
+        response.end(JSON.stringify({
+          kind: 'plush-web-dev', pid: process.pid,
+          signature: process.env.ERP_DEV_START_SIGNATURE, recovery: false,
+        }))
       })
       server.middlewares.use('/fixture-pid', (_request, response) => response.end(String(process.pid)))
     },
@@ -293,11 +307,19 @@ export default {
       detached: true,
       env: {
         ...process.env,
-        DEV_AUX_PORT_START: '', DEV_HTTP_PORT: '', DEV_STYLE_PORT: '', DEV_WEB_PORT: '',
-        ERP_VITE_PORT: '', ERP_VITE_HMR_CLIENT_PORT: '', PORT: '',
-        ERP_DEV_CUSTOMER_KEY: 'yoyoosun', API_ORIGIN: 'http://127.0.0.1:1',
-        BROWSER: 'none', PLUSH_GITLAB_READ_TOKEN: 'dual-vite-fixture',
-        PLUSH_NODE_GUARD_MEMORY_MIB: '256', GIT_OPTIONAL_LOCKS: '0',
+        DEV_AUX_PORT_START: '',
+        DEV_HTTP_PORT: '',
+        DEV_STYLE_PORT: '',
+        DEV_WEB_PORT: '',
+        ERP_VITE_PORT: '',
+        ERP_VITE_HMR_CLIENT_PORT: '',
+        PORT: '',
+        ERP_DEV_CUSTOMER_KEY: 'yoyoosun',
+        API_ORIGIN: 'http://127.0.0.1:1',
+        BROWSER: 'none',
+        PLUSH_GITLAB_READ_TOKEN: 'dual-vite-fixture',
+        PLUSH_NODE_GUARD_MEMORY_MIB: '256',
+        GIT_OPTIONAL_LOCKS: '0',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
@@ -322,7 +344,7 @@ export default {
     const deadline = Date.now() + 8000
     while (Date.now() < deadline && launcher.child.exitCode === null && !launcher.child.signalCode) {
       const pid = await readPid(port).catch(() => null)
-      if (pid !== null && pid !== previousPid) return pid
+      if (pid !== null && pid !== previousPid && launcher.output().includes('[就绪]')) return pid
       await delay(50)
     }
     assert.fail(`Vite did not serve port ${port} with the expected PID\n${launcher.output()}`)
@@ -894,4 +916,20 @@ test('start web dev: preflight 地址与 Vite RPC/template 代理使用同一 AP
     if (previousAPIOrigin === undefined) delete process.env.API_ORIGIN
     else process.env.API_ORIGIN = previousAPIOrigin
   }
+})
+
+test('后端日志按完整行脱敏，只有已验证的启动结果使用成功色', async () => {
+  const lines = []
+  await startStoppedLocalBackend({ apiOrigin: 'http://localhost:8300' }, {
+    env: {},
+    isPortAvailable: async () => true,
+    writeLine: (line, tone) => lines.push([line, tone]),
+    execute: async (command, args, { onStdout }) => {
+      onStdout('[local-runtime] [等待] postgres://user:split')
+      onStdout('-secret@host/db\n[local-runtime] started bundle=ok migration=1 health=passed ready=passed ')
+      onStdout('business=passed\n[local-runtime] [异步] 已提交轮转')
+    },
+  })
+  assert.deepEqual(lines.slice(1).map(([, tone]) => tone), ['warning', 'success', 'muted'])
+  assert.doesNotMatch(JSON.stringify(lines), /split|secret/u)
 })

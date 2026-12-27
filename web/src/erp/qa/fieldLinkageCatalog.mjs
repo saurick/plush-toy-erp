@@ -541,7 +541,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['customerName'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderCustomer.test.mjs',
   },
   {
     caseId: 'FL_sales_order_customer_snapshot__prefills_customer_from_blank',
@@ -549,7 +549,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['customerName'],
     scenarioKey: 'source_prefill_rebuilds_from_blank',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderCustomer.test.mjs',
   },
   {
     caseId: 'FL_sales_order_customer_snapshot__clears_customer_on_source_clear',
@@ -557,7 +557,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['customerName'],
     scenarioKey: 'source_change_clears_prefill',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderCustomer.test.mjs',
   },
   {
     caseId: 'FL_sales_order_customer_master_selection__syncs_customer_snapshot',
@@ -565,7 +565,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['customerMasterSelection'],
     scenarioKey: 'master_record_selection_synced',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderCustomer.test.mjs',
   },
   {
     caseId:
@@ -574,7 +574,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['customerMasterSelection'],
     scenarioKey: 'master_record_selection_cleared',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderCustomer.test.mjs',
   },
   {
     caseId: 'FL_sales_order_partner_contacts__syncs_contact_snapshot',
@@ -582,7 +582,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['partnerContacts'],
     scenarioKey: 'partner_contacts_synced',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderCustomer.test.mjs',
   },
   {
     caseId: 'FL_sales_order_partner_contacts__clears_contact_snapshot',
@@ -590,7 +590,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['partnerContacts'],
     scenarioKey: 'partner_contacts_cleared',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderCustomer.test.mjs',
   },
   {
     caseId: 'FL_purchase_supplier_master_selection__syncs_supplier_snapshot',
@@ -598,7 +598,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['supplierMasterSelection'],
     scenarioKey: 'master_record_selection_synced',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/purchaseOrderSources.test.mjs',
   },
   {
     caseId:
@@ -607,7 +607,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['supplierProcessingProfile'],
     scenarioKey: 'master_record_profile_wired',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/orderFieldBindings.test.mjs',
   },
   {
     caseId:
@@ -616,7 +616,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['supplierPaymentTermDays'],
     scenarioKey: 'master_record_profile_wired',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/orderFieldBindings.test.mjs',
   },
   {
     caseId:
@@ -625,7 +625,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['supplierContactSnapshot'],
     scenarioKey: 'supplier_contact_snapshot_prefilled',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/purchaseOrderSources.test.mjs',
   },
   {
     caseId:
@@ -634,7 +634,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['supplierContactSnapshot', 'supplierMasterSelection'],
     scenarioKey: 'supplier_contact_snapshot_prefilled',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/orderFieldBindings.test.mjs',
   },
   {
     caseId:
@@ -647,7 +647,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     ],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/outsourcingOrderSubject.test.mjs',
   },
   {
     caseId: 'FL_product_master_style_no__retains_style_no_snapshot',
@@ -655,7 +655,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['styleNo'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/masterDataParams.test.mjs',
   },
   {
     caseId: 'FL_product_master_style_no__prefills_from_blank_source',
@@ -663,7 +663,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['styleNo'],
     scenarioKey: 'source_prefill_rebuilds_from_blank',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/masterDataParams.test.mjs',
   },
   {
     caseId: 'FL_purchase_order_accessory_material__retains_material_snapshot',
@@ -671,7 +671,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['accessoryMaterial'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/purchaseOrderSources.test.mjs',
   },
   {
     caseId:
@@ -680,7 +680,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['productOrderNo', 'productNo', 'productNameColor'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/purchaseOrderSources.test.mjs',
   },
   {
     caseId: 'FL_purchase_order_accessory_material__clears_material_snapshot',
@@ -688,7 +688,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['accessoryMaterial'],
     scenarioKey: 'stale_value_cleared',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/purchaseOrderSources.test.mjs',
   },
   {
     caseId: 'FL_purchase_order_accessory_material__switches_material_source',
@@ -696,7 +696,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['accessoryMaterial'],
     scenarioKey: 'source_change_clears_prefill',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/purchaseOrderSources.test.mjs',
   },
   {
     caseId: 'FL_bom_main_material__retains_material_source',
@@ -704,7 +704,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['mainMaterial'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/purchaseOrderSources.test.mjs',
   },
   {
     caseId: 'FL_bom_main_material__clears_material_source',
@@ -712,7 +712,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['mainMaterial'],
     scenarioKey: 'stale_value_cleared',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/purchaseOrderSources.test.mjs',
   },
   {
     caseId: 'FL_outsourcing_return_date__retains_expected_return_date_snapshot',
@@ -720,7 +720,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['returnDate'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/outsourcingOrderSubject.test.mjs',
   },
   {
     caseId: 'FL_outsourcing_subject_switch__clears_other_subject_and_snapshots',
@@ -732,7 +732,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     ],
     scenarioKey: 'source_change_clears_prefill',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/outsourcingOrderSubject.test.mjs',
   },
   {
     caseId: 'FL_outsourcing_subject_echo__uses_migrated_subject_type',
@@ -740,7 +740,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['outsourcingSubject'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/outsourcingOrderSubject.test.mjs',
   },
   {
     caseId: 'FL_outsourcing_subject_payload__serializes_exactly_one_subject',
@@ -748,7 +748,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['outsourcingSubject'],
     scenarioKey: 'master_record_selection_synced',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/outsourcingOrderSubject.test.mjs',
   },
   {
     caseId: 'FL_outsourcing_subject_form__wires_product_and_material_sources',
@@ -756,7 +756,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['outsourcingSubject'],
     scenarioKey: 'master_record_selection_synced',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/orderFieldBindings.test.mjs',
   },
   {
     caseId: 'FL_shipment_ship_date__retains_planned_and_actual_ship_dates',
@@ -764,7 +764,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['shipDate'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/orderFieldBindings.test.mjs',
   },
   {
     caseId: 'FL_workflow_business_status__retains_business_status_snapshot',
@@ -780,7 +780,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['orderNo'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderCustomer.test.mjs',
   },
   {
     caseId: 'FL_sales_order_order_no__prefills_order_no_from_blank',
@@ -788,7 +788,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['orderNo'],
     scenarioKey: 'source_prefill_rebuilds_from_blank',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderCustomer.test.mjs',
   },
   {
     caseId: 'FL_sales_order_order_no__print_is_not_applicable_without_template',
@@ -807,7 +807,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['sourceNo'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderCustomer.test.mjs',
   },
   {
     caseId: 'FL_sales_order_source_no__prefills_customer_order_no_from_blank',
@@ -815,7 +815,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['sourceNo'],
     scenarioKey: 'source_prefill_rebuilds_from_blank',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderCustomer.test.mjs',
   },
   {
     caseId:
@@ -824,7 +824,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['sourceNo'],
     scenarioKey: 'source_change_clears_prefill',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderCustomer.test.mjs',
   },
   {
     caseId: 'FL_sales_order_order_date__retains_signing_date_snapshot',
@@ -832,7 +832,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['orderDate'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/orderFieldBindings.test.mjs',
   },
   {
     caseId: 'FL_material_purchase_print_dates__keeps_string_date_snapshots',
@@ -840,7 +840,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['orderDate'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/purchaseOrderPrintSnapshots.test.mjs',
   },
   {
     caseId:
@@ -849,7 +849,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['productNo', 'productNameColor'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderProduct.test.mjs',
   },
   {
     caseId:
@@ -858,7 +858,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['productNo', 'productNameColor'],
     scenarioKey: 'source_prefill_rebuilds_from_blank',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderProduct.test.mjs',
   },
   {
     caseId:
@@ -867,7 +867,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['productDescription'],
     scenarioKey: 'product_description_mirrored',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderProduct.test.mjs',
   },
   {
     caseId:
@@ -876,7 +876,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['productNo', 'productNameColor'],
     scenarioKey: 'source_change_clears_prefill',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderProduct.test.mjs',
   },
   {
     caseId:
@@ -885,7 +885,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['productMasterSelection'],
     scenarioKey: 'master_record_selection_synced',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderProduct.test.mjs',
   },
   {
     caseId:
@@ -894,7 +894,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['productMasterSelection'],
     scenarioKey: 'master_record_selection_cleared',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/salesOrderProduct.test.mjs',
   },
   {
     caseId: 'FL_sales_order_line_summary__derives_header_totals_from_items',
@@ -958,7 +958,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     ],
     scenarioKey: 'print_business_draft_blocks_raw_id_fallback',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/purchaseOrderPrintSnapshots.test.mjs',
   },
   {
     caseId:
@@ -967,7 +967,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['printPartyDefaults', 'supplierContactSnapshot'],
     scenarioKey: 'print_party_defaults_do_not_override_supplier_snapshot',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/purchaseOrderPrintSnapshots.test.mjs',
   },
   {
     caseId:
@@ -976,7 +976,7 @@ export const FIELD_LINKAGE_CASE_CATALOG = [
     fieldKeys: ['printPartyDefaults'],
     scenarioKey: 'source_snapshot_retained',
     layer: 'web',
-    testFile: 'web/src/erp/utils/masterDataOrderView.test.mjs',
+    testFile: 'web/src/erp/utils/purchaseOrderPrintSnapshots.test.mjs',
   },
   {
     caseId:

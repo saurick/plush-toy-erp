@@ -127,13 +127,17 @@ function DeliveryProgress({ data, workspace, mobile }) {
   )
 }
 
-export default function SalesDeliveryWorkspace({ workspace, onOpenDashboard, onMobileClose, mobile = false }) {
-  const { frame } = workspace
+export function SalesDeliveryContent({ workspace, mobile = false }) {
   const content = workspace.detailState
-  const body = content?.error
+  return content?.error
     ? <Alert type="error" showIcon message={content.error} action={<Button onClick={workspace.loadProgress}>重试</Button>} />
     : !content?.data ? <div className="erp-sales-delivery-loading"><Spin /> 正在读取</div>
       : <DeliveryProgress data={content.data} workspace={workspace} mobile={mobile} />
+}
+
+export default function SalesDeliveryWorkspace({ workspace, onMobileClose, mobile = false }) {
+  const { frame } = workspace
+  const body = <SalesDeliveryContent workspace={workspace} mobile={mobile} />
   if (mobile) {
     return (
       <AppPanel
@@ -158,14 +162,6 @@ export default function SalesDeliveryWorkspace({ workspace, onOpenDashboard, onM
       className="erp-sales-delivery-modal"
       footer={
         <Space wrap>
-          {onOpenDashboard && content?.data && (
-            <Button onClick={() => {
-              workspace.close()
-              onOpenDashboard(content.data.order_id)
-            }}
-            >在进度看板查看
-            </Button>
-          )}
           <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={workspace.loadProgress}>刷新</Button>
           <Button onClick={workspace.close}>关闭</Button>
         </Space>

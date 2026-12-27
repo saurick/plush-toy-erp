@@ -112,15 +112,18 @@ export default function AppPanel({ lockSource = false, sidePanel, standalone, ..
   if (host && !standalone && props.getContainer === undefined && dialog === undefined) {
     return <DockedPanel host={host} lockSource={lockSource} sidePanel={sidePanel} {...props} />
   }
-  // 独立导航、手机选择和弹窗内操作使用已有居中弹窗的隔离与返回机制。
+  // 底部弹层与居中面板共用弹窗的隔离、焦点和返回机制。
   const { open, width, onClose, keyboard, maskClosable, getContainer, afterOpenChange, forceRender, destroyOnHidden, suppressOpenMotion } = props
   const full = width === '100%'
+  const bottom = props.placement === 'bottom'
+  const slide = bottom && !suppressOpenMotion
   return (
     <AppModal
       open={open}
       width={width}
       onCancel={onClose}
       getContainer={getContainer}
+      focusTriggerAfterClose={props.focusTriggerAfterClose}
       keyboard={keyboard}
       maskClosable={maskClosable}
       afterOpenChange={afterOpenChange}
@@ -130,10 +133,28 @@ export default function AppPanel({ lockSource = false, sidePanel, standalone, ..
       footer={null}
       panelRef={(node) => node?.setAttribute('aria-labelledby', titleId)}
       rootClassName={['app-panel', open && 'app-panel-open', 'app-panel-dialog', full && 'app-panel-dialog--full', props.rootClassName].filter(Boolean).join(' ')}
-      transitionName={suppressOpenMotion ? '' : undefined}
-      maskTransitionName={suppressOpenMotion ? '' : undefined}
-      style={full ? { maxWidth: '100%', margin: 0, paddingBottom: 0 } : undefined}
-      styles={{ content: { padding: 0, overflow: 'hidden', ...(full ? { borderRadius: 0 } : {}) }, body: { overflow: 'hidden' } }}
+      className={bottom ? 'app-panel-bottom' : undefined}
+      transitionName={slide ? 'app-panel-slide' : suppressOpenMotion ? '' : undefined}
+      maskTransitionName={slide ? 'app-panel-dim' : suppressOpenMotion ? '' : undefined}
+      style={full || bottom ? {
+        maxWidth: '100%',
+        margin: 0,
+        paddingBottom: 0,
+        ...(bottom ? { verticalAlign: 'bottom' } : {}),
+      } : undefined}
+      styles={{
+        content: {
+          padding: 0,
+          overflow: 'hidden',
+          ...(full ? { borderRadius: 0 } : {}),
+          ...(bottom ? { borderRadius: '18px 18px 0 0' } : {}),
+        },
+        body: { overflow: 'hidden' },
+        ...(bottom ? {
+          wrapper: { overflow: 'hidden' },
+          mask: { opacity: 'var(--app-panel-dim, 1)' },
+        } : {}),
+      }}
     >
       <PanelContent {...props} titleId={titleId} />
     </AppModal>

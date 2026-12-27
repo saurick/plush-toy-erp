@@ -1,0 +1,56 @@
+.mobile-bottom-sheet-handle {
+  padding: 9px 54px 12px;
+  text-align: center;
+  line-height: 25px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.mobile-bottom-sheet-handle::before {
+  content: '';
+  display: block;
+  width: 38px;
+  height: 5px;
+  margin: 0 auto 9px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--erp-text-subtle) 65%, var(--erp-surface-bg));
+}
+
+.mobile-bottom-sheet-handle:active {
+  cursor: grabbing;
+}
+
+.mobile-bottom-sheet-handle:active::before {
+  background: var(--erp-text-muted);
+}
+
+.mobile-bottom-sheet-close {
+  position: absolute;
+  inset-inline-end: 8px;
+  top: 14px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-body);
+}
+
+.mobile-bottom-sheet-close > .anticon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--erp-page-bg);
+}
+
+.mobile-bottom-sheet-close:focus-visible {
+  outline: 2px solid var(--erp-control-focus-border);
+  outline-offset: 2px;
+}

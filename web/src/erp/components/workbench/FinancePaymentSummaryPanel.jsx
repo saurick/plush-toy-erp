@@ -17,6 +17,7 @@ import {
   numeric20Scale6AggregateUnits,
 } from '../../utils/numeric20Scale6.mjs'
 import {
+  postedPaymentRows,
   readPaymentSummaryPeriod,
   updateSummarySearch,
 } from '../../utils/workbenchSummary.mjs'
@@ -84,10 +85,11 @@ function usePostedPayments({ dateFrom, dateTo }, refreshRevision, group, page = 
     listFinancePayments(request.params, { signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted) return
-        if (!Array.isArray(direction ? data?.payments : data?.totals)) {
+        if (direction && (!Array.isArray(data?.payments) || data.payments.some((item) =>
+          item.currency !== currency || item.direction !== direction || item.status !== FinancePaymentStatus.POSTED || numeric20Scale6AggregateUnits(item.amount) === null))) {
           throw new Error('收付款查询结果不完整')
         }
-        setResponse({ request, data })
+        setResponse({ request, data: direction ? data : { rows: postedPaymentRows(data) } })
       })
       .catch((cause) => {
         if (!controller.signal.aborted) {
@@ -95,7 +97,7 @@ function usePostedPayments({ dateFrom, dateTo }, refreshRevision, group, page = 
         }
       })
     return () => controller.abort()
-  }, [request, direction])
+  }, [request, direction, currency])
   const current = response?.request === request ? response : null
   return {
     data: current?.data,
@@ -158,18 +160,7 @@ function PaymentPeriodTotals({ range, scope, refreshRevision, onShowAll }) {
     range,
     refreshRevision
   )
-  const rows = useMemo(() => {
-    const byCurrency = new Map()
-    for (const item of data?.totals || []) {
-      if (!byCurrency.has(item.currency)) {
-        byCurrency.set(item.currency, { currency: item.currency })
-      }
-      byCurrency.get(item.currency)[item.direction] = item
-    }
-    return Array.from(byCurrency.values()).sort((a, b) =>
-      a.currency.localeCompare(b.currency)
-    )
-  }, [data])
+  const rows = data?.rows || []
   const columns = applyBusinessColumnSorters([
     { title: '币种', dataIndex: 'currency', showSorterTooltip: sortTooltip },
     ...[
@@ -212,6 +203,14 @@ function PaymentPeriodTotals({ range, scope, refreshRevision, onShowAll }) {
         render: (count) => count ?? 0,
       },
     ]),
+    {
+      title: '收付净额',
+      dataIndex: 'net',
+      align: 'right',
+      showSorterTooltip: sortTooltip,
+      sorter: (left, right) => left.netUnits === right.netUnits ? 0 : left.netUnits > right.netUnits ? 1 : -1,
+      render: (value) => <strong title="同币种已入账收款减付款，负数表示本期净付出">{value}</strong>,
+    },
   ])
   return (
     <>

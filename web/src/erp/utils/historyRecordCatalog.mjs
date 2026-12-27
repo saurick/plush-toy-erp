@@ -1,3 +1,4 @@
+import { BOM_VERSION_LABEL, ORDER_TITLES } from '../config/businessModules.mjs'
 import { PRODUCT_SKU_LABEL } from './referenceSelectOptions.mjs'
 import { businessStatusTone } from './businessStatusTone.mjs'
 import {
@@ -59,16 +60,6 @@ function joinSummary(values = [], { emptyText = '-' } = {}) {
   )
 }
 
-function historyPath(path, params = {}) {
-  const searchParams = new URLSearchParams({ scope: 'history' })
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && String(value).trim()) {
-      searchParams.set(key, String(value))
-    }
-  })
-  return `${path}?${searchParams.toString()}`
-}
-
 function masterRecord(
   source,
   record,
@@ -95,10 +86,6 @@ function masterRecord(
     ], { emptyText }),
     updatedAt: record?.updated_at,
     createdAt: record?.created_at,
-    link: historyPath(source.menuPath, {
-      catalog: source.catalog,
-      keyword: code || name,
-    }),
   }
 }
 
@@ -113,9 +100,6 @@ function sourceOrderRecord(source, record, config, { emptyText } = {}) {
     summary: joinSummary(config.summary(record), { emptyText }),
     updatedAt: record?.updated_at,
     createdAt: record?.created_at,
-    link: historyPath(source.menuPath, source.documentType
-      ? { [config.routeIDKey]: record.id }
-      : { product_id: record.product_id, keyword: record.version }),
   }
 }
 
@@ -177,7 +161,6 @@ export const HISTORY_RECORD_SOURCES = Object.freeze([
     menuPath: '/erp/master/products',
     responseKey: 'products',
     readPermissions: [PermissionCode.PRODUCT_READ],
-    catalog: 'products',
   }),
   masterSource({
     key: 'product_skus',
@@ -187,7 +170,6 @@ export const HISTORY_RECORD_SOURCES = Object.freeze([
     menuPath: '/erp/master/products',
     responseKey: 'product_skus',
     readPermissions: [PermissionCode.PRODUCT_SKU_READ],
-    catalog: 'product_skus',
     recordConfig: { codeKey: 'sku_code', nameKey: 'sku_name' },
   }),
   masterSource({
@@ -204,7 +186,7 @@ export const HISTORY_RECORD_SOURCES = Object.freeze([
     primaryLabel: '销售订单号',
     secondaryLabel: '客户',
     documentType: 'sales_order',
-    label: '销售订单',
+    label: ORDER_TITLES.sales_order,
     menuPath: '/erp/sales/project-orders/sales-orders',
     responseKey: 'sales_orders',
     readPermissions: [PermissionCode.SALES_ORDER_READ],
@@ -212,7 +194,6 @@ export const HISTORY_RECORD_SOURCES = Object.freeze([
     historyStatusOptions: orderHistoryStates(SalesOrderStatus.CLOSED, SalesOrderStatus.CANCELED, SALES_ORDER_STATUS_LABELS),
     recordConfig: {
       numberKey: 'order_no',
-      routeIDKey: 'sales_order_id',
       secondary: (record) =>
         snapshotName(record?.customer_snapshot) || record?.customer_name,
       summary: (record) => [record?.customer_order_no, record?.sales_owner, record?.settlement_reason, record?.note],
@@ -223,7 +204,7 @@ export const HISTORY_RECORD_SOURCES = Object.freeze([
     primaryLabel: '采购订单号',
     secondaryLabel: '供应商',
     documentType: 'purchase_order',
-    label: '采购订单',
+    label: ORDER_TITLES.purchase_order,
     menuPath: '/erp/purchase/accessories',
     responseKey: 'purchase_orders',
     readPermissions: [PermissionCode.PURCHASE_ORDER_READ],
@@ -231,7 +212,6 @@ export const HISTORY_RECORD_SOURCES = Object.freeze([
     historyStatusOptions: orderHistoryStates(PurchaseOrderStatus.CLOSED, PurchaseOrderStatus.CANCELED, PURCHASE_ORDER_STATUS_LABELS),
     recordConfig: {
       numberKey: 'purchase_order_no',
-      routeIDKey: 'purchase_order_id',
       secondary: (record) =>
         snapshotName(record?.supplier_snapshot),
       summary: (record) => [record?.supplier_purchase_order_no, record?.settlement_reason, record?.note],
@@ -250,7 +230,6 @@ export const HISTORY_RECORD_SOURCES = Object.freeze([
     historyStatusOptions: orderHistoryStates(OutsourcingOrderStatus.CLOSED, OutsourcingOrderStatus.CANCELED, OUTSOURCING_ORDER_STATUS_LABELS),
     recordConfig: {
       numberKey: 'outsourcing_order_no',
-      routeIDKey: 'outsourcing_order_id',
       secondary: (record) => snapshotName(record?.supplier_snapshot),
       summary: (record) => [record?.source_order_no, record?.settlement_reason, record?.note],
     },
@@ -260,7 +239,7 @@ export const HISTORY_RECORD_SOURCES = Object.freeze([
     primaryLabel: '生产订单号',
     secondaryLabel: '备注',
     documentType: 'production_order',
-    label: '生产订单',
+    label: ORDER_TITLES.production_order,
     menuPath: '/erp/production/orders',
     responseKey: 'production_orders',
     readPermissions: [PermissionCode.PMC_PLAN_READ, PermissionCode.PRODUCTION_WIP_READ],
@@ -272,17 +251,16 @@ export const HISTORY_RECORD_SOURCES = Object.freeze([
     }),
     recordConfig: {
       numberKey: 'order_no',
-      routeIDKey: 'production_order_id',
       secondary: (record) => record?.note,
       summary: (record) => [record?.close_reason, record?.cancel_reason],
     },
   }),
   orderSource({
     key: 'bom_versions',
-    primaryLabel: 'BOM 版本号',
+    primaryLabel: `${BOM_VERSION_LABEL}号`,
     secondaryLabel: '来源订单号',
     statusCounts: false,
-    label: 'BOM 版本',
+    label: BOM_VERSION_LABEL,
     menuPath: '/erp/purchase/material-bom',
     responseKey: 'bom_versions',
     readPermissions: [PermissionCode.BOM_READ],

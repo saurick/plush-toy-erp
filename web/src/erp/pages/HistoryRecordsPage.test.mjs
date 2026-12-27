@@ -14,13 +14,13 @@ test('历史记录中心按菜单与读取权限选择真实来源并固定只�
   assert.match(source, /buildHistoryListParams/u)
 })
 
-test('历史记录中心只提供详情与所属模块跳转，不提供跨对象写动作', () => {
+test('历史记录中心在当前页查看详情与状态，不提供跨对象写动作', () => {
   assert.match(source, /<RecordDetailLayout/u)
   assert.match(source, /useDocumentStatusHistory/u)
   assert.doesNotMatch(source, /history-view-detail|查看详情/u)
   assert.match(source, /history-view-status/u)
   assert.match(source, /open=\{!preview\.wide && Boolean\(detailRecord\)\}/u)
-  assert.match(source, /前往所属模块/u)
+  assert.doesNotMatch(source, /前往所属模块|useNavigate|navigate\(/u)
   assert.doesNotMatch(source, /archive[A-Z]|restore[A-Z]|delete[A-Z]/u)
   assert.doesNotMatch(source, /一键归档|一键恢复|移入回收站/u)
 })

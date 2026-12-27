@@ -9,6 +9,82 @@ export { DEV_DOCS_ROUTE } from './devRoutes.mjs'
 
 export const DEV_DOCS_HOME_PATH = 'docs/README.md'
 
+const maintenance = { authored: '人工维护', mixed: '混合维护', generated: '自动生成' }
+const results = {
+  blocked: '需修正',
+  review: '待复核',
+  unverified: '缺少依据',
+  unchanged: '关联未变',
+  unbound: '无代码比对项',
+  verified: '生成内容一致',
+}
+
+export function documentSyncOptions(items) {
+  return Object.entries({ ...results, ...maintenance }).map(([value, label]) => ({
+    value,
+    label,
+    count: items.filter((item) => matchesDocumentSync(item, value)).length,
+  }))
+}
+
+export function matchesDocumentSync(item, value) {
+  return !item.bookmarks && (item.sync?.state === value || item.sync?.kind === value)
+}
+
+// 规范身份与实现比对分开判断，任何已登记的比对结果都要保留。
+function isFormalSource(path) {
+  return path === 'AGENTS.md' || path === DEV_DOCS_HOME_PATH || path === 'docs/文档清单.md' ||
+    /^docs\/(?:architecture|design|engineering)\/README\.md$/u.test(path) ||
+    /^docs\/(?:architecture|design|engineering)\/(?:.*\/)?[^/]*(?:规范|合同|约定|策略|治理|架构决策|边界|边界评审)\.md$/u.test(path) ||
+    /^\.agents\/skills\/[^/]+\/SKILL\.md$/u.test(path)
+}
+
+export function documentSyncSummary(sync, path = '') {
+  if (!sync) return null
+  const { kind, state, reason, heading, anchor } = sync
+  const formal = kind === 'authored' && isFormalSource(path)
+  if (kind === 'authored' && state === 'unbound') {
+    return {
+      label: formal ? '正式规范真源' : '人工维护文档',
+      description: formal
+        ? '项目按此规范或目录核对实现与引用。标签标明文档职责，具体校验结果请查对应门禁。'
+        : '正文由作者维护，没有关联代码可供自动比对。',
+      issue: false,
+    }
+  }
+  const issue = state === 'blocked' || state === 'review'
+  const basis = {
+    chapter: '已登记的章节缺失或不唯一，请核对章节和引用。',
+    reference: '关联的实现已无法定位，请恢复来源或更正关联。',
+    link: '引用的文档或章节已失效，请修正正文链接。',
+    markers: '生成区标记不完整，请从正式来源重新生成。',
+    output: '同一来源生成的正文被改动，请重新生成并检查差异。',
+    failed: '生成检查未通过，请查看检查结果并核对生成来源。',
+    changing: '检查时正文发生变化，请重新加载核对。',
+    manual: state === 'verified' ? '已与共享帮助逐字比对。具体办理资格仍按业务规则核对。' : '手册与共享帮助不一致，请重新生成业务手册。',
+    author: '未登记内容比对依据。可检查文档引用，正文含义仍需人工核对。',
+    changed: heading ? `“${heading}”或其关联来源发生变化，请核对本节说明与实际行为。` : '关联实现发生变化，请复核受影响的说明。',
+    new: '首次发现关联实现，请核对说明并记录比对基准。',
+    removed: '此前关联的来源已全部移除，请确认说明是否仍然适用。',
+    baseline: heading ? `仅“${heading}”及关联来源与比对基准一致，其他章节仍需人工核对。` : '关联实现与比对基准一致，未检查人工解释的业务含义。',
+  }
+  const target = reason === 'api' ? '接口字段与报文' : '数据字典'
+  let description = basis[reason]
+  if (kind === 'generated' && reason === 'changed') {
+    description = '手册与共享帮助一致，但办理页面已有变动。请复核受影响的操作说明。'
+  }
+  if (reason === 'api' || reason === 'dictionary') {
+    if (state === 'verified') {
+      description = reason === 'api'
+        ? '接口生成内容与核对时一致，人工解释需单独复核。'
+        : '生成内容与核对时一致，实际数据库结构需按环境核实。'
+    } else {
+      description = `${state === 'review' ? '核对后来源或输出有变' : '没有同版核对结果'}，请重新核对${target}。`
+    }
+  }
+  return { kind: formal ? '正式规范真源' : maintenance[kind], label: results[state], description, issue, anchor, heading }
+}
+
 export const PINNED_DEV_DOC_PATHS = Object.freeze([
   DEV_DOCS_HOME_PATH,
   'README.md',
@@ -212,6 +288,7 @@ export function buildDevDocsItems(markdownModules = {}) {
       core: isCoreWorkbenchDocumentPath(path),
       defaultPinned: PINNED_DEV_DOC_PATHS.includes(path),
       bookmarks: moduleValue?.bookmarks || null,
+      sync: moduleValue?.sync ?? null,
       source,
       loadSource,
     })

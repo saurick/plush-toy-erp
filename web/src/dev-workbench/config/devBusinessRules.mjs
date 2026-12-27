@@ -7,7 +7,7 @@ import {
 } from '../../../../scripts/qa/lib/business-rule-catalog.mjs'
 import { validateBusinessConsistencyEvidence } from '../../../../scripts/qa/lib/business-consistency-evidence.mjs'
 
-export { BUSINESS_RULES, BUSINESS_RULE_CATEGORIES, BUSINESS_RULE_DIAGRAMS }
+export { BUSINESS_RULES, BUSINESS_RULE_CATEGORIES, BUSINESS_RULE_DIAGRAMS, businessTestKey }
 export const BUSINESS_RULE_GATE_LABELS = Object.freeze({
   server: 'Go 后端单元与合同',
   web: 'Node.js 前端回归',

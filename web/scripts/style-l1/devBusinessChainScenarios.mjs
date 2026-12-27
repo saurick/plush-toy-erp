@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
+import { verifyReadingDivider } from './splitDividerAssertions.mjs'
 import { assertBusinessMermaidGraph, assertHighlightedEdge, readEdgeLabelPaint } from './mermaidGraphAssertions.mjs'
 import { DEV_FLOW_STATE_CATALOG as graphCatalog } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
 import { assertFulfillmentChainClickTargets, assertFulfillmentChainGeometry, assertFulfillmentViewer, assertFulfillmentDetailGeometry, openFulfillmentExceptionDirectory } from './fulfillmentChainAssertions.mjs'
@@ -119,6 +120,9 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
               await expect(reader).toContainText('启用、停用')
             }
           }
+          if (flow.transitions.length || flow.actionRules.length) {
+            await reader.getByRole('tab', { name: '状态对照', exact: true }).click()
+          }
           for (const definition of [flow, ...flow.dimensions]) {
             const name = definition === flow ? '状态对照' : definition.label
             const definitions = reader.getByRole('table', { name, exact: true })
@@ -208,6 +212,10 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await expect(page.getByRole('button', { name: '关联审批', exact: true })).toHaveCount(0)
         await expect(graph.locator('[data-graph-node="APPROVED"]')).toContainText('按供应商生成采购单')
         await expect(graph.locator('[data-graph-node="REJECTED"]')).toContainText('工程修改后重提')
+        const legend = graph.locator('[aria-label="画布图例"]')
+        await expect(graph.getByRole('button', { name: '隐藏图例', exact: true })).toHaveAttribute('aria-pressed', 'true')
+        await expect(legend).toBeVisible()
+        await expect(legend.locator('[data-line-kind][aria-pressed="true"]')).toHaveCount(0)
         await expect(graph.locator('[data-line-kind="exception"]')).toContainText('退回或异常 2')
         const notation = graph.getByRole('button', { name: '查看图形规范', exact: true })
         await expect(notation).toHaveText('UML 状态机（参考）')
@@ -232,6 +240,9 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await graph.locator('[data-line-kind="exception"]').click()
         await expect(graph.locator('path[data-graph-wire][data-connection-focus="lit"]')).toHaveCount(2)
         await graph.getByRole('button', { name: '清除', exact: true }).click()
+        await graph.getByRole('button', { name: '隐藏图例', exact: true }).click()
+        await expect(legend).toBeHidden()
+        await expect(graph.getByRole('button', { name: '显示图例', exact: true })).toHaveAttribute('aria-pressed', 'false')
         await expect(reader).toContainText('库存与在途不自动抵扣')
         const help = reader.getByRole('button', { name: '查看工程用料审批说明', exact: true })
         await help.click()
@@ -246,7 +257,20 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await expect(codes).toHaveText(materials.transitions.flatMap((item) => item.permission))
         await showCodes.uncheck()
         await expect(codes.first()).toBeHidden()
-        assert.deepEqual(await table.getByRole('columnheader').allTextContents(), ['起始状态', '动作', '目标状态', '前置条件', '办理权限'])
+        const headers = table.getByRole('columnheader')
+        const grip = reader.getByRole('slider', { name: '调整表格宽度', exact: true })
+        await expect(headers).toHaveText(['动作与去向', '前置条件与办理权限'])
+        await expect(rows.first()).toContainText('待老板审核')
+        await expect(rows.first()).toContainText('待财务审核')
+        await expect(rows.last()).toContainText('财务填写退回原因')
+        await expect(rows.last()).toContainText('审核批准工程采购')
+        await grip.press('End')
+        await expect(headers).toHaveText(['起始状态', '动作', '目标状态', '前置条件', '办理权限'])
+        await expect(graph.locator('.erp-markdown-mermaid')).toHaveAttribute('data-mermaid-direction', 'TB')
+        await grip.press('Enter')
+        await expect(headers).toHaveText(['动作与去向', '前置条件与办理权限'])
+        await expect(graph.locator('.erp-markdown-mermaid')).toHaveAttribute('data-mermaid-direction', 'LR')
+        await assertBusinessMermaidGraph(graph)
         const geometry = await reader.evaluate((element) => {
           const bounds = (selector) => element.querySelector(selector).getBoundingClientRect().toJSON()
           const section = element.querySelector('.erp-dev-flow-state-rule')
@@ -262,14 +286,23 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
             table: bounds('table'),
           }
         })
-        assert(Math.abs(geometry.graph.width - geometry.table.width) <= 2, '转换图与规则表占满同一正文列')
         assert(Math.abs(geometry.section.width - geometry.reader.width) <= 2, '状态规则区占满阅读栏')
-        for (const box of [geometry.graph, geometry.table]) {
-          assert(Math.abs(box.left - geometry.contentLeft) <= 1 && Math.abs(box.right - geometry.contentRight) <= 1,
-            '转换图和规则表分别对齐正文左右边缘')
-        }
+        assert(Math.abs(geometry.graph.left - geometry.contentLeft) <= 2, '图对齐正文左缘')
+        assert(Math.abs(geometry.table.right - geometry.contentRight) <= 2, '表对齐正文右缘')
+        assert(geometry.graph.right < geometry.table.left && geometry.table.top < geometry.graph.bottom,
+          '状态图和条件表首屏并排，不允许在图下重复铺表')
         assert(geometry.drawing.width > 700, '图内主路径和两条退回边有足够空间')
-        assert(geometry.graph.bottom <= geometry.table.top && geometry.table.top < 1080, '1920px 首屏先见完整画布再见转换表')
+        assert(geometry.table.bottom < 1080, '首屏显示全部四条转换')
+        await verifyReadingDivider(page, '调整表格宽度', { right: true })
+        await reader.getByRole('button', { name: '收起表格' }).click()
+        await expect(table).toBeHidden()
+        await expect.poll(() => graph.evaluate((el) => el.clientWidth)).toBeGreaterThan(geometry.graph.width)
+        await page.reload()
+        await expect(reader.getByRole('button', { name: '展开表格' })).toBeVisible()
+        await expect(table).toBeHidden()
+        await reader.getByRole('button', { name: '展开表格' }).click()
+        await expect(table).toBeVisible()
+        await assertBusinessMermaidGraph(graph)
         await writeFile(path.join(outputDir, 'business-rules-geometry-1920.json'), JSON.stringify(geometry, null, 2))
         await page.screenshot({ path: path.join(outputDir, 'business-rules-engineering-unfiltered-4k.png') })
 
@@ -356,6 +389,7 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await reader.getByRole('button', { name: '恢复全部', exact: true }).click()
         await expect(rows).toHaveCount(4)
         await expect.poll(() => readEdgeLabelPaint(edge)).toEqual(originalPaint)
+        await reader.getByRole('tab', { name: '状态对照', exact: true }).click()
         const meanings = reader.getByRole('table', { name: '状态对照', exact: true })
         await expect(meanings).toBeVisible()
         const finance = meanings.locator('[data-state-meaning="BOSS_APPROVED"]')
@@ -400,6 +434,15 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
         await page.screenshot({ path: path.join(outputDir, 'mermaid-state-rules-4k.png') })
 
         await page.setViewportSize({ width: 390, height: 844 })
+        await expect(grip).toBeHidden()
+        await expect(graph).toBeVisible()
+        await expect(meanings).toBeHidden()
+        await reader.getByRole('button', { name: '查看表格' }).click()
+        await expect(meanings).toBeVisible()
+        await expect(graph).toBeHidden()
+        await finance.click()
+        await reader.getByRole('button', { name: '查看图形' }).click()
+        await expect(graph.locator('[data-graph-node="BOSS_APPROVED"]')).toHaveAttribute('aria-pressed', 'true')
         await assertNoHorizontalOverflow(page, '状态流转窄屏')
         assert((await readingLayout()).toolbarGap <= 12, '窄屏工具栏换行后同样紧接画布')
         await control.click()
@@ -542,12 +585,9 @@ export function createDevBusinessChainScenarios({ assert, assertNoHorizontalOver
       await verifyDiagram(page, panel.locator('[data-business-flow]'))
       await assertFulfillmentChainGeometry(guide.locator('[data-fulfillment-chain]'))
       await assertFulfillmentDetailGeometry(panel)
-      const exploreException = panel.getByRole('link', { name: '在流程探索中查看链路', exact: true })
-      await expect(exploreException).toHaveAttribute('href', '/__dev/flow-explorer?chain=production_exception')
-      await exploreException.click()
-      await expect(page.getByRole('button', { name: '流程范围：生产异常决策与执行' })).toBeVisible()
-      await page.goBack()
-      await expect(exploreException).toBeFocused()
+      const related = panel.locator('[aria-label="关联业务链"]')
+      await expect(related).toContainText('生产异常决策与执行')
+      await expect(related.locator('a,button')).toHaveCount(0)
       await expect(panel.locator('[data-exception-plan="original_rework"]')).toBeVisible()
       await openFulfillmentExceptionDirectory(guide)
       await guide.getByRole('button', { name: /^异常类型：/u }).click()

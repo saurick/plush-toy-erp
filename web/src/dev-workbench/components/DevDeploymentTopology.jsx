@@ -10,6 +10,7 @@ import WorkbenchObject from './WorkbenchObject.jsx'
 import { WorkbenchFacts, WorkbenchSection, WorkbenchSectionHeading } from './WorkbenchPattern.jsx'
 
 const graph = buildBusinessFlowMermaid({
+  notation: DEV_DEPLOYMENT_TOPOLOGY.notation,
   mainLabel: '部署连接',
   direction: 'LR',
   nodes: DEV_DEPLOYMENT_TOPOLOGY.nodes.map(({ id, label, description, shape }) => ({ key: id, label, summary: description, shape })),
@@ -74,7 +75,7 @@ export default function DevDeploymentTopology({
         detail={<WorkbenchFacts layout="rows" items={[{ label: '所选对象', value: definition.label }, facts[item.key], { label: '职责', value: definition.description }]} />}
       >
         <DiagramViewer
-          notation="topology"
+          notation={graph.notation}
           responsive
           graph={graph}
           label="ERP 部署服务与存储拓扑"

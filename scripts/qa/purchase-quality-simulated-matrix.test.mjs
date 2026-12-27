@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFile as execFileWithCallback } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -475,14 +474,10 @@ test("purchase and quality apply refuses an existing deterministic run before wr
 });
 
 test("page-visible generated records use ordinary business values", () => {
-  const source = readFileSync(
-    new URL("./purchase-quality-simulated-matrix.mjs", import.meta.url),
-    "utf8",
-  );
-
-  assert.match(source, /材料供应商/u);
-  assert.doesNotMatch(source, /simulated_only\s*:|【试用】模拟采购供应商/u);
-  assert.doesNotMatch(source, /【手工测试】|甲方员工|测试人员/u);
+  assert.deepEqual(testPlan().names, {
+    supplier: "材料供应商",
+    material: "短毛绒",
+  });
 });
 
 test("receipt-created inspections start submitted, add a real draft, and include both cancellation paths", async () => {
@@ -737,6 +732,24 @@ test("receipt-created inspections start submitted, add a real draft, and include
     adminPassword: TEST_ADMIN_PASSWORD,
     fetchImpl,
   });
+
+  const orders = calls.filter(
+    ({ method }) => method === "save_purchase_order_with_items",
+  );
+  assert.equal(orders.length, 11);
+  for (const { params } of orders) {
+    assert.equal(params.supplier_snapshot.name, "材料供应商");
+    assert.deepEqual(
+      params.items.map((item) => item.material_name_snapshot),
+      ["短毛绒"],
+    );
+  }
+  for (const { params } of calls) {
+    assert.doesNotMatch(
+      JSON.stringify(params),
+      /"simulated_only"\s*:|【试用】模拟采购供应商|【手工测试】|甲方员工|测试人员/u,
+    );
+  }
 
   const methods = calls.map((item) => item.method);
   assert(

@@ -1,7 +1,8 @@
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
-import { WorkbenchSummarySort } from '../../common/consts/statuses.generated.mjs'
+import { FinancePaymentDirection, FinancePaymentStatus, WorkbenchSummarySort } from '../../common/consts/statuses.generated.mjs'
 import { hasActionPermission } from './masterDataOrderView.mjs'
 import { canListEngineeringMaterial } from './engineeringMaterialTask.mjs'
+import { formatNumeric20Scale6Summary, numeric20Scale6AggregateUnits, numeric20Scale6TextFromUnits } from './numeric20Scale6.mjs'
 import { currentBusinessDate } from './businessDate.mjs'
 
 export function getWorkbenchSummaryOptions(profile) {
@@ -63,6 +64,25 @@ export const SALES_SUMMARY_SORT_FIELDS = {
   process_requirement: WorkbenchSummarySort.PROCESS_REQUIREMENT,
   planned_delivery_date: WorkbenchSummarySort.PLANNED_DELIVERY_DATE,
 }
+// 按订单导入模板的顺序对照。仅重排已通过权限与字段策略的列。
+const orderSheetFields = [
+  'order_date', 'customer_name', 'order_no', 'customer_order_no', 'customer_product_no',
+  'product', 'ordered_quantity', 'pre_shipment_sample_quantity', 'production_quantity',
+  'planned_delivery_date', 'unshipped_quantity', 'sales_owner', 'picture', 'order_category',
+  'unit_price', 'designer', 'note', 'process_requirement',
+]
+const sheetTitles = { customer_product_no: '产品编号', planned_delivery_date: '出货日期（计划）', designer: '设计师（当前）' }
+
+export function orderSheetColumns(permittedColumns) {
+  const byField = new Map(permittedColumns.filter((column) => !column.hiddenByEffectiveFieldPolicy)
+    .map((column) => [column.dataIndex, column]))
+  return [...orderSheetFields, 'unit_name', 'currency', 'lifecycle_status'].flatMap((field) => {
+    const column = byField.get(field)
+    if (!column) return []
+    return [{ ...column, title: sheetTitles[field] || column.title }]
+  })
+}
+
 export const MATERIAL_SUMMARY_SORT_FIELDS = {
   order_no: WorkbenchSummarySort.ORDER_NO,
   submitted_at: WorkbenchSummarySort.SUBMITTED_AT,
@@ -82,6 +102,32 @@ export function summaryDate(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().startsWith(value)
     ? value
     : ''
+}
+
+// 汇总接口按币种、收付方向、入账状态各返回一行。只允许同币种做差，保留原币的六位精度。
+export function postedPaymentRows(data) {
+  const { RECEIPT, DISBURSEMENT } = FinancePaymentDirection
+  const groups = new Map()
+  let count = 0
+  if (!Array.isArray(data?.totals)) throw new Error('未收到收付款汇总')
+  for (const item of data.totals) {
+    const units = numeric20Scale6AggregateUnits(item?.amount)
+    if (!item?.currency?.trim() || item.status !== FinancePaymentStatus.POSTED ||
+        ![RECEIPT, DISBURSEMENT].includes(item.direction) || units === null ||
+        !Number.isSafeInteger(item.count) || item.count <= 0) throw new Error('收付款汇总资料不完整')
+    const row = groups.get(item.currency) || { currency: item.currency, netUnits: 0n }
+    if (row[item.direction]) throw new Error('收付款汇总分组重复')
+    row[item.direction] = item
+    row.netUnits += item.direction === RECEIPT ? BigInt(units) : -BigInt(units)
+    count += item.count
+    groups.set(item.currency, row)
+  }
+  if (!Number.isSafeInteger(data.total) || data.total !== count) throw new Error('收付款笔数已变化，请重新读取')
+  return Array.from(groups.values()).sort((a, b) => a.currency.localeCompare(b.currency)).map((row) => {
+    const negative = row.netUnits < 0n
+    const magnitude = numeric20Scale6TextFromUnits(negative ? -row.netUnits : row.netUnits)
+    return { ...row, net: (negative ? '-' : '') + formatNumeric20Scale6Summary(magnitude, 2) }
+  })
 }
 
 export const PAYMENT_SUMMARY_PERIOD_PRESETS = [

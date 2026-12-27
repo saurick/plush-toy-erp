@@ -36,9 +36,16 @@ test('办理事项按本岗具体动作核对，仓库收发和成品确认不�
       { assert.deepEqual(row.keys, [P.OUTSOURCING_MATERIAL_ISSUE_CREATE]) }
     if (row.key.endsWith('_return'))
       { assert.deepEqual(row.keys, [P.OUTSOURCING_RETURN_RECEIPT_CREATE]) }
-    if (row.key.endsWith('_inbound'))
-      { assert.deepEqual(row.keys, [P.WAREHOUSE_INBOUND_CONFIRM]) }
   }
+  const finishedInbound = [P.PRODUCTION_COMPLETION_CREATE, P.WAREHOUSE_INBOUND_CONFIRM]
+  assert.deepEqual(
+    Object.fromEntries(warehouse.filter(({ key }) => key.endsWith('_inbound')).map(({ key, keys }) => [key, keys])),
+    {
+      material_inbound: [P.WAREHOUSE_INBOUND_CONFIRM],
+      finished_goods_inbound: finishedInbound,
+      finished_inbound: finishedInbound,
+    }
+  )
   const finance = roleTasks('finance', []).flatMap((task) => task.keys)
   for (const key of [
     P.FINANCE_RECEIVABLE_CONFIRM,

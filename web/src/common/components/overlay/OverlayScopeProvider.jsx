@@ -6,11 +6,13 @@ import ScopedOverlayDialog from './ScopedOverlayDialog.jsx'
 import { createCenteredModalApi } from '../../utils/antdApp.js'
 import './overlay-scope.css'
 
-export default function OverlayScopeProvider({ enabled, visible, portalScoped = false, portalContainer, inlinePopups = false, containerRef, layoutKey, scopeKey, onInteract, onGuardChange, children }) {
+export default function OverlayScopeProvider({ enabled: paneEnabled, visible, portalScoped = false, portalContainer, embedded = false, inlinePopups = false, containerRef, layoutKey, scopeKey, onInteract, onGuardChange, children }) {
+  const enabled = embedded || paneEnabled
   const parent = useContext(ConfigProvider.ConfigContext)
   const inheritedPopup = parent.getPopupContainer
   const [host] = useState(() => document.createElement('div'))
   const [chromeHost] = useState(() => document.createElement('div'))
+  const mount = useRef(null)
   const latest = useRef(null)
   latest.current = { enabled, visible, portalScoped, onInteract, onGuardChange }
   const [nativeModal, holder] = Modal.useModal()
@@ -64,7 +66,7 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
     host.className = 'app-overlay-scope'
     chromeHost.className = 'app-overlay-chrome'
     // 工作区收起控件独立于栏背景和浮层栈的隔离，不解除业务内容的 inert。
-    const parentContainer = portalContainer ?? document.body
+    const parentContainer = embedded ? mount.current : portalContainer ?? document.body
     parentContainer.append(host, chromeHost)
     const interact = () => latest.current.onInteract?.()
     host.addEventListener('pointerdown', interact)
@@ -79,7 +81,7 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
       host.remove()
       chromeHost.remove()
     }
-  }, [host, chromeHost, portalContainer])
+  }, [host, chromeHost, portalContainer, embedded])
   useLayoutEffect(() => {
     const pane = containerRef.current
     const setGeometry = (name, value, includePane = true) => {
@@ -92,7 +94,8 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
     }
     host.hidden = !visible
     chromeHost.hidden = !enabled || !visible
-    if (!enabled || !visible) {
+    // 内嵌弹层和背景是同级节点，随所在内容区一起滚动、裁切，不再按视口坐标定位。
+    if (!enabled || !visible || embedded) {
       for (const name of ['left', 'top', 'width', 'height']) setGeometry(name)
       host.style.removeProperty('--app-overlay-chrome-height')
       return undefined
@@ -157,7 +160,7 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
       host.style.removeProperty('--app-overlay-chrome-height')
       for (const name of ['left', 'top', 'width', 'height']) setGeometry(name)
     }
-  }, [containerRef, host, chromeHost, enabled, visible])
+  }, [containerRef, host, chromeHost, enabled, visible, embedded])
   useLayoutEffect(() => { measureGeometry.current?.() }, [layoutKey])
   const modal = useMemo(() => createCenteredModalApi(Object.fromEntries([
     ...['confirm', 'info', 'success', 'warning', 'error'].map((method) => [method, (config = {}) => {
@@ -204,6 +207,7 @@ export default function OverlayScopeProvider({ enabled, visible, portalScoped = 
     <OverlayScopeContext.Provider value={value}>
       <ConfigProvider getPopupContainer={getPopupContainer} modal={modalConfig}>
         {children}
+        {embedded && <div ref={mount} className="app-overlay-mount" />}
         {holder}
       </ConfigProvider>
     </OverlayScopeContext.Provider>

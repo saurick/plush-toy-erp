@@ -21,7 +21,7 @@ export function createBusinessTabResponseScenarios({ customerRuntimeEffectiveSes
         await target.click()
         const confirm = page.getByRole('dialog', { name: '放弃未保存的修改？', exact: true })
         await confirm.waitFor()
-        assert.equal((await strip.locator('[role="tab"][aria-selected="true"]').innerText()).trim(), '生产订单', '未确认离开前不提前切换高亮')
+        assert.equal((await strip.locator('[role="tab"][aria-selected="true"]').innerText()).trim(), '生产订单（MO）', '未确认离开前不提前切换高亮')
         assert.equal(new URL(page.url()).pathname, '/erp/production/orders')
         assert.equal(await page.locator('.erp-business-switch-content[aria-busy="true"]').count(), 0)
         await confirm.getByRole('button', { name: '继续编辑', exact: true }).click()
@@ -106,9 +106,9 @@ export function createBusinessTabResponseScenarios({ customerRuntimeEffectiveSes
         try {
           const strip = page.locator('.erp-business-module-tabs')
           const loading = page.waitForRequest('**/src/erp/pages/ProductionOrdersPage.jsx*', { timeout: 10000 })
-          await strip.getByRole('tab', { name: '生产订单', exact: true }).click()
+          await strip.getByRole('tab', { name: '生产订单（MO）', exact: true }).click()
           await loading
-          assert.equal(await strip.getByRole('tab', { name: '生产订单', exact: true }).getAttribute('aria-selected'), 'true')
+          assert.equal(await strip.getByRole('tab', { name: '生产订单（MO）', exact: true }).getAttribute('aria-selected'), 'true')
           await strip.getByRole('tab', { name: '异常处理', exact: true }).click()
           await page.waitForURL('**/erp/production/exceptions')
           await page.locator('.erp-business-switch-content[aria-busy="true"]').waitFor({ state: 'hidden' })

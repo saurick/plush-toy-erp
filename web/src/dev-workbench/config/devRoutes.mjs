@@ -57,11 +57,12 @@ export function devFlowExplorerChainURL(chainKey, nodeKey) {
   return `${DEV_FLOW_EXPLORER_ROUTE}?${params}`
 }
 
-export function devFlowExplorerLibraryURL({ chain, node, q, page } = {}) {
+export function devFlowExplorerLibraryURL({ chain, node, q, page, type } = {}) {
   const params = new URLSearchParams({ library: 'all' })
   if (chain && chain !== 'all') params.set('chain', chain)
   if (node) params.set('node', node)
   if (q) params.set('q', q)
+  if (type) params.set('type', type)
   if (page > 1) params.set('page', page)
   return `${DEV_FLOW_EXPLORER_ROUTE}?${params}`
 }

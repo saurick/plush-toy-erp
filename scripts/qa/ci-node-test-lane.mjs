@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -366,6 +366,39 @@ export function aggregateCiNodeTestLanes({
   return aggregate;
 }
 
+// Ignored output is invisible to git status. Check the runner's own result
+// directories before sealing the receipt, without following links or pruning.
+export function assertNodeLaneOutputClean(root) {
+  const output = path.join(root, "output");
+  if (!lstatSync(output, { throwIfNoEntry: false })) return;
+  if (!lstatSync(output).isDirectory()) throw new Error("invalid CI output root");
+  const pending = [];
+  for (const group of ["qa", "ops", "playwright", "style-l1"]) {
+    const dir = path.join(output, group);
+    const entry = lstatSync(dir, { throwIfNoEntry: false });
+    if (!entry) continue;
+    if (!entry.isDirectory()) throw new Error("invalid CI output group");
+    pending.push(dir);
+  }
+  while (pending.length) {
+    const current = pending.pop();
+    const entries = readdirSync(current, { withFileTypes: true });
+    const names = new Map(entries.map((entry) => [entry.name, entry]));
+    if (
+      names.has(".git") ||
+      names.has("node_modules") ||
+      (names.has("go.mod") && (names.get("cmd")?.isDirectory() || names.get("internal")?.isDirectory())) ||
+      (names.has("package.json") && names.get("src")?.isDirectory())
+    ) {
+      const group = path.relative(output, current).split(path.sep)[0];
+      throw new Error(`Node test lane left a checkout or dependencies in output/${group}`);
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) pending.push(path.join(current, entry.name));
+    }
+  }
+}
+
 export function runCiNodeTestLane({
   lane,
   root = path.resolve(import.meta.dirname, "../.."),
@@ -469,6 +502,12 @@ export function runCiNodeTestLane({
     runCiReceiptGit(root, ["status", "--porcelain=v1", "--untracked-files=all"])
   ) {
     failure = new Error("Node test lane changed the exact-SHA checkout");
+  }
+  try {
+    assertNodeLaneOutputClean(root);
+  } catch (error) {
+    process.stderr.write("[ci-node-test-lane] output cleanup check failed\n");
+    failure ??= error;
   }
   const finishedAt = new Date().toISOString();
   const receipt = {

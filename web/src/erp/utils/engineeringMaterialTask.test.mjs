@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   engineeringMaterialTaskEntryPath,
+  engineeringMaterialStatusLabel,
   canReadEngineeringMaterial,
   canListEngineeringMaterial,
   canProcessEngineeringMaterialTask,
@@ -15,6 +16,12 @@ import {
   isWorkflowApprovalTask,
 } from './workflowTaskActionContract.mjs'
 import { canViewWorkflowApprovalInbox } from './workflowApprovalInbox.mjs'
+
+test('工程用料的岗位状态兼顾预览、已知状态和未识别的回执', () => {
+  assert.equal(engineeringMaterialStatusLabel('PREVIEW'), '待资料齐全')
+  assert.equal(engineeringMaterialStatusLabel('APPROVED'), '已批准采购')
+  for (const value of [undefined, 'future_state', 'constructor', ['APPROVED']]) assert.equal(engineeringMaterialStatusLabel(value), '状态待确认')
+})
 
 function fixture(stage = 'boss') {
   const group =

@@ -39,6 +39,7 @@ const EXECUTION_LOCK_PURPOSES = new Set([
   "database-operation",
   "workspace-runtime-restart",
   "workspace-runtime-stop",
+  "workspace-runtime-rotation",
 ]);
 const TRANSITIONS = Object.freeze({
   preparing: new Set([

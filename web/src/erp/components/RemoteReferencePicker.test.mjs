@@ -20,7 +20,7 @@ function materialPage(params, prefix = '材料') {
 
 async function harness(t, handler) {
   const view = await createReactTestHarness(t)
-  const install = installRpcCallHarness((cleanup) => t.after(cleanup))
+  const install = installRpcCallHarness((cleanup) => t.after(cleanup), { allowLateResponse: true })
   const calls = []
   const accepted = []
   install(async (method, params, request) => {

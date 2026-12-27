@@ -149,7 +149,21 @@
 .workflow-task-info-facts time { color: var(--task-deadline-color, inherit); }
 .workflow-task-info-step { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 6px; white-space: nowrap; }
 .workflow-task-info-step .workflow-task-current__step-number { width: 20px; height: 20px; border-width: 1px; }
-.workflow-task-info-cause { display: grid; gap: 7px; margin-top: 14px; border: 1px solid color-mix(in srgb, var(--erp-visual-danger-text) 25%, var(--erp-border)); border-radius: 9px; padding: 13px; background: color-mix(in srgb, var(--erp-visual-danger-text) 8%, var(--erp-surface-bg)); color: var(--erp-visual-danger-text); }
+.workflow-task-info-cause {
+  display: grid;
+  gap: 6px;
+  margin-block-start: 8px;
+  color: var(--erp-text);
+  overflow-wrap: anywhere;
+}
+
+.workflow-task-info-cause[data-blocked] {
+  border: 1px solid color-mix(in srgb, var(--erp-visual-danger-text) 25%, var(--erp-border));
+  border-radius: 8px;
+  padding: 10px;
+  background: color-mix(in srgb, var(--erp-visual-danger-text) 8%, var(--erp-surface-bg));
+  color: var(--erp-visual-danger-text);
+}
 .workflow-task-info-cause p:first-child { display: flex; align-items: flex-start; gap: 7px; }
 .workflow-task-current--facts .workflow-task-current__guidance { margin-top: 10px; }
 

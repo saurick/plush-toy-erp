@@ -686,7 +686,7 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
             ) || []
           ).filter((button) => /查看/.test(button.textContent || '')).length,
           hasChainContent: Boolean(drawerElement?.querySelector(
-            '[aria-label="任务处理链"] :is(.workflow-task-progress, .workflow-task-progress-tree)'
+            '[aria-label="任务处理链"] .workflow-task-progress:not([hidden])'
           )),
           visibleChains: Array.from(
             drawerElement?.querySelectorAll('[aria-label="任务处理链"]') || []

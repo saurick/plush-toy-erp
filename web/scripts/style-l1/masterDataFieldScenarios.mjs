@@ -183,7 +183,7 @@ export function createMasterDataFieldScenarios(deps) {
             '.erp-business-form-page:not([hidden]), .erp-business-action-modal--form.ant-modal:visible'
           )
           .last()
-        await expectText(page, '新建 BOM 草稿')
+        await expectText(page, '新建物料清单（BOM）草稿')
         await modal.getByLabel('制表人', { exact: true }).waitFor()
         await modal.getByLabel('审核人', { exact: true }).waitFor()
         const labelMetrics = await modal.evaluate((node) => {
@@ -349,7 +349,7 @@ export function createMasterDataFieldScenarios(deps) {
           mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           buffer: await readFile(await file.path()),
         })
-        const preview = page.getByRole('dialog', { name: '从 Excel 新建 BOM', exact: true })
+        const preview = page.getByRole('dialog', { name: '从 Excel 新建物料清单（BOM）', exact: true })
         await expectLocator(preview).toContainText('前片')
         await expectLocator(preview).toContainText('后片')
         await expectLocator(preview).toContainText('44.1')
@@ -396,7 +396,7 @@ export function createMasterDataFieldScenarios(deps) {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           buffer: createBOMImportWorkbookFixture(),
         })
-        const preview = page.getByRole('dialog', { name: '从 Excel 新建 BOM', exact: true })
+        const preview = page.getByRole('dialog', { name: '从 Excel 新建物料清单（BOM）', exact: true })
         await preview.waitFor({ state: 'visible' })
         assert.equal(rpcMutations.length, 0, '文件预览不得写入业务数据')
         await preview.getByRole('button', { name: '带入编辑', exact: true }).click()
@@ -647,7 +647,7 @@ export function createMasterDataFieldScenarios(deps) {
         await page.getByRole('row').filter({ hasText: 'BOM-STYLE-DRAFT' }).getByRole('checkbox').check()
         await page.locator('button[data-business-action-key="edit"]').click()
         const editor = page.locator('.erp-business-form-page:not([hidden])')
-        await editor.getByRole('heading', { name: '编辑 BOM 草稿 · 未生效', exact: true }).waitFor()
+        await editor.getByRole('heading', { name: '编辑物料清单（BOM）草稿 · 未生效', exact: true }).waitFor()
         assert.equal(await isBOMVersionReadOnly(editor), true)
         await editor.getByLabel('订单数量', { exact: true }).fill('50')
         await editor.getByLabel('来源订单号', { exact: true }).fill('KEEP-ORDER-50')
@@ -728,7 +728,7 @@ export function createMasterDataFieldScenarios(deps) {
         await page.getByRole('row').filter({ hasText: 'BOM-STYLE-DRAFT' }).getByRole('checkbox').uncheck()
         await page.getByRole('row').filter({ hasText: 'BOM-STYLE-L1' }).getByRole('checkbox').check()
         await page.locator('button[data-business-action-key="view"]').click()
-        await editor.getByRole('heading', { name: '查看 BOM 版本 · 已启用 · 只读', exact: true }).waitFor()
+        await editor.getByRole('heading', { name: '查看物料清单（BOM）版本 · 已启用 · 只读', exact: true }).waitFor()
         assert.equal(await editor.getByRole('button', { name: '从 Excel 导入', exact: true }).count(), 0)
         await assertNoHorizontalOverflow(page, 'bom-xlsx-import-editor-desktop')
       },
@@ -769,7 +769,7 @@ export function createMasterDataFieldScenarios(deps) {
         await page.getByRole('button', { name: '更多新建方式', exact: true }).click()
         const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: /从 Excel 新建/u }).click()])
         await chooser.setFiles({ name: '高精度示例.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: createBOMImportWorkbookFixture({ highPrecision: true }) })
-        const preview = page.getByRole('dialog', { name: '从 Excel 新建 BOM', exact: true })
+        const preview = page.getByRole('dialog', { name: '从 Excel 新建物料清单（BOM）', exact: true })
         await preview.getByRole('columnheader', { name: '总用量 含损耗10%', exact: true }).waitFor()
         assert.equal(await preview.getByRole('columnheader', { name: '损耗 %', exact: true }).count(), 0)
         await preview.getByText('0.012', { exact: true }).waitFor()
@@ -814,7 +814,7 @@ export function createMasterDataFieldScenarios(deps) {
         await writeFile(path.join(outputDir, 'bom-source-precision-save.json'), JSON.stringify(params, null, 2))
         await page.getByRole('row').filter({ hasText: 'V1' }).getByRole('checkbox').check()
         await page.locator('button[data-business-action-key="view"]').click()
-        await editor.getByRole('heading', { name: /^查看 BOM 版本.*只读$/u }).waitFor()
+        await editor.getByRole('heading', { name: /^查看物料清单（BOM）版本.*只读$/u }).waitFor()
         assert.equal(await editor.getByRole('button', { name: '保存草稿', exact: true }).count(), 0)
         assert.equal(await editor.getByLabel('单位用量 1', { exact: true }).inputValue(), '0.012', '只读沿用原表显示格式')
         assert.equal(await editor.getByRole('button', { name: /查看.*原值/u }).count(), 0, '只读不增加原值弹层入口')
@@ -990,7 +990,7 @@ export function createMasterDataFieldScenarios(deps) {
         assert.equal(writes.length, 1)
         await page.getByRole('row').filter({ hasText: 'V1' }).getByRole('checkbox').check()
         await page.locator('button[data-business-action-key="view"]').click()
-        await editor.getByRole('heading', { name: /^查看 BOM 版本.*只读$/u }).waitFor()
+        await editor.getByRole('heading', { name: /^查看物料清单（BOM）版本.*只读$/u }).waitFor()
         assert.equal(await editor.getByLabel('订单数量', { exact: true }).inputValue(), '100')
         await editor.locator('tr[data-bom-part-index="0"] .erp-bom-number-cell').getByText('44.10', { exact: true }).waitFor()
       },

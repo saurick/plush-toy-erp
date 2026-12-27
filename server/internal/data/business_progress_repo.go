@@ -209,7 +209,7 @@ func progressDate(value string) string {
 }
 
 func (r *businessProgressRepo) GetBusinessProgress(ctx context.Context, q biz.BusinessProgressQuery) (*biz.BusinessProgressDetail, error) {
-	result := &biz.BusinessProgressDetail{Sections: map[string][]biz.BusinessProgressRecord{}, HasMore: map[string]bool{}, SnapshotAt: q.SnapshotAt, Access: q.Access}
+	result := &biz.BusinessProgressDetail{HasMore: map[string]bool{}, SnapshotAt: q.SnapshotAt, Access: q.Access}
 	err := r.readProgress(ctx, q, func(tx *stdsql.Tx) error {
 		cte, args := progressQuery(q, r.data.sqlDialect)
 		rows, err := loadBusinessProgressRows(ctx, tx, q, cte, args)
@@ -226,7 +226,7 @@ func (r *businessProgressRepo) GetBusinessProgress(ctx context.Context, q biz.Bu
 		sectionArgs := append(append([]any{}, args...), q.ID)
 		id := fmt.Sprintf("$%d", len(sectionArgs))
 		queries := progressDetailQueries(q, id, r.data.sqlDialect)
-		for _, key := range []string{"lines", "production", "batches", "materials"} {
+		for _, key := range []string{"lines", "production", "batches"} {
 			query, ok := queries[key]
 			if !ok {
 				continue
@@ -256,7 +256,20 @@ func (r *businessProgressRepo) GetBusinessProgress(ctx context.Context, q biz.Bu
 			if err != nil {
 				return err
 			}
-			result.Sections[key] = list
+			switch key {
+			case "lines":
+				result.Sections.Lines = list
+			case "production":
+				result.Sections.Production = list
+			case "batches":
+				result.Sections.Batches = list
+			}
+		}
+		if q.Access.Production {
+			result.Sections.Materials, result.HasMore["materials"], err = loadProgressMaterials(ctx, tx, cte, id, sectionArgs)
+			if err != nil {
+				return err
+			}
 		}
 		if q.Access.Tasks {
 			q.Limit, q.Offset = biz.WorkCenterDefaultLimit, 0
@@ -264,12 +277,41 @@ func (r *businessProgressRepo) GetBusinessProgress(ctx context.Context, q biz.Bu
 			if err != nil {
 				return err
 			}
-			result.Sections["tasks"], result.TaskTotal = page.Rows, page.Total
+			result.Sections.Tasks, result.TaskTotal = page.Rows, page.Total
 			result.HasMore["tasks"] = page.Total > len(page.Rows)
 		}
 		return nil
 	})
 	return result, err
+}
+
+func loadProgressMaterials(ctx context.Context, tx *stdsql.Tx, cte, id string, args []any) ([]biz.BusinessProgressMaterial, bool, error) {
+	// 与汇总共用按需求行计算的状态。待领优先，不能按物料号跨单抵扣。
+	rows, err := tx.QueryContext(ctx, cte+`
+ SELECT id,production_order_id,material_code,material_name,unit_name_snapshot,material_replaced,
+ original_quantity,planned_quantity,issued_quantity,CASE WHEN pending=1 THEN 'PENDING' ELSE 'ISSUED' END
+ FROM material_progress WHERE board_id=`+id+` ORDER BY pending DESC,id LIMIT 101`, args...)
+	if err != nil {
+		return nil, false, err
+	}
+	list := []biz.BusinessProgressMaterial{}
+	more := false
+	for rows.Next() {
+		if len(list) == 100 {
+			more = true
+			break
+		}
+		var row biz.BusinessProgressMaterial
+		var original, planned, issued decimal.Decimal
+		if err := rows.Scan(&row.ID, &row.ParentID, &row.Number, &row.Label, &row.Unit, &row.MaterialReplaced,
+			&original, &planned, &issued, &row.Status); err != nil {
+			return nil, false, errors.Join(err, rows.Close())
+		}
+		row.Kind = "material"
+		row.OriginalQuantity, row.Quantity, row.IssuedQuantity = original.String(), planned.String(), issued.String()
+		list = append(list, row)
+	}
+	return list, more, errors.Join(rows.Err(), rows.Close())
 }
 
 func progressDetailQueries(q biz.BusinessProgressQuery, id, sqlDialect string) map[string]string {
@@ -304,11 +346,6 @@ func progressDetailQueries(q biz.BusinessProgressQuery, id, sqlDialect string) m
  JOIN production_order_operations o ON o.id=b.production_order_operation_id
  WHERE w.board_id=` + id + ` AND b.status NOT IN ('SPLIT','CANCELLED')
  ORDER BY CASE WHEN b.status IN ('REJECTED','WAITING_QUALITY') THEN 0 WHEN b.status IN ('IN_PROGRESS','OUTSOURCED') THEN 1 ELSE 2 END,o.step_no,b.id`
-		queries["materials"] = `SELECT m.id,'material',m.material_code_snapshot,m.material_name_snapshot,
- CASE WHEN COALESCE(i.quantity,0)<m.planned_quantity THEN 'PENDING' ELSE 'ISSUED' END,
- CAST(m.planned_quantity AS TEXT),m.unit_name_snapshot,'','','','已领 ' || CAST(COALESCE(i.quantity,0) AS TEXT),0,m.production_order_id
- FROM production_order_material_requirements m JOIN work_lines w ON w.id=m.production_order_item_id
- LEFT JOIN issued i ON i.source_line_id=m.id WHERE w.board_id=` + id + " ORDER BY CASE WHEN COALESCE(i.quantity,0)<m.planned_quantity THEN 0 ELSE 1 END,m.id"
 	}
 	if !q.Access.WIP {
 		delete(queries, "batches")

@@ -59,6 +59,7 @@ function StepDetails({ step, regression, scenarioLabelByKey }) {
 function buildAcceptanceBranchGraph(steps) {
   const labels = [...new Set(steps.flatMap((step) => [step.fromLabel, step.toLabel]))]
   return buildBusinessFlowMermaid({
+    notation: 'dependency',
     nodes: labels.map((label) => ({ key: label, label })),
     edges: steps.map((step) => ({
       key: step.key,
@@ -81,8 +82,8 @@ export default function AcceptanceBranchMap({ chain, regression, scenarioLabelBy
 
   const diagram = (
     <WorkbenchSection flat headingLevel={4} title="办理路径">
-      <DiagramViewer notation="flowchart" graph={graph} label="业务步骤分支图" detailed showSourceOnError={false} />
-      <p>箭头标明办理动作和去向，虚线表示正常办理之外的分支，红色长短虚线标出中断恢复或纠正场景中的异常路径。</p>
+      <DiagramViewer notation={graph.notation} graph={graph} label="业务步骤分支图" detailed showSourceOnError={false} />
+      <p>沿箭头查看办理动作和去向。勾选图例可突出对应路径，选择办理步骤可核对岗位、前置状态和结果。</p>
     </WorkbenchSection>
   )
   if (!regression) {

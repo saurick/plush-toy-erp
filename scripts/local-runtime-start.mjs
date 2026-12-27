@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 import path from "node:path";
+import { isCodexDevSession } from "../web/scripts/localPort.mjs";
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
+import { rotateAfterRestart } from "./qa/output-rotation.mjs";
 import {
   buildRuntimeBundle,
   readRuntimeSource,
@@ -53,7 +55,8 @@ export async function startWorkspaceRuntime(
     preflight = checkLocalDatabaseMigrations,
     build = buildRuntimeBundle,
     execute = executeCommand,
-    progress = writeRuntimeProgress,
+    progress = (message, tone) =>
+      writeRuntimeProgress(message, undefined, { tone }),
     createRuntime = createDevDatabaseMigrationRuntime,
     ports = loadDevPorts,
     source = readRuntimeSource,
@@ -63,6 +66,7 @@ export async function startWorkspaceRuntime(
     inspect = readWorkspaceRuntimeStatus,
     startSource = "终端",
     forceBackendBuild = false,
+    rotate = rotateAfterRestart,
     isPortAvailable = isDevPortAvailable,
     signal,
   } = {},
@@ -70,6 +74,30 @@ export async function startWorkspaceRuntime(
   const operationId = randomUUID();
   const startedAt = Date.now();
   const store = resolveDatabaseMigrationOperationStore(root);
+  // Only slow mandatory steps use a heartbeat. It reports elapsed time without
+  // starting another probe or changing the startup deadline.
+  async function phase(label, work) {
+    const since = Date.now();
+    const timer = setInterval(() => {
+      if (!signal?.aborted)
+        progress(
+          `[等待] ${label}仍在进行，已用 ${Math.floor((Date.now() - since) / 1000)} 秒`,
+          "warning",
+        );
+    }, 10000);
+    timer.unref();
+    try {
+      const value = await work();
+      progress(
+        `[耗时] ${label} ${((Date.now() - since) / 1000).toFixed(1)} 秒`,
+        "muted",
+      );
+      return value;
+    } finally {
+      clearInterval(timer);
+    }
+  }
+  let rotationTarget;
   await acquireWorkspaceRuntimeLock(store, operationId, { progress, signal });
   try {
     signal?.throwIfAborted();
@@ -92,6 +120,9 @@ export async function startWorkspaceRuntime(
       if (status.state !== "running") return null;
       progress(
         `复用健康后端 PID=${status.pid}；${status.sourceCurrent && status.buildCurrent !== false ? "当前后端代码已生效" : "工作区已有后端变化，执行 make dev_restart 生效"}`,
+        status.sourceCurrent && status.buildCurrent !== false
+          ? "success"
+          : "warning",
       );
       return {
         reused: true,
@@ -110,7 +141,14 @@ export async function startWorkspaceRuntime(
       progress(
         `正在检查工作区数据库规则与迁移；后端端口=${httpPort}，启动来源=${startSource}`,
       );
-      await preflight({ signal, execFile: run });
+      await phase("数据库预检", async () => {
+        await preflight({
+          signal,
+          execFile: run,
+          onStage: (stage) => progress(`[预检] ${stage}`),
+          writeLine: (line) => progress(line),
+        });
+      });
       signal?.throwIfAborted();
       if (!started) {
         const reused = await reuseListener();
@@ -118,10 +156,12 @@ export async function startWorkspaceRuntime(
       }
       let candidate;
       try {
-        candidate = await build(root, candidateId, run, progress, {
-          workspaceVerification: "backend",
-          scope: "backend",
-          forceBackendBuild,
+        candidate = await phase("准备后端制品", async () => {
+          return await build(root, candidateId, run, progress, {
+            workspaceVerification: "backend",
+            scope: "backend",
+            forceBackendBuild,
+          });
         });
       } catch (error) {
         if (error?.code !== WORKSPACE_RUNTIME_SOURCE_CHANGED_CODE) throw error;
@@ -134,7 +174,8 @@ export async function startWorkspaceRuntime(
         }
         sourceChangeRetries += 1;
         progress(
-          `检测到构建期间后端代码或运行配置更新，已丢弃旧候选并重新读取最新代码（第 ${sourceChangeRetries}/${sourceChangeRetryLimit} 次重试）`,
+          `[重试] 检测到构建期间后端代码或运行配置更新，已丢弃旧候选并重新读取最新代码（第 ${sourceChangeRetries}/${sourceChangeRetryLimit} 次重试）`,
+          "warning",
         );
         candidateId = randomUUID();
         continue;
@@ -166,7 +207,10 @@ export async function startWorkspaceRuntime(
         });
       } catch (error) {
         if (error.runtimeCutoverStarted && runtime.restorePrevious) {
-          progress("候选运行验证未通过，正在核对并恢复之前已验证的后端");
+          progress(
+            "[恢复] 候选运行验证未通过，正在核对并恢复之前已验证的后端",
+            "warning",
+          );
           try {
             const restored = await runtime.restorePrevious(operationId, {
               startSource: "重启恢复",
@@ -174,11 +218,13 @@ export async function startWorkspaceRuntime(
             });
             if (restored)
               progress(
-                "已恢复之前的后端；当前工作区代码未生效，请检查本次错误",
+                "[恢复] 已恢复之前的后端；当前工作区代码未生效，请检查本次错误",
+                "warning",
               );
           } catch {
             progress(
-              "原版本恢复未通过检查；业务保持阻断，请在迁移恢复页检查状态",
+              "[失败] 原版本恢复未通过检查；业务保持阻断，请在迁移恢复页检查状态",
+              "error",
             );
           }
         }
@@ -186,25 +232,29 @@ export async function startWorkspaceRuntime(
       }
       started = true;
       progress("后端切换与业务验证通过，正在复核最新后端源码");
-      let currentSource;
-      try {
-        currentSource = await source(root);
-      } catch (error) {
-        if (error?.code !== "ENOENT") throw error;
-      }
       const candidateBackendFingerprint =
         candidate.backendSourceFingerprint || candidate.sourceFingerprint;
-      const currentBackendFingerprint =
-        currentSource?.backendFingerprint || currentSource?.fingerprint;
-      const buildCurrent =
-        !candidate.components?.backend ||
-        (currentSource &&
-          (await buildInputs(root, currentSource, run)).backend ===
-            candidate.components.backend.fingerprint);
-      if (
-        currentBackendFingerprint === candidateBackendFingerprint &&
-        buildCurrent
-      ) {
+      const current = await phase("源码与构建输入复核", async () => {
+        let currentSource;
+        try {
+          currentSource = await source(root);
+        } catch (error) {
+          if (error?.code !== "ENOENT") throw error;
+        }
+        const currentBackendFingerprint =
+          currentSource?.backendFingerprint || currentSource?.fingerprint;
+        const buildCurrent =
+          !candidate.components?.backend ||
+          (currentSource &&
+            (await buildInputs(root, currentSource, run)).backend ===
+              candidate.components.backend.fingerprint);
+        return (
+          currentBackendFingerprint === candidateBackendFingerprint &&
+          buildCurrent
+        );
+      });
+      if (current) {
+        if (!candidate.reusedBundle) rotationTarget = candidate.id;
         return {
           ...result,
           reusedBuild: Boolean(candidate.reusedBuild),
@@ -218,16 +268,25 @@ export async function startWorkspaceRuntime(
       }
       sourceChangeRetries += 1;
       progress(
-        `检测到后端切换验证期间后端代码或运行配置再次更新，继续构建最新代码（第 ${sourceChangeRetries}/${sourceChangeRetryLimit} 次重试）`,
+        `[重试] 检测到后端切换验证期间后端代码或运行配置再次更新，继续构建最新代码（第 ${sourceChangeRetries}/${sourceChangeRetryLimit} 次重试）`,
+        "warning",
       );
       candidateId = randomUUID();
     }
   } finally {
     try {
-      releaseDatabaseMigrationExecutionLock(store, operationId);
+      if (!releaseDatabaseMigrationExecutionLock(store, operationId))
+        throw new Error("本次重启锁已丢失，请核对服务状态");
     } catch (error) {
       error.code = "WORKSPACE_RUNTIME_RESTART_LOCK_RELEASE_FAILED";
       throw error;
+    }
+    if (rotationTarget && !signal?.aborted) {
+      try {
+        rotate(root, progress, rotationTarget);
+      } catch {
+        progress("[提示] 异步轮转未提交，保留原文件", "warning");
+      }
     }
   }
 }
@@ -238,7 +297,7 @@ export async function runWorkspaceRuntimeCLI(
     root = path.resolve(import.meta.dirname, ".."),
     start = startWorkspaceRuntime,
     present = presentRuntimeConsole,
-    interactive = Boolean(process.stdout.isTTY),
+    interactive = Boolean(process.stdout.isTTY) && !isCodexDevSession(),
     color = terminalColorEnabled(),
     write = console.log,
     signals = process,
@@ -282,11 +341,15 @@ export async function runWorkspaceRuntimeCLI(
       forceBackendBuild: argv.includes("--rebuild"),
       startSource: argv.includes("--source=frontend")
         ? "前端启动"
-        : process.env.CODEX_THREAD_ID || process.env.CODEX_CI
+        : isCodexDevSession()
           ? "Codex"
           : "终端",
       signal: controller.signal,
-      progress: (message) => writeRuntimeProgress(message, write, { color }),
+      progress: (message, tone) => {
+        if (!logOptions.full && logOptions.level !== "DEBUG" &&
+            !tone && /^(?:\[预检\]|\[local-preflight\])/u.test(message)) return;
+        writeRuntimeProgress(message, write, { color, tone });
+      },
     });
     controller.signal.throwIfAborted();
   } catch (error) {
@@ -338,7 +401,7 @@ export async function runWorkspaceRuntimeCLI(
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   runWorkspaceRuntimeCLI(process.argv.slice(2)).catch((error) => {
-    writeTerminalMessage(error.message, {
+    writeTerminalMessage(`[local-runtime] [失败] ${error.message}`, {
       tone: "error",
       stream: process.stderr,
     });

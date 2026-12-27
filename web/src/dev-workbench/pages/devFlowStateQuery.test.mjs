@@ -110,7 +110,7 @@ test('dev flow state query removes a stale single-chain node from the overview',
   })
 })
 
-test('已分享的节点链接定位标准节点库，空链接返回订单总图，其他入口丢弃旧选择', () => {
+test('已分享的节点链接定位建模目录，空链接返回订单总图，其他入口丢弃旧选择', () => {
   const node = 'flow_port_node=node%3Agenerated_purchase_order'
   const url = 'view=chain&chain=all&flow_tab=ports'
   const migrated = canonicalizeDevFlowStateSearchParams(`${url}&${node}`)

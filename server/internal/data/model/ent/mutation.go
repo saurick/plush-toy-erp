@@ -1037,6 +1037,7 @@ type AdminSessionMutation struct {
 	addadmin_user_id *int
 	auth_version     *int64
 	addauth_version  *int64
+	client_label     *string
 	issued_at        *time.Time
 	expires_at       *time.Time
 	revoked_at       *time.Time
@@ -1293,6 +1294,55 @@ func (m *AdminSessionMutation) AddedAuthVersion() (r int64, exists bool) {
 func (m *AdminSessionMutation) ResetAuthVersion() {
 	m.auth_version = nil
 	m.addauth_version = nil
+}
+
+// SetClientLabel sets the "client_label" field.
+func (m *AdminSessionMutation) SetClientLabel(s string) {
+	m.client_label = &s
+}
+
+// ClientLabel returns the value of the "client_label" field in the mutation.
+func (m *AdminSessionMutation) ClientLabel() (r string, exists bool) {
+	v := m.client_label
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldClientLabel returns the old "client_label" field's value of the AdminSession entity.
+// If the AdminSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AdminSessionMutation) OldClientLabel(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldClientLabel is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldClientLabel requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldClientLabel: %w", err)
+	}
+	return oldValue.ClientLabel, nil
+}
+
+// ClearClientLabel clears the value of the "client_label" field.
+func (m *AdminSessionMutation) ClearClientLabel() {
+	m.client_label = nil
+	m.clearedFields[adminsession.FieldClientLabel] = struct{}{}
+}
+
+// ClientLabelCleared returns if the "client_label" field was cleared in this mutation.
+func (m *AdminSessionMutation) ClientLabelCleared() bool {
+	_, ok := m.clearedFields[adminsession.FieldClientLabel]
+	return ok
+}
+
+// ResetClientLabel resets all changes to the "client_label" field.
+func (m *AdminSessionMutation) ResetClientLabel() {
+	m.client_label = nil
+	delete(m.clearedFields, adminsession.FieldClientLabel)
 }
 
 // SetIssuedAt sets the "issued_at" field.
@@ -1571,7 +1621,7 @@ func (m *AdminSessionMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AdminSessionMutation) Fields() []string {
-	fields := make([]string, 0, 9)
+	fields := make([]string, 0, 10)
 	if m.session_key != nil {
 		fields = append(fields, adminsession.FieldSessionKey)
 	}
@@ -1580,6 +1630,9 @@ func (m *AdminSessionMutation) Fields() []string {
 	}
 	if m.auth_version != nil {
 		fields = append(fields, adminsession.FieldAuthVersion)
+	}
+	if m.client_label != nil {
+		fields = append(fields, adminsession.FieldClientLabel)
 	}
 	if m.issued_at != nil {
 		fields = append(fields, adminsession.FieldIssuedAt)
@@ -1613,6 +1666,8 @@ func (m *AdminSessionMutation) Field(name string) (ent.Value, bool) {
 		return m.AdminUserID()
 	case adminsession.FieldAuthVersion:
 		return m.AuthVersion()
+	case adminsession.FieldClientLabel:
+		return m.ClientLabel()
 	case adminsession.FieldIssuedAt:
 		return m.IssuedAt()
 	case adminsession.FieldExpiresAt:
@@ -1640,6 +1695,8 @@ func (m *AdminSessionMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldAdminUserID(ctx)
 	case adminsession.FieldAuthVersion:
 		return m.OldAuthVersion(ctx)
+	case adminsession.FieldClientLabel:
+		return m.OldClientLabel(ctx)
 	case adminsession.FieldIssuedAt:
 		return m.OldIssuedAt(ctx)
 	case adminsession.FieldExpiresAt:
@@ -1681,6 +1738,13 @@ func (m *AdminSessionMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAuthVersion(v)
+		return nil
+	case adminsession.FieldClientLabel:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetClientLabel(v)
 		return nil
 	case adminsession.FieldIssuedAt:
 		v, ok := value.(time.Time)
@@ -1781,6 +1845,9 @@ func (m *AdminSessionMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *AdminSessionMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(adminsession.FieldClientLabel) {
+		fields = append(fields, adminsession.FieldClientLabel)
+	}
 	if m.FieldCleared(adminsession.FieldRevokedAt) {
 		fields = append(fields, adminsession.FieldRevokedAt)
 	}
@@ -1801,6 +1868,9 @@ func (m *AdminSessionMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *AdminSessionMutation) ClearField(name string) error {
 	switch name {
+	case adminsession.FieldClientLabel:
+		m.ClearClientLabel()
+		return nil
 	case adminsession.FieldRevokedAt:
 		m.ClearRevokedAt()
 		return nil
@@ -1823,6 +1893,9 @@ func (m *AdminSessionMutation) ResetField(name string) error {
 		return nil
 	case adminsession.FieldAuthVersion:
 		m.ResetAuthVersion()
+		return nil
+	case adminsession.FieldClientLabel:
+		m.ResetClientLabel()
 		return nil
 	case adminsession.FieldIssuedAt:
 		m.ResetIssuedAt()

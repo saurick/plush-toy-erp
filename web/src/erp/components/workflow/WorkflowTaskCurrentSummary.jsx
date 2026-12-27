@@ -48,7 +48,7 @@ export default function WorkflowTaskCurrentSummary({
             <dd>{deadline?.dateTime ? <time dateTime={deadline.dateTime} title={deadline.title}>{deadline.value}</time> : deadline?.state === 'missing' ? '未设置' : deadline?.value}</dd>
           </div>
         </dl>
-        {reason || contact?.text ? <div className="workflow-task-info-cause"><p><ExclamationCircleOutlined aria-hidden="true" /><strong>{task.task_status_key === WorkflowTaskStatus.BLOCKED ? '受阻原因' : reasonLabel}：{reason || contact.text}</strong></p>{reason && contact?.text ? <p data-testid="workflow-task-exception-contact">{contact.parts.map((part, index) => part.kind === 'role' ? <strong key={`${part.kind}-${index}`}>{part.text}</strong> : <React.Fragment key={`${part.kind}-${index}`}>{part.text}</React.Fragment>)}</p> : null}</div> : null}
+        {reason || contact?.text ? <div className="workflow-task-info-cause" data-blocked={task.task_status_key === WorkflowTaskStatus.BLOCKED || undefined}><p><Icon aria-hidden="true" /><strong>{task.task_status_key === WorkflowTaskStatus.BLOCKED ? '受阻原因' : reasonLabel}：{reason || contact.text}</strong></p>{reason && contact?.text ? <p data-testid="workflow-task-exception-contact">{contact.parts.map((part, index) => part.kind === 'role' ? <strong key={`${part.kind}-${index}`}>{part.text}</strong> : <React.Fragment key={`${part.kind}-${index}`}>{part.text}</React.Fragment>)}</p> : null}</div> : null}
         {guidance ? <p className="workflow-task-current__guidance">{guidance}</p> : null}
       </section>
     )

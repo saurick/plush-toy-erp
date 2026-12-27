@@ -382,7 +382,7 @@ inputStyle = getComputedStyle(input)
           await expect(editor.getByLabel('订单数量', { exact: true })).toHaveValue('3030')
           const quantity = await editor.getByLabel('订单数量', { exact: true }).elementHandle()
           await expect(left.locator('.erp-business-module-header')).toBeHidden()
-          await expect(editor.getByRole('heading', { name: '新建 BOM 草稿', exact: true })).toBeVisible()
+          await expect(editor.getByRole('heading', { name: '新建物料清单（BOM）草稿', exact: true })).toBeVisible()
           await expect(picker(left)).toBeVisible()
           await assertTitlePickerSpacing(left)
           const geometry = await left.evaluate((pane) => {

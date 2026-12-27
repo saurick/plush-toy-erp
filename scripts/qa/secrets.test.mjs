@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { scanSecrets } from "./secrets.mjs";
+import { scanSecrets, writeStagedBlobsInBatches } from "./secrets.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -239,5 +239,123 @@ test("staged secrets scans a regular file replacing a symlink even with a harmle
     const result = scanSecrets({ root, mode: "staged", strict: true, gitleaksCommand: await fakeGitleaks(root) });
     assert.equal(result.ok, false);
     assert.equal(result.reason, "content-leak");
+  });
+});
+
+test("staged batch reader handles binary blobs, duplicate content, spaces, deletions and config files", async () => {
+  await withRepository(async (root) => {
+    await writeFile(path.join(root, "deleted.txt"), "to be removed\n", "utf8");
+    await writeFile(path.join(root, "web/.npmrc").replace("web/.npmrc", ".npmrc"), "registry=https://registry.example/\n", "utf8");
+    commit(root, "seed files");
+
+    await mkdir(path.join(root, "dir with spaces"), { recursive: true });
+    await writeFile(path.join(root, "dir with spaces", "binary [1].bin"), Buffer.from([0x00, 0xff, 0x0a, 0x89, 0x50, 0x4e, 0x47, 0x0a, 0x00]));
+    await writeFile(path.join(root, "dup-a.txt"), "same staged body\n", "utf8");
+    await writeFile(path.join(root, "dup-b.txt"), "same staged body\n", "utf8");
+    await writeFile(path.join(root, "payload.txt"), "clean staged body\n", "utf8");
+    await rm(path.join(root, "deleted.txt"));
+    git(root, ["add", "-A"]);
+    // Unstaged leak must not affect staged scan.
+    await writeFile(path.join(root, "payload.txt"), "GATE_STAGED_TYPE_MARKER\n", "utf8");
+
+    const clean = scanSecrets({ root, mode: "staged", strict: true, gitleaksCommand: await fakeGitleaks(root) });
+    assert.equal(clean.ok, true);
+    assert.equal(clean.scannedFiles, 5);
+
+    // Stage the leak in payload.txt alongside binary/duplicate files and verify detection.
+    git(root, ["add", "--", "payload.txt"]);
+    const leaked = scanSecrets({ root, mode: "staged", strict: true, gitleaksCommand: await fakeGitleaks(root) });
+    assert.equal(leaked.ok, false);
+    assert.equal(leaked.reason, "content-leak");
+  });
+});
+
+test("staged batch reader handles empty staged set and rejects unmerged stages or gitlink entries", async () => {
+  await withRepository(async (root) => {
+    const gitleaksCommand = await fakeGitleaks(root);
+    // 1. 空暂存正常通过且扫描数为 0。
+    const empty = scanSecrets({
+      root,
+      mode: "staged",
+      strict: true,
+      gitleaksCommand,
+    });
+    assert.equal(empty.ok, true);
+    assert.equal(empty.scannedFiles, 0);
+
+    // 2. 异常 stage（unmerged stage 2）必须显式报错，不能静默跳过。
+    const blobSha = git(root, ["rev-parse", "HEAD:base.txt"]);
+    execFileSync("git", ["update-index", "--index-info"], {
+      cwd: root,
+      input: `100644 ${blobSha} 2\tunmerged-file.txt\n`,
+      encoding: "utf8",
+    });
+    assert.throws(
+      () =>
+        scanSecrets({
+          root,
+          mode: "staged",
+          strict: true,
+          gitleaksCommand,
+        }),
+      /unmerged staged entry/u,
+    );
+    git(root, ["reset", "--hard", "HEAD"]);
+
+    // 3. 非 blob 条目（gitlink 160000）必须显式拒绝，不能静默丢弃。
+    const headSha = git(root, ["rev-parse", "HEAD"]);
+    execFileSync("git", ["update-index", "--index-info"], {
+      cwd: root,
+      input: `160000 ${headSha} 0\tsubmod-link\n`,
+      encoding: "utf8",
+    });
+    assert.throws(
+      () =>
+        scanSecrets({
+          root,
+          mode: "staged",
+          strict: true,
+          gitleaksCommand,
+        }),
+      /unsupported staged entry mode/u,
+    );
+  });
+});
+
+test("staged batch writer splits multiple batches and streams oversized blobs without buffering", async () => {
+  await withRepository(async (root) => {
+    const smallA = "a".repeat(80);
+    const smallB = "b".repeat(80);
+    const oversized = "Z".repeat(512);
+    await writeFile(path.join(root, "small-a.txt"), smallA, "utf8");
+    await writeFile(path.join(root, "small-b.txt"), smallB, "utf8");
+    await writeFile(path.join(root, "large-1.bin"), oversized, "utf8");
+    await writeFile(path.join(root, "large-2.bin"), oversized, "utf8");
+    git(root, ["add", "--", "small-a.txt", "small-b.txt", "large-1.bin", "large-2.bin"]);
+
+    const stagedEntries = new Map(
+      ["small-a.txt", "small-b.txt", "large-1.bin", "large-2.bin"].map((file) => [
+        file,
+        { mode: "100644", sha: git(root, ["rev-parse", `:${file}`]) },
+      ]),
+    );
+    const outDir = await mkdtemp(path.join(os.tmpdir(), "plush-secrets-stream-"));
+    try {
+      // batchMaxBytes=240 迫使 small-a/small-b 分成两个批次，同时将 512B 的 large-1/large-2 走单对象直写流。
+      const written = writeStagedBlobsInBatches(
+        root,
+        outDir,
+        stagedEntries,
+        ["small-a.txt", "small-b.txt", "large-1.bin", "large-2.bin"],
+        { batchMaxBytes: 240 },
+      );
+      assert.deepEqual(written, ["small-a.txt", "small-b.txt", "large-1.bin", "large-2.bin"]);
+      assert.equal(await readFile(path.join(outDir, "small-a.txt"), "utf8"), smallA);
+      assert.equal(await readFile(path.join(outDir, "small-b.txt"), "utf8"), smallB);
+      assert.equal(await readFile(path.join(outDir, "large-1.bin"), "utf8"), oversized);
+      assert.equal(await readFile(path.join(outDir, "large-2.bin"), "utf8"), oversized);
+    } finally {
+      await rm(outDir, { recursive: true, force: true });
+    }
   });
 });

@@ -1,6 +1,42 @@
 import { buildBusinessFlowMermaid } from '../../common/components/diagram/mermaidGraph.mjs'
 import { buildDevTestingCoverageSectionSummaries } from './devTesting.mjs'
-import { chainAuditStepKeysWithEvidence } from './devBusinessChainAudit.mjs'
+import { chainAuditStepKeysWithEvidence, describeChainAuditResult } from './devBusinessChainAudit.mjs'
+import { TESTING_REPORT_FRESHNESS } from './devTestingBusinessChains.mjs'
+
+function describeDefinitionChanges(comparison) {
+  if (!comparison) return '尚未核对业务链定义'
+  if (comparison.status === 'unverified') return '缺少当时的定义快照，无法比较'
+  if (comparison.status === 'unchanged') return '业务链定义一致'
+  const { chains } = comparison
+  const count = (status) => chains.filter((chain) => chain.status === status).length
+  const changed = count('changed')
+  const added = count('added')
+  const removed = count('removed')
+  return [
+    changed && `${changed} 条业务链定义已变化，需复验`,
+    added && `新增 ${added} 条业务链，需验证`,
+    removed && `已移除 ${removed} 条业务链`,
+  ].filter(Boolean).join(' · ') || '业务链定义已变化，需复验'
+}
+
+// 环节计数、整次运行和当前定义各有自己的依据。相同的提交号不足以证明工作区一致。
+export function describeChainAuditRun(audit) {
+  const { execution, report, freshness, definitionComparison } = audit
+  const verified = execution?.status === 'verified'
+  const { passed, failed } = report.metrics.stepStates
+  const count = report.scope.stepCount
+  const version = freshness === 'historical' ? '历史报告' : TESTING_REPORT_FRESHNESS[freshness]
+  return {
+    verified,
+    failed: (verified && execution.outcome === 'failed') || failed > 0,
+    passed: verified && execution.outcome === 'passed' && count > 0 && passed === count,
+    result: describeChainAuditResult(audit),
+    environment: verified ? execution.environment : execution?.status === 'missing' ? '缺少运行回执' : '运行回执未核验',
+    version,
+    scope: `${version} · ${describeDefinitionChanges(definitionComparison)}`,
+    changed: definitionComparison?.status === 'changed',
+  }
+}
 
 const SCENARIO_COVERAGE_LABELS = {
   covered: '当批覆盖',

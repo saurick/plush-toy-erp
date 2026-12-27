@@ -6,13 +6,11 @@ import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import source from '../../../../docs/business/warehouse/仓库与品质业务.md?raw'
 import vectors from '../../../../server/internal/data/testdata/receipt-gates.json'
-import { receiptDecisionURL, receiptStateURL } from '../config/devModeling.mjs'
 import { readReceiptCases, receiptComparison, receiptFlow } from '../config/devReceiptConsistency.mjs'
 import { receiptLaneDiagram } from '../config/devTaskSwimlanes.mjs'
-import { DEV_QUALITY_GATES_ROUTE, DEV_TESTING_ROUTE, DEV_INTEGRATION_ROUTE } from '../config/devRoutes.mjs'
 import { TaskLaneViewer } from './flow-state/TaskSwimlanes.jsx'
 import { WorkbenchNotice, WorkbenchSurface, WorkbenchToolbar } from './WorkbenchPattern.jsx'
-import { DevDocumentReferenceLink, DevReferenceLink } from './DevReadingNavigation.jsx'
+import { DevDocumentReferenceLink } from './DevReadingNavigation.jsx'
 import '../styles/dev-modeling.css'
 import '../styles/dev-receipt-consistency.css'
 
@@ -118,14 +116,10 @@ function Evidence({ result, simulated, capture, saved }) {
   const entries = [
     ['规则定义', 'ERP 放行条件', '检查有效检验、收货行与批次。页面假定入口权限、仓库、数量和单据状态均已核对。',
       <DevDocumentReferenceLink captureSourceContext={captureSourceContext} key="source" path="docs/business/warehouse/仓库与品质业务.md" headingId="purchase-receipt-node">查阅入库依据</DevDocumentReferenceLink>],
-    ['决策与路径', mismatch ? `${mismatch.label}不一致` : '决策与岗位一致', '逐行对照决策结果、可确认行、整单交接和任务泳道。',
-      <DevReferenceLink captureSourceContext={captureSourceContext} key="decision" to={receiptDecisionURL}>查看决策规则</DevReferenceLink>],
-    ['状态与权限', '需另验', '核对单据状态、仓库范围和无权办理的反例。任务办结不能代替库存过账。',
-      <DevReferenceLink captureSourceContext={captureSourceContext} key="state" to={receiptStateURL}>查看收货状态</DevReferenceLink>],
-    ['数据与接口', '需另验', '按来源行追溯检验、库存流水和命令回执，重试不得重复入账。',
-      <DevReferenceLink captureSourceContext={captureSourceContext} key="lineage" to={`${DEV_INTEGRATION_ROUTE}?view=architecture&architecture=lineage&chain=purchase_to_inventory`}>查看数据血缘</DevReferenceLink>],
-    ['回归测试', missing ? `${missing.label}缺用例` : `${rows.length} 个用例已登记`, '核对后端放行结果和控制台决策与路径测试，执行结果以同一版本的实际回执为准。',
-      <DevReferenceLink captureSourceContext={captureSourceContext} key="tests" to={`${DEV_TESTING_ROUTE}?view=coverage&coverage=rules&rule=purchase-inbound`}>查看采购入库用例</DevReferenceLink>],
+    ['决策与路径', mismatch ? `${mismatch.label}不一致` : '决策与岗位一致', '逐行对照决策结果、可确认行、整单交接和任务泳道。'],
+    ['状态与权限', '需另验', '核对单据状态、仓库范围和无权办理的反例。任务办结不能代替库存过账。'],
+    ['数据与接口', '需另验', '按来源行追溯检验、库存流水和命令回执，重试不得重复入账。'],
+    ['回归测试', missing ? `${missing.label}缺用例` : `${rows.length} 个用例已登记`, '核对后端放行结果和控制台决策与路径测试，执行结果以同一版本的实际回执为准。'],
   ]
   return (
     <div className="erp-receipt-check__split">
@@ -145,7 +139,7 @@ function Evidence({ result, simulated, capture, saved }) {
   )
 }
 
-function Summary({ result, simulation, change, capture }) {
+function Summary({ result, simulation, change }) {
   const { blocked, mismatch, missing } = result
   const message = mismatch && simulation?.mode === 'drift' && !simulation.fixed
     ? '获准让步后应交仓库，控制台仍显示暂缓入库。'
@@ -158,7 +152,7 @@ function Summary({ result, simulation, change, capture }) {
     <ToolbarButton type={blocked ? 'primary' : 'default'} onClick={() => change({ ...simulation, fixed: !simulation.fixed })}>
       {simulation.fixed ? '撤销模拟修复' : missing ? '模拟补测并复验' : '模拟同步并复验'}
     </ToolbarButton>
-  ) : <DevReferenceLink captureSourceContext={() => capture()} buttonType="default" to={`${DEV_QUALITY_GATES_ROUTE}?view=checks`}>查看门禁证据</DevReferenceLink>
+  ) : null
   return <WorkbenchNotice tone={blocked ? 'error' : 'success'} title={title} description={message} action={action} />
 }
 
@@ -206,7 +200,7 @@ export default function DevReceiptConsistency() {
         <WorkbenchToolbar view={<Segmented aria-label="规则核对内容" options={panels} value={panel} onChange={setPanel} />}>
           {simulated ? '仅模拟，不写入 ERP 或 CI' : '采购收货 · 同单两行，均未入库'}
         </WorkbenchToolbar>
-        <Summary result={result} simulation={simulation} change={change} capture={capture} />
+        <Summary result={result} simulation={simulation} change={change} />
         {panel === 'evidence' ? <Evidence key={JSON.stringify(simulation)} capture={capture} saved={simulated ? undefined : saved?.evidence} result={result} simulated={simulated} /> : (
           <>
             <div className="erp-receipt-check__split">

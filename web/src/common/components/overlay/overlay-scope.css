@@ -1,3 +1,15 @@
+.app-overlay-mount {
+  --app-overlay-left: 0px;
+  --app-overlay-top: 0px;
+  --app-overlay-width: 100%;
+  --app-overlay-height: 100%;
+
+  position: absolute;
+  inset: 0;
+  contain: layout paint;
+  pointer-events: none;
+}
+
 .app-overlay-scope,
 .app-overlay-chrome {
   position: fixed;

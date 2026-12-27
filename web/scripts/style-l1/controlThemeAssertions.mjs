@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { usageRow } from './devSampleUsageAssertions.mjs'
 import { WORKBENCH_APPEARANCE_STORAGE_KEY } from '../../src/common/theme/erpAppearance.mjs'
 import { openERPAppearance } from './themeAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -119,13 +120,14 @@ async function readPreviewPortals(page, stage, directory, label) {
   await record('confirm', confirm.locator('.ant-modal-content'), confirm.locator('.ant-modal-confirm-content'))
   await confirm.getByRole('button', { name: '保留草稿', exact: true }).click()
   await closed(confirm, confirmTrigger)
-  const confirmRule = page.getByRole('button', { name: '对象与后果', exact: true })
+  const confirmRule = usageRow(page.getByRole('region', { name: '用法要求', exact: true }), '对象与后果')
   for (let use = 0; use < 2; use += 1) {
     await confirmRule.press('Enter')
     await confirm.waitFor()
     await confirm.getByRole('button', { name: '保留草稿', exact: true }).click()
     await closed(confirm, confirmRule)
-    assert.equal(await confirmRule.getAttribute('aria-current'), null, '关闭确认清理所属检查项')
+    assert.equal(await confirmRule.getAttribute('aria-current'), 'false', '关闭确认清理所属检查项')
+    assert.equal(await confirmRule.getAttribute('data-usage-selected'), null)
   }
 
   await choose('会话提示')

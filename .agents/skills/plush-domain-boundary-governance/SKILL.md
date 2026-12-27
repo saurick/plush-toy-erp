@@ -5,17 +5,17 @@ description: 领域设计与生成（plush-toy-erp），不执行目标库迁移
 
 # Plush 业务边界治理 Domain Boundary Governance
 
-**从一个业务结果反查谁能写、谁只读。** 后端模块变更从这里进入，跨层问题直接画清交接条件与结果。
+**从业务结果反查写入责任与只读范围。** 后端模块变更从这里进入，跨层问题直接画清交接条件与结果。
 
 <!-- dev-docs:overview -->
 
-| 要判断什么 | 负责层 | 最易混淆的边界 |
+| 判定事项 | 负责层 | 最易混淆的边界 |
 | --- | --- | --- |
-| 基础资料从哪来 | MasterData | 当前默认与历史快照 |
-| 谁办理、谁能办 | Workflow、RBAC | 任务责任与实际授权 |
-| 哪笔已入账 | Fact | 任务完成与事实过账 |
-| 页面显示什么 | API、UI | 查询投影与正式写入 |
-| 客户有什么差异 | 配置、模板、适配 | 客户特例与 Product Core |
+| 基础资料来源 | MasterData | 当前默认与历史快照 |
+| 任务责任与实际授权 | Workflow、RBAC | 任务责任与实际授权 |
+| 入账依据 | Fact | 任务完成与事实过账 |
+| 页面展示范围 | API、UI | 查询投影与正式写入 |
+| 客户差异 | 配置、模板、适配 | 客户特例与 Product Core |
 
 ## Truth Routing / 真源路由
 
@@ -23,7 +23,7 @@ description: 领域设计与生成（plush-toy-erp），不执行目标库迁移
 
 ## 项目规则 Project Rules
 
-按[编排与交接](../../../docs/architecture/业务节点驱动规范.md#map-composition)标注对象、动作、条件、结果和重复引用。用[只读编排检查](../../../scripts/qa/README.md#business-map-check)查登记，再核实领域读回。`WorkflowUsecase` 不写库存、出货或财务事实。单客户私有化，SaaS、多租户与许可须用户明确提出并专项评审。
+按[名动分离与五元组契约](../../../docs/architecture/业务节点驱动规范.md#node-paradigm-and-formula)和[编排与交接](../../../docs/architecture/业务节点驱动规范.md#map-composition)标注对象、动作、条件、结果和重复引用。新增或修改业务动作前，用[只读编排检查](../../../scripts/qa/README.md#business-map-check)（`node scripts/qa/business-map.mjs --node <编号>`）读取单节点 `nodeRole`、`fiveTuple` 与 `decisionKeys`，分清 `L3` 协同流转与 `L4` 唯一领域写入口，再核实领域读回；纯被动载体不挂载写权限、DMN 决策或过账责任。`WorkflowUsecase` 不写库存、出货或财务事实。单客户私有化，SaaS、多租户与许可须用户明确提出并专项评审。
 
 <a id="domain-boundaries"></a>
 

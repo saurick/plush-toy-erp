@@ -23,6 +23,8 @@ type AdminSession struct {
 	AdminUserID int `json:"admin_user_id,omitempty"`
 	// AuthVersion holds the value of the "auth_version" field.
 	AuthVersion int64 `json:"auth_version,omitempty"`
+	// ClientLabel holds the value of the "client_label" field.
+	ClientLabel string `json:"client_label,omitempty"`
 	// IssuedAt holds the value of the "issued_at" field.
 	IssuedAt time.Time `json:"issued_at,omitempty"`
 	// ExpiresAt holds the value of the "expires_at" field.
@@ -45,7 +47,7 @@ func (*AdminSession) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case adminsession.FieldID, adminsession.FieldAdminUserID, adminsession.FieldAuthVersion:
 			values[i] = new(sql.NullInt64)
-		case adminsession.FieldSessionKey, adminsession.FieldRevokeReason:
+		case adminsession.FieldSessionKey, adminsession.FieldClientLabel, adminsession.FieldRevokeReason:
 			values[i] = new(sql.NullString)
 		case adminsession.FieldIssuedAt, adminsession.FieldExpiresAt, adminsession.FieldRevokedAt, adminsession.FieldCreatedAt, adminsession.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -87,6 +89,12 @@ func (_m *AdminSession) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field auth_version", values[i])
 			} else if value.Valid {
 				_m.AuthVersion = value.Int64
+			}
+		case adminsession.FieldClientLabel:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field client_label", values[i])
+			} else if value.Valid {
+				_m.ClientLabel = value.String
 			}
 		case adminsession.FieldIssuedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -170,6 +178,9 @@ func (_m *AdminSession) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("auth_version=")
 	builder.WriteString(fmt.Sprintf("%v", _m.AuthVersion))
+	builder.WriteString(", ")
+	builder.WriteString("client_label=")
+	builder.WriteString(_m.ClientLabel)
 	builder.WriteString(", ")
 	builder.WriteString("issued_at=")
 	builder.WriteString(_m.IssuedAt.Format(time.ANSIC))

@@ -1,4 +1,32 @@
+import { expect } from 'playwright/test'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+
+export async function withDevDocsFilters(page, inspect) {
+  const trigger = page.getByRole('group', { name: '项目文档检索', exact: true }).getByRole('button', { name: /^筛选/u })
+  const panel = page.getByRole('dialog', { name: '筛选条件', exact: true })
+  await trigger.click()
+  await expect(panel).toBeVisible()
+  await expect(trigger).toHaveAttribute('aria-controls', await panel.getAttribute('id'))
+  await inspect(panel)
+  await panel.getByRole('button', { name: '收起', exact: true }).click()
+  await expect(panel).toBeHidden()
+  await expect(trigger).toBeFocused()
+}
+
+export async function selectDevDocsFilter(page, name) {
+  await withDevDocsFilters(page, async (panel) => {
+    const option = panel.getByRole('button', { name, exact: true })
+    await option.click()
+    await expect(option).toHaveAttribute('aria-pressed', 'true')
+  })
+}
+
+export async function expectDevDocsLibrary(page, name) {
+  await withDevDocsFilters(page, async (panel) => {
+    const group = panel.getByRole('group', { name: '项目文档目录范围' })
+    await expect(group.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+  })
+}
 
 export async function verifyDevDocsSidebarResize(page, assert) {
   const divider = page.getByRole('slider', { name: '调整文档列表宽度', exact: true })
@@ -123,8 +151,8 @@ export async function assertDevDocsDirectorySpace(page, assert) {
       .getBoundingClientRect()
     const controlSelectors = [
       '.erp-dev-docs-search',
-      '[role="group"][aria-label="项目文档搜索方式"]',
-      '[role="group"][aria-label="项目文档目录范围"]',
+      '.erp-anchored-control-trigger',
+      '.erp-filter-field, .app-select',
     ]
     return {
       shellWidth: shellBox.width,
@@ -170,7 +198,7 @@ export async function assertDevDocsDirectorySpace(page, assert) {
   assert(geometry.readerWidth >= 480, '桌面为阅读区保留至少 480 像素')
   assert.equal(geometry.headerControls, 0, '控制台页头只保留自身导航和全局搜索')
   assert.deepEqual(geometry.sidebarControls, [0, 0, 0], '左栏不重复提供检索控件')
-  assert.deepEqual(geometry.operationControls, [1, 1, 1], '操作区包含唯一的搜索框、搜索方式和目录范围')
+  assert.deepEqual(geometry.operationControls, [1, 1, 0], '检索区只常驻搜索框和筛选入口')
   assert(geometry.singleRow, `桌面二级页签和检索控件同排居中且不重叠：${JSON.stringify(geometry)}`)
   assert.equal(geometry.repeatedPaths, 0, '目录只展示标题，完整路径在提示和阅读栏中保留')
   assert(geometry.readableDirectory.includes('项目文档'), '目录以可读主题名导航')
@@ -360,31 +388,31 @@ export async function verifyDevDocsLibrary(page, assert) {
     return page.goto(href.href)
   }
   const documentBody = page.locator('.erp-dev-docs-document')
-  const library = page.getByRole('group', { name: '项目文档目录范围', exact: true })
-  const core = library.getByRole('button', { name: '核心文档', exact: true })
-  const all = library.getByRole('button', { name: '全部资料', exact: true })
   const search = page.getByRole('textbox', { name: '搜索项目文档', exact: true })
   const tree = page.getByRole('region', { name: '文档目录', exact: true })
   await openDoc('docs/README.md')
   const documentViews = page.getByRole('tablist', { name: '项目文档内容' })
   await documentViews.getByRole('tab', { name: '文档阅读', exact: true }).waitFor()
   assert.deepEqual(await documentViews.getByRole('tab').allTextContents(), ['文档阅读', '目录图'])
-  await core.and(page.locator('[aria-pressed="true"]')).waitFor()
+  await expectDevDocsLibrary(page, '核心文档')
   assert.equal(await tree.locator('[data-dev-doc-dir="server"]').count(), 0)
   await page.getByRole('tab', { name: '目录图', exact: true }).click()
-  await all.and(page.locator('[aria-pressed="true"]')).waitFor()
+  await expectDevDocsLibrary(page, '全部资料')
   assert.equal(new URL(page.url()).searchParams.has('library'), false)
   await page.getByRole('tab', { name: '文档阅读', exact: true }).click()
-  await core.and(page.locator('[aria-pressed="true"]')).waitFor()
-  assert.equal(new URL(page.url()).searchParams.has('library'), false)
-  await all.press('Enter')
-  await tree.locator('[data-dev-doc-dir="server"]').waitFor()
-  await core.press('Enter')
-  await core.and(page.locator('[aria-pressed="true"]')).waitFor()
+  await withDevDocsFilters(page, async (panel) => {
+    const core = panel.getByRole('button', { name: '核心文档', exact: true })
+    await expect(core).toHaveAttribute('aria-pressed', 'true')
+    assert.equal(new URL(page.url()).searchParams.has('library'), false)
+    await panel.getByRole('button', { name: '全部资料', exact: true }).press('Enter')
+    await tree.locator('[data-dev-doc-dir="server"]').waitFor()
+    await core.press('Enter')
+    await expect(core).toHaveAttribute('aria-pressed', 'true')
+  })
   await page.getByRole('tab', { name: '目录图', exact: true }).click()
   await page.waitForURL((url) => url.searchParams.get('directory') === 'graph' && url.searchParams.get('library') === 'core')
   await page.goBack()
-  await core.and(page.locator('[aria-pressed="true"]')).waitFor()
+  await expectDevDocsLibrary(page, '核心文档')
   await search.fill('server/docs/api.md')
   await search.press('Enter')
   await page.getByText(/匹配 \/ 全库 \d+ 个获准入口/u).waitFor()
@@ -394,7 +422,7 @@ export async function verifyDevDocsLibrary(page, assert) {
   await page.getByRole('button', { name: '清除搜索', exact: true }).click()
   await documentBody.getByRole('heading', { name: 'JSON-RPC API 说明', exact: true }).waitFor()
 
-  await page.getByRole('button', { name: '仅标题', exact: true }).click()
+  await selectDevDocsFilter(page, '仅标题')
   await search.fill('节点可视化设计')
   await search.press('Enter')
   const oldTitle = page.locator('[data-dev-doc-key="doc:docs/design/节点可视化设计.md"] .erp-dev-docs-list__open')
@@ -519,8 +547,15 @@ export async function verifyDevDocsCardNavigation(page, assert) {
     await nodeLink.press('Enter')
     await page.waitForURL((url) => url.searchParams.get('path') === nodeContracts && url.hash === '#node-input-execution-output')
     const node = page.locator('[data-doc-diagram="node"]')
-    await node.locator('figcaption').waitFor()
-    assert.equal(await node.locator('figcaption').textContent(), '采购入库确认的两个办理入口')
+    const checkDiagramTitle = async (figure, title) => {
+      await figure.waitFor({ state: 'visible' })
+      assert.equal(await figure.getAttribute('aria-label'), title)
+      const viewer = page.locator('.erp-dev-visualization__figure').filter({ has: figure })
+      await viewer.getByRole('heading', { name: title, exact: true }).waitFor({ state: 'visible' })
+      assert.equal(await viewer.locator('[data-diagram-notation="structure"]').count(), 1)
+      assert.equal(await figure.locator('figcaption').count(), 0, '共用工具栏只显示一次图名')
+    }
+    await checkDiagramTitle(node, '采购入库确认的两个办理入口')
     assert((await node.boundingBox()).y < 720, '打开规范直接显示结构图')
     assert.deepEqual(await node.locator('.erp-doc-diagram__entry-type').allTextContents(), ['人工办理', '受控系统'])
     assert.match(await node.locator('.erp-doc-diagram__shared').textContent(), /共同校验.*入口授权.*单内仓库范围.*收货单状态/su)
@@ -530,13 +565,13 @@ export async function verifyDevDocsCardNavigation(page, assert) {
     const paths = node.locator('.erp-doc-diagram__entry-path')
     const pathField = (index, field) => paths.nth(index).locator(`[data-path-field="${field}"]`).textContent()
     assert.match(await pathField(0, 'rules'), /合格或获让步放行且尚未入库/u)
-    assert.match(await pathField(0, 'actions'), /只为 A 行写入库流水并更新库存余额/u)
-    assert.match(await pathField(0, 'blocked'), /B 行留在原单待检.*拒收未处置的行继续等待处置/su)
-    assert.match(await pathField(0, 'output'), /按 A 行查入库流水.*无新可办行时，可读回既有入库/su)
+    assert.match(await pathField(0, 'actions'), /只为本次可办行写入库流水并更新库存余额/u)
+    assert.match(await pathField(0, 'blocked'), /待检行留在原单.*拒收未处置的行继续等待处置/su)
+    assert.match(await pathField(0, 'output'), /按收货行查入库流水.*无新可办行时，可读回既有入库/su)
     assert.doesNotMatch(await paths.nth(0).textContent(), /命令回执/u)
-    assert.match(await pathField(1, 'rules'), /扣除已入库和正式处置行.*全单须有实际入库.*已有或本次落账/su)
+    assert.match(await pathField(1, 'rules'), /扣除已入库和拒收数量已全部处置的行.*全单须有实际入库.*已有或本次落账/su)
     assert.match(await pathField(1, 'actions'), /同一事务保存命令回执/u)
-    assert.match(await pathField(1, 'blocked'), /B 行待检，当前整单命令受阻/u)
+    assert.match(await pathField(1, 'blocked'), /存在待检行或未处置的拒收行时，整单命令受阻/u)
     assert.match(await pathField(1, 'output'), /inventory\.inbound_posted.*事务提交后用于流程交接/su)
 
     await page.setViewportSize({ width: 1920, height: 995 })
@@ -582,7 +617,7 @@ export async function verifyDevDocsCardNavigation(page, assert) {
     await page.setViewportSize({ width: 1280, height: 820 })
     await openDocument('docs/architecture/README.md', 'six-layers')
     const layers = page.locator('[data-doc-diagram="architecture"]')
-    await layers.locator('figcaption').waitFor()
+    await checkDiagramTitle(layers, 'ERP 的六层职责')
     assert.equal(await layers.locator('.erp-doc-diagram__layer').count(), 6)
     const ability = layers.locator('[data-emphasis="true"]')
     assert.match(await ability.textContent(), /领域用例核验办理条件.*写入单据、库存或财务等正式记录/su)
@@ -609,8 +644,7 @@ export async function verifyDevDocsCardNavigation(page, assert) {
     await responsibilities.getByRole('link', { name: '人工入库与读回', exact: true }).press('Enter')
     await page.waitForURL((url) => url.hash === '#purchase-inbound-responsibility')
     const warehouseExample = page.locator('[data-doc-diagram="node"]')
-    await warehouseExample.locator('figcaption').waitFor()
-    assert.equal(await warehouseExample.locator('figcaption').textContent(), '仓库人工办理路径')
+    await checkDiagramTitle(warehouseExample, '仓库人工办理路径')
     assert.deepEqual(await warehouseExample.locator('.erp-doc-diagram__entry-type').allTextContents(), ['人工办理'])
     const stages = warehouseExample.locator('.erp-doc-diagram__stage')
     assert.match(await stages.nth(1).textContent(), /写库存流水.*同一事务.*更新库存余额/u)
@@ -623,7 +657,7 @@ export async function verifyDevDocsCardNavigation(page, assert) {
     )), '宽屏横向阅读人工办理的输入、校验与结果')
 
     const architectureSearch = page.getByRole('textbox', { name: '搜索项目文档', exact: true })
-    await page.getByRole('group', { name: '项目文档搜索方式' }).getByRole('button', { name: '仅标题', exact: true }).click()
+    await selectDevDocsFilter(page, '仅标题')
     await architectureSearch.fill('架构边界')
     await architectureSearch.press('Enter')
     const searchResults = page.getByRole('region', { name: '文档搜索结果' })
@@ -635,8 +669,11 @@ export async function verifyDevDocsCardNavigation(page, assert) {
     assert.equal(linkLocation.searchParams.get('path'), nodeContracts)
     assert.equal(linkLocation.hash, '#node-input-execution-output')
     const reader = page.locator('.erp-dev-docs-markdown')
+    const architectureGraphs = reader.locator('[data-mermaid-status="rendered"] .erp-markdown-mermaid__canvas > svg')
+    await expect(architectureGraphs).toHaveCount(3)
     await receiptLink.scrollIntoViewIfNeeded()
     const sourceTop = await reader.evaluate((article) => article.scrollTop)
+    const linkTop = await receiptLink.evaluate((link) => link.getBoundingClientRect().top)
     await receiptLink.press('Enter')
     await reader.getByRole('heading', { name: /输入、办理、结果/u }).waitFor()
     await page.getByRole('radiogroup', { name: '阅读范围' }).getByText('全文', { exact: true }).click()
@@ -650,11 +687,15 @@ export async function verifyDevDocsCardNavigation(page, assert) {
     await page.goBack()
     await reader.getByRole('heading', { name: '架构边界', exact: true }).waitFor()
     assert.equal(await architectureSearch.inputValue(), '架构边界', '后退恢复原检索结果和正文')
-    assert(Math.abs((await reader.evaluate((article) => article.scrollTop)) - sourceTop) <= 2, '后退恢复原阅读位置')
+    await expect(architectureGraphs).toHaveCount(3)
+    await expect.poll(async () => Math.max(
+      Math.abs((await reader.evaluate((article) => article.scrollTop)) - sourceTop),
+      Math.abs((await receiptLink.evaluate((link) => link.getBoundingClientRect().top)) - linkTop)
+    ), { message: '图形加载完成后正文和原链接均恢复到原阅读位置' }).toBeLessThanOrEqual(2)
 
     await page.setViewportSize({ width: 390, height: 844 })
     await openDocument('docs/architecture/README.md', 'purchase-inbound-responsibility')
-    await warehouseExample.locator('figcaption').waitFor()
+    await checkDiagramTitle(warehouseExample, '仓库人工办理路径')
     assert(await layers.evaluate((figure) => {
       const roles = figure.querySelector('.erp-doc-diagram__groups').getBoundingClientRect()
       const exchange = figure.querySelector('.erp-doc-diagram__exchange').getBoundingClientRect()
@@ -718,7 +759,7 @@ export async function verifyDevDocsCardNavigation(page, assert) {
 
     const openingDiagrams = [
       ['docs/architecture/主数据源单据事实边界评审.md', '权威关系', '主数据、源单和领域事实的权威关系', '领域用例'],
-      ['docs/engineering/发布门禁.md', '分层门禁', '发布证据如何逐层衔接', '客户验收'],
+      ['docs/engineering/发布门禁.md', '分层门禁', '发布证据的分层衔接', '客户验收'],
     ]
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 844 })

@@ -88,7 +88,7 @@ export default function SalesOrderTaskBOMEditor({ orderID, onCancel }) {
         </>
       }
     >
-      <BusinessEditorPane value="bom" label="BOM" active={pane === 'bom'}>
+      <BusinessEditorPane value="bom" label="物料清单（BOM）" active={pane === 'bom'}>
         <BOMEditor
           key={source.id}
           open

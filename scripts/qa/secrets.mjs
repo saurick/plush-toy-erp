@@ -1,8 +1,11 @@
 import { spawnSync } from "node:child_process";
 import {
+  closeSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   realpathSync,
   readdirSync,
@@ -86,24 +89,281 @@ function walkPackageFiles(root) {
   return files;
 }
 
-function indexFileExists(root, file) {
-  try {
-    runGit(root, ["cat-file", "-e", `:${file}`]);
-    return true;
-  } catch {
-    return false;
+const INDEX_LIST_CHUNK_SIZE = 400;
+const CAT_FILE_BATCH_MAX_BYTES = 32 * 1024 * 1024;
+const STAGED_BLOB_MODES = new Set(["100644", "100755", "120000"]);
+
+function runGitBatch(root, args, { input = null, maxBuffer = 64 * 1024 * 1024 } = {}) {
+  const result = spawnSync(
+    "git",
+    [
+      "--literal-pathspecs",
+      "--no-optional-locks",
+      "-c",
+      "diff.autoRefreshIndex=false",
+      ...args,
+    ],
+    {
+      cwd: root,
+      input,
+      encoding: null,
+      maxBuffer,
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
+  if (result.error) {
+    throw new Error(`[qa:secrets] git ${args[0]} failed: ${result.error.message}`);
   }
+  if (result.status !== 0) {
+    const detail = result.stderr.toString("utf8").trim().split("\n")[0] || `exit ${result.status}`;
+    throw new Error(`[qa:secrets] git ${args[0]} failed: ${detail}`);
+  }
+  return result.stdout;
+}
+
+function assertNoUnmergedStagedEntries(root) {
+  const stdout = runGitBatch(root, ["ls-files", "--unmerged", "-z"]);
+  if (stdout.length === 0) return;
+  const end = stdout.indexOf(0);
+  const firstRecord = (end === -1 ? stdout : stdout.subarray(0, end)).toString("utf8");
+  const tabIndex = firstRecord.indexOf("\t");
+  const filePath = tabIndex === -1 ? firstRecord : firstRecord.slice(tabIndex + 1);
+  throw new Error(`[qa:secrets] unmerged staged entry is not allowed: ${filePath || "unknown"}`);
+}
+
+function listStagedBlobEntries(root, files, { allowMissing = false } = {}) {
+  const uniqueFiles = [...new Set(files)];
+  const entries = new Map();
+  for (let start = 0; start < uniqueFiles.length; start += INDEX_LIST_CHUNK_SIZE) {
+    const chunk = uniqueFiles.slice(start, start + INDEX_LIST_CHUNK_SIZE);
+    const stdout = runGitBatch(root, ["ls-files", "--stage", "-z", "--", ...chunk]);
+    let offset = 0;
+    while (offset < stdout.length) {
+      const end = stdout.indexOf(0, offset);
+      const recordEnd = end === -1 ? stdout.length : end;
+      if (recordEnd > offset) {
+        const record = stdout.subarray(offset, recordEnd).toString("utf8");
+        const tabIndex = record.indexOf("\t");
+        if (tabIndex === -1) {
+          throw new Error("[qa:secrets] malformed ls-files --stage record");
+        }
+        const [mode, sha, stage] = record.slice(0, tabIndex).split(" ");
+        const filePath = record.slice(tabIndex + 1);
+        if (stage !== "0") {
+          throw new Error(`[qa:secrets] unmerged staged entry is not allowed: ${filePath}`);
+        }
+        if (!STAGED_BLOB_MODES.has(mode)) {
+          throw new Error(`[qa:secrets] unsupported staged entry mode (${mode}): ${filePath}`);
+        }
+        if (!/^[0-9a-f]{40,64}$/u.test(sha)) {
+          throw new Error(`[qa:secrets] invalid staged object sha: ${filePath}`);
+        }
+        if (entries.has(filePath)) {
+          throw new Error(`[qa:secrets] duplicate staged index entry: ${filePath}`);
+        }
+        entries.set(filePath, { mode, sha });
+      }
+      if (end === -1) break;
+      offset = end + 1;
+    }
+  }
+  if (!allowMissing) {
+    for (const file of uniqueFiles) {
+      if (!entries.has(file)) {
+        throw new Error(`[qa:secrets] missing staged index entry: ${file}`);
+      }
+    }
+  }
+  return entries;
+}
+
+function readStagedBlobSizes(root, shas) {
+  const sizes = new Map();
+  if (shas.length === 0) return sizes;
+  const stdout = runGitBatch(
+    root,
+    ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
+    { input: `${shas.join("\n")}\n` },
+  ).toString("utf8");
+  for (const line of stdout.split("\n")) {
+    if (!line) continue;
+    const parts = line.split(" ");
+    if (parts.length !== 3 || parts[1] !== "blob") {
+      throw new Error(`[qa:secrets] unexpected staged object metadata: ${parts[0] || "unknown"}`);
+    }
+    const size = Number(parts[2]);
+    if (!Number.isSafeInteger(size) || size < 0) {
+      throw new Error(`[qa:secrets] invalid staged object size for ${parts[0]}`);
+    }
+    sizes.set(parts[0], size);
+  }
+  for (const sha of shas) {
+    if (!sizes.has(sha)) {
+      throw new Error(`[qa:secrets] missing staged blob metadata: ${sha}`);
+    }
+  }
+  return sizes;
+}
+
+function streamStagedBlobToFiles(root, tempRoot, sha, expectedSize, files, materializedSet) {
+  const [firstFile, ...duplicateFiles] = files;
+  const firstTarget = path.join(tempRoot, firstFile);
+  mkdirSync(path.dirname(firstTarget), { recursive: true });
+  const fd = openSync(firstTarget, "w");
+  let result;
+  try {
+    result = spawnSync(
+      "git",
+      [
+        "--literal-pathspecs",
+        "--no-optional-locks",
+        "-c",
+        "diff.autoRefreshIndex=false",
+        "cat-file",
+        "blob",
+        sha,
+      ],
+      {
+        cwd: root,
+        stdio: ["ignore", fd, "pipe"],
+      },
+    );
+  } finally {
+    closeSync(fd);
+  }
+  if (result.error) {
+    throw new Error(`[qa:secrets] git cat-file blob failed: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    const detail = result.stderr?.toString("utf8").trim().split("\n")[0] || `exit ${result.status}`;
+    throw new Error(`[qa:secrets] git cat-file blob failed: ${detail}`);
+  }
+  if (statSync(firstTarget).size !== expectedSize) {
+    throw new Error(`[qa:secrets] streamed staged blob size mismatch for ${sha}`);
+  }
+  materializedSet.add(firstFile);
+  for (const file of duplicateFiles) {
+    const target = path.join(tempRoot, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    copyFileSync(firstTarget, target);
+    materializedSet.add(file);
+  }
+}
+
+export function writeStagedBlobsInBatches(
+  root,
+  tempRoot,
+  stagedEntries,
+  files,
+  { batchMaxBytes = CAT_FILE_BATCH_MAX_BYTES } = {},
+) {
+  const filesBySha = new Map();
+  for (const file of files) {
+    const entry = stagedEntries.get(file);
+    if (!entry) {
+      throw new Error(`[qa:secrets] missing staged index entry: ${file}`);
+    }
+    const group = filesBySha.get(entry.sha);
+    if (group) group.push(file);
+    else filesBySha.set(entry.sha, [file]);
+  }
+  const uniqueShas = [...filesBySha.keys()];
+  if (uniqueShas.length === 0) return [];
+
+  const sizes = readStagedBlobSizes(root, uniqueShas);
+  const batches = [];
+  const oversizedShas = [];
+  let currentBatch = [];
+  let currentBytes = 0;
+
+  for (const sha of uniqueShas) {
+    const size = sizes.get(sha);
+    const framedBytes = size + 128;
+    // 超过单批上限的大对象直接流式落盘，避免在内存中一次性缓冲超大 blob。
+    if (framedBytes > batchMaxBytes) {
+      oversizedShas.push(sha);
+      continue;
+    }
+    if (currentBatch.length > 0 && currentBytes + framedBytes > batchMaxBytes) {
+      batches.push({ shas: currentBatch, bytes: currentBytes });
+      currentBatch = [];
+      currentBytes = 0;
+    }
+    currentBatch.push(sha);
+    currentBytes += framedBytes;
+  }
+  if (currentBatch.length > 0) {
+    batches.push({ shas: currentBatch, bytes: currentBytes });
+  }
+
+  const materializedSet = new Set();
+  for (const sha of oversizedShas) {
+    streamStagedBlobToFiles(
+      root,
+      tempRoot,
+      sha,
+      sizes.get(sha),
+      filesBySha.get(sha),
+      materializedSet,
+    );
+  }
+
+  for (const batch of batches) {
+    const stdout = runGitBatch(root, ["cat-file", "--batch"], {
+      input: `${batch.shas.join("\n")}\n`,
+      maxBuffer: batchMaxBytes + 4 * 1024 * 1024,
+    });
+    let offset = 0;
+    for (const expectedSha of batch.shas) {
+      const headerEnd = stdout.indexOf(0x0a, offset);
+      if (headerEnd === -1) {
+        throw new Error(`[qa:secrets] truncated cat-file header for ${expectedSha}`);
+      }
+      const header = stdout.subarray(offset, headerEnd).toString("utf8");
+      const [sha, type, sizeText] = header.split(" ");
+      const size = Number(sizeText);
+      if (sha !== expectedSha || type !== "blob" || !Number.isSafeInteger(size) || size < 0) {
+        throw new Error(`[qa:secrets] unexpected cat-file batch header for ${expectedSha}`);
+      }
+      const contentStart = headerEnd + 1;
+      const contentEnd = contentStart + size;
+      if (contentEnd >= stdout.length || stdout[contentEnd] !== 0x0a) {
+        throw new Error(`[qa:secrets] truncated cat-file payload for ${expectedSha}`);
+      }
+      const content = stdout.subarray(contentStart, contentEnd);
+      for (const file of filesBySha.get(expectedSha)) {
+        const target = path.join(tempRoot, file);
+        mkdirSync(path.dirname(target), { recursive: true });
+        writeFileSync(target, content);
+        materializedSet.add(file);
+      }
+      offset = contentEnd + 1;
+    }
+    if (offset !== stdout.length) {
+      throw new Error("[qa:secrets] unexpected trailing bytes in cat-file batch stream");
+    }
+  }
+
+  if (materializedSet.size !== files.length) {
+    throw new Error(
+      `[qa:secrets] staged candidate count mismatch: expected=${files.length} materialized=${materializedSet.size}`,
+    );
+  }
+  return files.filter((file) => materializedSet.has(file));
 }
 
 function collectCandidateFiles({ root, mode, range }) {
   if (mode === "package") return walkPackageFiles(root);
   if (mode === "staged") {
-    const files = gitDiffFiles(root, ["--cached", "--diff-filter=ACMT"]);
-    for (const file of NPM_CONFIG_FILES) {
-      if (indexFileExists(root, file)) files.push(file);
-    }
-    if (indexFileExists(root, GITLEAKS_CONFIG_FILE)) {
-      files.push(GITLEAKS_CONFIG_FILE);
+    assertNoUnmergedStagedEntries(root);
+    const files = gitDiffFiles(root, ["--cached", "--diff-filter=ACMTU"]);
+    const alwaysChecked = listStagedBlobEntries(
+      root,
+      [...NPM_CONFIG_FILES, GITLEAKS_CONFIG_FILE],
+      { allowMissing: true },
+    );
+    for (const file of alwaysChecked.keys()) {
+      files.push(file);
     }
     return [...new Set(files)].sort();
   }
@@ -124,23 +384,28 @@ function collectCandidateFiles({ root, mode, range }) {
   return [...new Set(files)].sort();
 }
 
-function readCandidate(root, mode, file) {
-  assertSafeRelativePath(file);
-  if (mode === "staged") {
-    if (!indexFileExists(root, file)) return null;
-    return runGit(root, ["show", `:${file}`], { encoding: null });
-  }
+function readWorktreeCandidate(root, file) {
   const target = path.join(root, file);
   if (!existsSync(target) || !statSync(target).isFile()) return null;
   return readFileSync(target);
 }
 
 function materializeCandidates(root, mode, files) {
+  for (const file of files) {
+    assertSafeRelativePath(file);
+  }
   const tempRoot = mkdtempSync(path.join(os.tmpdir(), "plush-secrets-"));
   const materialized = [];
   try {
+    if (mode === "staged") {
+      if (files.length === 0) return { tempRoot, files: [] };
+      const stagedEntries = listStagedBlobEntries(root, files, { allowMissing: false });
+      const written = writeStagedBlobsInBatches(root, tempRoot, stagedEntries, files);
+      return { tempRoot, files: written };
+    }
+
     for (const file of files) {
-      const content = readCandidate(root, mode, file);
+      const content = readWorktreeCandidate(root, file);
       if (content === null) continue;
       const target = path.join(tempRoot, file);
       mkdirSync(path.dirname(target), { recursive: true });

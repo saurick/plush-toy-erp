@@ -124,7 +124,8 @@ test("dev flow state observatory: the complete role flow is primary and technica
   assert.match(guide, /<FinanceRelationshipsView/u);
   assert.match(guide, /label: '财务关联概览'/u);
   assert.match(guide, /aria-label="流程视图"/u);
-  assert.match(guide, /devFlowExplorerChainURL\(relatedChainKey\)/u);
+  assert.match(guide, /relatedChain\.summary/u);
+  assert.doesNotMatch(guide, /devFlowExplorerChainURL|<DevReadingLink/u);
   assert.doesNotMatch(guide, /按业务查阅|返回完整流程|topic-nodes/u);
   assert.doesNotMatch(guide, /aria-label="履约流程视图"/u);
   assert.match(guide, /aria-label="流程详情"/u);

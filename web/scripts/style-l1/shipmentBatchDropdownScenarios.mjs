@@ -148,7 +148,7 @@ export function createShipmentBatchDropdownScenarios(deps) {
         await requestBatches(() => page.mouse.click(point.x, point.y))
         const pendingExpanded = await input.getAttribute('aria-expanded')
         fixture.held.resolve()
-        const first = popup.getByText(`${batches[0]} 可用 · 可发 19`, { exact: true })
+        const first = popup.getByText(`${batches[0]} 可用 · 本批可用 19`, { exact: true })
         await expect(first).toBeVisible()
         await waitForFiniteAnimations(page)
         const original = await readSelectPopup(popup)

@@ -6,7 +6,7 @@
 
 | 脚本 | 用途 |
 | --- | --- |
-| `verify-env.sh` | 校验 env 样例或受控 `.env` 的必需变量和危险配置 |
+| `verify-env.sh` | 核对永绅客户身份并调用[共用预检](../../../scripts/deploy/README.md#production-env-contract)。登记环境同时指定目标和 Compose 覆盖文件 |
 | `rotate-credentials-133.sh` | 按固定目标计划、目标锁、隔离恢复校验与 operation-bound 备份执行精确账号轮换；仅经 SSH stdin 注入凭据并输出脱敏回执 |
 | `cutover-public-web.sh` | 执行器用 `EXPECTED_MIGRATION_VERSION` 传入已核对的迁移版本。切流或复用时核对镜像、健康、短信能力和公网运行身份。切流失败尝试恢复旧容器并保留回滚点 |
 

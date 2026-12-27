@@ -1,3 +1,7 @@
+.erp-dev-integration__graph-tabs {
+  flex-wrap: wrap;
+}
+
 .erp-integration-diagram {
   --integration-graph-text: var(--erp-text);
   --integration-graph-muted: var(--erp-text-muted);
@@ -18,7 +22,8 @@
 }
 
 .erp-integration-diagram__section .erp-workbench-section__description {
-  font-size: 12px;
+  padding: 5px 12px;
+  font-size: var(--erp-font-small);
 }
 
 .erp-integration-diagram__body {
@@ -81,14 +86,11 @@
 
 /* 合同已与目录分栏，消息说明排在图下，保留四条生命线的可读宽度。 */
 [data-contract-sequence] .erp-integration-diagram__body {
-  grid-template-rows: minmax(280px, 1fr) auto;
-  height: clamp(370px, calc(100dvh - 346px), 620px);
   row-gap: 0;
 }
 
 [data-contract-sequence] .erp-integration-diagram__viewport {
-  min-height: 0;
-  height: auto;
+  height: clamp(280px, calc(100dvh - 420px), 520px);
 }
 
 [data-contract-sequence] .erp-integration-diagram__inspector {
@@ -117,20 +119,61 @@
   max-width: none;
 }
 
-.erp-integration-diagram__section > .erp-workbench-section__footer {
-  padding: 0;
+.erp-integration-diagram__marks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr));
+  gap: 5px 12px;
+  margin: 10px 0 0;
+  padding-top: 8px;
   border-top: 1px solid var(--erp-border);
 }
 
-.erp-integration-diagram__footer {
-  display: flex;
-  flex-wrap: wrap;
+.erp-integration-diagram__marks > div {
+  display: grid;
+  grid-template-columns: 3.4em minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  padding-inline-end: 6px;
 }
 
-.erp-integration-diagram__legend,
+.erp-integration-diagram__marks dt {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-integration-diagram__marks [data-mark] {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--erp-border-strong);
+  border-radius: 50%;
+  font-weight: 400;
+}
+
+.erp-integration-diagram__marks [data-mark="transaction"] {
+  width: 8px;
+  margin-left: 6px;
+  border-radius: 0;
+  border-color: var(--integration-graph-blue-line, #91a9c0);
+  background: var(--integration-graph-activation, #d8e8f7);
+}
+
+.erp-integration-diagram__marks [data-mark="outcome"] {
+  width: 28px;
+  height: 14px;
+  border-radius: 3px;
+  border-color: var(--integration-graph-blue-line, #a8bccc);
+  background: var(--integration-graph-lane, #f0f5fb);
+}
+
+.erp-integration-diagram__marks dd {
+  margin: 0;
+  color: var(--erp-text-muted);
+}
+
+.erp-integration-diagram__body .erp-connections__legend {
+  padding: 8px 10px;
+}
+
 .erp-integration-diagram__message {
   margin: 0;
   padding: 6px 10px;
@@ -184,57 +227,6 @@
   margin-block: 0 6px;
 }
 
-.erp-integration-system {
-  display: grid;
-  gap: var(--dev-workbench-section-gap);
-  min-width: 0;
-}
-
-.erp-integration-system__full {
-  margin-inline-start: auto;
-}
-
-.erp-integration-system__mode,
-.erp-integration-system__related {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  padding: 5px 10px;
-  color: var(--erp-text-muted);
-  font-size: 12px;
-}
-
-.erp-integration-system__layers {
-  --dev-task-column-min: 122px;
-  padding: 0 10px 8px;
-}
-
-.erp-integration-system__questions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(174px, 100%), 1fr));
-  gap: 6px;
-  padding: 0 10px 8px;
-}
-
-.erp-integration-system__questions > .ant-btn {
-  justify-content: flex-start;
-  height: auto;
-  min-height: 30px;
-  padding-block: 4px;
-  white-space: normal;
-  text-align: start;
-}
-
-.erp-integration-system__questions > [aria-current='location'] {
-  border-color: var(--erp-primary);
-  background: var(--erp-interactive-bg-active);
-}
-
-.erp-integration-system__related {
-  border-block-start: 1px solid var(--erp-border);
-}
-
 [data-system-diagram] :is(.erp-integration-diagram__viewport, .erp-integration-diagram__inspector) {
   height: clamp(330px, calc(100dvh - 360px), 560px);
 }
@@ -258,12 +250,27 @@
 }
 
 .erp-integration-diagram:fullscreen .erp-integration-diagram__section {
+  display: flex;
+  flex-direction: column;
   height: 100%;
-  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
-.erp-integration-diagram:fullscreen :is(.erp-integration-diagram__viewport, .erp-integration-diagram__inspector) {
-  height: auto;
+.erp-integration-diagram:fullscreen .erp-integration-diagram__body {
+  flex: 1;
+}
+
+.erp-integration-diagram:fullscreen :is(.erp-connections, .erp-connections__plot, .erp-integration-diagram__viewport, .erp-integration-diagram__inspector) {
+  height: 100%;
+  min-height: 0;
+}
+
+.erp-integration-diagram:fullscreen .erp-connections__legend {
+  max-height: 100%;
+  overflow: auto;
+}
+
+.erp-integration-diagram:fullscreen .erp-connections[data-split-layout="stack"] .erp-connections__legend {
+  max-height: 36dvh;
 }
 
 :root[data-erp-theme='dark'] .erp-integration-diagram {

@@ -12,7 +12,9 @@ import {
   toolReadinessPresentation,
 } from './shared.jsx'
 import { message } from '@/common/utils/antdApp'
+import { deliveryReadErrorMessage } from '../readError.mjs'
 import {
+  MIGRATION_SESSION_REJECTED,
   createDevDatabaseMigrationClient,
   databaseMigrationPathStatuses,
   databaseMigrationPreparationAvailable,
@@ -102,7 +104,7 @@ export function useDatabaseMigration() {
       return true
     } catch (error) {
       if (refreshRequestRef.current !== requestId) return false
-      setLoadError(error?.message || '数据库迁移状态读取失败')
+      setLoadError(deliveryReadErrorMessage(error, '读取数据库迁移状态'))
       return false
     } finally {
       if (refreshRequestRef.current === requestId) {
@@ -124,15 +126,16 @@ export function useDatabaseMigration() {
   const detailId = isDatabaseMigrationOperationId(requestedOperation) ? requestedOperation : ''
   const knownDetail = operations.find(({ id }) => id === detailId)
   useEffect(() => {
-    if (!detailId || knownDetail) return undefined
+    if (!detailId || knownDetail || refreshing || initialLoading) return undefined
     let cancelled = false
+    setLoadedDetail(null)
     client.operation(detailId).then((operation) => {
       if (!cancelled) setLoadedDetail({ id: detailId, operation })
     }).catch(() => {
       if (!cancelled) setLoadedDetail({ id: detailId, operation: null })
     })
     return () => { cancelled = true }
-  }, [client, detailId, knownDetail])
+  }, [client, detailId, knownDetail, refreshing, initialLoading])
   const setOperationDetail = (record) => setSearchParams((current) => {
     const next = new URLSearchParams(current)
     if (record) next.set('operation', record.id)
@@ -170,7 +173,7 @@ export function useDatabaseMigration() {
         }
       } catch (error) {
         if (!cancelled) {
-          message.error(error?.message || '迁移操作状态读取失败')
+          message.error(deliveryReadErrorMessage(error, '读取迁移操作状态'))
         }
       }
       if (!cancelled) {
@@ -225,6 +228,13 @@ export function useDatabaseMigration() {
       refresh()
       return operation
     } catch (error) {
+      if (error?.notExecuted === true) {
+        setConfirmationOperation(null)
+        setConfirmationText('')
+        message.warning(MIGRATION_SESSION_REJECTED)
+        await refresh()
+        return null
+      }
       if (action.action === 'execute') {
         setExecuteReadbackId(action.operationId)
         setConfirmationOperation(null)
@@ -232,7 +242,7 @@ export function useDatabaseMigration() {
         message.warning('执行请求的回执未取得，请先只读核对本次操作')
         return null
       }
-      message.error(error?.message || '数据库迁移操作提交失败')
+      message.warning('未能确认本次操作结果，请先刷新状态并核对操作记录，避免重复提交')
       await refresh()
       return null
     } finally {

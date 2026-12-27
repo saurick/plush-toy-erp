@@ -57,7 +57,7 @@ test('生产节点明细沿原始办理关系连接动作和记录，横竖两�
         for (const route of routes) {
           assert(touchesCardBorder(route.segments[0].start, cards.get(route.from)), route.key)
           assert(touchesCardBorder(route.segments.at(-1).end, cards.get(route.to)), route.key)
-          if (route.paintD) assert.equal(route.paintD.split(/ [HVQ] /u).at(-1), route.d.split(/ [HVQ] /u).at(-1))
+          assert.equal(route.paintD, undefined, route.key)
         }
         for (const [from, to] of straight) {
           const route = routes.find((edge) => edge.from === from && edge.to === to)

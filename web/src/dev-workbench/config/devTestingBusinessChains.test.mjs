@@ -85,7 +85,8 @@ test('失败优先保留，批次和定义匹配可展示当批通过但不能�
   audit.definitionComparison.chains[0].status = 'changed'
   assert.equal(matrix('pending').visible[0].chains[0].key, sales)
   assert.equal(matrix('missing').options.find(({ value }) => value === 'missing').count, matrix('all').total - 1)
-  assert.equal(TESTING_REPORT_FRESHNESS[audit.freshness], '与当前工作区版本一致性未证明')
+  assert.equal(TESTING_REPORT_FRESHNESS[audit.freshness], '尚不能确认受测版本与当前工作区一致')
+  assert.equal(TESTING_REPORT_FRESHNESS.unknown, '未能读取当前工作区版本')
   assert.equal(entry(sales, { audit: { ...audit, definitionComparison: undefined } }).status.label, '待复验')
   audit.report.chains[0].status = 'failed'
   audit.report.chains[0].steps = [{ key: allSteps[0].key, status: 'failed' }]

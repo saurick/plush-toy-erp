@@ -1,23 +1,19 @@
 import React, { useMemo } from 'react'
-import { operationDiagram, operationsForChain } from '../config/devIntegrationOperations.mjs'
+import { operationsForChain } from '../config/devIntegrationOperations.mjs'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { message } from '@/common/utils/antdApp'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import { BUSINESS_CHAIN_GROUPS } from '../config/devFlowStateCatalog.mjs'
 import BusinessChainDesignPicker from './flow-state/BusinessChainDesignPicker.jsx'
-import { WorkbenchGroups, WorkbenchSurface } from './WorkbenchPattern.jsx'
+import { WorkbenchToolbar } from './WorkbenchPattern.jsx'
 import { OperationLink } from './DevIntegrationOperationLinks.jsx'
 import DevTaskNav from './DevTaskNav.jsx'
 import DevIntegrationDiagram from './DevIntegrationDiagram.jsx'
 import DevIntegrationERD from './DevIntegrationERD.jsx'
+import DevIntegrationSequence from './DevIntegrationSequence.jsx'
 import DevIntegrationSystemArchitecture from './DevIntegrationSystemArchitecture.jsx'
-import { DevReadingLink } from './DevReadingNavigation.jsx'
 import { resolveIntegrationLineageNode } from '../config/devIntegrationArchitecture.mjs'
-import {
-  INTEGRATION_FULL_ARCHITECTURE,
-  integrationSystemDiagramKey,
-  resolveIntegrationSystemView,
-} from '../config/devIntegrationSystemViews.mjs'
+import { INTEGRATION_SYSTEM_VIEWS, resolveIntegrationSystemView } from '../config/devIntegrationSystemViews.mjs'
 import {
   buildIntegrationChainDiagram,
   INTEGRATION_PURCHASE_ERD_SOURCE,
@@ -43,9 +39,10 @@ const graphTabs = [
   { value: 'lineage', label: '数据血缘' },
 ]
 
-export default function DevIntegrationArchitecture({ params, presentations, onPatch, systemReadingReturn }) {
+export default function DevIntegrationArchitecture({ params, presentations, onPatch }) {
   const { tab, chain, graph, operation } = resolveIntegrationArchitecture(params)
   const showChains = tab === 'chains'
+  const system = !showChains && resolveIntegrationSystemView(params)
   const isPurchase = chain === PURCHASE_INTEGRATION_CHAIN
   const isSequence = graph === 'sequence'
   const operations = operationsForChain(chain)
@@ -55,15 +52,15 @@ export default function DevIntegrationArchitecture({ params, presentations, onPa
   const presentation = presentations.get(graphKey)
   const isPurchaseSpecific = isPurchase && graph === 'entities'
   const diagram = useMemo(() => {
-    if (!showChains || isPurchaseSpecific) return null
-    return operation ? operationDiagram(operation) : buildIntegrationChainDiagram(chain, graph, documents)
-  }, [chain, graph, showChains, isPurchaseSpecific, operation])
+    if (!showChains || isPurchaseSpecific || isSequence) return null
+    return buildIntegrationChainDiagram(chain, graph, documents)
+  }, [chain, graph, showChains, isPurchaseSpecific, isSequence])
   const selectionKey = graph === 'entities' ? 'table' : 'lineage'
   const requestedNode = isPurchase ? resolveIntegrationLineageNode(params.get(selectionKey)) : params.get(selectionKey)
   const entry = !isSequence && params.get('locate') === selectionKey ? requestedNode : ''
-  const selectNode = (selected, drillDown) => onPatch({ [selectionKey]: selected, locate: '' }, !drillDown)
+  const selectNode = (selected) => onPatch({ [selectionKey]: selected, locate: '' }, true)
 
-  const renderActions = (item, captureReading) => !isSequence && operations.filter((op) =>
+  const renderActions = (item, captureReading) => operations.filter((op) =>
     graph === 'entities' ? [...op.read, ...op.write].includes(item.key) : item.key === op.node
   ).map((op) => (
     <OperationLink key={op.rpc} operation={op} fromLabel="业务链路" captureReading={captureReading}>{op.label}时序</OperationLink>
@@ -88,50 +85,36 @@ export default function DevIntegrationArchitecture({ params, presentations, onPa
   }
   const changeTab = (value) => {
     if (value === tab) return
-    if (value === 'system' && systemReadingReturn && !systemReadingReturn.layerJump) {
-      systemReadingReturn.restore()
-      return
-    }
     onPatch({ architectureTab: value === 'system' ? value : '' })
-  }
-  const captureSystem = () => {
-    const { view } = resolveIntegrationSystemView(params)
-    return { integrationDiagram: presentations.get(integrationSystemDiagramKey(view))?.current }
   }
 
   return (
     <div className="erp-dev-integration__architecture" data-integration-scope={tab} data-integration-chain={showChains ? chain : undefined}>
-      <WorkbenchSurface kind="operations">
-        <WorkbenchGroups className="erp-dev-integration__architecture-tabs">
+      <WorkbenchToolbar
+        surface
+        view={
           <DevTaskNav
+            boxed
             ariaLabel="架构与数据"
             idPrefix="dev-integration-architecture"
             items={architectureTabs}
             value={tab}
             onChange={changeTab}
-            compact
           />
-          {!showChains ? (
-            <div>
-              <DevReadingLink
-                buttonType="default"
-                className="erp-integration-system__full"
-                to={INTEGRATION_FULL_ARCHITECTURE}
-                directoryDestination={(href) => href === INTEGRATION_FULL_ARCHITECTURE}
-                fromLabel="系统架构"
-                captureSourceContext={captureSystem}
-              >
-                完整分区图
-              </DevReadingLink>
-            </div>
-          ) : null}
-        </WorkbenchGroups>
-        {showChains && (
-          <WorkbenchGroups className="erp-dev-integration__chain-bar">
+        }
+      >
+        {showChains ? (
+          <>
             <BusinessChainDesignPicker kind="chain" value={chain} groups={BUSINESS_CHAIN_GROUPS} onChange={changeChain} />
-            <div>
-              <DevTaskNav ariaLabel="链路图形" idPrefix="dev-integration-graph" items={tabs} value={graph} onChange={patchGraph} compact wrap />
-            </div>
+            <DevTaskNav
+              boxed
+              className="erp-dev-integration__graph-tabs"
+              ariaLabel="链路图形"
+              idPrefix="dev-integration-graph"
+              items={tabs}
+              value={graph}
+              onChange={patchGraph}
+            />
             {isSequence && operations.length > 1 ? (
               <FilterChipGroup
                 aria-label="关键操作"
@@ -140,9 +123,21 @@ export default function DevIntegrationArchitecture({ params, presentations, onPa
                 onChange={(rpc) => onPatch({ operation: rpc })}
               />
             ) : null}
-          </WorkbenchGroups>
+          </>
+        ) : (
+          <DevTaskNav
+            boxed
+            className="erp-dev-integration__graph-tabs"
+            ariaLabel="架构层级"
+            idPrefix="dev-integration-system"
+            items={INTEGRATION_SYSTEM_VIEWS}
+            value={system.view}
+            onChange={(value) => {
+              if (value !== system.view) onPatch({ systemView: value === 'overview' ? '' : value, systemNode: '' })
+            }}
+          />
         )}
-      </WorkbenchSurface>
+      </WorkbenchToolbar>
       <section id={`dev-integration-architecture-panel-${tab}`} role="tabpanel" aria-labelledby={`dev-integration-architecture-tab-${tab}`}>
         {showChains ? (
           <div
@@ -150,7 +145,9 @@ export default function DevIntegrationArchitecture({ params, presentations, onPa
             role="tabpanel"
             aria-labelledby={`dev-integration-graph-tab-${graph}`}
           >
-            {isPurchaseSpecific ? (
+            {isSequence ? (
+              <DevIntegrationSequence key={graphKey} operation={operation} readingKey={graphKey} presentation={presentation} />
+            ) : isPurchaseSpecific ? (
               <DevIntegrationERD
                 key={graphKey}
                 selectedKey={requestedNode}
@@ -172,18 +169,13 @@ export default function DevIntegrationArchitecture({ params, presentations, onPa
                 renderItemActions={renderActions}
                 entryItem={entry}
                 entryIdentity={entry}
-                selectedKey={isSequence ? undefined : requestedNode}
-                onSelect={isSequence ? undefined : selectNode}
+                selectedKey={requestedNode}
+                onSelect={selectNode}
               />
             )}
           </div>
         ) : (
-          <DevIntegrationSystemArchitecture
-            params={params}
-            presentations={presentations}
-            onPatch={onPatch}
-            systemReadingReturn={systemReadingReturn}
-          />
+          <DevIntegrationSystemArchitecture view={system.view} node={system.node} presentations={presentations} />
         )}
       </section>
     </div>

@@ -138,6 +138,20 @@ function batchMatter(aggregate, batch, operation) {
     recordID: inspection?.id,
     label: '查看检验单',
   })
+  if (batch.receipt_scope_limited && operation.operation_code === 'PACKAGING' &&
+      [ProductionWIPStatus.PLANNED, ProductionWIPStatus.IN_PROGRESS].includes(batch.status)) {
+    const started = batch.status === ProductionWIPStatus.IN_PROGRESS
+    return {
+      ...base,
+      key: started ? 'active' : 'ready',
+      rank: 5,
+      state: started ? '包装中' : '待包装',
+      title: started ? '仓库正在包装' : '等待仓库包装',
+      owner: '仓库',
+      reason: '当前账号无法核对本批的收仓仓库。',
+      next: '请由负责仓库核对收仓单并办理。',
+    }
+  }
   if (batch.status === ProductionWIPStatus.REJECTED) {
     return {
       ...base,
@@ -225,6 +239,7 @@ function batchMatter(aggregate, batch, operation) {
     if (receipt) return receiptMatter(batch, receipt)
     if (
       operation.operation_code === 'HANDWORK' &&
+      !batch.receipt_scope_limited &&
       !(aggregate.finishedGoodsReceipts || []).some(
         (entry) =>
           entry.production_wip_batch_id === batch.id &&
@@ -259,19 +274,10 @@ function batchMatter(aggregate, batch, operation) {
       }
     }
     const nextOperation = nextProductionWipOperation(aggregate, batch)
-    if (
-      nextOperation &&
-      BigInt(
-        numeric20Scale6QuantityUnits(
-          productionWipTransferRemainingQuantity(
-            aggregate,
-            batch,
-            nextOperation
-          )
-        ) || '0'
-      ) > 0n
-    ) {
+    const remaining = productionWipTransferRemainingQuantity(aggregate, batch, nextOperation)
+    if (nextOperation && BigInt(numeric20Scale6QuantityUnits(remaining) || '0') > 0n) {
       return wip(PRODUCTION_WIP_ACTION.TRANSFER_TO_NEXT_OPERATION, {
+        quantity: remaining,
         key: 'ready',
         rank: 2,
         state: '待移交',

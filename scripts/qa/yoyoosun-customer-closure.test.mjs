@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
+import { readYoyoosunCustomerConfigExample } from "./lib/customer-config-example.mjs";
 import { yoyoosunMenuConfig } from "../../config/customers/yoyoosun/menuConfig.mjs";
 
 import { yoyoosunCustomerPackage } from "../../config/customers/yoyoosun/customerPackage.mjs";
@@ -26,18 +26,9 @@ import { buildMaterialPurchaseContractDraftFromPurchaseOrder } from "../../web/s
 
 const syntheticSourceId = "__synthetic_yoyoosun_trial__";
 test("browser customer menu follows the customer package menu source", () => {
-  const context = { window: {} };
-  runInNewContext(
-    readFileSync(
-      "config/customers/yoyoosun/customer-config.example.js",
-      "utf8",
-    ),
-    context,
-  );
+  const installed = readYoyoosunCustomerConfigExample();
   assert.deepEqual(
-    JSON.parse(
-      JSON.stringify(context.window.__PLUSH_ERP_CUSTOMER_CONFIG__.desktopMenu),
-    ),
+    JSON.parse(JSON.stringify(installed.desktopMenu)),
     yoyoosunMenuConfig.desktopMenu,
   );
 });

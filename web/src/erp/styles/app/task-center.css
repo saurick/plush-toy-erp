@@ -13,79 +13,33 @@
   align-items: start;
 }
 
-.erp-dashboard-page:has(.erp-workflow-tracking-panel[data-layout='split']) {
+.erp-dashboard-page:has(.erp-workflow-tracking-panel[data-layout='split'], .workflow-exceptions__workspace[data-split-layout='right']) {
   min-height: 0;
 }
 
-.erp-dashboard-task-board-card:has(.erp-workflow-tracking-panel[data-layout='split']) {
+.erp-dashboard-task-board-card:has(.erp-workflow-tracking-panel[data-layout='split'], .workflow-exceptions__workspace[data-split-layout='right']) {
   flex: 1;
   min-height: 0;
 }
 
-.erp-workflow-tracking-workspace:has(.erp-workflow-tracking-panel[data-layout='split']) {
+.erp-dashboard-block:has(.erp-workflow-tracking-panel[data-layout='split'], .workflow-exceptions__workspace[data-split-layout='right']) {
   height: 100%;
   grid-template-rows: auto minmax(240px, 1fr);
   align-items: stretch;
+}
+
+/* 三种查询方式共用同一行，预留岗位范围控件的高度。 */
+.erp-task-query-views {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
 }
 
 .erp-task-board-controls {
   display: grid;
   gap: var(--erp-page-gap);
   min-width: 0;
-}
-
-.erp-task-tracking-views {
-  margin: 0;
-}
-
-.erp-task-tracking-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  min-width: 0;
-  padding: var(--erp-panel-padding-block, 10px) var(--erp-panel-padding-inline, 12px);
-}
-
-.erp-task-tracking-toolbar__controls {
-  flex: 1 1 340px;
-  min-width: 0;
-}
-
-.erp-task-tracking-toolbar > .erp-business-operation-panel__view-switch {
-  align-self: flex-start;
-}
-
-.erp-task-tracking-toolbar .erp-workflow-tracking-controls {
-  padding: 0;
-}
-
-.erp-task-tracking-toolbar .erp-business-operation-panel.ant-card {
-  border: 0;
-  box-shadow: none;
-}
-
-.erp-task-tracking-toolbar .erp-business-operation-panel__command {
-  padding: 0;
-}
-
-.erp-task-tracking-toolbar:has(.erp-task-tracking-toolbar__controls:empty, .workflow-exceptions__controls[hidden]) .erp-business-operation-panel__view-switch::after {
-  display: none;
-}
-
-.erp-task-tracking-toolbar .workflow-exceptions__controls:not([hidden]) {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.erp-task-tracking-toolbar .workflow-exceptions__query {
-  flex: 1 1 220px;
-}
-
-.erp-task-tracking-toolbar .workflow-task-discovery {
-  flex: 0 1 180px;
 }
 
 .erp-dashboard-task-board-card .workflow-task-calendar {
@@ -167,11 +121,6 @@
 }
 
 @container task-board (max-width: 640px) {
-  .erp-dashboard-task-board-card .erp-task-tracking-views.erp-sliding-tab-list > [role='tab'] {
-    min-height: 44px;
-    padding-inline: 8px;
-  }
-
   .erp-task-center-summary > .ant-btn,
   .erp-dashboard-task-board-card .erp-business-operation-panel__command > .ant-btn,
   .erp-dashboard-task-board-card .erp-business-filter-trigger-group > .ant-btn {
@@ -354,6 +303,12 @@
 
 .erp-task-action-drawer--context .app-panel-body {
   background: var(--erp-surface-bg-soft);
+  scrollbar-gutter: stable;
+}
+
+.erp-task-action-drawer--context .erp-task-action-drawer__body {
+  min-block-size: var(--task-reading-min-size, auto);
+  align-content: start;
 }
 
 

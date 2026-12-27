@@ -104,3 +104,9 @@ test('workflow task action contract allows approved quantity only for production
     )
   }
 })
+
+test('排产退回提示只适用于生产订单下达生成的确认任务', () => {
+  const task = { task_group: 'production_scheduling', source_type: 'production-orders' }
+  assert.match(workflowTaskActionInput(task, 'reject').help, /未投入.*受阻.*恢复/u)
+  assert.doesNotMatch(workflowTaskActionInput({ ...task, source_type: 'sales_order' }, 'reject').help, /未投入/u)
+})

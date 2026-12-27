@@ -8,13 +8,13 @@ import Directory, { DirectoryItem } from '@/common/components/navigation/Directo
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import { WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
-import { ProgressIdentity, ProgressDocumentStatus, ProgressDue, ProgressOrderDelivery, ProgressDelivery, ProgressMetrics, ProgressAttention } from '../../erp/components/business-visualizations/ProgressCompactContent.jsx'
+import { ProgressIdentity, ProgressDocumentStatus, ProgressDue, ProgressOrderDelivery, ProgressDelivery, ProgressMetrics, ProgressAttention, ProgressMaterials } from '../../erp/components/business-visualizations/ProgressCompactContent.jsx'
 import '../../erp/styles/app/progress-board.css'
 import '../../erp/mobile/mobileProgress.css'
 import { WorkflowTaskAssociation } from '../../erp/components/workflow/WorkflowTaskIdentity.jsx'
 import WorkflowTaskTiming from '../../erp/components/workflow/WorkflowTaskTiming.jsx'
 import { getWorkflowTaskEventStatusLabel } from '../../erp/utils/workflowTaskEventPresentation.mjs'
-import { DESIGN_TASKS, DESIGN_TASK_GROUPS, DESIGN_TASK_NOW, DESIGN_PROGRESS, designTaskPresentation, getWorkCenterDesignTopic } from '../config/devWorkCenterDesign.mjs'
+import { DESIGN_TASKS, DESIGN_TASK_GROUPS, DESIGN_TASK_NOW, DESIGN_PROGRESS, DESIGN_PROGRESS_MATERIALS, designTaskPresentation, getWorkCenterDesignTopic } from '../config/devWorkCenterDesign.mjs'
 import '../styles/dev-work-center-design.css'
 
 function Point({ id, marked = false, children, topic, selected, select, className = '' }) {
@@ -108,6 +108,10 @@ function ProgressCards({ point, mobile }) {
             {DESIGN_PROGRESS.filter((item) => item.view === view).map(renderRow)}
           </section>
         ))}
+      <section className="erp-wc-card-list">
+        <h3>领料核对</h3>
+        {point('materials', <ProgressMaterials data={DESIGN_PROGRESS_MATERIALS} />, true)}
+      </section>
     </div>
   )
 }
@@ -129,7 +133,7 @@ function TrackingExample({ mobile, point, selectedPoint }) {
   const [refreshes, setRefreshes] = useState(0)
   const split = !mobile && source === 'list'
   const { completed } = record
-  const action = completed || access === '仅刷新' ? null : access === '仅查看' ? '查看任务' : `去处理${record.name}`
+  const action = completed || access === '仅摘要' ? null : access === '仅查看' ? '查看任务' : `去处理${record.name}`
   const onTask = screen === 'task'
   const showSource = screen === 'source'
   const trigger = useRef(null)
@@ -174,7 +178,7 @@ function TrackingExample({ mobile, point, selectedPoint }) {
         <Segmented
           aria-label="当前任务权限"
           value={access}
-          options={['可办理', '仅查看', '仅刷新']}
+          options={['可办理', '仅查看', '仅摘要']}
           onChange={(value) => { setAccess(value); setScreen('flow') }}
         />
       )}
@@ -211,9 +215,15 @@ function TrackingExample({ mobile, point, selectedPoint }) {
               </>,
               true
             )}
+            {!mobile && point('footer', (
+              <div className="erp-wc-track-actions">
+                {action ? <Button type={access === '可办理' ? 'primary' : 'default'} onClick={(event) => enter('task', event)}>{action}</Button>
+                  : <span>{completed ? '本次流转已结束' : '仅可查看事项摘要'}</span>}
+              </div>
+            ), true)}
             {point('history', <><strong>本任务处理记录</strong><span>{completed ? '10:26 · 示例员工 · 审批通过' : '10:26 · 业务 · 等待接手'}</span><span>09:00 · 任务进入{completed ? '财务' : '业务'}岗位</span></>, true)}
           </div>
-          {point(
+          {mobile && point(
             'footer',
             <>
               {refreshes > 0 && <small role="status">示例进度已刷新 {refreshes} 次</small>}
@@ -271,9 +281,12 @@ function Scene({ topic, mobile, point, selectedPoint }) {
         {point('account', <><strong>示例管理员</strong><span>所属岗位 · 业务</span></>, true)}
         {point('entry', (
           <>
-            <div className="erp-wc-profile-row"><span>查看岗位</span><span>仓库 ›</span></div>
+            <div className="erp-wc-profile-row"><span>任务查看范围</span><span>仓库 ›</span></div>
+            <div className="erp-wc-profile-row"><span>登录手机号</span><span>138 **** 2680 ›</span></div>
+            <div className="erp-wc-profile-row"><span>修改密码</span><span>›</span></div>
+            <div className="erp-wc-profile-row"><span>登录设备</span><span>2 个登录 ›</span></div>
             <div className="erp-wc-profile-row"><span>显示设置</span><span>浅色 · 藕紫 ›</span></div>
-            {['修改密码', '隐私与使用规则', '关于系统', '切换至电脑版'].map((label) => (
+            {['隐私与使用规则', '关于系统', '问题反馈', '切换至电脑版'].map((label) => (
               <div key={label} className="erp-wc-profile-row"><span>{label}</span><span>›</span></div>
             ))}
             <div className="erp-wc-profile-row">退出登录</div>

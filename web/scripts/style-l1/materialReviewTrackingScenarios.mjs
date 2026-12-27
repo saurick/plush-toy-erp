@@ -1,8 +1,10 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
 import { summaryFixture } from './materialSummaryScenarios.mjs'
 import { styleRpcResult } from './rpcMockResult.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMotionAssertions.mjs'
+import { returnFromTaskData } from './taskInformationActions.mjs'
 
 export function createMaterialReviewTrackingScenarios({ assert, path, outputDir, customerRuntimeEffectiveSession }) {
   return ['desktop', 'mobile'].map((surface) => {
@@ -134,6 +136,14 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
         })
         await page.route('**/rpc/sales_order', async (route) => {
           const { id, method, params } = route.request().postDataJSON()
+          if (method === 'list_engineering_material_requests') {
+            assert.equal(params.keyword, request.order_no)
+            return reply(route, id, { total: 3, items: [
+              { id: 50, sales_order_id: 101, order_no: label, status: 'REJECTED', submitted_at: '2026-09-24T01:00:00Z' },
+              { id: 49, sales_order_id: 99, order_no: label, status: 'REJECTED', submitted_at: '2026-09-25T01:00:00Z' },
+              { id: request.id, sales_order_id: request.sales_order_id, order_no: label, status: request.status, submitted_at: request.submitted_at },
+            ] })
+          }
           if (method === 'get_engineering_material_request') {
             assert.equal(params.request_id, 51)
             return reply(route, id, request)
@@ -155,21 +165,30 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
           assert.equal(await modes.count(), 0)
           assert.equal(await page.getByRole('button', { name: '清除单据范围', exact: true }).count(), 0)
         } else {
-          await modes.getByRole('tab', { name: '单项跟进', exact: true }).click()
-          await page.getByText('暂无可查看的跟进记录', { exact: true }).waitFor()
-          await modes.getByRole('tab', { name: '流程进度', exact: true }).click()
+          await modes.getByRole('tab', { name: '流程追溯', selected: true }).waitFor()
+          assert.deepEqual(await modes.getByRole('tab').allTextContents(), ['流程追溯', '异常跟踪'])
         }
         const tracking = page.getByRole(mobile ? 'dialog' : 'region', { name: mobile ? '流程跟踪' : '流程详情', exact: true })
         if (mobile) await page.getByRole('button', { name: new RegExp(label, 'u') }).click()
         const currentProgress = tracking.getByRole('group', { name: '当前进度' })
         await currentProgress.getByText('财务核对人', { exact: false }).waitFor()
         await waitForFiniteAnimations(page)
+        if (!mobile) {
+          const original = page.url()
+          await tracking.getByRole('tab', { name: '同单及关联事项' }).click()
+          const rounds = tracking.getByRole('region', { name: '同单用料申请' })
+          await rounds.getByRole('heading', { name: '第 2 次送审 · 16 种材料' }).waitFor()
+          assert.match(await rounds.getByRole('button', { name: /上次申请/ }).textContent(), /09\/24/u)
+          await rounds.getByRole('region', { name: '用料核对' }).waitFor()
+          assert.equal(page.url(), original)
+          await tracking.getByRole('tab', { name: '流程追溯', exact: true }).click()
+        }
         await page.screenshot({ path: path.join(outputDir, `material-review-tracking-${surface}-progress.png`) })
         await tracking.getByRole('button', { name: /老板审核/u }).click()
         const inspected = tracking.getByRole('group', { name: '所选环节' })
         assert.match(await inspected.innerText(), /老板审核人/u)
         assert.match(await currentProgress.innerText(), /财务/u)
-        const openTask = () => tracking.getByRole('button', { name: '去审批', exact: true }).click()
+        const openTask = () => tracking.getByRole('button', { name: /^去审批/u }).click()
         await openTask()
         const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
         await steps.getByRole('tab', { name: /任务信息/u }).waitFor()
@@ -184,7 +203,53 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
         await waitForFiniteAnimations(page)
         assert.equal(await info.getByRole('navigation', { name: '任务信息目录', includeHidden: true }).count(), 0)
         const peers = flow.getByRole('region', { name: '相关工作', exact: true })
-        await peers.getByText(/待核对修订版/u).waitFor({ timeout: 7000 })
+        if (!mobile) {
+          const selector = '.workflow-task-information:visible [aria-label="任务查阅"]'
+          const tabs = page.locator(selector)
+          const measure = () => tabs.evaluate((strip) => {
+            const scroller = strip.closest('.app-panel-body')
+            const boxes = [scroller, strip, ...strip.querySelectorAll('[role="tab"]')].map((el) => {
+              const { x, y, width, height } = el.getBoundingClientRect()
+              return [x, y, width, height]
+            })
+            return { boxes, top: scroller.scrollTop }
+          })
+          const timeline = flow.getByRole('list', { name: '本次流程步骤' })
+          await timeline.waitFor()
+          const originalFlow = await timeline.elementHandle()
+          await tabs.evaluate((strip) => { strip.closest('.app-panel-body').scrollTop = 72 })
+          const start = await measure()
+          assert.equal(start.top, 72)
+          const frames = []
+          const switchTo = async (index, reduced = false) => {
+            const motion = await verifySlidingMotion(page, assert, selector, index, reduced)
+            frames.push({ index, reduced, before: motion.before, boxes: motion.frames.map((frame) => frame.box) })
+            assert.deepEqual(await measure(), start)
+          }
+          await switchTo(1)
+          await peers.getByText(/待核对修订版/u).waitFor({ timeout: 7000 })
+          assert.deepEqual(await measure(), start)
+          const originalPeers = await peers.elementHandle()
+          await switchTo(2)
+          await steps.getByRole('tab', { name: /任务信息/u, selected: true }).waitFor()
+          await info.locator('.workflow-task-info-card__details').waitFor()
+          await page.screenshot({ path: path.join(outputDir, 'task-reading-data.png') })
+          await returnFromTaskData(page)
+          assert.equal(await peers.evaluate((el, original) => el === original, originalPeers), true)
+          assert.deepEqual(await measure(), start)
+          const related = tabs.getByRole('tab', { name: '同单及关联事项' })
+          await related.press('ArrowRight')
+          const data = tabs.getByRole('tab', { name: '任务资料', selected: true })
+          assert.ok(await data.evaluate((el) => el === document.activeElement))
+          await data.press('ArrowLeft')
+          assert.ok(await related.evaluate((el) => el === document.activeElement))
+          await switchTo(0, true)
+          assert.equal(await timeline.evaluate((el, original) => el === original, originalFlow), true)
+          await writeFile(path.join(outputDir, 'task-reading-motion.json'), JSON.stringify({ start, frames }, null, 2))
+          await tabs.evaluate((strip) => { strip.closest('.app-panel-body').scrollTop = 0 })
+        } else {
+          await peers.getByText(/待核对修订版/u).waitFor({ timeout: 7000 })
+        }
         const check = info.getByRole('region', { name: '用料核对' })
         const firstRow = check.locator('tbody tr').first()
         assert.match((await firstRow.innerText()).replace(/\s+/gu, ''), /171\.7.*180\.285.*\+8\.585/u)
@@ -214,10 +279,12 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
         const stepsBefore = await stepLabels()
         assert.deepEqual(stepsBefore, ['用料汇总已自动送审', '老板审核已通过', '财务审核待审批'])
         const anchor = page.url()
+        if (!mobile) await info.getByRole('tab', { name: '同单及关联事项' }).click()
         await peers.getByRole('tabpanel').first().waitFor()
         await peers.locator('[data-task-row="9460"] .workflow-task-progress-tree__detail').waitFor()
         await page.screenshot({ path: path.join(outputDir, `material-review-${surface}-related.png`), animations: 'disabled' })
         assert.equal(page.url(), anchor)
+        if (!mobile) await info.getByRole('tab', { name: '任务追溯', exact: true }).click()
         const area = flow.getByRole('region', { name: '流程详情', exact: true })
         const url = page.url()
         await area.waitFor()
@@ -249,6 +316,14 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
           await page.setViewportSize({ width: 320, height: 720 })
           await verifyFlow(220)
           await check.scrollIntoViewIfNeeded()
+          const scroller = check.getByRole('region', { name: '用量比较' })
+          await scroller.focus()
+          await scroller.press('End')
+          await page.waitForFunction(() => {
+            const table = document.querySelector('.workflow-material-check__scroll')
+            return table.scrollTop > 0 && Math.abs(table.scrollHeight - table.scrollTop - table.clientHeight) <= 1
+          })
+          assert.equal(await check.locator('tbody tr').count(), 16)
           const comparison = await check.locator('table').evaluate((table) => ({
             width: table.scrollWidth,
             available: table.parentElement.clientWidth,
@@ -322,7 +397,8 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
         await page.getByRole('button', { name: mobile ? '返回流程跟踪' : '返回流程', exact: true }).click()
         await inspected.waitFor()
         assert.match(await inspected.innerText(), /老板审核人/u)
-        await inspected.getByRole('button', { name: '回到当前环节', exact: true }).click()
+        if (mobile) await inspected.getByRole('button', { name: '回到当前环节', exact: true }).click()
+        else await tracking.getByRole('button', { name: /老板审核/u }).click()
         await openTask()
         await handling()
         await note.waitFor()
@@ -337,7 +413,7 @@ export function createMaterialReviewTrackingScenarios({ assert, path, outputDir,
         await receipt.waitFor()
         assert.match(await receipt.innerText(), /已生成 1 张采购订单/u)
         assert.equal(writes, 1)
-        assert.deepEqual([...new Set(listTypes)].sort(), mobile ? ['flow'] : ['flow', 'task'])
+        assert.deepEqual([...new Set(listTypes)].sort(), ['flow'])
         await page.screenshot({ path: path.join(outputDir, `material-review-tracking-${surface}-receipt.png`) })
         await page.getByRole('button', { name: mobile ? '返回流程跟踪' : '返回流程', exact: true }).first().click()
         await currentProgress.getByText('已批准采购', { exact: true }).waitFor()

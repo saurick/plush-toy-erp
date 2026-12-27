@@ -29,17 +29,8 @@ const actionContracts = {
   'purchase_payable_draft:posts_fact:purchase_payable': 'purchase_payable',
 }
 
-const receiptObjects = new Set([
-  'purchase_receipt', 'purchase_quality', 'purchase_quality_correction', 'purchase_accepted',
-  'purchase_lot', 'purchase_payable_draft', 'purchase_payable',
-])
-
 function objectKey(node) {
   return typeof node.source?.fromNodeKey === 'string' ? node.source.toNodeKey : node.source?.key
-}
-
-export function purchaseChainReceiptContext(node) {
-  return node?.chainKey === PURCHASE_CHAIN_KEY && receiptObjects.has(objectKey(node))
 }
 
 export function purchaseChainNodeContract(node) {

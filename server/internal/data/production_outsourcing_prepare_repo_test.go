@@ -3,7 +3,9 @@ package data
 import (
 	"context"
 	"errors"
+	"github.com/go-kratos/kratos/v2/log"
 	"github.com/shopspring/decimal"
+	"io"
 	"server/internal/biz"
 	"server/internal/data/model/ent"
 	"server/internal/data/model/ent/outsourcingorderitem"
@@ -50,6 +52,21 @@ func TestProductionWIPPrepareOutsourcingUsesManagerSelectionAndReplays(t *testin
 	_, err = f.uc.CancelProductionWIPBatch(ctx, &biz.ProductionWIPAction{ProductionOrderID: wip.ProductionOrderID, BatchID: batch.ID, ExpectedVersion: batch.Version, ActorID: f.actorID, IdempotencyKey: "cancel-prepared-batch", Reason: &reason})
 	if !errors.Is(err, biz.ErrProductionWIPPreparedContractDependency) {
 		t.Fatalf("prepared contract must be handled before batch cancellation: %v", err)
+	}
+	reject := func() error {
+		return changeSchedulingForTest(ctx, f.data, wip.ProductionOrderID, f.actorID, "rejected", "reject_task_action")
+	}
+	if err := reject(); !errors.Is(err, biz.ErrProductionWIPPreparedContractDependency) {
+		t.Fatalf("prepared contract should block rejection: %v", err)
+	}
+	if _, err := applyOutsourcingLifecycleForTest(ctx, NewOutsourcingOrderRepo(f.data, log.NewStdLogger(io.Discard)), order.ID, biz.OutsourcingOrderStatusCanceled); err != nil {
+		t.Fatal(err)
+	}
+	if err := reject(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.uc.PrepareProductionOutsourcing(ctx, in); !errors.Is(err, biz.ErrProductionSchedulingRejected) {
+		t.Fatalf("prepared after rejection: %v", err)
 	}
 	if f.client.InventoryTxn.Query().CountX(ctx) != 0 || f.client.OutsourcingFact.Query().CountX(ctx) != 0 || f.client.ProductionWIPBatch.GetX(ctx, batch.ID).ExecutionMode != nil {
 		t.Fatal("preparing a draft fabricated execution or warehouse facts")

@@ -251,16 +251,20 @@ func init() {
 	adminsessionDescAuthVersion := adminsessionFields[2].Descriptor()
 	// adminsession.AuthVersionValidator is a validator for the "auth_version" field. It is called by the builders before save.
 	adminsession.AuthVersionValidator = adminsessionDescAuthVersion.Validators[0].(func(int64) error)
+	// adminsessionDescClientLabel is the schema descriptor for client_label field.
+	adminsessionDescClientLabel := adminsessionFields[3].Descriptor()
+	// adminsession.ClientLabelValidator is a validator for the "client_label" field. It is called by the builders before save.
+	adminsession.ClientLabelValidator = adminsessionDescClientLabel.Validators[0].(func(string) error)
 	// adminsessionDescRevokeReason is the schema descriptor for revoke_reason field.
-	adminsessionDescRevokeReason := adminsessionFields[6].Descriptor()
+	adminsessionDescRevokeReason := adminsessionFields[7].Descriptor()
 	// adminsession.RevokeReasonValidator is a validator for the "revoke_reason" field. It is called by the builders before save.
 	adminsession.RevokeReasonValidator = adminsessionDescRevokeReason.Validators[0].(func(string) error)
 	// adminsessionDescCreatedAt is the schema descriptor for created_at field.
-	adminsessionDescCreatedAt := adminsessionFields[7].Descriptor()
+	adminsessionDescCreatedAt := adminsessionFields[8].Descriptor()
 	// adminsession.DefaultCreatedAt holds the default value on creation for the created_at field.
 	adminsession.DefaultCreatedAt = adminsessionDescCreatedAt.Default.(func() time.Time)
 	// adminsessionDescUpdatedAt is the schema descriptor for updated_at field.
-	adminsessionDescUpdatedAt := adminsessionFields[8].Descriptor()
+	adminsessionDescUpdatedAt := adminsessionFields[9].Descriptor()
 	// adminsession.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	adminsession.DefaultUpdatedAt = adminsessionDescUpdatedAt.Default.(func() time.Time)
 	// adminsession.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

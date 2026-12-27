@@ -32,14 +32,26 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   font-size: var(--erp-font-micro);
-  line-height: 14px;
+  line-height: 1.25;
   text-align: center;
+  text-wrap: balance;
 }
 
 .erp-business-image-thumbnail__placeholder > .anticon {
+  min-height: 0;
   font-size: 22px;
+}
+
+/* 紧凑缩略图先给状态文字留出完整行高，图标只占剩余空间。 */
+.erp-business-image-thumbnail__placeholder > .anticon svg {
+  max-height: 100%;
+}
+
+.erp-business-image-thumbnail__placeholder-label {
+  flex: none;
+  max-width: 100%;
 }
 
 .erp-business-image-thumbnail > button {

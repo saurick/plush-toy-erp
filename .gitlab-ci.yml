@@ -182,11 +182,16 @@ plan:
           QA_BASE_RANGE="$database_range" bash scripts/qa/db-guard.sh
         fi
       fi
+      layout_range="$range"
+      if [[ "$mode" == full && "$CI_PIPELINE_SOURCE" == push ]]; then
+        layout_range="$(node scripts/qa/ci-plan.mjs --resolve-layout-range --range "$range")"
+      fi
       git --no-optional-locks -c diff.autoRefreshIndex=false diff --check "$range"
       git log --check --format= "$log_range"
       mkdir -p output/ci
       node scripts/qa/ci-plan.mjs \
         --range "$range" \
+        --layout-range "$layout_range" \
         --mode "$mode" \
         --out output/ci/plan.json
       printf '%s\n' "$range" > output/ci/range.txt
@@ -371,6 +376,8 @@ quality_node_core:
       artifacts: false
   script:
     - node scripts/qa/ci-node-test-lane.mjs --lane core
+    - node scripts/qa/business-map.mjs --audit > output/ci/scene-mapping.json
+    - jq -e '.source.commit == env.CI_COMMIT_SHA and .source.dirty == false and (.audit.problems == []) and .audit.occurrences > 0' output/ci/scene-mapping.json
   artifacts:
     when: always
     expire_in: 90 days
@@ -379,6 +386,7 @@ quality_node_core:
     paths:
       - output/ci/reports/
       - output/ci/node-lanes/core.json
+      - output/ci/scene-mapping.json
 
 quality_resource_contract_a:
   <<: *quality_shard

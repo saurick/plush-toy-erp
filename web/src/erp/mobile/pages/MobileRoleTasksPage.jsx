@@ -486,7 +486,7 @@ export default function MobileRoleTasksPage() {
         rejectOnError = false,
       } = {}
     ) => {
-      if (!canMountCustomerTasks) return false
+      if (!canMountCustomerTasks || taskScopeKeyRef.current !== taskScopeKey) return false
 
       const requestScopeKey = taskScopeKey
       const feedbackScope = taskFeedbackScopeRef.current
@@ -726,6 +726,7 @@ export default function MobileRoleTasksPage() {
 
   const refreshTasksAfterMutation = useCallback(
     async (options = {}) => {
+      if (taskScopeKeyRef.current !== taskScopeKey) return false
       if (
         !options.refreshList &&
         isLinkedSelection &&
@@ -935,6 +936,7 @@ export default function MobileRoleTasksPage() {
         : '',
     loadTasks: refreshTasksAfterMutation,
     receiptScopeKey: taskScopeKey,
+    accessScopeKey: taskAccessScopeKey,
     selectedTask,
     taskActionAccess: selectedTaskActionAccess,
     setDetailAction,
@@ -1613,6 +1615,10 @@ approvedQuantity: detailApprovedQuantityValue,
       const sameScope = isMobileRoleTaskHistoryScope(historyState, taskScopeKey)
       const sameTaskStep = sameScope && targetTaskID === selectedTaskID && MOBILE_TASK_HISTORY_SCREENS.has(targetScreen)
       const previousScreen = currentTaskScreenRef.current
+      // “我的”内部返回由岗位菜单恢复焦点，不触发任务列表的滚动与标题聚焦。
+      if (sameScope && activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MINE &&
+        historyState[MOBILE_TASK_HISTORY_MAIN_TAB_KEY] === MOBILE_MAIN_TAB_KEYS.MINE &&
+        !previousScreen && !targetTaskID) return
       if ((previousScreen === 'action' || previousScreen === 'receipt') && (actionBusy || materialBusyRef.current)) {
         if (!sameTaskStep || previousScreen !== targetScreen) window.history.forward()
         return
@@ -1764,6 +1770,7 @@ approvedQuantity: detailApprovedQuantityValue,
     return () => { active = false; window.removeEventListener('popstate', handlePopState) }
   }, [
     actionBusy,
+    activeMainTabKey,
     backupMobileTaskDraft,
     clearActionReceipt,
     restoreActionDraft,
@@ -2242,17 +2249,6 @@ render,
         setActiveFilterKey={changeTaskFilter}
         setActiveMainTabKey={changeListView}
         setActiveMessageTabKey={changeRiskFilter}
-        onOpenWorkbenchRisk={(overdue) => {
-          // 工作概览的数字是完整授权范围，不能沿用上次查阅时的单据或状态筛选。
-          updateTaskQueryOptions(MOBILE_TASK_QUERY_PAGE_KEYS.RISKS, () => ({
-            ...DEFAULT_MOBILE_TASK_QUERY_OPTIONS,
-            due: overdue ? 'overdue' : '',
-          }))
-          setActiveMessageTabKey(overdue ? MOBILE_MESSAGE_TAB_KEYS.NOTICE : MOBILE_MESSAGE_TAB_KEYS.WARNING)
-          setSelectedTaskID(null)
-          setDetailAction(null)
-          setActiveMainTabKey(MOBILE_MAIN_TAB_KEYS.MESSAGES)
-        }}
         setDetailAction={setDetailAction}
         setSelectedTaskID={handleSelectTaskID}
         setVisibleListLimitsByKey={setVisibleListLimitsByKey}

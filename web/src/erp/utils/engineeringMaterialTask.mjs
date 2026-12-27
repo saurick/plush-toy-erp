@@ -10,6 +10,10 @@ export const ENGINEERING_MATERIAL_STATUS = Object.freeze({
   [MaterialRequestStatus.REJECTED]: '已退回',
 })
 
+export function engineeringMaterialStatusLabel(status) {
+  return typeof status === 'string' && Object.hasOwn(ENGINEERING_MATERIAL_STATUS, status) ? ENGINEERING_MATERIAL_STATUS[status] : '状态待确认'
+}
+
 export function canReadEngineeringMaterial(profile) {
   return (
     hasActionPermission(profile, PermissionCode.ENGINEERING_MATERIAL_READ) &&

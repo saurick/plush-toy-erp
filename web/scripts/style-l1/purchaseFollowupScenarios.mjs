@@ -757,12 +757,12 @@ export function createPurchaseFollowupScenarios({
             .getAttribute('aria-pressed'),
           'true'
         )
-        assert.equal(
-          await panel
-            .getByRole('button', { name: '打开收货单', exact: true })
-            .count(),
-          1
-        )
+        const beforeReview = page.url()
+        assert.equal(await panel.getByRole('button', { name: /打开收货单|打开采购单/u }).count(), 0)
+        await panel.getByText('MAT-REJECT · 拒收材料', { exact: true }).click()
+        await panel.getByText('PR-FOLLOWUP', { exact: true }).waitFor()
+        assert.equal(await panel.getByRole('button', { name: /^拒收待处理/u }).getAttribute('aria-pressed'), 'true')
+        assert.equal(page.url(), beforeReview)
         await panel.getByRole('region', { name: '到货日历' }).waitFor()
         await panel.getByRole('button', { name: '今天', exact: true }).click()
         await panel

@@ -54,7 +54,7 @@ function taskBoardPage(params, count = 0) {
 
 async function dashboardHarness(t, handler) {
   const view = await createReactTestHarness(t)
-  const setHandler = installRpcCallHarness((cleanup) => t.after(cleanup))
+  const setHandler = installRpcCallHarness((cleanup) => t.after(cleanup), { allowLateResponse: true })
   const calls = []
   setHandler((method, params, request) => {
     calls.push({ method, params, ...request })

@@ -1,3 +1,4 @@
+import { commandRequest } from './devBusinessCommandBindings.mjs'
 import {
   describeDevBusinessChainStep,
   describeDevBusinessChainResponsibility,
@@ -105,7 +106,7 @@ const SPLITS = {
       command: 'ProductionWIPUsecase.ReceiveProductionWIPOutsourcingReturn',
       condition:
         '已送出的委外批次回货；冻结路线要求质量关口时进入待检，否则直接接收。这是两个互斥出口。',
-      optionalNext: true,
+      optionalNext: { next: '需质检', direct: '免检接收' },
     }),
     part('quality', '判定委外工序质量', ['quality'], {
       transitions: [transition(wip, 'WAITING_QUALITY->ACCEPTED')],
@@ -232,6 +233,7 @@ export function appendGranularBusinessSteps(catalog, nodes, relations) {
         stateTransitionRefs: refs,
         processNodeRefs: [],
         sourceActionKeys: [item.command],
+        actionAccess: original.actionAccess.filter(({ action }) => action === commandRequest(item.command)?.key),
       }
       const atomicEvidence = {
         ...describeDevBusinessChainStep(catalog, step),
@@ -283,6 +285,7 @@ export function appendGranularBusinessSteps(catalog, nodes, relations) {
         from: path[i],
         to,
         kind: 'known',
+        ...(parts[i - 1]?.optionalNext && { readingLabel: parts[i - 1].optionalNext.next, conditional: true }),
         evidence: children[Math.min(i, children.length - 1)].atomicEvidence,
       })
     )
@@ -293,6 +296,7 @@ export function appendGranularBusinessSteps(catalog, nodes, relations) {
         from: child.id,
         to: path.at(-1),
         kind: 'known',
+        readingLabel: item.optionalNext.direct,
         evidence: {
           ...child.atomicEvidence,
           condition:
@@ -342,6 +346,7 @@ export function appendFinanceDocumentBranches(catalog, nodes, relations) {
         key: `${original.key}:${key}`,
         label: labelText,
         sourceActionKeys: [i ? 'OperationalFactUsecase.PostFinanceFact' : command],
+        actionAccess: original.actionAccess.filter(({ action }) => action === commandRequest(i ? 'OperationalFactUsecase.PostFinanceFact' : command)?.key),
         condition: `${original.condition || '来源出货必须已真实发生。'} 当前路径只办理${label}。`,
       }
       const node = {

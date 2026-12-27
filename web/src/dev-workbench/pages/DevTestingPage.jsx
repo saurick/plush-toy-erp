@@ -26,7 +26,7 @@ import DevTaskNav from '../components/DevTaskNav.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
 import { WorkbenchEvidenceMeter, WorkbenchFacts, WorkbenchNotice, WorkbenchReading, WorkbenchSection, WorkbenchSurface, WorkbenchToolbar, useWorkbenchPanelFocus } from '../components/WorkbenchPattern.jsx'
 import DevPressurePanel from '../components/DevPressurePanel.jsx'
-import DevBusinessRulesPanel from '../components/DevBusinessRulesPanel.jsx'
+import DevBusinessRulesPanel, { BusinessCaseIndex } from '../components/DevBusinessRulesPanel.jsx'
 import DevTestingDetails from '../components/DevTestingDetails.jsx'
 import DevTestingStrategyGuide from '../components/DevTestingStrategyGuide.jsx'
 import DevEvidenceNavigation from '../components/DevEvidenceNavigation.jsx'
@@ -34,25 +34,18 @@ import DevTestingOverview, { LatestScenarioMatrix } from '../components/DevTesti
 import DevTestingProcessMap from '../components/DevTestingProcessMap.jsx'
 import DevTestingEnvironment from '../components/DevTestingEnvironment.jsx'
 import DevVerificationEvidence from '../components/DevVerificationEvidence.jsx'
-import {
-  createDevCoverageOperationClient,
-  isDevCoverageOperationActive,
-  normalizeOptionalDevCoverageOperation,
-  getDevCoverageOperationPresentation,
-} from '../config/devCoverageOperation.mjs'
+import { useCoverageReports } from '../hooks/useCoverageReports.mjs'
+import { getDevCoverageOperationPresentation } from '../config/devCoverageOperation.mjs'
 import {
   DEV_TESTING_COVERAGE_ACCEPTANCE_ITEMS,
-  DEV_TESTING_COVERAGE_API_PATH,
-  DEV_TESTING_COVERAGE_SNAPSHOT_API_PATH,
   DEV_TESTING_COVERAGE_SECTION_QUERY_KEY,
   DEV_TESTING_FULL_ACCEPTANCE_VIEW,
   DEV_TESTING_STRATEGY_SOURCE_PATH,
   buildTestingSelection,
   buildDevTestingCoverageSectionSummaries,
+  coverageDomainLabel,
   formatDevTestingCoverageMetric,
   getDevTestingCoverageStatusMeta,
-  normalizeDevTestingCoverageEnvelope,
-  normalizeDevTestingCoverageSnapshot,
   parseDevTestingCoverageSection,
   parseDevTestingStrategyGuide,
   resolveDevTestingPage,
@@ -564,7 +557,7 @@ function BusinessCoverageReview({ report }) {
   const { state } = useLocation()
   const drawer = useWorkbenchPanelFocus()
   const business = report?.businessCoverage
-  const domains = business?.domains || []
+  const domains = (business?.domains || []).map((item) => ({ ...item, label: coverageDomainLabel(item) }))
   const selected = domains.find(({ key }) => key === params.get('coverageDomain'))
   const stateKey = params.get('coverageStatus')
   const currentState = COVERAGE_MATRIX_STATES.includes(stateKey) ? stateKey : ''
@@ -870,83 +863,6 @@ function CoverageReportView({
   )
 }
 
-function useCoverageReports(active, overview) {
-  const [reports, setReports] = useState(null)
-  const [revision, setRevision] = useState(0)
-  const loading = reports?.revision !== revision || reports?.overview !== overview
-  useEffect(() => {
-    if (!active || !loading) return undefined
-    const controller = new AbortController()
-    async function read(path, normalize) {
-      try {
-        const response = await fetch(path, { cache: 'no-store', signal: controller.signal })
-        const payload = await response.json()
-        const report = normalize(payload, { httpStatus: response.status })
-        if (path !== DEV_TESTING_COVERAGE_API_PATH || report.status === 'failed') return report
-        return { ...report, operation: normalizeOptionalDevCoverageOperation(payload?.operation) }
-      } catch {
-        return normalize({ status: 'failed', message: '覆盖报告读取失败' }, { httpStatus: 500 })
-      }
-    }
-    async function readReports() {
-      // 覆盖明细并行准备两个来源。概览有工作区报告或正在采集时不读历史快照。
-      const readSnapshot = () => read(DEV_TESTING_COVERAGE_SNAPSHOT_API_PATH, normalizeDevTestingCoverageSnapshot)
-      const snapshotRequest = overview ? null : readSnapshot()
-      const workspace = await read(DEV_TESTING_COVERAGE_API_PATH, normalizeDevTestingCoverageEnvelope)
-      if (controller.signal.aborted) return
-      const snapshot = await (snapshotRequest || (
-        !isDevCoverageOperationActive(workspace.operation) && !describeTestingCoverage(workspace).source
-          ? readSnapshot() : null
-      ))
-      if (controller.signal.aborted) return
-      setReports((previous) => {
-        const retainPrevious = (next, old) => {
-          const previousReport = old?.report ?? old?.previousReport
-          return next.status === 'failed' && previousReport ? { ...next, previousReport } : next
-        }
-        return {
-          workspace: retainPrevious(workspace, previous?.workspace),
-          snapshot: snapshot && retainPrevious(snapshot, previous?.snapshot),
-          overview,
-          revision,
-        }
-      })
-    }
-    readReports()
-    return () => controller.abort()
-  }, [active, loading, overview, revision])
-  const operation = reports?.workspace?.operation
-  const runningId = isDevCoverageOperationActive(operation) ? operation.id : null
-  useEffect(() => {
-    if (!active || !runningId || loading) return undefined
-    const controller = new AbortController()
-    const { signal } = controller
-    const client = createDevCoverageOperationClient()
-    const read = async () => {
-      try {
-        const next = await client.read(runningId, { signal })
-        if (signal.aborted) return
-        setReports((previous) => ({
-          ...previous, workspace: { ...previous.workspace, operation: next },
-        }))
-        if (isDevCoverageOperationActive(next)) timer = window.setTimeout(read, 3000)
-        else setRevision((value) => value + 1)
-      } catch {
-        if (signal.aborted) return
-        setReports((previous) => ({
-          ...previous, workspace: { ...previous.workspace, operation: null, trackingLost: true },
-        }))
-      }
-    }
-    let timer = window.setTimeout(read, 3000)
-    return () => {
-      controller.abort()
-      window.clearTimeout(timer)
-    }
-  }, [active, runningId, loading])
-  return { ...reports, loading, reload: () => setRevision((value) => value + 1) }
-}
-
 function CloseoutReport() {
   const [state, setState] = useState(null)
   const [revision, setRevision] = useState(0)
@@ -1079,7 +995,7 @@ function TestingReportBody({ recordTools, navigation, view, section, coverage, o
       {view === 'source-cases' ? <SourceCases navigation={navigation} /> : null}
       {view === 'acceptance-matrix' ? (
         <ChainCoverage onRead={onRead}>
-          <DevChainScenarioMatrix title="验收矩阵" fromLabel="验收矩阵" />
+          <DevChainScenarioMatrix title="验收矩阵" />
         </ChainCoverage>
       ) : null}
       {view === 'chains' ? <ChainAuditReport /> : null}
@@ -1128,16 +1044,6 @@ export default function DevTestingPage() {
   const pageLabel = resolveDevWorkspaceTool(location.pathname, location.search, location.hash)?.tool.label || label
   const tabId = records ? 'testing-archive' : `testing-${key}`
   const caseIndex = ['rules', 'source-cases'].includes(key)
-  const selectCaseSource = (value) => {
-    if (value === key) return
-    const next = new URLSearchParams(params)
-    next.set('view', value === 'rules' ? 'coverage' : 'source-cases')
-    if (value === 'rules') next.set('coverage', 'rules')
-    else next.delete('coverage')
-    next.delete('section')
-    next.delete('caseQuery')
-    setParams(next, { state: location.state, preventScrollReset: true })
-  }
   const selectTab = (value) => {
     if (value === tabs.value) return
     if (value === 'data-coverage' || key === 'data-coverage') {
@@ -1171,17 +1077,10 @@ export default function DevTestingPage() {
       tools={view === 'guide' ? <TestingGuideTools />
           : key === 'rules' ? <DevTestingEnvironment view="coverage" compact /> : undefined}
     >
-      {caseIndex ? (
-        <Segmented
-          aria-label="业务用例索引"
-          value={key}
-          options={[{ value: 'rules', label: '按规则' }, { value: 'source-cases', label: '按链路' }]}
-          onChange={selectCaseSource}
-        />
-      ) : null}
+      {caseIndex && <BusinessCaseIndex value={key} />}
       {records ? (
         <DevEvidenceNavigation idPrefix={tabId} sections={localTabs.items} value={localTabs.value} onChange={selectTab} />
-      ) : localTabs ? <DevTaskNav key={key} compact wrap idPrefix={tabId} ariaLabel={`${label}内容`} items={localTabs.items} value={localTabs.value} onChange={selectTab} /> : null}
+      ) : localTabs ? <DevTaskNav key={key} boxed idPrefix={tabId} ariaLabel={`${label}内容`} items={localTabs.items} value={localTabs.value} onChange={selectTab} /> : null}
       {key === 'data-records' && <div ref={setRecordTools} />}
       {key === 'closeout' ? (
         <DevQualityChecksNavigation

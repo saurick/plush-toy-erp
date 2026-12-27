@@ -12,8 +12,9 @@ const ROOT_DIR = path.resolve(
   "../..",
 );
 
-test("main-chain acceptance plan writes plan-only evidence without runtime effects", () => {
+test("main-chain acceptance plan writes plan-only evidence without runtime effects", (t) => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "main-chain-acceptance-plan-"));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
   const result = runMainChainAcceptancePlan({ out });
 
   assert.equal(result.report.scenario, "erp-acceptance-plan");
@@ -28,7 +29,11 @@ test("main-chain acceptance plan writes plan-only evidence without runtime effec
     result.report.finalDecision.canProveLocalTechnicalAcceptance,
     false,
   );
-  assert(result.report.phases.some((phase) => phase.key === "fact-foundation"));
+  const facts = result.report.phases.find((phase) => phase.key === "fact-foundation");
+  assert(facts);
+  assert(facts.commands.includes(
+    "pnpm --dir web smoke:purchase-receipt-real-write --accept-persistent-test-data",
+  ));
   assert(result.report.phases.some((phase) => phase.key === "mobile-workflow"));
   const rolePhase = result.report.phases.find(
     (phase) => phase.key === "roles-and-seed",
@@ -55,8 +60,9 @@ test("main-chain acceptance plan writes plan-only evidence without runtime effec
   assert.equal(persisted.noWriteToolRuns.length, 0);
 });
 
-test("main-chain acceptance plan report tools stay no-write and print the retired operational apply contract", () => {
+test("main-chain acceptance plan report tools stay no-write and print the retired operational apply contract", (t) => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "main-chain-acceptance-tools-"));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
   const result = runMainChainAcceptancePlan({ out, runReportTools: true });
 
   assert.equal(result.report.mode, "report-with-no-write-tools");

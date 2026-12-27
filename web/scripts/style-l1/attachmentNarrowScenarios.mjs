@@ -42,7 +42,7 @@ export function createAttachmentNarrowScenarios({ outputDir }, base) {
       else await page.getByText(mode === 'readonly' ? 'BOM-STYLE-L1' : 'BOM-STYLE-DRAFT', { exact: true }).dblclick()
       const editor = page.locator('.erp-bom-editor:visible')
       assert.equal(await editor.locator('[data-form-display]').getAttribute('data-form-display'), 'all')
-      const panel = editor.getByRole('region', { name: 'BOM 附件', exact: true })
+      const panel = editor.getByRole('region', { name: '物料清单（BOM）附件', exact: true })
       const savedName = mode === 'readonly' ? '生效版工艺说明.txt' : '草稿工艺说明.txt'
       if (mode === 'new') {
         await panel.getByRole('button', { name: '选择附件', exact: true }).waitFor()

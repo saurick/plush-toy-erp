@@ -7,7 +7,11 @@ import {
   showBusinessChainWhole,
 } from '../config/devBusinessChainMap.mjs'
 
+import { validArchivePaneParam } from '../config/devNodeArchive.mjs'
+import { validDirectoryKind, resolveModelWorkspace, validDirectoryDomain } from '../config/devModelWorkspace.mjs'
+
 export function resolveDevFlowExplorerEntry(params, catalog, library) {
+  if (params.has('workspace')) return resolveModelWorkspace(params, catalog)
   if (params.has('scene')) {
     if (
       (params.has('plan') && !/^[a-f0-9]{64}$/u.test(params.get('plan'))) ||
@@ -21,17 +25,20 @@ export function resolveDevFlowExplorerEntry(params, catalog, library) {
     return { entry: null, scene: true }
   }
   if (params.get('library') === 'all') {
-    if ((params.has('list') && params.get('list') !== 'table') ||
+    if ((params.has('list') && !['table', 'cards'].includes(params.get('list'))) ||
+      (params.has('pane') && !validArchivePaneParam(params.get('pane'))) ||
+      (params.has('domain') && !validDirectoryDomain(params.get('domain'))) ||
+      (params.has('kind') && !validDirectoryKind(params.get('kind'))) ||
       (params.has('pageSize') && !BUSINESS_PAGE_SIZE_OPTIONS.some((size) => String(size) === params.get('pageSize'))) ||
-      [...params.keys()].some((key) => !['library', 'chain', 'node', 'q', 'page', 'pageSize', 'type', 'role', 'list'].includes(key) || params.getAll(key).length !== 1)) {
-      return { error: '节点库入口无效，请重新选择。' }
+      [...params.keys()].some((key) => !['library', 'chain', 'node', 'q', 'page', 'pageSize', 'type', 'role', 'kind', 'list', 'domain', 'pane'].includes(key) || params.getAll(key).length !== 1)) {
+      return { error: '建模目录入口无效，请重新选择。' }
     }
     return { entry: null, nodeDirectory: true }
   }
   if (params.size === 1 && params.has('focus')) {
     const key = params.get('focus')
     const node = library?.byId.get(key) || library?.byId.get(`node:${key}`)
-    return node ? { entry: { chainKey: node.chainKey, nodeId: node.id } } : { error: '找不到这个业务节点，请从标准节点库重新选择。' }
+    return node ? { entry: { chainKey: node.chainKey, nodeId: node.id } } : { error: '找不到这个业务节点，请从建模目录重新选择。' }
   }
   if (params.size === 1 && params.get('chain') === 'all') return { entry: { chainKey: 'all' } }
   for (const key of params.keys()) {

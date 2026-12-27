@@ -258,7 +258,7 @@ export const localSimulationChecks = {
   'filter-popover': '切换筛选条件，展开浮层后清空，再核对已选数量。',
   filters: '比较默认范围、已筛选和无结果，清除条件后核对原清单。',
   'mobile-picker': '打开岗位选择，切换岗位后核对菜单摘要。',
-  'mobile-menu-item': '打开外观选项，选择后核对菜单摘要。',
+  'mobile-menu-item': '切换正常和保存失败，核对显示设置右侧的摘要与重试提醒。点按各行，核对菜单名称。',
   'mobile-subpage': '从菜单进入二级页面，返回后核对焦点。',
   'product-image-preview': '打开预览，切换产品图片后关闭，核对焦点。',
   'attachment-upload': '选择示例文件，播放上传过程，核对失败重试和待确认。',

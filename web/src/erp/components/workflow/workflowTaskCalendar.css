@@ -19,18 +19,53 @@
 }
 
 .workflow-task-calendar__month {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  container: task-month / inline-size;
   padding: 16px;
   border: 1px solid var(--erp-border);
   border-radius: 14px;
   background: var(--erp-surface-bg-soft);
 }
+/* 选年时由原月历撑住高度，让相邻的待办列表保持原位。 */
+.workflow-task-calendar__dates,
+.workflow-task-calendar__year-picker {
+  grid-area: 1 / 1;
+}
+.workflow-task-calendar__dates[inert] {
+  opacity: 0;
+}
+.workflow-task-calendar__year-trigger,
+.workflow-task-calendar__year,
+.workflow-task-calendar__day {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
 .workflow-task-calendar__toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   min-height: 40px;
 }
-.workflow-task-calendar__toolbar strong {
+.workflow-task-calendar__year-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+}
+.workflow-task-calendar__year-trigger .anticon {
+  color: var(--erp-primary-strong);
+  font-size: 14px;
+}
+.workflow-task-calendar__year-trigger strong,
+.workflow-task-calendar__year-heading strong {
   font-size: 18px;
   font-weight: 650;
   line-height: 28px;
@@ -38,7 +73,8 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.workflow-task-calendar__toolbar .ant-btn {
+.workflow-task-calendar__toolbar .ant-btn,
+.workflow-task-calendar__year-picker .ant-btn {
   height: 36px;
   padding-inline: 6px;
   box-shadow: none;
@@ -51,9 +87,51 @@
   align-items: center;
   justify-self: end;
 }
-.workflow-task-calendar__toolbar .workflow-task-calendar__today {
+.workflow-task-calendar__toolbar .workflow-task-calendar__today,
+.workflow-task-calendar__year-picker .ant-btn:not(:disabled) {
   color: var(--erp-primary-strong);
   font-size: var(--erp-font-body);
+}
+.workflow-task-calendar__year-picker {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 12px;
+}
+.workflow-task-calendar__year-heading,
+.workflow-task-calendar__year-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.workflow-task-calendar__year-heading {
+  padding-inline-start: 10px;
+}
+.workflow-task-calendar__years {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(4, 1fr);
+  gap: 4px;
+}
+.workflow-task-calendar__year {
+  display: grid;
+  min-height: 44px;
+  place-items: center;
+}
+.workflow-task-calendar__year span {
+  display: grid;
+  width: min(100%, 84px);
+  height: 42px;
+  place-items: center;
+  border-radius: 10px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.workflow-task-calendar__year-pages {
+  padding-top: 6px;
+  border-top: 1px solid var(--erp-border);
+  color: var(--erp-text-subtle);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .workflow-task-calendar__heading {
   justify-content: space-between;
@@ -87,16 +165,8 @@
   grid-template-rows: 36px 16px;
   justify-items: center;
   align-content: center;
-  min-width: 0;
   min-height: 56px;
   padding: 2px 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
 }
 
 .workflow-task-calendar__date {
@@ -122,21 +192,27 @@
   color: var(--erp-primary-strong);
   font-weight: 600;
 }
-.workflow-task-calendar__day[aria-pressed='true'] .workflow-task-calendar__date {
+.workflow-task-calendar__day[aria-pressed='true'] .workflow-task-calendar__date,
+.workflow-task-calendar__year[aria-pressed='true'] span {
   box-shadow: none;
   background: var(--erp-primary);
   color: var(--erp-on-accent);
   font-weight: 600;
 }
-.workflow-task-calendar__day:focus-visible {
+.workflow-task-calendar__day:focus-visible,
+.workflow-task-calendar__year:focus-visible {
   outline: none;
 }
-.workflow-task-calendar__day:focus-visible .workflow-task-calendar__date {
+.workflow-task-calendar__day:focus-visible .workflow-task-calendar__date,
+.workflow-task-calendar__year:focus-visible span,
+.workflow-task-calendar__year-trigger:focus-visible {
   outline: 2px solid var(--erp-primary);
   outline-offset: 2px;
 }
 @media (hover: hover) {
-  .workflow-task-calendar__day:not([aria-pressed='true']):hover .workflow-task-calendar__date {
+  .workflow-task-calendar__day:not([aria-pressed='true']):hover .workflow-task-calendar__date,
+  .workflow-task-calendar__year[aria-pressed='false']:hover span,
+  .workflow-task-calendar__year-trigger:hover {
     background: var(--erp-primary-soft);
   }
 }
@@ -187,15 +263,29 @@
 .workflow-task-calendar--mobile .workflow-task-calendar__grid {
   row-gap: 2px;
 }
-.workflow-task-calendar--mobile .workflow-task-calendar__toolbar .ant-btn {
+.workflow-task-calendar--mobile .workflow-task-calendar__toolbar .ant-btn,
+.workflow-task-calendar--mobile .workflow-task-calendar__year-picker .ant-btn,
+.workflow-task-calendar--mobile .workflow-task-calendar__year-trigger {
   min-width: 44px;
   height: 44px;
   padding-inline: 0;
 }
 
 @media (width >= 360px) {
-  .workflow-task-calendar--mobile .workflow-task-calendar__toolbar strong {
+  .workflow-task-calendar--mobile .workflow-task-calendar__year-trigger strong {
     font-size: 20px;
+  }
+}
+
+@container task-month (width < 310px) {
+  .workflow-task-calendar__toolbar {
+    margin-inline: -4px;
+  }
+  .workflow-task-calendar__year-trigger {
+    gap: 0;
+  }
+  .workflow-task-calendar__year-trigger .anticon {
+    font-size: 12px;
   }
 }
 

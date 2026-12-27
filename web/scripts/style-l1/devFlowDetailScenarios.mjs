@@ -19,6 +19,7 @@ async function verifyFocusedFlowRules(page, { assert, assertNoHorizontalOverflow
     const reader = page.locator('[data-selected-flow]')
     await expect(reader).toHaveAttribute('data-selected-flow', flow.key)
     await expect(reader.locator('[data-source-reference]:visible, [data-all-transitions]')).toHaveCount(0)
+    if (flow.actionRules.length) await reader.getByRole('tab', { name: '办理规则', exact: true }).click()
     for (const rule of [...flow.actionRules, ...flow.lifecycleRules]) {
       const lifecycle = flow.lifecycleRules.includes(rule)
       await choose(lifecycle ? '主数据对象' : '办理动作', rule.label)
@@ -45,6 +46,7 @@ async function verifyFocusedFlowRules(page, { assert, assertNoHorizontalOverflow
   assert(actions > 0, '实际遍历办理规则和启停规则')
   await writeFile(path.join(outputDir, keys ? 'focused-rule-reading.json' : 'all-rule-reading.json'), JSON.stringify({ flows: flows.map((flow) => ({ key: flow.key, actions: flow.actionRules.length, lifecycleRules: flow.lifecycleRules.length })), verifiedRules: actions }, null, 2))
   await page.goto(`${origin}/__dev/business-rules?view=states&flow=fact.shipment`)
+  await page.getByRole('tab', { name: '办理规则', exact: true }).click()
   await expect(page.getByRole('button', { name: /^办理动作：/u })).toBeVisible()
   for (const width of [1024, 1280, 1920]) {
     await page.setViewportSize({ width, height: 1080 })
@@ -143,6 +145,8 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
       }
       await expect(command.locator('.erp-state-command__context')).toContainText('已选')
       await expect(page.locator('.erp-dev-flow-state-rule .erp-workbench-object__bar')).toHaveCount(0)
+      await expect(page.getByRole('table', { name: '状态对照', exact: true })).toBeVisible()
+      await page.getByRole('tab', { name: '转换条件', exact: true }).click()
       await expect(page.getByRole('region', { name: '精确转换条件' })).toBeVisible()
       await expect(page.locator('[data-transition-key]').first()).toBeVisible()
       await expect(page.getByRole('group', { name: '状态转换筛选', exact: true })).toHaveCount(0)
@@ -162,7 +166,6 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
       await expect(page.locator('.erp-dev-flow-runtime-instance')).toHaveCount(0)
       await expect(page.getByText('当前查看流程定义；实际进度按任务查询。', { exact: true })).toHaveCount(0)
       await expect(page.getByText('流程定义与 variant', { exact: true })).toHaveCount(0)
-      await expect(page.locator('.erp-dev-flow-process-definition .erp-workbench-section__heading')).toHaveCount(0)
       await assertDefinitionSelectorWidth(page)
       const processGraph = page.locator('.erp-dev-flow-process-definition [data-business-flow]')
       await expect(processGraph).toHaveAttribute('data-graph-status', 'rendered')
@@ -173,6 +176,12 @@ export function createDevFlowDetailScenarios({ assert, assertNoHorizontalOverflo
       const mark = heading.getByRole('button', { name: '查看图形规范' })
       await expect(heading).toHaveCount(1)
       await expect(process.locator('.erp-dev-rule-heading')).toHaveCount(0)
+      // 选择器与画布之间不重复标题。节点合同表保留自己的标题和记录数。
+      await expect(process.locator('.erp-workbench-section__heading')).toHaveCount(1)
+      const contracts = process.locator('.erp-dev-process-node-contracts')
+      const contractRows = contracts.locator('tbody tr[data-row-key]')
+      await expect(contracts.getByRole('heading')).toHaveText(`办理节点 · ${await contractRows.count()} 项`)
+      assert((await contracts.boundingBox()).y >= graphBox.y + graphBox.height, '办理节点标题和明细位于画布之后')
       await expect(mark).toHaveText('BPMN 2.0')
       await expect(process).not.toContainText('正式登记定义')
       assert(graphBox.y - selectorBox.y - selectorBox.height <= 24, '选择器下直接展示图形，不能再占一行标题')

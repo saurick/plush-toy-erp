@@ -5,18 +5,19 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { stripVTControlCharacters } from "node:util";
 import { loadDevPorts } from "./dev-ports.mjs";
 import {
   normalizeNodeRuntimeCommand,
   runProcessInspection,
 } from "./dev-process-inspection.mjs";
 import {
+  bindLogViewer,
   formatTerminalMessage,
   highlightTerminalText,
   terminalColorEnabled,
   writeTerminalMessage,
-  redactPostgresCredentials,
+  redactLogText as plainText,
+  redactLogValue,
 } from "./terminal-log.mjs";
 
 const UUID =
@@ -28,12 +29,12 @@ const writeLine = (line) => process.stdout.write(`${line}\n`);
 export function writeRuntimeProgress(
   message,
   write = writeLine,
-  { color = terminalColorEnabled() } = {},
+  { color = terminalColorEnabled(), tone = "info" } = {},
 ) {
   write(
     formatTerminalMessage(
       `[local-runtime] ${new Date().toLocaleTimeString("zh-CN", { hour12: false })} ${message}`,
-      { color },
+      { color, tone },
     ),
   );
 }
@@ -93,22 +94,26 @@ function runtimeLogOptionArgs({ level, match, full } = DEFAULT_LOG_OPTIONS) {
   ];
 }
 
-function plainText(value) {
-  return redactPostgresCredentials(
-    stripVTControlCharacters(String(value)).replace(
-      /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/gu,
-      "",
-    ),
-  );
-}
-
 function logEntry(line) {
   try {
     const entry = JSON.parse(line);
-    return entry && Object.hasOwn(LEVEL_COLORS, entry.level) ? entry : null;
+    return entry && Object.hasOwn(LEVEL_COLORS, entry.level) ? redactLogValue(entry) : null;
   } catch {
     return null;
   }
+}
+
+// A Go panic or bootstrap line can precede the JSON logger. Do not invent
+// a timestamp or a request identifier for these legacy text records.
+export function runtimeLogRecord(line) {
+  const entry = logEntry(line);
+  if (entry) return entry;
+  const msg = redactLogValue(line);
+  const level = /^(?:panic:|fatal error:|FATAL\b)/iu.test(msg) ? "FATAL"
+    : /^ERROR\b/iu.test(msg) ? "ERROR"
+    : /^WARN(?:ING)?\b/iu.test(msg) ? "WARN"
+    : /^DEBUG\b/iu.test(msg) ? "DEBUG" : "INFO";
+  return { ts: null, level, msg };
 }
 
 function summarizeLogValue(value) {
@@ -118,12 +123,59 @@ function summarizeLogValue(value) {
     : characters.join("");
 }
 
+// safeServerLogging records latency in seconds. This threshold affects only
+// the local terminal, never server timeouts, metrics or the original log.
+const SLOW_RPC_SECONDS = 1;
+
+function successfulRpcPrefix(entry) {
+  if (
+    entry.level !== "INFO" || entry.msg !== "request completed" ||
+    entry.kind !== "server" || entry.component !== "http" ||
+    entry.operation !== "/jsonrpc.v1.Jsonrpc/PostJsonrpc" ||
+    entry.outcome !== "success" || entry.code !== 0 || entry.rpc_result_code !== 0 ||
+    !Number.isFinite(entry.latency) || entry.latency < 0 ||
+    !entry["rpc.service"] || !entry["rpc.method"]
+  ) return null;
+  const service = entry["rpc.service"];
+  const method = entry["rpc.method"];
+  const prefix = `jsonrpc.post url=${service} method=${method} id=`;
+  if (typeof entry.request !== "string" || !entry.request.startsWith(prefix)) return null;
+  return prefix;
+}
+
+function compactRpc(entry, color) {
+  const prefix = successfulRpcPrefix(entry);
+  if (!prefix) return null;
+  const operation = summarizeLogValue(plainText(`${entry["rpc.service"]}.${entry["rpc.method"]}`));
+  const id = summarizeLogValue(plainText(entry.request.slice(prefix.length)));
+  const duration = (entry.latency * 1000).toFixed(1);
+  const slow = entry.latency >= SLOW_RPC_SECONDS;
+  const result = highlightTerminalText(slow ? "慢请求（成功）" : "成功", slow ? "warning" : "success", { color });
+  return `${highlightTerminalText(operation, "detail", { color })} ${result} ${duration} ms${id ? " id=" + id : ""}`;
+}
+
+const RPC_ENVELOPE = new Set([
+  "kind", "component", "operation", "outcome", "code", "rpc_result_code",
+  "latency", "rpc.service", "rpc.method", "request",
+]);
+
 export function formatRuntimeLogLine(
   line,
   { color = false, full = false } = {},
 ) {
   const entry = logEntry(line);
-  if (!entry) return plainText(line);
+  if (!entry) {
+    const text = plainText(line);
+    if (/^(?:panic:|fatal error:|FATAL\b|ERROR\b)/iu.test(text))
+      return highlightTerminalText(text, "error", { color });
+    if (/^WARN(?:ING)?\b/u.test(text))
+      return highlightTerminalText(text, "warning", { color });
+    return text;
+  }
+  return formatLogEntry(entry, color, full);
+}
+
+function formatLogEntry(entry, color, full) {
   const expanded =
     full || LEVELS.indexOf(entry.level) >= LEVELS.indexOf("WARN");
   const timestamp = Date.parse(entry.ts);
@@ -148,7 +200,8 @@ export function formatRuntimeLogLine(
       : ["ERROR", "FATAL"].includes(entry.level)
         ? "error"
         : "";
-  const message = highlightTerminalText(
+  const rpc = expanded ? null : compactRpc(entry, color);
+  const message = rpc || highlightTerminalText(
     expanded ? text.replaceAll("\n", "\n  ") : summarizeLogValue(text),
     messageTone,
     { color },
@@ -156,6 +209,7 @@ export function formatRuntimeLogLine(
   const details = Object.entries(entry)
     .filter(
       ([key, value]) =>
+        !(rpc && RPC_ENVELOPE.has(key)) &&
         ![
           "ts",
           "level",
@@ -184,9 +238,96 @@ export function formatRuntimeLogLine(
   return `${time ? `${time} ` : ""}${level}${context}${caller} ${message}${details.length ? `${separator}${details.join(separator)}` : ""}`;
 }
 
+function defaultLogView({ level, full, match }) {
+  return level === "INFO" && !full && !match;
+}
+
+const ROUTINE_STARTUP = new Set([
+  "tracer provider initialized", "postgres dsn overridden from env", "runtime configuration",
+  "postgres connecting", "postgres connected", "auth sms provider initialized",
+  "attachment storage configured", "jsonrpcDispatcher created",
+  "template pdf warmup started", "template pdf warmup success",
+  "process runtime workflow reconciliation started",
+  // Local Vite serves the UI, so the default container asset mount is optional.
+  "http static dir not found or not dir: /app/public, skip static handler",
+]);
+
+const ROUTINE_RPC_FIELDS = new Set([
+  ...RPC_ENVELOPE, ...SERVICE_FIELDS, "ts", "level", "caller", "logger.name", "msg",
+  "actor_id", "request_id", "span.id", "trace.id", "task.id", "trace_link_id", "trace_sampled",
+]);
+
+function routineSuccess(entry, startup) {
+  if (entry.level !== "INFO" || entry.error || entry.err || entry.reason ||
+      entry.stack || entry.warning || entry.warn) return false;
+  if (entry["logger.name"] === "server.http") {
+    // Any non-empty extension can carry diagnostics that the viewer does
+    // not understand yet. Leave those visible until the producer is known.
+    return Boolean(successfulRpcPrefix(entry)) && entry.latency < SLOW_RPC_SECONDS &&
+      Object.entries(entry).every(([key, value]) =>
+        ROUTINE_RPC_FIELDS.has(key) || value === "" || value == null);
+  }
+  if (!startup) return false;
+  // Suppress only known successful initialization messages. Unknown text,
+  // rejected operations and partial records remain visible.
+  return ROUTINE_STARTUP.has(entry.msg) ||
+    /^(?:rbac seed completed permissions=\d+ roles=\d+|admin token generator init ok, expire=[\d.hms]+|admin_users admin already exists, skip create username=\S+|\[HTTP\] server listening on: \S+|Login admin success admin_id=\d+|\[auth\] user logout uid=\d+ id=runtime-upgrade-check)$/u.test(entry.msg);
+}
+
+function readableEntry(entry) {
+  const operation = entry["rpc.service"] && entry["rpc.method"]
+    ? `${entry["rpc.service"]}.${entry["rpc.method"]}` : "";
+  const rpc = entry.msg === "request completed" && operation;
+  const readiness = entry.operation === "server.http.readyz";
+  const summary = [];
+  if (readiness && entry.msg === "dependency not ready") {
+    const component = entry.component === "postgres" ? "数据库"
+      : entry.component === "template_pdf_warmup" ? "PDF 模板预热" : "依赖服务";
+    summary.push(`${component}尚未就绪，后端暂不可用`);
+  } else if (readiness && entry.msg === "dependencies ready") {
+    summary.push("依赖已就绪，后端已恢复可用");
+  } else if (rpc) {
+    const failed = ["ERROR", "FATAL"].includes(entry.level) || entry.outcome === "error";
+    const outcome = failed ? "请求失败"
+      : entry.outcome === "canceled" ? "请求已取消"
+      : entry.outcome === "rejected" ? "业务拒绝"
+      : entry.error || entry.err || entry.warning || entry.warn || entry.reason || entry.degraded
+        ? "请求带有诊断"
+        : successfulRpcPrefix(entry) ? (entry.latency >= SLOW_RPC_SECONDS ? "慢请求（成功）" : "请求成功")
+          : "请核对请求结果";
+    summary.push(`${operation} ${outcome}`);
+  } else {
+    summary.push(typeof entry.msg === "string" && entry.msg.trim() ? entry.msg : "运行诊断");
+  }
+  if (Number.isFinite(entry.latency) && entry.latency >= 0)
+    summary[0] += ` ${(entry.latency * 1000).toFixed(1)} ms`;
+  const code = entry.rpc_result_code || entry.code || (entry.status >= 400 ? entry.status : null);
+  if (code) summary.push(`返回码 ${code}`);
+  for (const key of ["reason", "error", "err", "warning", "warn", "detail"]) {
+    const value = entry[key];
+    if (typeof value === "string" && value.trim() && !summary.includes(value))
+      summary.push(value);
+  }
+  // Show a short literal search key; the full ID remains in the file.
+  if (typeof entry.request_id === "string" && entry.request_id)
+    summary.push(`请求 ${entry.request_id.length > 20 ? entry.request_id.slice(0, 12) : entry.request_id}`);
+  const slow = rpc && entry.latency >= SLOW_RPC_SECONDS;
+  const text = summary.map(part => summarizeLogValue(part.split("\n")[0])).join(" · ");
+  const label = entry["logger.name"] || entry.module || entry.component;
+  return {
+    ts: entry.ts,
+    level: entry.level,
+    module: rpc || readiness ? undefined : label,
+    msg: text,
+    slow,
+  };
+}
+
 function createLogWriter(write, color, logOptions) {
   let previousService = "";
-  return (line) => {
+  return (line, startup = false) => {
+    if (startup && defaultLogView(logOptions) &&
+        /^(?:\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d maxprocs: Leaving GOMAXPROCS=\d+: CPU quota undefined|using conf path: \S+)$/u.test(line)) return;
     const entry = logEntry(line);
     // Kratos configuration messages use a plain DEBUG prefix before JSON
     // logging is configured. Other plain diagnostics remain unfiltered.
@@ -196,16 +337,19 @@ function createLogWriter(write, color, logOptions) {
     )
       return;
     if (entry) {
+      if (defaultLogView(logOptions) && routineSuccess(entry, startup)) return;
       if (
         LEVELS.indexOf(entry.level) < LEVELS.indexOf(logOptions.level) ||
         (logOptions.match &&
           !plainText(line).includes(logOptions.match) &&
+          !formatRuntimeLogLine(line).includes(logOptions.match) &&
           !formatRuntimeLogLine(line, { full: true }).includes(
             logOptions.match,
           ))
       )
         return;
-      const service = SERVICE_FIELDS.filter((key) => entry[key])
+      const service = (defaultLogView(logOptions) ? ["service.name"] : SERVICE_FIELDS)
+        .filter((key) => entry[key])
         .map((key) => `${key}=${plainText(entry[key])}`)
         .join(" ");
       if (service && service !== previousService) {
@@ -218,7 +362,15 @@ function createLogWriter(write, color, logOptions) {
         previousService = service;
       }
     }
-    write(formatRuntimeLogLine(line, { color, full: logOptions.full }));
+    if (entry && !logOptions.full && logOptions.level !== "DEBUG" && !logOptions.match) {
+      const { slow, ...human } = readableEntry(entry);
+      const emphasize = slow && entry.level === "INFO";
+      const text = formatLogEntry(human, color && !emphasize, false);
+      write(emphasize ? highlightTerminalText(text, "warning", { color }) : text);
+      return;
+    }
+    write(entry ? formatLogEntry(entry, color, logOptions.full)
+      : formatRuntimeLogLine(line, { color, full: logOptions.full }));
   };
 }
 
@@ -283,9 +435,9 @@ export function readRuntimeLogPlan(runtime, recentLines = 50) {
   }
 }
 
-async function replayStartupLogs(runtime, plan, write, signal) {
+async function replayStartupLogs(runtime, plan, write, signal, concise) {
   if (plan.startupEnd <= plan.start) return;
-  write(
+  if (!concise) write(
     `[local-runtime] 本次启动日志${runtime.startupLogEndOffset === undefined ? "（已运行进程的开头记录）" : "（从进程启动到 health / ready / business 验证完成）"}：`,
   );
   const input = fs.createReadStream(runtime.logFile, {
@@ -295,7 +447,7 @@ async function replayStartupLogs(runtime, plan, write, signal) {
   });
   const lines = createInterface({ input, crlfDelay: Infinity });
   try {
-    for await (const line of lines) write(line);
+    for await (const line of lines) write(line, true);
   } finally {
     lines.close();
     input.destroy();
@@ -352,8 +504,18 @@ function reportRuntime(
   runtime,
   write,
   running,
-  { color = terminalColorEnabled() } = {},
+  { color = terminalColorEnabled(), concise = false } = {},
 ) {
+  if (concise) {
+    const version = (runtime.version || `local-${runtime.bundleId}`).replace(
+      /^local-([0-9a-f]{8})-[a-f0-9-]+$/u, "local-$1",
+    );
+    write(formatTerminalMessage(
+      `[local-runtime] 后端${running ? "正在运行" : "已停止"}；端口=${loadDevPorts(root).http} PID=${runtime.pid} 运行版本=${version}`,
+      { tone: running ? "success" : "warning", color },
+    ));
+    return;
+  }
   write(
     formatTerminalMessage(
       `[local-runtime] 后端${running ? "正在运行" : "已停止"}；端口=${loadDevPorts(root).http} PID=${runtime.pid} 启动时间=${new Date(runtime.startedAt).toLocaleString("zh-CN", { hour12: false })}`,
@@ -400,18 +562,20 @@ export async function followRuntimeConsole(
   let tailError;
   let lines;
   const logWrite = createLogWriter(write, color, logOptions);
+  const notice = (message, tone = "info") =>
+    write(formatTerminalMessage(message, { tone, color }));
   const stopTail = () => {
-    if (tail) tail.kill("SIGTERM");
+    const previousTail = tail;
+    tail = null;
+    previousTail?.kill("SIGTERM");
     lines?.close();
     lines = null;
-    tail = null;
   };
-  if (process.stdout.isTTY)
+  if (color && process.stdout.isTTY)
     write(`\u001b]0;${path.basename(root)} · 后端日志\u0007`);
-  write(
-    "[local-runtime] 持续显示当前后端日志；Ctrl+C 退出查看，后端继续运行。退出后可执行 make dev_restart 或 make dev_stop。",
-  );
-  write(
+  const concise = defaultLogView(logOptions);
+  notice("[local-runtime] 持续显示当前后端日志，Ctrl+C 仅退出查看。");
+  if (!concise) notice(
     `[local-runtime] 日志视图：${logOptions.level} 及以上${logOptions.match ? `；关键词=${plainText(logOptions.match)}` : ""}；${logOptions.full ? "完整字段" : "长内容显示摘要，--log-full 查看完整字段"}；普通文本和 panic 始终显示。`,
   );
   try {
@@ -422,31 +586,37 @@ export async function followRuntimeConsole(
       const key = `${runtime.bundleId}:${runtime.pid}:${runtime.logFile}:${alive}`;
       if (key !== previous) {
         stopTail();
-        reportRuntime(root, runtime, write, alive, { color });
+        reportRuntime(root, runtime, write, alive, { color, concise });
         if (alive) {
           const plan = readRuntimeLogPlan(runtime);
-          await replayStartupLogs(runtime, plan, logWrite, signal);
-          if (plan.skippedBytes)
+          await replayStartupLogs(runtime, plan, logWrite, signal, concise);
+          if (!concise && plan.skippedBytes)
             write(
               `[local-runtime] 已省略启动与最近日志之间的 ${plan.skippedBytes} 字节历史输出；完整日志保存在上方文件。`,
             );
-          write("[local-runtime] 最近运行日志及后续实时输出：");
+          if (!concise) notice("[local-runtime] 最近运行日志及后续实时输出：", "detail");
           tail = spawnTail(runtime.logFile, plan.followStart);
           lines = createInterface({ input: tail.stdout, crlfDelay: Infinity });
           lines.on("line", logWrite);
-          tail.stderr.on("data", (chunk) => write(plainText(chunk).trimEnd()));
+          createInterface({ input: tail.stderr, crlfDelay: Infinity }).on(
+            "line",
+            (line) => notice(line, "warning"),
+          );
+          const currentTail = tail;
           tail.once("error", (error) => {
-            tailError = error;
+            if (currentTail === tail) tailError = error;
           });
           tail.once("exit", (code, exitSignal) => {
-            if (!exitSignal && code !== 0)
+            // A retired tail can exit after the next bundle has taken over.
+            if (currentTail === tail)
               tailError = new Error(
-                "日志查看进程退出；后端继续运行，请重新执行 make dev_logs",
+                `日志查看进程退出（${exitSignal || code}），请重新执行 make dev_logs`,
               );
           });
         } else {
-          write(
+          notice(
             "[local-runtime] 服务已停止，此终端等待下一次启动；不会自动启动或迁移数据库。",
+            "warning",
           );
         }
         previous = key;
@@ -457,7 +627,7 @@ export async function followRuntimeConsole(
     if (!signal?.aborted) throw error;
   } finally {
     stopTail();
-    write("[local-runtime] 已退出日志查看；未停止后端服务。");
+    notice("[local-runtime] 已退出日志查看；未停止后端服务。", "muted");
   }
 }
 
@@ -639,10 +809,11 @@ export async function presentRuntimeConsole(
   } = {},
 ) {
   const runtime = readRuntimeConsole(root);
+  if (env.CI) interactive = false;
   if (background || !interactive)
     reportRuntime(root, runtime, write, running(runtime.pid));
   if (background) return;
-  if (!interactive) return show(root, { write, logOptions });
+  if (!interactive) return show(root, { write, logOptions, env });
   // Keep a visible manual restart discoverable after leaving the original
   // desktop viewer, so a later Codex startup reuses this terminal too.
   if (
@@ -658,7 +829,10 @@ export async function presentRuntimeConsole(
       }
     } catch (error) {
       write(
-        `[local-runtime] 日志接管提示：${error.message}；当前终端继续显示日志，后端运行不受影响。`,
+        formatTerminalMessage(
+          `[local-runtime] 日志接管提示：${error.message}；当前终端继续显示日志，后端运行不受影响。`,
+          { tone: "warning", color: terminalColorEnabled({ env }) },
+        ),
       );
     }
     const child = spawnConsole(
@@ -682,13 +856,11 @@ export async function presentRuntimeConsole(
   }
   const controller = new AbortController();
   const stop = () => controller.abort();
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
-    process.once(signal, stop);
+  const release = bindLogViewer(stop);
   try {
     return await follow(root, { signal: controller.signal, write, logOptions });
   } finally {
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
-      process.off(signal, stop);
+    release();
   }
 }
 

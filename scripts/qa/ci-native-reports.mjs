@@ -126,6 +126,17 @@ export function cobertura(files) {
   };
 }
 
+function goCaseResult(status) {
+  if (status === "pass") return "";
+  if (status === "skip") return "<skipped/>";
+  const message = {
+    fail: "测试未通过，请核对该用例的失败记录。",
+    package: "包构建或执行失败，请核对该包的构建和执行记录。",
+    run: "测试未取得结束记录，请核对任务是否中断或超时。",
+  }[status];
+  return `<failure type="${status}" message="${message}">${message}</failure>`;
+}
+
 export function goJUnit(source) {
   const tests = new Map();
   const packages = new Map();
@@ -149,7 +160,7 @@ export function goJUnit(source) {
     }
     tests.set(key, item);
   }
-  // Keep leaf cases; retain independent parent/package failures as real failures.
+  // 子项结束不能代替父项的结束事件。只省去已有子项的正常汇总。
   const parents = new Set();
   for (const item of tests.values()) {
     const parts = item.name.split("/");
@@ -160,21 +171,22 @@ export function goJUnit(source) {
   }
   const cases = [...tests.values()].filter(
     (item) =>
-      !parents.has(`${item.package}\n${item.name}`) || item.status === "fail",
+      !parents.has(`${item.package}\n${item.name}`) || item.status !== "pass",
   );
   for (const [name] of packages)
     if (!cases.some((item) => item.package === name && item.status === "fail"))
       cases.push({
         package: name,
         name: "package build or execution",
-        status: "fail",
+        status: "package",
         time: 0,
       });
   if (!cases.length) throw new Error("Go report contains no tests");
   const failures = cases.filter(
     (item) => !["pass", "skip"].includes(item.status),
   ).length;
-  return `<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="Go" tests="${cases.length}" failures="${failures}" skipped="${cases.filter((item) => item.status === "skip").length}">${cases.map((item) => `<testcase classname="${xml(item.package)}" name="${xml(item.name)}" time="${item.time}">${item.status === "skip" ? "<skipped/>" : item.status !== "pass" ? '<failure message="Test failed or did not finish; see this GitLab Job log"/>' : ""}</testcase>`).join("")}</testsuite></testsuites>\n`;
+  const entries = cases.map((item) => `<testcase classname="${xml(item.package)}" name="${xml(item.name)}" time="${item.time}">${goCaseResult(item.status)}</testcase>`);
+  return `<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="Go" tests="${cases.length}" failures="${failures}" skipped="${cases.filter((item) => item.status === "skip").length}">${entries.join("")}</testsuite></testsuites>\n`;
 }
 
 function run() {

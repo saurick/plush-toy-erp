@@ -7,6 +7,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { SCENE_MAPPING_TESTS, isSceneMappingInput } from "./lib/scene-mapping-gate.mjs";
 import { DIAGRAM_TEST, isDiagramInput } from "./lib/diagram-gate.mjs";
 import { collectGitChangedFiles } from "./lib/git-range.mjs";
 import {
@@ -18,6 +19,7 @@ import { MIGRATION_CONTRACT_TESTS } from "./migration-contracts.mjs";
 import { discoverWebUnitTests } from "../../web/scripts/runUnitTests.mjs";
 import { BUSINESS_RULES } from "./lib/business-rule-catalog.mjs";
 import { requiresRPCContractCheck } from "../lib/rpc-contract-review.mjs";
+import { RECEIPT_DOCUMENT_TESTS, isReceiptDocumentInput } from "../docs/workbench-documents.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOT = path.resolve(SCRIPT_DIR, "../..");
@@ -322,6 +324,20 @@ const FIXED_COMMANDS = {
     "web",
     "build",
   ]),
+  webProductionBoundary: command(
+    "web-production-boundary",
+    "T5",
+    "检查生产构建产物不含 DEV 或私密标记",
+    "node",
+    ["scripts/qa/dev-workbench-production-boundary.mjs"],
+  ),
+  webDependencyAudit: command(
+    "web-dependency-audit",
+    "T5",
+    "检查前端生产依赖高危与严重漏洞",
+    "node",
+    ["scripts/qa/pnpm-audit-retry.mjs"],
+  ),
   pgTest: command(
     CRITICAL_POSTGRES_COMMAND,
     "T7",
@@ -394,11 +410,45 @@ function addFixed(state, key, reason) {
   }
 }
 
+// Keep the short pre-push selection for suites split by responsibility.
+// Do not expand it to every transitive importer or source reader.
+const SPLIT_ERP_TESTS = new Map([
+  ["web/src/erp/utils/masterDataOrderView.mjs", [
+    "utils/masterDataParams", "utils/orderFieldBindings", "utils/outsourcingOrderSubject",
+    "utils/purchaseOrderPrintSnapshots", "utils/purchaseOrderSources", "utils/salesOrderCustomer",
+    "utils/salesOrderProduct", "utils/sourceOrderParams",
+  ]],
+  ["web/src/erp/api/workflowApi.mjs", ["api/workflowTrackingApi", "api/workflowWorkbenchApi", "api/workflowMutationApi", "qa/workflowActionBoundary"]],
+  ["web/src/erp/api/customerConfigApi.mjs", ["api/customerConfigExceptions"]],
+  ["web/src/erp/api/masterDataOrderApi.mjs", ["utils/sourceDocumentPagination", "qa/sourceDocumentBoundary"]],
+  ["web/src/erp/api/operationalFactApi.mjs", ["qa/sourceDocumentBoundary"]],
+  ["web/src/erp/api/purchaseApi.mjs", ["qa/sourceDocumentBoundary"]],
+  ["web/src/erp/api/inventoryApi.mjs", ["qa/sourceDocumentBoundary"]],
+  ["web/src/erp/utils/adminProfileSync.mjs", ["utils/adminProfileProjection", "utils/adminProfileRuntime", "utils/adminProfileAccess", "utils/adminProfileNavigation", "utils/adminProfileLayoutContract"]],
+  ["web/src/erp/utils/workflowTaskMutation.mjs", ["utils/workflowTaskMutationContract", "qa/workflowActionBoundary"]],
+  ["web/src/erp/mobile/hooks/useMobileRoleTaskActions.js", ["mobile/hooks/useMobileRoleTaskRetry", "mobile/hooks/useMobileRoleTaskScope", "mobile/hooks/mobileTaskPageContract"]],
+  ["web/src/erp/pages/ProductionOrdersPage.jsx", ["pages/ProductionOrdersPage.behavior"]],
+]);
+
+// Only these focused fixtures follow their consumers in the short check.
+// Global loaders and unrelated source readers stay in the development plan.
+const ERP_TEST_FIXTURES = new Set([
+  "web/scripts/test/workflowApiFixture.mjs",
+  "web/scripts/test/mobileTaskActionHarness.mjs",
+  "web/scripts/test/rpcPageContract.mjs",
+  "web/scripts/test/workflowHookHarness.mjs",
+  "web/scripts/test/rpcApiTestHarness.mjs",
+]);
+
 function siblingTestCandidates(file) {
   if (!/\.(?:js|jsx|mjs)$/u.test(file) || file.endsWith(".test.mjs")) {
     return [];
   }
-  return [file.replace(/\.(?:js|jsx|mjs)$/u, ".test.mjs")];
+  const suites = SPLIT_ERP_TESTS.get(file);
+  return [
+    file.replace(/\.(?:js|jsx|mjs)$/u, ".test.mjs"),
+    ...(suites || []).map((name) => `web/src/erp/${name}.test.mjs`),
+  ];
 }
 
 function listTests(root, relativeDirectory) {
@@ -467,7 +517,8 @@ function createWebTestSelector(root) {
             : path.posix.join(path.posix.dirname(file), reference);
       for (const extension of extensions) {
         const dependency = path.posix.normalize(`${base}${extension}`);
-        if (!sources.has(dependency)) continue;
+        // 保留仍然指向已删除夹具的引用，避免删除时恰好漏选其消费者。
+        if (!sources.has(dependency) && !ERP_TEST_FIXTURES.has(dependency)) continue;
         if (!importers.has(dependency)) importers.set(dependency, new Set());
         importers.get(dependency).add(file);
       }
@@ -546,7 +597,7 @@ function addNodeTests(state, files, reason, scope) {
   state.affectedScopes.add(commandScope);
 }
 
-function selectPrePushNodeTests(changedFiles, commands, directTests, root) {
+function selectPrePushNodeTests(changedFiles, commands, directTests, fixtureTests, root) {
   const fastTests = new Set(NODE_TEST_GROUPS.fast);
   const namedTests = new Set(
     changedFiles.flatMap((file) => [file, ...siblingTestCandidates(file)]),
@@ -565,10 +616,17 @@ function selectPrePushNodeTests(changedFiles, commands, directTests, root) {
       (file) =>
         fastTests.has(file) ||
         file === GITLAB_CI_TEST ||
-        (file.startsWith("web/src/") && namedTests.has(file)),
+        fixtureTests.has(file) ||
+        ((file.startsWith("web/src/") || file.startsWith("web/scripts/test/")) && namedTests.has(file)),
     ),
   );
+  if (changedFiles.some(isSceneMappingInput)) {
+    for (const suite of SCENE_MAPPING_TESTS) selected.add(suite);
+  }
   if (changedFiles.some((file) => isDiagramInput(file, root))) selected.add(DIAGRAM_TEST);
+  if (changedFiles.some(isReceiptDocumentInput)) {
+    for (const suite of RECEIPT_DOCUMENT_TESTS) selected.add(suite);
+  }
   if (changedFiles.some((file) => file.endsWith(".md") || WORKBENCH_DOCUMENT_SOURCES.has(file))) {
     selected.add("scripts/qa/docs-inventory.test.mjs");
   }
@@ -683,6 +741,9 @@ const WORKBENCH_DOCUMENT_SOURCES = new Set([
   "web/src/erp/config/engineeringMaterialHelp.mjs",
   "scripts/qa/lib/business-rule-catalog.mjs",
   "scripts/docs/workbench-documents.mjs",
+  "scripts/docs/document-sync.mjs",
+  "scripts/docs/check-document-sync.mjs",
+  "scripts/docs/document-baselines.json",
   "web/vite.docs.mjs",
 ]);
 
@@ -780,6 +841,7 @@ function devBrowserScenarioNames(file) {
     [/DevControlStandards|DevProductImagePreviewExample|devControlUsageLocations/u, "dev-ui-media-thumbnail-samples"],
     [/DevControlStandards|BusinessChainDesignPicker|DevUISingleControlExamples/u, "dev-ui-shared-control-ownership"],
     [/DevControlStandards|DevSharedComponentGuide|devSharedComponentScenarios|dev-ui-controls\.css/u, "dev-ui-component-directory-search"],
+    [/StateRulesView|stateRules\.css/u, ["dev-mermaid-business-interaction", "dev-mermaid-state-rule-coverage", "dev-flow-action-rules-desktop-light"]],
     [/DevControlStandards|DevUIFeedbackGuide|devControlUsageLocations|devSharedComponentScenarios|dev-ui-(?:controls|feedback)\.css/u, "dev-ui-split-divider"],
     [/DevControlStandards|DevControlUsageTable|DevUI(?:Input|Feedback)Examples|DevSelectValueExample|devControlUsageLocations|dev-ui-controls\.css|devSample(?:Outline|Usage)Assertions/u, "dev-ui-component-usage-catalog"],
     [/DevControlStandards|DevControlUsageTable|devControlUsageLocations|dev-ui-controls\.css|devSample(?:Outline|Usage)Assertions/u, "dev-ui-sample-outline-rendering"],
@@ -816,9 +878,9 @@ function devBrowserScenarioNames(file) {
   const staticGuidance = /[dD]evStaticGuidance|styles\/dev-workbench-density\.css$/u.test(file)
     ? ["dev-customer-config-workspace-desktop", "dev-database-migration-workspace-desktop"]
     : [];
-  const flowScenes = /[Bb]usinessScenarioMap|devBusinessScenes|[Bb]usinessFlowProposal|BusinessFlowReceipt|ProductionCycleCase|PurchaseFlowReceipt|devFlowProposal|devProductionCycleEvidence|BusinessMapViewSwitch|DevFlowExplorerPage|devFlowExplorerScenarios/u.test(file)
+  const flowScenes = /[Ss]ceneActionMapping|devBusinessCommandBindings|[Bb]usinessScenarioMap|devBusinessScenes|[Bb]usinessFlowProposal|BusinessFlowReceipt|ProductionCycleCase|PurchaseFlowReceipt|devFlowProposal|devProductionCycleEvidence|BusinessMapViewSwitch|DevFlowExplorerPage|devFlowExplorerScenarios/u.test(file)
     ? ["dev-flow-explorer-scenes"] : [];
-  const stepLocation = /[Bb]usinessScenarioMap|devBusinessScenes|DevFlowExplorerPage|devFlowExplorerScenarios/u.test(file)
+  const stepLocation = /[Ss]ceneActionMapping|devBusinessCommandBindings|[Bb]usinessScenarioMap|devBusinessScenes|DevFlowExplorerPage|devFlowExplorerScenarios/u.test(file)
     ? ["dev-flow-explorer-step-location"] : [];
   const flowLinks = /devFlowStateQuery|DevFlowStateObservatoryPage|devBusinessChainScenarios|DevPageNav|devWorkspaceTools/u.test(file)
     ? ["dev-flow-state-invalid-links"] : [];
@@ -829,6 +891,9 @@ function devBrowserScenarioNames(file) {
   const packagingContract = /devBusiness(?:Chain(?:Catalog|Granularity|NodeCatalog|StepContracts)|Scenes)|devFulfillmentRelations|devFlowExplorerScenarios/u.test(file)
     ? ["dev-production-packaging-contract"] : [];
   const related = [...growth, ...testingGuide, ...composition, ...modeling, ...packagingContract, ...flowScenes, ...stepLocation, ...flowLinks, ...relations, ...chainNavigation, ...nodeLookup, ...rules, ...directory, ...qualityMenu, ...staticGuidance];
+  if (/DevIntegration(?:Architecture|Diagram|Sequence|ERD|SystemArchitecture)|devIntegration(?:Architecture|Chain|System|Legend|Diagram|Operations)|dev-integration-architecture|devDatabaseDictionary|devVisualizationScenarios/u.test(file)) {
+    related.push("dev-specialist-diagram-legends");
+  }
   if (touchesConnectionDiagrams(file)) {
     related.push("dev-visualization-standards-desktop", "dev-visualization-interactions", "dev-business-modeling", "dev-flow-explorer-single-chain-layer-focus");
   }
@@ -985,14 +1050,18 @@ function isBusinessFactPath(file) {
 
 function isWorkflowRoleTaskConservationPath(file) {
   return [
+    /^web\/scripts\/test\/(?:workflowApiFixture|mobileTaskActionHarness)\.mjs$/u,
+    /^web\/src\/erp\/api\/workflow(?:Workbench|Tracking|Mutation)Api\.test\.mjs$/u,
+    /^web\/src\/erp\/qa\/workflowActionBoundary\.test\.mjs$/u,
+    /^web\/src\/erp\/mobile\/hooks\/(?:useMobileRoleTaskRetry|useMobileRoleTaskScope|mobileTaskPageContract)\.test\.mjs$/u,
     /^server\/internal\/(?:biz\/workflow_role_task_view|data\/workflow_role_task_view_repo)(?:_test)?\.go$/u,
     /^server\/internal\/data\/workflow_repo_postgres_concurrency_test\.go$/u,
     /^server\/internal\/service\/jsonrpc_workflow_task(?:_(?:board|role_view|action|access|revision_visibility))?(?:_test)?\.go$/u,
     /^web\/src\/erp\/api\/workflowApi(?:\.test)?\.mjs$/u,
     /^web\/src\/erp\/utils\/mobileTaskQueries(?:\.test)?\.mjs$/u,
-    /^web\/src\/erp\/mobile\/(?:pages\/MobileRoleTasksPage\.jsx|components\/MobileTaskListScreen(?:\.jsx|\.test\.mjs)|hooks\/useMobileRoleTaskActions\.test\.mjs)$/u,
+    /^web\/src\/erp\/mobile\/(?:pages\/MobileRoleTasksPage\.jsx|components\/MobileTaskListScreen(?:\.jsx|\.test\.mjs)|hooks\/useMobileRoleTaskActions(?:\.js|\.test\.mjs))$/u,
     /^web\/src\/mocks\/(?:workflowRoleTaskMock|jsonRpcMockServer)(?:\.test)?\.(?:mjs|js)$/u,
-    /^web\/scripts\/(?:mobileAuthLoginRouteSmoke|style-l1\/(?:factRpcMocks(?:\.test)?|mobileTaskAssertions|scenarios))\.mjs$/u,
+    /^web\/scripts\/(?:mobileAuthLoginRouteSmoke|style-l1\/(?:factRpcMocks(?:\.test)?|mobileTaskAssertions|mobileTaskScenarios|scenarios))\.mjs$/u,
   ].some((pattern) => pattern.test(file));
 }
 
@@ -1007,6 +1076,7 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     webNeedsAllTests: false,
   };
   const directTests = new Set();
+  const fixtureTests = new Set();
   let selectWebTests;
   const mcpFiles = changedFiles.filter((file) =>
     (file.startsWith("tools/plush-erp-mcp/") && !isDocumentation(file)) ||
@@ -1026,14 +1096,12 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     if (/^web\/src\/common\/components\/diagram\/(?:[Dd]iagramNotation(?:Help)?|DiagramViewer|DiagramViewControls|[Dd]iagramConnections|MermaidRenderer|mermaidGraph|mermaidSemantics)\.(?:mjs|jsx)$/u.test(file)) {
       directTests.add("web/src/common/components/diagram/diagramNotation.test.mjs");
     }
+    if (isSceneMappingInput(file)) {
+      for (const suite of SCENE_MAPPING_TESTS) directTests.add(suite);
+    }
     if (isDiagramInput(file, root)) directTests.add(DIAGRAM_TEST);
-    if (file === "docs/business/warehouse/仓库与品质业务.md" ||
-        file === "server/internal/data/testdata/receipt-gates.json" ||
-        file === "server/internal/biz/workflow_task_catalog.json" ||
-        file === "web/src/common/consts/workflowTaskDiscovery.generated.mjs" ||
-        /^server\/internal\/(?:biz|data)\/(?:quality_inspection|purchase_receipt)(?:_\w+)?\.go$/u.test(file) ||
-        /^web\/src\/dev-workbench\/.*\/(?:devModeling|devFulfillmentRelations|devFulfillmentSubflow|devTaskHandling|devTaskSwimlanes|devFlowStateCatalog|devReceiptConsistency|DevReceiptConsistency|DecisionRulesView|TaskSwimlanes)\.(?:mjs|jsx)$/u.test(file)) {
-      directTests.add("web/src/dev-workbench/config/devReceiptConsistency.test.mjs");
+    if (isReceiptDocumentInput(file)) {
+      for (const suite of RECEIPT_DOCUMENT_TESTS) directTests.add(suite);
     }
     if (/devDecision(?:Catalog|Definitions|Requirements)|DecisionRulesView|DecisionRequirements|devFlowActionRules|devFlowStateCatalog|devBusinessChainCatalog|devFinanceWorkbench|devFlowStateRulePresentation/u.test(file)) {
       directTests.add("web/src/dev-workbench/config/devDecisionCatalog.test.mjs");
@@ -1050,11 +1118,11 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
       addFollowUp(state, "diagram-routing-browser", "T5",
         "运行 STYLE_L1_SCENARIOS=dev-diagram-geometry,dev-ui-component-directory-search,dev-flow-explorer-scenes,dev-flow-explorer-production-routing,permission-relationship-mermaid-tools-desktop,dev-mermaid-state-rule-coverage,dev-mermaid-definition-coverage,dev-mermaid-business-interaction pnpm --dir web style:l1，检查适应全图时可见内容居中、横竖直连、往返分轨、避障、端口及标签两侧留白。", file);
     }
-    if (/^web\/src\/common\/components\/diagram\/(?:DiagramConnections\.jsx|diagramConnections\.css)$/u.test(file)) {
+    if (/^web\/src\/common\/components\/diagram\/(?:DiagramConnections\.jsx|diagramConnections\.(?:css|mjs)|useDiagramLegend\.mjs|DiagramViewer\.jsx|MermaidRenderer\.jsx)$/u.test(file)) {
       directTests.add("web/src/common/components/diagram/diagramConnections.test.mjs");
       directTests.add("web/src/common/components/layout/SplitLayout.test.mjs");
       addFollowUp(state, "diagram-legend-browser", "T5",
-        "运行 STYLE_L1_SCENARIOS=dev-page-development-resources-desktop-light pnpm --dir web style:l1，核对无向关联图调宽后的节点位置和高亮。", file);
+        "运行 STYLE_L1_SCENARIOS=dev-page-development-resources-desktop-light,dev-specialist-diagram-legends,permission-relationship-mermaid-tools-desktop pnpm --dir web style:l1，核对图例唯一性、按图计数、调宽、选线和显隐恢复。", file);
     }
     if (touchesConnectionDiagrams(file)) {
       directTests.add("web/src/dev-workbench/config/devBusinessConnectionRules.test.mjs");
@@ -1449,6 +1517,10 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     if (WORKBENCH_DOCUMENT_SOURCES.has(file)) {
       addFixed(state, "docs", file);
       directTests.add("web/src/dev-workbench/config/devDocs.test.mjs");
+      if (file.startsWith("scripts/docs/document-") || file === "scripts/docs/check-document-sync.mjs") {
+        directTests.add("scripts/docs/project-manuals.test.mjs");
+        continue;
+      }
     }
     if (isDocumentation(file)) {
       addFixed(state, "docs", file);
@@ -1642,6 +1714,10 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
       addFixed(state, "webCss", file);
       addFixed(state, "webTest", file);
       addFixed(state, "webBuild", file);
+      addFixed(state, "webProductionBoundary", file);
+      if (file === "web/package.json" || file === "web/pnpm-lock.yaml") {
+        addFixed(state, "webDependencyAudit", file);
+      }
       state.webNeedsAllTests = true;
       continue;
     }
@@ -1763,15 +1839,19 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
         let relatedTests = siblingTestCandidates(file).filter((candidate) =>
           fs.existsSync(path.join(root, candidate)),
         );
-        if (file.endsWith(".mjs") && fs.existsSync(path.join(root, file))) {
+        const exists = fs.existsSync(path.join(root, file));
+        if (file.endsWith(".mjs") && (exists || ERP_TEST_FIXTURES.has(file))) {
           selectWebTests ||= createWebTestSelector(root);
           relatedTests = uniqueSorted([
             ...relatedTests,
             ...selectWebTests(file, { includeOpaqueReaders: false }),
           ]);
         }
-        relatedTests.forEach((candidate) => directTests.add(candidate));
-        if (file.endsWith(".mjs")) {
+        for (const candidate of relatedTests) {
+          directTests.add(candidate);
+          if (ERP_TEST_FIXTURES.has(file)) fixtureTests.add(candidate);
+        }
+        if (exists && file.endsWith(".mjs")) {
           addSyntaxCheck(state, file);
         }
       }
@@ -1817,6 +1897,12 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
       continue;
     }
 
+    if (file === "scripts/qa/lib/scene-mapping-gate.mjs") {
+      addSyntaxCheck(state, file);
+      directTests.add("scripts/qa/affected.test.mjs");
+      directTests.add("scripts/git-hooks/pre-commit.test.mjs");
+      continue;
+    }
     if (file === "scripts/qa/lib/coverage-report-contract.mjs") {
       addSyntaxCheck(state, file);
       directTests.add("scripts/qa/test-coverage-report.test.mjs");
@@ -1878,13 +1964,16 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     changedFiles,
     state.commands,
     directTests,
+    fixtureTests,
     root,
   );
 
   if (state.localGate === "full") {
     const fullReasons = [...(state.reasons.get("full") || [])];
+    // 本地 full.sh 不包含在线依赖审计；保留依赖安全专项，防止混合变更把 audit 清掉。
     const retainedCommands = [...state.commands].filter(
-      ([, selected]) => selected.scope === "T0",
+      ([id, selected]) =>
+        selected.scope === "T0" || id === "web-dependency-audit",
     );
     const retainedReasons = new Map(
       retainedCommands.map(([id]) => [
@@ -1933,6 +2022,14 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     for (const file of mcpFiles) addReason(state, check.id, file);
   }
 
+  const commandPriority = new Map([
+    ["web-dependency-audit", 1],
+    ["web-lint", 2],
+    ["web-css", 3],
+    ["web-test", 4],
+    ["web-build", 5],
+    ["web-production-boundary", 6],
+  ]);
   const commands = [...state.commands.values()]
     .map((selected) => ({
       ...selected,
@@ -1941,7 +2038,10 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT } = {}) {
     .sort((left, right) => {
       const scopeDifference =
         commandScopeOrder(left.scope) - commandScopeOrder(right.scope);
-      return scopeDifference || left.id.localeCompare(right.id);
+      if (scopeDifference) return scopeDifference;
+      const leftOrder = commandPriority.get(left.id) ?? 50;
+      const rightOrder = commandPriority.get(right.id) ?? 50;
+      return leftOrder - rightOrder || left.id.localeCompare(right.id);
     });
   const followUps = [...state.followUps.values()]
     .map(({ texts, ...item }) => ({

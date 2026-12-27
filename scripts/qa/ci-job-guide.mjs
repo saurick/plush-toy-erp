@@ -50,6 +50,7 @@ function diagnosticsFor(guide) {
       [
         identityStep,
         `按正式目录选择 ${definition.profiles.join(" / ")} 分组${definition.testPartition ? `的 ${definition.testPartition} 分区` : ""}，运行测试并解析 TAP，要求实际执行、零失败与零 skip。`,
+        "检查本任务的 QA、运维和浏览器产物目录，残留源码副本或 node_modules 会阻断通过。",
         "核对前后源码与环境身份，输出该 lane 的摘要和指纹。",
       ],
       [`output/ci/node-lanes/${lane}.json`],

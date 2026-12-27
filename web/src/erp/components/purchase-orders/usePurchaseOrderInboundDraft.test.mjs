@@ -28,7 +28,7 @@ async function harness(t, respond) {
   let values = {}; let
 current
   const calls = []
-  installRpcCallHarness((cleanup) => t.after(cleanup))(async (method, params, context) => {
+  installRpcCallHarness((cleanup) => t.after(cleanup), { allowLateResponse: true })(async (method, params, context) => {
     calls.push({ method, params, signal: context.init.signal })
     return respond(method, params)
   })
@@ -38,9 +38,9 @@ current
     setFieldValue: (key, value) => { values[key] = value },
     validateFields: async () => values,
   }
-  const navigate = () => {}
+  const onRegistered = () => assert.fail('未确认结果不能展示回执')
   function Consumer() {
-    current = usePurchaseOrderInboundDraft({ form, navigate, selectedOrder: source })
+    current = usePurchaseOrderInboundDraft({ form, onRegistered, selectedOrder: source })
     return null
   }
   function Frame() { return h(Outlet, { context: { adminProfile: profile } }) }

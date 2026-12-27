@@ -37,6 +37,7 @@ import {
   currentProductChangeDecision,
   filterProductChangeRecords,
   isMultilineChangeField,
+  productChangeDistribution,
   productChangeHistory,
   productChangeLocalDate,
   productChangeSaveMessage,
@@ -89,6 +90,40 @@ function editorDefaults(action, record) {
   }
   if (!record) return { type: 'rule' }
   return Object.fromEntries(Object.keys(PRODUCT_CHANGE_FIELDS).map((field) => [field, record[field]]))
+}
+
+const distributionGroups = [
+  ['area', '业务模块', PRODUCT_CHANGE_AREAS],
+  ['type', '变更类型', PRODUCT_CHANGE_TYPES],
+]
+
+function ChangeDistribution({ rows, filters, onFilter }) {
+  return (
+    <section aria-label="变更模块与类型分布条" className="erp-dev-change-distribution" data-notation="proportion">
+      {distributionGroups.map(([field, title, labels]) => (
+        <div key={field} role="group" aria-label={title}>
+          <strong>{title}</strong>
+          {productChangeDistribution(rows, field, labels, filters[field]).map(({ value, label, count, percent }) => {
+            const selected = filters[field] === value
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onFilter(field, selected ? null : value)}
+              >
+                {label} {count} · {Number(percent.toFixed(1))}%{selected && ' ×'}
+                <svg width="100%" height="4" aria-hidden="true">
+                  <rect width="100%" height="4" rx="2" fill="var(--erp-border)" />
+                  <rect width={`${percent}%`} height="4" rx="2" fill="currentColor" />
+                </svg>
+              </button>
+            )
+          })}
+        </div>
+      ))}
+    </section>
+  )
 }
 
 function ChangeStatus({ status }) {
@@ -445,7 +480,7 @@ function ChangeDetail({ record, side, reading, onReadingChange, detailHeading, o
         <DevTimestamp value={record.events.at(-1).at} action="更新" />
       </div>
       <div ref={navigation}>
-        <SlidingTabList horizontalScroll aria-label="记录查阅方式" options={HISTORY_VIEWS} value={view} onChange={changeView} />
+        <SlidingTabList boxed horizontalScroll aria-label="记录查阅方式" options={HISTORY_VIEWS} value={view} onChange={changeView} />
       </div>
       <div className="erp-dev-product-changes-detail-body" ref={panel} role="tabpanel" aria-label={HISTORY_VIEWS.find(({ value }) => value === view)?.label} tabIndex={-1}>
         {view === 'impact' || returnToImpact ? (
@@ -571,16 +606,16 @@ export default function DevProductCoreChanges({ traceId }) {
     }
   }, [load])
 
-  function changeFilters(nextFilters) {
+  const changeFilters = useCallback((nextFilters) => {
     setFilters(nextFilters)
     setPage(1)
     setSelectedId(null)
     setFeedback(null)
-  }
+  }, [])
 
-  function filter(field, value) {
+  const filter = useCallback((field, value) => {
     changeFilters({ ...filters, [field]: value })
-  }
+  }, [changeFilters, filters])
 
   function updateReading(id, changes) {
     setReading((current) => ({ ...current, [id]: { ...current[id], ...changes } }))
@@ -800,6 +835,9 @@ export default function DevProductCoreChanges({ traceId }) {
                 description={loadIssue}
                 action={<Button onClick={load}>重试</Button>}
               />
+            )}
+            {records !== null && (filtered.length > 0 || filters.area || filters.type) && (
+              <ChangeDistribution rows={filtered} filters={filters} onFilter={filter} />
             )}
             <WorkbenchSection flat aria-label="变更记录列表" className="erp-dev-product-changes-results">
               <RecordDetailLayout

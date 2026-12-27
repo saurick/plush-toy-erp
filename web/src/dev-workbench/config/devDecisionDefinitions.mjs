@@ -35,6 +35,14 @@ function approval(domain, label, flow) {
   )
 }
 
+// 送审决策与节点的异常处理共用同一行。办理方指下一步需要核对资料的岗位。
+const submissionStops = [
+  { owner: '业务', reason: '订单尚未生效', row: ['否', '*', '*', '*', '暂不送审', '等待订单生效'] },
+  { owner: '系统', reason: '已有未退回的申请', row: ['是', '是', '*', '*', '不重复送审', '保留已有申请'] },
+  { owner: '工程', reason: '开放行工程资料不齐', row: ['是', '否', '否', '*', '暂不送审', '补齐工程资料'] },
+  { owner: '工程', reason: '用料汇总无效', row: ['是', '否', '是', '否', '暂不送审', '核对用料汇总与问题项'] },
+]
+
 export const decisionTables = [
   approval('sales', '销售订单是否需要审批', 'source.sales_order'),
   table(
@@ -130,25 +138,25 @@ export const decisionTables = [
       ['是', '草稿或归档', '是', '是', '进入启用事务', '复核引用后保存'],
     ]
   ),
-  table(
-    'source.engineering_material_request',
-    'engineering',
-    '工程用料何时自动送审',
-    'source.engineering_material_request',
-    'data/engineering_material_request_repo.go#submitReadyEngineeringMaterials',
-    '同一销售订单。工程资料齐备要求开放行均有 BOM 指纹。汇总有效要求没有校验问题且有用料明细。',
-    [
-      input('订单已生效'), input('已有未退回申请'), input('开放行资料齐备'), input('用料汇总有效'),
-    ],
-    '送审判断',
-    [
-      ['否', '*', '*', '*', '暂不送审', '等待订单生效'],
-      ['是', '是', '*', '*', '不重复送审', '保留已有申请'],
-      ['是', '否', '否', '*', '暂不送审', '补齐工程资料'],
-      ['是', '否', '是', '否', '暂不送审', '核对用料汇总与问题项'],
-      ['是', '否', '是', '是', '进入送审', '处理修订后创建申请'],
-    ]
-  ),
+  {
+    stops: submissionStops,
+    ...table(
+      'source.engineering_material_request',
+      'engineering',
+      '工程用料何时自动送审',
+      'source.engineering_material_request',
+      'data/engineering_material_request_repo.go#submitReadyEngineeringMaterials',
+      '同一销售订单。工程资料齐备要求开放行均有 BOM 指纹。汇总有效要求没有校验问题且有用料明细。',
+      [
+        input('订单已生效'), input('已有未退回申请'), input('开放行资料齐备'), input('用料汇总有效'),
+      ],
+      '送审判断',
+      [
+        ...submissionStops.map(({ row }) => row),
+        ['是', '否', '是', '是', '进入送审', '处理修订后创建申请'],
+      ]
+    ),
+  },
   approval('purchase', '采购订单是否需要审批', 'source.purchase_order'),
   table(
     'quality.incoming',

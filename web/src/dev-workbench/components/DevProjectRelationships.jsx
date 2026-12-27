@@ -386,6 +386,9 @@ export default function DevProjectRelationships({ active = true }) {
 
   if (!active) return null
 
+  const compactMap = narrowCatalog && !full && Boolean(graph) && readMode === 'map'
+  const category = full ? `${group.label} / ${graph.name}` : (group?.label ?? '图模型')
+  const question = full ? '从使用入口到工程交付，按分区读职责，沿节点查看跨区关系。' : (reading?.question ?? model.definition)
   return (
     <section className="erp-dev-relations" aria-label="项目关系图">
       <SplitLayout
@@ -413,7 +416,7 @@ export default function DevProjectRelationships({ active = true }) {
           onSelect={selectExample}
           onHide={narrowCatalog ? hideCatalog : undefined}
         />
-        <div className="erp-dev-relations__reader" ref={reader}>
+        <div className="erp-dev-relations__reader" ref={reader} data-compact-map={compactMap || undefined}>
           <header className="erp-dev-relations__heading">
             <div className="erp-dev-relations__breadcrumb">
               {narrowCatalog ? (
@@ -429,11 +432,7 @@ export default function DevProjectRelationships({ active = true }) {
                   目录
                 </ToolbarButton>
               ) : null}
-              <span>
-                {full
-                  ? `${group.label} / ${graph.name}`
-                  : (group?.label ?? '图模型')}
-              </span>
+              {!compactMap && <span>{category}</span>}
             </div>
             <div className="erp-dev-relations__title">
               <h2 tabIndex={-1}>
@@ -447,11 +446,7 @@ export default function DevProjectRelationships({ active = true }) {
                     : (graph?.classification.label ?? model.summary)}
               </Tag>
             </div>
-            <p className="erp-dev-relations__question">
-              {full
-                ? '从使用入口到工程交付，按分区读职责，沿节点查看跨区关系。'
-                : (reading?.question ?? model.definition)}
-            </p>
+            {!compactMap && <p className="erp-dev-relations__question">{question}</p>}
             <div className="erp-dev-relations__reading-controls">
               {graph ? (
                 <SlidingSegmented
@@ -549,6 +544,7 @@ export default function DevProjectRelationships({ active = true }) {
                     >
                       <DiagramViewer
                         renderer={DevRelationshipCanvas}
+                        caption={compactMap ? `${category} · ${question}` : undefined}
                         notation={graph.notation}
                         connectionScope={exampleKey}
                         key={exampleKey}

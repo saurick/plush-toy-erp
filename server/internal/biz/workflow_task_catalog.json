@@ -1351,7 +1351,7 @@
         "incoming_quality",
         "material_inbound"
       ],
-      "result": "IQC 核对颜色等来料质量；合格后确认材料入库。",
+      "result": "IQC 核对颜色等来料质量。仓库可确认合格或获准让步的收货行。",
       "role_keys": [
         "quality",
         "warehouse",
@@ -1359,12 +1359,12 @@
       ],
       "handoffs": [
         "IQC 检查颜色等来料质量并记录正式结论。",
-        "质量关口通过后，仓库确认材料入库，库存正式增加。"
+        "仓库确认可办行入库后，按行核对库存流水。"
       ],
       "exception": "首次来料不合格交采购联系供应商退厂或补换，仓库隔离与交接；补换材料重新清点、重新检验。",
       "business_chain": "purchase_to_inventory",
       "subflow": {
-        "summary": "合格后由仓库确认入库；不合格进入采购退厂或补换，补换材料重新点数和检验。",
+        "summary": "合格或获准让步的行交仓库确认入库。待检行继续检验，拒收未处置行交采购退厂或补换，补换材料重新点数和检验。",
         "nodes": [
           {
             "key": "inspect",
@@ -1404,12 +1404,12 @@
           {
             "from": "inspect",
             "to": "inbound",
-            "label": "合格"
+            "label": "合格或获准让步"
           },
           {
             "from": "inspect",
             "to": "exception",
-            "label": "不合格"
+            "label": "拒收未处置"
           },
           {
             "from": "exception",

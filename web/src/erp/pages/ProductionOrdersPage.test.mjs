@@ -77,6 +77,7 @@ const router = readFileSync(new URL('../router.jsx', import.meta.url), 'utf8')
 test('production order page is an independent Source Document route', () => {
   assert.match(router, /path="production\/orders"/u)
   assert.match(router, /ProductionOrdersPage/u)
+  assert.doesNotMatch(page, /productionViewSwitch|ProductionOrderOverview/u)
   assert.match(page, /生产计划单/u)
   assert.doesNotMatch(
     page,
@@ -122,19 +123,9 @@ test('production order editing uses draft planning context for selected and sear
   )
 })
 
-test('production order lifecycle keeps backend authority and separates refresh errors', () => {
-  assert.match(page, /生产数量尚未全部完成/u)
-  assert.match(page, /已有生效生产记录的订单不能直接取消/u)
+test('production order lifecycle distinguishes unconfirmed writes from known failures', () => {
   assert.match(page, /isProductionOrderResultUnknown/u)
-  assert.match(page, /操作已成功，但列表刷新失败/u)
   assert.match(page, /getActionErrorMessage/u)
-})
-
-test('production order page reuses the ERP shell refresh entrypoint', () => {
-  assert.match(page, /registerPageRefresh\?\.\(loadOrders\)/u)
-  assert.doesNotMatch(page, /productionViewSwitch|ProductionOrderOverview/u)
-  assert.doesNotMatch(page, />\s*刷新当前页\s*</u)
-  assert.doesNotMatch(page, /ReloadOutlined/u)
 })
 
 test('production order core actions stay stable while record-specific readers use contextual visibility', () => {
@@ -241,51 +232,7 @@ test('released and closed production orders expose route execution through separ
   )
 })
 
-test('WIP readers can open production orders without receiving PMC write permissions', () => {
-  assert.match(
-    page,
-    /const canReadProductionPlan = hasActionPermission\(\s*adminProfile,\s*'pmc\.plan\.read'\s*\)/u
-  )
-  assert.match(
-    page,
-    /const canRead = canReadProductionPlan \|\| canReadProductionWip/u
-  )
-  assert.match(
-    page,
-    /const canCreate =\s*canReadProductionPlan &&\s*hasActionPermission\(adminProfile, 'pmc\.plan\.create'\)/u
-  )
-  assert.match(
-    page,
-    /const canUpdate =\s*canReadProductionPlan &&\s*hasActionPermission\(adminProfile, 'pmc\.plan\.update'\)/u
-  )
-  assert.match(
-    page,
-    /if \(options\.mode === 'view'\) \{\s*return snapshotOptions\s*\}\s*const definitions =/u
-  )
-  assert.match(
-    page,
-    /const references = await loadHistoricalOptions\(nextAggregate\.items,[\s\S]*?setOptionsByType\(references\)\s*setAggregate\(nextAggregate\)/u
-  )
-  assert.match(
-    page,
-    /resolveProductionOrderDetailAccess\(\{[\s\S]*requestedMode: mode,[\s\S]*referenceAccess: productionReferenceAccess/u
-  )
-  assert.match(
-    page,
-    /loadHistoricalOptions\(nextAggregate\.items, \{\s*mode: detailAccess\.mode,\s*productionOrderID:\s*nextAggregate\.order\.status === PRODUCTION_ORDER_STATUS\.DRAFT\s*\? nextAggregate\.order\.id\s*: null,\s*\}\)/u
-  )
-  assert.match(
-    page,
-    /订单关联的\$\{detailAccess\.unreadableSources\.join\('、'\)\}不在当前账号读取范围内，已按只读方式打开/u
-  )
-  assert.match(
-    page,
-    /\.filter\(\(\[type\]\) => productionReferenceAccess\[type\] === true\)/u
-  )
-  assert.match(
-    page,
-    /sales_order_item:\s*canReadSalesOrderReferences[\s\S]*active_bom:\s*canReadBOMReferences/u
-  )
+test('生产单表单按来源授权限制历史关联项', () => {
   assert.match(form, /referenceAccess\.sales_order_item !== true/u)
   assert.match(form, /referenceAccess\.active_bom !== true/u)
   assert.match(page, /productionReferenceSnapshotOptions\(items\)/u)

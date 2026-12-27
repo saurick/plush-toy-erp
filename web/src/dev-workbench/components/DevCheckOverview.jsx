@@ -90,6 +90,8 @@ export default function DevCheckOverview({
           actions={actions}
         >
           <WorkbenchTopology
+            notation="flowchart"
+            connectionLabels={{ main: '核对路径', exception: '未通过或中断' }}
             title={title}
             columns={columns}
             compact={!md}

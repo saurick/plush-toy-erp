@@ -145,7 +145,7 @@
   border-block-end: 1px solid var(--erp-border);
 }
 
-.erp-dev-visualization__specification dt a {
+.erp-dev-visualization__specification dt {
   color: var(--erp-text-muted);
 }
 
@@ -157,12 +157,6 @@
   display: grid;
   gap: 8px;
   padding-block: 8px;
-}
-
-.erp-dev-visualization__source-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
 }
 
 @media (max-width: 767px) {
@@ -332,7 +326,7 @@
   flex-wrap: wrap;
   gap: 4px 12px;
 }
-.erp-direction header span,
+.erp-direction header span:not(.erp-legend-purpose),
 .erp-rule-guide,
 .erp-direction__hint,
 .erp-interaction-example__controls {
@@ -344,7 +338,7 @@
 .erp-rule-guide__pass { color: var(--erp-visual-success-text); }
 .erp-rule-guide__wait { color: var(--erp-warning-text); }
 .erp-rule-guide__stop { color: var(--erp-visual-danger-text); }
-.erp-rule-guide > span::before {
+.erp-rule-guide > :is(.erp-rule-guide__pass, .erp-rule-guide__wait, .erp-rule-guide__stop)::before {
   content: "";
   display: inline-block;
   width: 12px;

@@ -78,6 +78,7 @@ export function createDevWebInstancePlugin({
             pid: process.pid,
             signature,
             recovery: isRecoveryActive(),
+            ...(process.env.ERP_VITE_LOG_FAILED === '1' ? { logFailed: true } : {}),
           })
         )
       })

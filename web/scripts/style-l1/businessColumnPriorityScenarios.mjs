@@ -150,7 +150,7 @@ export function createBusinessColumnPriorityScenarios({
           ['/erp/engineering/processes', ['环节编号', '环节名称', '状态']],
           [
             '/erp/purchase/material-bom',
-            ['产品', 'BOM 版本', '状态', '来源订单号'],
+            ['产品', '物料清单（BOM）版本', '状态', '来源订单号'],
           ],
           [
             '/erp/purchase/accessories',

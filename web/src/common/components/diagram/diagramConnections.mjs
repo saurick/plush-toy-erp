@@ -53,6 +53,20 @@ export const LINEAGE_LINKS = Object.freeze({
 })
 
 const associations = {
+  dataAssociation: {
+    name: '数据关联',
+    tone: 'textMuted',
+    dash: '1 4',
+    open: true,
+    hint: '从输入数据指向活动，或从活动指向产出。数据关联不触发下一步。',
+  },
+  directedAssociation: {
+    name: '有向关联',
+    tone: 'textMuted',
+    dash: '1 4',
+    open: true,
+    hint: '核对关联依据，不能据此认定流程接续或自动过账。',
+  },
   association: {
     name: '无向关联',
     tone: 'textMuted',
@@ -69,6 +83,46 @@ const associations = {
 }
 
 export const CONNECTIONS = Object.freeze({ ...dependencies, ...LINEAGE_LINKS, ...associations })
+
+export const FLOW_LABELS = Object.freeze({ bpmn: '推进流', lineage: '数据与账据流' })
+
+// 只有图源能确定连线用途。同一条虚线在时序图里可以是返回消息，在血缘图里可以是来源引用。
+const legendTitles = Object.freeze({
+  ...FLOW_LABELS,
+  state: '状态转换',
+  drd: '决策依赖',
+  entities: '实体关系',
+  sequence: '消息交互',
+  association: '对象关联',
+  flowchart: '流程连接',
+  tree: '决策分支',
+  c4Container: '系统交互',
+  c4Deployment: '部署连接',
+  topology: '网络连接',
+  dependency: '依赖关系',
+  mindmap: '主题分支',
+  structure: '结构关系',
+})
+
+export const REGISTERED_LEGEND_NOTATIONS = Object.freeze(Object.keys(legendTitles))
+
+export function connectionLegendSections(kinds, notation) {
+  const groups = Map.groupBy(kinds, (kind) => {
+    if (!Object.hasOwn(CONNECTIONS, kind)) throw new Error('图例使用了未登记的连线')
+    if (!Object.hasOwn(legendTitles, notation)) throw new Error('连线图例缺少已登记的图种分类')
+    if (notation === 'dependency' && (kind === 'supply' || kind === 'correction')) return FLOW_LABELS.lineage
+    if (notation === 'bpmn') {
+      if (kind === 'main') return FLOW_LABELS.bpmn
+      if (Object.hasOwn(LINEAGE_LINKS, kind)) return FLOW_LABELS.lineage
+      if (kind === 'dataAssociation' || kind === 'directedAssociation') return 'BPMN 关联'
+      if (kind === 'pending') return '待核对关系'
+      if (['condition', 'exception', 'return', 'handoff'].includes(kind)) return '路径含义'
+      throw new Error('BPMN 连线未登记图例分类')
+    }
+    return legendTitles[notation]
+  })
+  return [...groups].map(([label, items]) => ({ label, kinds: items }))
+}
 
 export const MERMAID_WIRE_CLASSES = Object.freeze({
   condition: 'diagramConditionWire',
@@ -112,6 +166,7 @@ export function connectionType(kind, notation) {
   if (notation === 'bpmn' && kind === 'main') {
     return { ...base, name: '顺序流', hint: '沿实线实心箭头查看办理顺序，按出口文字判断去向。' }
   }
+  if (notation === 'bpmn' && kind === 'pending') return { ...base, dash: '1 4' }
   return base
 }
 
@@ -127,12 +182,45 @@ export function connectionStyle(kind, notation) {
 const nonWireKinds = new Set(['illustration', 'mindmap', 'gallery', 'editor'])
 export const isNonWireDiagramKind = (kind) => nonWireKinds.has(kind)
 
+// 专业图显式声明条件、纠正等线型，其余按消息返回标记或图源的虚实线读取。
+export function specialistWireKind({ connectionKind, returned, dashed }) {
+  return connectionKind ?? (returned || dashed ? 'reference' : 'main')
+}
+
+// 专业图的消息用生命线下标定位参与者，关系图则直接使用节点标识。
+// 对照原图校验，不能用另一份图例、空清单或文字说明替代。
+function specialistLegend(diagram) {
+  const { legend } = diagram
+  const nodes = diagram.lanes ?? diagram.nodes
+  const edges = diagram.messages ?? diagram.relations
+  if (!Array.isArray(legend?.edges) || !Array.isArray(legend.nodes) || !Array.isArray(nodes) ||
+      !Array.isArray(edges) || !edges.length) throw new Error('专业图必须提供结构化专用图例')
+  if (nodes.length !== legend.nodes.length || nodes.some(({ key, label, shape, tone }, i) => {
+    const node = legend.nodes[i]
+    const symbol = legend.symbolTypes?.[node?.symbol]
+    return node?.key !== (key ?? String(i)) || label !== node.label || !symbol?.name?.trim() ||
+      (shape && shape !== symbol.shape) || (tone && tone !== symbol.tone)
+  })) throw new Error('专业图图例与节点符号不一致')
+  if (edges.length !== legend.edges.length || edges.some((item, i) => {
+    const edge = legend.edges[i]
+    return item.key !== edge?.key || String(item.from) !== edge.from || String(item.to) !== edge.to ||
+      (item.fullLabel || item.label) !== edge.label || !legend.labels?.[edge.kind]?.trim() ||
+      edge.kind !== specialistWireKind(item)
+  })) throw new Error('专业图图例与连线、端点或线型不一致')
+  if (Object.keys(legend.labels).length !== new Set(legend.edges.map(({ kind }) => kind)).size ||
+      Object.keys(legend.symbolTypes).length !== new Set(legend.nodes.map(({ symbol }) => symbol)).size) {
+    throw new Error('专业图图例包含未使用的线型或符号')
+  }
+  return legend
+}
+
 export function viewerConnectionLegend({
   graph, label, printSize, interactiveEdges, connectionLegend, connectionScope, renderer, diagramKind, diagram,
 }) {
   if (printSize != null && typeof printSize !== 'boolean') throw new Error('图形打印标记必须为布尔值')
   if (printSize) return undefined
-  const model = graph?.connections ?? connectionLegend
+  if (diagram && (graph?.connections || connectionLegend)) throw new Error('专业图只能使用本图的专用图例')
+  const model = diagram ? specialistLegend(diagram) : graph?.connections ?? connectionLegend
   if (model != null && !Array.isArray(model.edges)) throw new Error('图例缺少连线清单')
   if (model?.mode != null && model.mode !== 'interactive') throw new Error('交互图必须支持图例和选线')
   const count = model?.edges.length ?? 0
@@ -148,9 +236,7 @@ export function viewerConnectionLegend({
   if (!count) {
     // Mermaid 文本的类型和可见连线由解析器判定。自定义渲染器没有可供推断的统一图源。
     if (!renderer || graph?.edges?.length === 0 || model?.edges.length === 0) return undefined
-    if (diagram) {
-      if (!diagram.legend?.trim()) throw new Error('专业图必须提供专用图例')
-    } else if (!isNonWireDiagramKind(diagramKind)) {
+    if (!isNonWireDiagramKind(diagramKind)) {
       throw new Error('自定义图形必须提供连线图例或声明非连线画布用途')
     }
     return undefined
@@ -158,17 +244,50 @@ export function viewerConnectionLegend({
   return { ...model, scope: connectionScope ?? model.scope ?? label }
 }
 
+export function bpmnElementRole(symbol) {
+  if (['user', 'service', 'manual', 'task', 'subprocess'].includes(symbol)) return 'activity'
+  if (symbol === 'object' || symbol === 'store') return 'data'
+  if (symbol === 'annotation' || symbol === 'group') return 'context'
+  if (['gateway', 'exclusive', 'inclusive', 'parallel'].includes(symbol)) return 'gateway'
+  if (['timer', 'messageevent', 'intermediate', 'boundary'].includes(symbol)) return 'event'
+  if (symbol === 'start' || symbol === 'end') return symbol
+  throw new Error('BPMN 节点缺少已登记的符号')
+}
+
+function checkBpmnWire({ kind, flowOrigin }, from, to) {
+  if (kind === 'main') {
+    if (from === 'end' || to === 'start' || [from, to].some((role) => role === 'data' || role === 'context')) {
+      throw new Error('顺序流端点必须是方向正确的活动、网关或事件')
+    }
+    if (flowOrigin && from !== 'activity') throw new Error('活动出口的起点标记不能用于事件或网关')
+  } else if (kind === 'dataAssociation') {
+    if (![from, to].includes('data') || ![from, to].includes('activity')) {
+      throw new Error('数据关联须连接活动与数据对象或数据存储')
+    }
+  } else if (kind !== 'directedAssociation' && kind !== 'pending') {
+    throw new Error('办理顺序使用顺序流，分支结果应登记在路径含义中')
+  }
+}
+
 export function connectionIndex({ nodes, edges, pathTypes, symbolTypes, notation }) {
   if (!Array.isArray(nodes) || nodes.some((node) => !node.key || !node.label)) {
     throw new Error('图例节点必须有标识和名称')
   }
   const names = new Map(nodes.map((node) => [node.key, node.label]))
+  const roles = notation === 'bpmn' && new Map(nodes.map((node) => [node.key, bpmnElementRole(node.symbol || node.kind)]))
   if (names.size !== nodes.length) throw new Error('Duplicate diagram node')
   const groups = new Map()
   const byId = new Map()
   for (const edge of edges) {
+    if (edge.bidirectional && ['bpmn', 'drd', 'state', 'lineage'].includes(notation)) {
+      throw new Error('有向流程、决策、状态和来源关系必须逐条声明方向')
+    }
+    if (edge.flowOrigin != null && (notation !== 'bpmn' || edge.kind !== 'main' ||
+        !['conditional', 'default'].includes(edge.flowOrigin))) {
+      throw new Error('条件流和默认流起点标记仅用于 BPMN 顺序流')
+    }
     if (notation === 'drd' && edge.kind !== 'main') throw new Error('决策依赖只接受信息需求')
-    if (notation === 'bpmn' && edge.kind !== 'main') throw new Error('岗位泳道只接受顺序流，分支结果应登记在路径含义中')
+    if (roles) checkBpmnWire(edge, roles.get(edge.from), roles.get(edge.to))
     if (notation === 'state' && !Object.hasOwn(transitions, edge.kind)) throw new Error('状态转换图不能混入业务关系线')
     if (
       !Object.hasOwn(CONNECTIONS, edge.kind) ||
@@ -188,6 +307,7 @@ export function connectionIndex({ nodes, edges, pathTypes, symbolTypes, notation
   if (pathTypes) {
     for (const edge of edges) {
       if (!Object.hasOwn(pathTypes, edge.tone)) throw new Error('图例缺少路径含义')
+      if (pathTypes[edge.tone].flowOrigin !== edge.flowOrigin) throw new Error('图例与连线的起点标记不一致')
       const key = `path/${edge.tone}`
       if (!groups.has(key)) groups.set(key, [])
       groups.get(key).push(edge)
@@ -210,4 +330,11 @@ export function connectionIndex({ nodes, edges, pathTypes, symbolTypes, notation
 
 export function connectionKinds(groups) {
   return { kinds: Object.keys(CONNECTIONS).filter((kind) => groups.has(kind)) }
+}
+
+export function nextDiagramWire(choices, current, direction) {
+  if (!choices?.length) return null
+  const index = choices.indexOf(current)
+  const start = index < 0 && direction < 0 ? 0 : index
+  return choices[(start + direction + choices.length) % choices.length]
 }

@@ -7,7 +7,7 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList'
+import WorkCenterSecondaryTabs from '../WorkCenterSecondaryTabs.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import Table from '@/common/components/table/AppTable'
 import { applyBusinessServerColumnSorters, readBusinessServerTableSort } from '../../utils/moduleTableColumns.mjs'
@@ -948,7 +948,7 @@ width: 112,
               >
                 <div className="erp-statistics-report-picker">
                   {reportOptions.length > 1 ? (
-                    <SlidingTabList
+                    <WorkCenterSecondaryTabs
                       aria-label="统计内容"
                       value={query.report}
                       options={reportOptions}

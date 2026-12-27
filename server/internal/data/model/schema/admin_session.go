@@ -18,6 +18,8 @@ func (AdminSession) Fields() []ent.Field {
 		field.String("session_key").NotEmpty().MaxLen(64).Immutable(),
 		field.Int("admin_user_id").Positive().Immutable(),
 		field.Int64("auth_version").Positive().Immutable(),
+		// 只记录登录时识别出的系统与浏览器类别，历史登录与未识别的客户端留空。
+		field.String("client_label").Optional().MaxLen(64).Immutable(),
 		field.Time("issued_at").Immutable(),
 		field.Time("expires_at").Immutable(),
 		field.Time("revoked_at").Optional().Nillable(),

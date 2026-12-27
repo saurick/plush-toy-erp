@@ -52,25 +52,49 @@ export function inspectDrawing(graph) {
       if (nodes.slice(i + 1).some((other) => intersects(rect, other))) issues.push({ reason: 'sibling overlap', rect })
     }
   }
-  const painted = edges.map((edge) => wireSegments(edge.paintD ?? edge.d, edge.transform))
+  const pathsByEdge = edges.map((edge) => wireSegments(edge.d, edge.transform))
+  const numbers = new Set()
+  const badges = []
   const stems = (graph.stems ?? []).map((edge) => wireSegments(edge.d, edge.transform))
   const branchTargets = new Set()
   const paths = edges.map(edgeRuns)
   for (const [index, edge] of edges.entries()) {
     const runs = paths[index]
     const fail = (reason, details) => issues.push({ id: edge.id, reason, details })
+    if ((edge.paintD != null && edge.paintD !== edge.d) || (edge.hitD != null && edge.hitD !== edge.d)) {
+      fail('route mismatch')
+    }
+    const moves = edge.d.match(/M/gu)?.length
+    if (moves !== 1 || edge.continuation) {
+      const { number, ports } = edge.continuation || {}
+      const legs = pathsByEdge[index]
+      const anchors = [legs[0]?.end, legs[1]?.start]
+      if (graph.orthogonal || moves !== 2 || !Number.isInteger(number) || number < 1 || numbers.has(number) ||
+        ports?.length !== 2 || legs.length !== 2 || ports.some((p, i) =>
+          Math.hypot(p.x - anchors[i].x, p.y - anchors[i].y) > 0.5 || legs[i].to - legs[i].from < 11 + edge.marker[i])) {
+        fail('invalid continuation')
+      } else {
+        numbers.add(number)
+        for (const { x, y } of ports) {
+          const box = [x - 11, y - 11, x + 11, y + 11]
+          if (badges.some((b) => intersects(box, b)) || nodes.some((b) => intersects(box, b)) ||
+            edges.some((e) => e.label && intersects(box, e.label)) ||
+            pathsByEdge.some((path, j) => j !== index && path.some((part) => entersBox(part, box)))) fail('blocked continuation')
+          badges.push(box)
+        }
+      }
+    }
     if (!graph.fanOut && runs.length) {
       // 非矩形节点的外接框包含接点到轮廓的空隙，只排除该线两端所属的框。
       const ports = [runs[0].start, runs.at(-1).end]
       const blocked = nodes.findIndex((box) => {
         if (!graph.orthogonal && ports.some(({ x, y }) => x >= box[0] - 0.5 && x <= box[2] + 0.5 &&
           y >= box[1] - 0.5 && y <= box[3] + 0.5)) return false
-        return painted[index].some((run) => entersBox(run, box))
+        return pathsByEdge[index].some((run) => entersBox(run, box))
       })
       if (blocked >= 0) fail('wire through node', nodes[blocked])
     }
     if (graph.orthogonal) {
-      if (edge.paintD && edge.paintD !== edge.d) fail('split fixed topology')
       if (/[CQ]/u.test(edge.d) || runs.some(({ start, end }) => start.x !== end.x && start.y !== end.y)) fail('non-orthogonal wire')
     }
     if (graph.fanOut && runs.length) {
@@ -89,7 +113,7 @@ export function inspectDrawing(graph) {
       (runs[0].start.x !== runs[0].end.x && runs[0].start.y !== runs[0].end.y))) fail('bent mainline')
     if (!runs.length && !/[CQ]/u.test(edge.d)) fail('invalid path', edge.d)
     // 微折和无须绕行的折线另行判断，两种方向都要检查首尾短段。
-    if (runs.length > 1) {
+    if (runs.length > 1 && !edge.continuation) {
       const points = runs.flatMap(({ start, end }) => [start, end])
       const extent = (axis) => {
         const values = points.map((p) => p[axis])
@@ -126,9 +150,9 @@ export function inspectDrawing(graph) {
         if (!occupied && !blocked) fail('dogleg', drift)
       }
     }
-    if (!painted[index].length) fail('empty stroke')
+    if (!pathsByEdge[index].length) fail('empty stroke')
     if (!edge.label) continue
-    for (const [j, other] of painted.entries()) {
+    for (const [j, other] of pathsByEdge.entries()) {
       if (j !== index && other.some((run) => entersBox(run, edge.label))) fail('wire through label', { peer: edges[j].id })
     }
     if (nodes.some((box) => intersects(box, edge.label))) fail('label on node')
@@ -171,10 +195,10 @@ export function inspectDrawing(graph) {
       fail('spacing', options)
     }
   }
-  // 每种绘图组件都校验可见笔画。即使没有声明正交布局，也不能跳过交叉检查。
+  // 从实际走线判定冲突。显示和命中轨迹必须一致，任何层都不得用截断笔画通过检查。
   const names = [...edges.map((edge) => edge.id), ...stems.map((_, i) => `stem-${i}`)]
   const seen = new Set()
-  for (const { a, b, overlap, t, s } of wireConflicts([...painted, ...stems])) {
+  for (const { a, b, overlap, t, s } of wireConflicts([...pathsByEdge, ...stems])) {
     const i = Math.min(a.index, b.index)
     const j = Math.max(a.index, b.index)
     if (!overlap && j >= edges.length) {

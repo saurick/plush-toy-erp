@@ -1,9 +1,17 @@
-import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import fs from 'node:fs/promises'
-import { assertTaskCopy, assertTaskMenuCopy } from './taskCopyAssertions.mjs'
+import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
+import { assertTaskCopy, assertTaskMenuCopy, clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { summaryFixture } from './materialSummaryScenarios.mjs'
 import { assertTaskEventTrailMarkers } from './taskEventTrailAssertions.mjs'
+
+async function openEngineeringTask(page, mobile) {
+  const open = page.getByRole('button', { name: '查看工程资料详情', exact: true })
+  if (!mobile) return open.click()
+  await open.waitFor()
+  const card = page.locator('[data-mobile-task-id="714"]')
+  await clickTaskCardContent(card, card.getByText('工程资料', { exact: true }))
+}
 
 export function createTaskCurrentFocusScenarios({ assert, path, outputDir, customerRuntimeEffectiveSession }) {
   return ['desktop', 'mobile'].flatMap((surface) => ['light', 'dark'].map((themeMode) => {
@@ -119,7 +127,7 @@ deviceScaleFactor: mobile ? 1 : 2,
         })
       },
       verify: async (page) => {
-        await page.getByRole('button', { name: '查看工程资料详情', exact: true }).click()
+        await openEngineeringTask(page, mobile)
         const detail = mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
         const currentSummary = detail.locator('.workflow-task-current')
         await currentSummary.waitFor()
@@ -151,11 +159,30 @@ deviceScaleFactor: mobile ? 1 : 2,
         const { centerOffset, ...circleStyle } = currentStepStyle
         assert.deepEqual(circleStyle, { width: 20, height: 20, borderWidth: '1px', borderStyle: 'solid', radius: '50%', themed: true })
         assert.ok(centerOffset <= 1, JSON.stringify(currentStepStyle))
+        const reading = detail.getByRole('tablist', { name: '任务查阅' })
+        if (!mobile) {
+          assert.deepEqual(handlingReads, [], '打开任务追溯不预读关联清单')
+          await reading.getByRole('tab', { name: '同单及关联事项' }).click()
+        }
         await chain.getByRole('tablist', { name: '相关工作分类' }).waitFor()
-        assert.ok(await chain.locator('[data-task-row]').count() > 0)
-        assert.equal(await openTracking.isVisible(), true)
+        assert.ok(await chain.locator('[data-task-row]:visible').count() > 0)
         assert.deepEqual([...new Set(handlingReads)].sort(), ['order', 'task'])
         const readsAtOpen = handlingReads.length
+        if (!mobile) {
+          const footer = detail.locator('.app-panel-footer')
+          const position = await reading.boundingBox()
+          const actions = await footer.boundingBox()
+          assert.ok(actions)
+          await reading.getByRole('tab', { name: '任务资料' }).click()
+          await detail.getByRole('region', { name: '业务资料', exact: true }).waitFor()
+          assert.deepEqual(await reading.boundingBox(), position)
+          assert.deepEqual(await footer.boundingBox(), actions)
+          await reading.getByRole('tab', { name: '同单及关联事项' }).click()
+          await chain.getByRole('tablist', { name: '相关工作分类' }).waitFor()
+          await reading.getByRole('tab', { name: '任务追溯' }).click()
+          assert.deepEqual(await reading.boundingBox(), position)
+        }
+        assert.equal(await openTracking.isVisible(), true)
         const records = detail.getByTestId('workflow-task-event-trail')
         await records.getByRole('heading', { name: '本任务处理记录', exact: true }).waitFor()
         assert.equal(await records.locator('details, summary').count(), 0)
@@ -229,7 +256,7 @@ deviceScaleFactor: mobile ? 1 : 2,
         await assertTaskEventTrailMarkers(records, `task-current-focus-${surface}-${themeMode}`)
         await page.screenshot({ path: path.resolve(outputDir, `task-history-${surface}-${themeMode}.png`) })
         const header = mobile ? page.locator('.mobile-task-flow-header') : detail
-        const more = header.getByRole('button', { name: '更多操作', exact: true })
+        const more = header.getByRole('button', { name: '复制选项', exact: true })
         await more.click()
         const menu = page.locator('.erp-task-copy-menu .ant-dropdown-menu')
         await menu.waitFor()
@@ -316,7 +343,7 @@ export function createTaskProgressHelpScenarios(deps) {
     name: scenario.name.replace('task-current-focus', 'task-progress-help'),
     verify: async (page) => {
       const mobile = scenario.path.startsWith('/m/')
-      await page.getByRole('button', { name: '查看工程资料详情', exact: true }).click()
+      await openEngineeringTask(page, mobile)
       const detail = mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
       const chain = detail.getByTestId(mobile ? 'mobile-task-process-context' : 'workflow-task-handling-chain')
       const flowSection = chain.getByRole('region', { name: '本次流程', exact: true })
@@ -333,16 +360,18 @@ export function createTaskProgressHelpScenarios(deps) {
         await detail.getByText('暂时无法读取任务处理链，请重新读取。', { exact: true }).waitFor({ state: 'hidden' })
       }
       await tracking.waitFor()
-      await progress.getByRole('tablist', { name: '相关工作分类' }).waitFor()
+      const reading = detail.getByRole('tablist', { name: '任务查阅' })
+      assert.equal(await chain.getByRole('heading', { name: '任务进度', exact: true }).count(), 1)
       const checkRows = async () => {
-        assert.equal(await chain.getByRole('heading',{name:'任务进度',exact:true}).count(),1)
-        assert.equal(await chain.getByRole('region',{name:'订单任务进度',exact:true}).count(),0)
-        assert.equal(await progress.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true)
-        const ids=await progress.locator('[data-task-row]').evaluateAll(rows=>rows.map(row=>row.dataset.taskRow))
-        assert.equal(new Set(ids).size,ids.length)
+        await progress.getByRole('tablist', { name: '相关工作分类' }).waitFor()
+        assert.equal(await chain.getByRole('region', { name: '订单任务进度', exact: true }).count(), 0)
+        assert.equal(await progress.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true)
+        const ids = await progress.locator('[data-task-row]').evaluateAll((rows) => rows.map((row) => row.dataset.taskRow))
+        assert.equal(new Set(ids).size, ids.length)
       }
       const checkHelp = async (label, description) => {
-        const activeList = () => progress.getByRole('tab', { selected: true }).innerText()
+        const activeList = () => (mobile || label === '相关工作' ? progress : reading).getByRole('tab', { selected: true }).innerText()
+        const flowVisible = await flow.isVisible()
         const before = await activeList()
         const trigger = chain.getByRole('button', { name: `查看${label}说明`, exact: true })
         const help = page.getByRole('region', { name: `${label}说明`, exact: true })
@@ -364,7 +393,8 @@ export function createTaskProgressHelpScenarios(deps) {
         assert.equal((await help.innerText()).includes(other), false)
         assert.equal(await help.locator('figure, dl, ul, ol').count(), 0)
         assert.equal(await activeList(), before)
-        assert.equal(await flow.isVisible(), false)
+        assert.equal(await flow.isVisible(), flowVisible)
+        assert.equal(await page.locator('.erp-workflow-tracking-drawer:visible').count(), 0)
         await waitForFiniteAnimations(page)
         const popup = await help.evaluate((node) => {
           const { left, right, width } = node.closest('.ant-popover').getBoundingClientRect()
@@ -400,8 +430,10 @@ export function createTaskProgressHelpScenarios(deps) {
       }
       const flowHelp = /本任务所处的流程.*来源单据已记录的流程和步骤/u
       const progressHelp = /待办、已处理和受阻分别统计.*环节与岗位.*不代表办理先后/u
-      await checkRows()
+      if (mobile) await progress.getByRole('tablist', { name: '相关工作分类' }).waitFor()
       await checkHelp('本次流程', flowHelp)
+      if (!mobile) await reading.getByRole('tab', { name: '同单及关联事项' }).click()
+      await checkRows()
       await checkHelp('相关工作', progressHelp)
       if (mobile) {
         await page.setViewportSize({ width: 320, height: 720 })

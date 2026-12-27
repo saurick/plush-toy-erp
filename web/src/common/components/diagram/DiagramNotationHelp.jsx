@@ -2,7 +2,7 @@ import React, { useCallback, useContext } from 'react'
 import { BranchesOutlined } from '@ant-design/icons'
 import { ConfigProvider } from 'antd'
 import SupplementalHelp from '../help/SupplementalHelp.jsx'
-import { diagramNotations } from './diagramNotation.mjs'
+import { diagramNotations, resolveDiagramNotation } from './diagramNotation.mjs'
 
 import './diagramViewControls.css'
 
@@ -17,7 +17,7 @@ export function DiagramHeading({ title, notation, section, counts, metadata }) {
 }
 
 export default function DiagramNotationHelp({ notation, metadata }) {
-  const guide = diagramNotations[notation]
+  const guide = diagramNotations[resolveDiagramNotation({ notation })]
   const { getPopupContainer } = useContext(ConfigProvider.ConfigContext)
   // 原生全屏和手动弹出层都位于顶层，挂在 body 下的提示会被遮住。
   const container = useCallback((trigger) => {

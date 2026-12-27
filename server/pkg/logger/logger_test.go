@@ -124,3 +124,38 @@ func TestFormattedDiagnosticLogsRedactCredentials(t *testing.T) {
 		})
 	}
 }
+
+func TestDiagnosticFieldsProtectNestedCredentialsWithoutChangingCallers(t *testing.T) {
+	var output bytes.Buffer
+	logger := NewStdColorLogger(&output, true, true)
+	meta := map[string]any{
+		"attempt": 2, "retry": false, "trace.id": "trace-42",
+		"target": &struct {
+			Password string `json:"value"`
+			Hidden   string `json:"-"`
+			Status   string `json:"status"`
+		}{"private-password", "private-hidden", "timeout"},
+		"steps":        []map[string]string{{"apiKey": "private-abc", "name": "retry"}},
+		"request_body": map[string]string{"text": "private-payload"},
+		"problem":      &privateFieldsError{Private: "private-error"},
+	}
+	if err := logger.Log(log.LevelWarn, "msg", "retry Cookie: a=private-cookie; b=private-other",
+		"password", "private-pass", "access_token", "private-token", "detail", meta); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(output.String(), "private-") {
+		t.Fatal("sensitive diagnostic field reached the log")
+	}
+	var event map[string]any
+	if err := json.Unmarshal(output.Bytes(), &event); err != nil {
+		t.Fatal(err)
+	}
+	detail := event["detail"].(map[string]any)
+	if detail["trace.id"] != "trace-42" || detail["retry"] != false || detail["attempt"] != float64(2) ||
+		detail["problem"] != "safe diagnostic cause" || detail["target"].(map[string]any)["status"] != "timeout" || event["level"] != "WARN" {
+		t.Fatal("non-sensitive diagnostics were lost")
+	}
+	if meta["steps"].([]map[string]string)[0]["apiKey"] != "private-abc" {
+		t.Fatal("structured logging changed the original data")
+	}
+}

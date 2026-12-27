@@ -5,7 +5,7 @@ import {
   Button,
   Spin,
 } from 'antd'
-import { LeftOutlined, RightOutlined } from '@ant-design/icons'
+import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Pagination from '@/common/components/pagination/AppPagination'
 import { isReadAccessDenied } from '@/common/consts/errorCodes'
@@ -14,7 +14,7 @@ import FilterChip from '@/common/components/navigation/FilterChip'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import MobileListSearch from '@/common/components/navigation/MobileListSearch'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
-import SearchInput from '@/common/components/SearchInput'
+import { BusinessOperationPanel, BusinessSearchInput } from '../business-list/BusinessListLayout.jsx'
 import SearchMatch from '@/common/components/SearchMatch'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { message } from '@/common/utils/antdApp'
@@ -43,12 +43,14 @@ import {
   exceptionTime,
   pendingExceptionTasks,
   WorkflowExceptionDetails,
-  WorkflowExceptionStatusOverview,
   WorkflowExceptionStatusTag,
   WorkflowExceptionTable,
   workflowExceptionStateOptions,
 } from './WorkflowExceptionBoard.jsx'
+import TrackingTaskReadback from './TrackingTaskReadback.jsx'
 import WorkflowExceptionPhotos from './WorkflowExceptionPhotos.jsx'
+import './workflowTaskInfoCard.css'
+import './workflowTaskInformation.css'
 import './workflowExceptions.css'
 
 const exceptionItemKey = (item) => item.key
@@ -58,6 +60,7 @@ export default function WorkflowExceptionPanel({
   roleKey = '',
   onOpenTask,
   compact = false,
+  inlineTasks = false,
   active = true,
   refreshKey = 0,
   initialQuery = {},
@@ -73,15 +76,14 @@ export default function WorkflowExceptionPanel({
   const assignees = useWorkflowTaskAssignees(profile, roleKey, !compact)
   const [keyword, setKeyword] = React.useState(initialQuery.keyword || '')
   const [state, setState] = React.useState(initialQuery.state || '')
-  const [view, setView] = React.useState(initialQuery.view || '')
   const [selectedKey, setSelectedKey] = React.useState(initialQuery.selectedKey || '')
   const detailID = React.useId()
   const desktop = !compact && !trackingRef
-  const [listPosition, setListPosition] = React.useState(initialQuery.listPosition || null)
   const [page, setPage] = React.useState(initialQuery.page || 1)
   const [loadedCount, setLoadedCount] = React.useState(initialQuery.loadedCount || 20)
   const [loading, setLoading] = React.useState(false)
   const [result, setResult] = React.useState(null)
+  const [readingTask, setReadingTask] = React.useState(null)
   const [opening, setOpening] = React.useState(null)
   const [actionError, setActionError] = React.useState('')
   const taskRead = React.useRef(null)
@@ -90,7 +92,6 @@ export default function WorkflowExceptionPanel({
   const appendPending = React.useRef(false)
   const panelRef = React.useRef(null)
   const restoreScroll = React.useRef(initialQuery.scrollTop || 0)
-  const restoreFocus = React.useRef(null)
   const begin = useLatestRequestCoordinator()
   resultRef.current = result
   loadedCountRef.current = loadedCount
@@ -105,15 +106,13 @@ export default function WorkflowExceptionPanel({
   const request = JSON.stringify({
     ...queryScope,
     ...(state ? { state } : {}),
-    ...(view ? { view } : {}),
     limit: 20,
     offset: compact ? 0 : (page - 1) * 20,
   })
   const key = `${access}:${request}`
-  const listField = view === 'tasks' ? 'tasks' : view === 'orders' ? 'orders' : 'items'
   React.useEffect(() => {
-    onQueryChange?.({ ...(compact ? {} : { filters, selectedKey }), keyword, state, view, page, loadedCount, listPosition })
-  }, [compact, filters, keyword, state, view, selectedKey, page, loadedCount, listPosition, onQueryChange])
+    onQueryChange?.({ ...(compact ? {} : { filters, selectedKey }), keyword, state, page, loadedCount })
+  }, [compact, filters, keyword, state, selectedKey, page, loadedCount, onQueryChange])
   React.useEffect(() => () => taskRead.current?.abort(), [key, refreshKey, selectedKey])
   const load = React.useCallback(async ({ append = false, showRefreshFeedback = false } = {}) => {
     const previous = resultRef.current?.key === key ? resultRef.current : null
@@ -125,21 +124,21 @@ export default function WorkflowExceptionPanel({
     try {
       const params = JSON.parse(request)
       let offset = append ? previous.nextOffset : params.offset
-      let rows = append ? previous.data[listField] : []
+      let rows = append ? previous.data.items : []
       let data
       let hasMore
       do {
         data = await listWorkflowExceptions({ ...params, offset }, { signal: read.signal })
         if (!read.isCurrent()) return
-        const batch = data[listField]
-        rows = [...new Map([...rows, ...batch].map((item) => [item.key || item.id, item])).values()]
+        const batch = data.items
+        rows = [...new Map([...rows, ...batch].map((item) => [item.key, item])).values()]
         offset += batch.length
         hasMore = batch.length > 0 && offset < data.view_total
       } while (compact && !append && hasMore && offset < loadedCountRef.current)
       setResult({
         key,
         summaryKey,
-        data: { ...data, [listField]: rows },
+        data: { ...data, items: rows },
         nextOffset: offset,
         hasMore,
         updatedAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
@@ -159,14 +158,24 @@ export default function WorkflowExceptionPanel({
         read.finish()
       }
     }
-  }, [begin, compact, key, listField, request, summaryKey])
+  }, [begin, compact, key, request, summaryKey])
   React.useEffect(() => {
     load()
     return () => { const read = begin('exceptions'); read.finish() }
   }, [begin, load, refreshKey])
   const current = result?.key === key ? result : null
   const summaryData = result?.summaryKey === summaryKey ? result.data : undefined
-  const selected = desktop && !view ? current?.data?.items.find((item) => item.key === selectedKey) : null
+  const [wide, setWide] = React.useState(false)
+  const [listOnly, setListOnly] = React.useState(false)
+  React.useLayoutEffect(() => {
+    if (!desktop || !panelRef.current) return undefined
+    const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width > 1022))
+    observer.observe(panelRef.current)
+    return () => observer.disconnect()
+  }, [desktop])
+  const selected = desktop && !listOnly
+    ? current?.data?.items.find((item) => item.key === selectedKey) || (wide && !selectedKey ? current?.data?.items[0] : null)
+    : null
   const activeOpening = opening?.key === key && opening?.selectedKey === selectedKey
   const loadFeedback = usePageLoadFeedback({
     error: current?.error || current?.refreshError || current?.appendError,
@@ -178,10 +187,6 @@ export default function WorkflowExceptionPanel({
       const container = scrollContainerRef?.current || panelRef.current?.closest('.app-panel-body, .erp-admin-content')
       if (container) container.scrollTop = restoreScroll.current
       restoreScroll.current = null
-      if (restoreFocus.current) {
-        panelRef.current?.querySelector(restoreFocus.current)?.focus({ preventScroll: true })
-        restoreFocus.current = null
-      }
     }
   }, [current, scrollContainerRef])
   const resetPosition = () => {
@@ -194,21 +199,6 @@ export default function WorkflowExceptionPanel({
   const selectState = (next) => {
     setState(state === next ? '' : next)
     resetPosition()
-  }
-  const openRelated = (next) => {
-    setListPosition({ page, loadedCount, scrollTop: scrollContainer()?.scrollTop || 0 })
-    setView(next)
-    setPage(1)
-    setLoadedCount(20)
-    restoreScroll.current = 0
-    restoreFocus.current = '.workflow-exceptions__detail-heading'
-  }
-  const returnToExceptions = () => {
-    restoreFocus.current = `[data-exception-related="${view}"]`
-    restoreScroll.current = listPosition?.scrollTop || 0
-    setPage(listPosition?.page || 1)
-    setLoadedCount(listPosition?.loadedCount || 20)
-    setView('')
   }
   const search = { value: keyword, onSearch: (value) => { setKeyword(value); resetPosition() } }
   const openTask = async (id) => {
@@ -235,7 +225,8 @@ export default function WorkflowExceptionPanel({
         <Button
           type="link"
           loading={activeOpening && opening?.id === task.id}
-          onClick={() => openTask(task.id)}
+          aria-pressed={inlineTasks ? readingTask === task.id : undefined}
+          onClick={() => inlineTasks ? setReadingTask(task.id) : openTask(task.id)}
         >
           <SearchMatch>{getWorkflowTaskDisplayName(task)}</SearchMatch>
         </Button>
@@ -246,6 +237,9 @@ export default function WorkflowExceptionPanel({
         {getWorkflowTaskStatusMeta(task).label}
       </span>
       {showPath && task.discovery?.path ? <small>{task.discovery.path}</small> : null}
+      {inlineTasks && readingTask === task.id && (
+        <TrackingTaskReadback key={task.id} taskID={task.id} profile={profile} onOpenTask={onOpenTask} />
+      )}
     </div>
   )
   const renderException = (item) => {
@@ -309,17 +303,24 @@ export default function WorkflowExceptionPanel({
   )
   const selectRecord = (next) => {
     setActionError('')
-    setSelectedKey((previous) => previous === next ? '' : next)
+    setListOnly(false)
+    setSelectedKey(next)
   }
+  const returnRecord = React.useRef('')
   const closeRecord = () => {
+    returnRecord.current = selected?.key || ''
+    setListOnly(true)
     setSelectedKey('')
-    const recordButtons = panelRef.current?.querySelectorAll('[data-exception-record]')
-    if (recordButtons) {
-      Array.from(recordButtons).find((button) => button.dataset.exceptionRecord === selectedKey)?.focus()
-    }
   }
+  React.useLayoutEffect(() => {
+    // 关闭分栏会换回整页表格，等新表格挂载后再恢复原行焦点。
+    if (selected || !returnRecord.current) return
+    const buttons = panelRef.current?.querySelectorAll('[data-exception-record]') || []
+    Array.from(buttons).find((button) => button.dataset.exceptionRecord === returnRecord.current)?.focus()
+    returnRecord.current = ''
+  }, [selected])
   const changePage = (next) => {
-    if (!view) setSelectedKey('')
+    setSelectedKey('')
     setPage(next)
     scrollContainer()?.scrollTo?.({ top: 0 })
   }
@@ -331,13 +332,27 @@ export default function WorkflowExceptionPanel({
     onChange: changePage,
     hideOnSinglePage: true,
   }
+  const stateOptions = workflowExceptionStateOptions(summaryData)
   const stateFilters = (
     <HorizontalScroll className="workflow-exceptions__states" role="group" aria-label="异常处理状态">
-      {workflowExceptionStateOptions(current?.data, true).map((option) => <FilterChip key={option.value} count={option.count} selected={state === option.value} removable={Boolean(option.value)} onClick={() => selectState(option.value)}>{option.label}</FilterChip>)}
+      {stateOptions.map(({ label, value, count }) => (
+        <React.Fragment key={value}>
+          {value === 'pending_plan' && <span className="workflow-exceptions__state-divider" aria-hidden="true" />}
+          <FilterChip
+            className={desktop && value ? 'erp-filter-chip--reserve-clear' : ''}
+            count={count}
+            selected={state === value}
+            removable={Boolean(value)}
+            onClick={() => selectState(value)}
+          >
+            {label}
+          </FilterChip>
+        </React.Fragment>
+      ))}
     </HorizontalScroll>
   )
   const controls = (
-    <div className="workflow-exceptions__controls" hidden={Boolean(view)}>
+    <div className="workflow-exceptions__controls">
       {compact ? (
         <>
           <MobileListSearch
@@ -346,8 +361,8 @@ export default function WorkflowExceptionPanel({
             placeholder="搜异常单或原因"
             searchHint="可搜索：异常单号、订单、批次、原因"
             browseFilters={{ state }}
-            scope={({ state }) => ['异常跟踪', workflowExceptionStateOptions(undefined, true).find(({ value }) => value === state)?.label].filter(Boolean).join(' · ')}
-            renderShortcuts={(filters, onChange) => workflowExceptionStateOptions(undefined, true).map(({ value, label }) => (
+            scope={({ state }) => ['异常跟踪', stateOptions.find(({ value }) => value === state)?.label].filter(Boolean).join(' · ')}
+            renderShortcuts={(filters, onChange) => stateOptions.map(({ value, label }) => (
               <FilterChip
                 key={value}
                 selected={filters.state === value}
@@ -383,51 +398,26 @@ export default function WorkflowExceptionPanel({
           {stateFilters}
         </>
       ) : (
-        <>
-          {filterControls}
-          <div className="workflow-exceptions__query">
-            <SearchInput
+        <BusinessOperationPanel
+          compact
+          commandSummary={<>{stateFilters}{filterControls}</>}
+          filters={(
+            <BusinessSearchInput
               {...search}
               aria-label="搜索异常单号、订单、批次或原因"
               placeholder="搜异常单或原因"
               searchHint="可搜索：异常单号、订单、批次、原因"
               maxLength={100}
-              allowClear
             />
-          </div>
-        </>
+          )}
+        />
       )}
       {compact && <MobileScrollEdge scrollContainerRef={scrollContainerRef} />}
     </div>
   )
-  const relatedLinks = (
-    <div className="workflow-exceptions__summary" aria-label="异常关联入口">
-      <div className="workflow-exceptions__related-links">
-        {[
-          ['tasks', '关联待办', 'pending_tasks'],
-          ['orders', '关联订单', 'affected_orders'],
-        ].map(([value, label, count]) => (
-          <Button type="link" key={value} data-exception-related={value} disabled={!current?.data} onClick={() => openRelated(value)}>
-            {label} <strong>{current?.data?.[count] ?? '—'}</strong><RightOutlined aria-hidden />
-          </Button>
-        ))}
-      </div>
-    </div>
-  )
   return (
-    <section ref={panelRef} className={`workflow-exceptions${compact ? ' workflow-exceptions--mobile erp-mobile-controls' : ' workflow-exceptions--board'}${desktop && view ? ' workflow-exceptions--related' : ''}`} aria-label="异常跟踪" aria-busy={loading}>
-      {view ? (
-        <header className="workflow-exceptions__detail-header">
-          <Button icon={<LeftOutlined aria-hidden />} onClick={returnToExceptions}>返回异常跟踪</Button>
-          <h3 className="workflow-exceptions__detail-heading" tabIndex={-1}>
-            {view === 'tasks' ? '关联待办' : '关联订单'}
-            {current?.data ? <span> {current.data.view_total} 项</span> : null}
-          </h3>
-        </header>
-        ) : null}
-      {!trackingRef && (toolbarContainer ? createPortal(controls, toolbarContainer) : !view && controls)}
-      {desktop && !view ? <WorkflowExceptionStatusOverview data={summaryData} state={state} onSelect={selectState} /> : null}
-      {!desktop && !trackingRef && !view ? relatedLinks : null}
+    <section ref={panelRef} className={`workflow-exceptions${compact ? ' workflow-exceptions--mobile erp-mobile-controls' : ' workflow-exceptions--board'}`} aria-label="异常跟踪" aria-busy={loading}>
+      {!trackingRef && (toolbarContainer ? createPortal(controls, toolbarContainer) : controls)}
       {renderRefreshControl?.({ key, onRefresh: load, busy: loading, enabled: !activeOpening, lastUpdated: current?.updatedAt })}
       {actionError ? (
         <Alert type="error" showIcon message={actionError} />
@@ -439,37 +429,38 @@ export default function WorkflowExceptionPanel({
         </Spin>
         ) : current.error ? null : (
           <>
-            {view === 'tasks' ? (
-              current.data.tasks.length ? (
-                current.data.tasks.map((task) => renderTask(task))
-              ) : (
-                <Empty
-                  description="当前条件下没有待处理关联任务"
-                />
-              )
-            ) : view === 'orders' ? (
-              current.data.orders.length ? (
-                current.data.orders.map((order) => (
-                  <article className="workflow-exceptions__item" key={order.id}>
-                    <strong>{order.number}</strong>
-                  </article>
-                ))
-              ) : (
-                <Empty
-                  description="当前条件下没有可见的关联订单"
-                />
-              )
-            ) : desktop ? (
-              <div className={`workflow-exceptions__workspace${selected ? ' workflow-exceptions__workspace--split' : ''}`}>
-                <WorkflowExceptionTable items={current.data.items} selectedKey={selected?.key} detailID={detailID} onSelect={selectRecord} tableHeader={relatedLinks} pagination={pagination} />
-                {selected ? <WorkflowExceptionDetails key={selected.key} id={detailID} item={selected} renderTask={renderTask} onClose={closeRecord} /> : null}
-              </div>
+            {desktop ? (
+              <SplitLayout
+                className="workflow-exceptions__workspace"
+                resizable
+                resizeRight
+                label="调整异常详情宽度"
+                controls={detailID}
+                storageKey="plush_erp_exception_detail_width"
+                initialRatio={0.44}
+                min={350}
+                minOther={660}
+                stackAt={1022}
+              >
+                <WorkflowExceptionTable split={wide && Boolean(selected)} items={current.data.items} selectedKey={selected?.key} detailID={detailID} onSelect={selectRecord} pagination={pagination} />
+                {selected && (
+                  <WorkflowExceptionDetails
+                    key={JSON.stringify([selected.key, key, refreshKey])}
+                    id={detailID}
+                    item={selected}
+                    focus={selectedKey === selected.key}
+                    profile={profile}
+                    onOpenTask={onOpenTask}
+                    onClose={closeRecord}
+                  />
+                )}
+              </SplitLayout>
             ) : current.data.items.length ? (
               current.data.items.map(renderException)
             ) : (
               <Empty
                 variant={trackingRef ? 'inline' : 'default'}
-                description={trackingRef ? '本流程暂无可见异常' : '当前条件下没有可跟踪的异常'}
+                description={trackingRef?.kind === 'task' ? '本任务暂无可见异常' : trackingRef ? '本流程暂无可见异常' : '当前条件下没有可跟踪的异常'}
               />
             )}
             {compact && continuous ? (
@@ -478,7 +469,7 @@ export default function WorkflowExceptionPanel({
                 active={active && !current.refreshError && (!current.appendError || loadFeedback.visible)}
                 waiting={loading || loadFeedback.retrying}
                 loading={loading && appendPending.current}
-                loaded={current.data[listField].length}
+                loaded={current.data.items.length}
                 total={current.data.view_total}
                 batchSize={pagination.pageSize}
                 hasMore={current.hasMore}
@@ -488,10 +479,10 @@ export default function WorkflowExceptionPanel({
               />
             ) : compact ? (
               <div className="workflow-exceptions__more">
-                {current.data[listField].length ? <span role="status">{current.hasMore ? `已显示 ${current.data[listField].length} / 共 ${current.data.view_total} 条` : `已显示全部 ${current.data.view_total} 条`}</span> : null}
+                {current.data.items.length ? <span role="status">{current.hasMore ? `已显示 ${current.data.items.length} / 共 ${current.data.view_total} 条` : `已显示全部 ${current.data.view_total} 条`}</span> : null}
                 {current.appendError ? loadFeedback.visible && !current.refreshError ? <><p role="alert">{current.appendError}，已加载记录仍保留。</p><Button loading={loading || loadFeedback.retrying} onClick={loadFeedback.retry}>重新读取更多</Button></> : null : loading ? <Spin size="small" /> : current.hasMore ? <Button onClick={() => load({ append: true })}>加载更多</Button> : null}
               </div>
-            ) : (!desktop || view) ? <Pagination {...pagination} /> : null}
+            ) : !desktop ? <Pagination {...pagination} /> : null}
           </>
         )}
     </section>

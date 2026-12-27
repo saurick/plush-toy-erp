@@ -7,68 +7,30 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"server/internal/conf"
 )
 
-type bootstrapConfig struct {
-	Data struct {
-		Postgres struct {
-			DSN string `yaml:"dsn"`
-		} `yaml:"postgres"`
-	} `yaml:"data"`
+// ResolvePostgresDSN uses the process override before opening any files.
+func ResolvePostgresDSN(confPath string) (string, error) {
+	return ResolvePostgresDSNWithEnv(confPath, os.Getenv)
 }
 
-// ResolvePostgresDSN gives POSTGRES_DSN precedence over config and its local override.
-// An explicit .local config is read once; an absent optional override is allowed.
-func ResolvePostgresDSN(confPath string) (string, error) {
-	if dsn := strings.TrimSpace(os.Getenv("POSTGRES_DSN")); dsn != "" {
+// ResolvePostgresDSNWithEnv keeps command-specific environment and authorization separate.
+func ResolvePostgresDSNWithEnv(confPath string, getenv func(string) string) (string, error) {
+	if dsn := strings.TrimSpace(getenv("POSTGRES_DSN")); dsn != "" {
 		return dsn, nil
 	}
-	dsn, err := readPostgresDSN(confPath)
+	cfg, _, err := conf.LoadBootstrap(confPath)
 	if err != nil {
 		return "", err
 	}
-	ext := filepath.Ext(confPath)
-	if ext != "" && !strings.HasSuffix(confPath, ".local"+ext) {
-		localPath := strings.TrimSuffix(confPath, ext) + ".local" + ext
-		if _, statErr := os.Lstat(localPath); statErr == nil {
-			info, targetErr := os.Stat(localPath)
-			if targetErr != nil {
-				return "", fmt.Errorf("inspect local config: %w", targetErr)
-			}
-			if !info.Mode().IsRegular() {
-				return "", fmt.Errorf("local config must be a regular file: %s", localPath)
-			}
-			localDSN, readErr := readPostgresDSN(localPath)
-			if readErr != nil {
-				return "", readErr
-			}
-			if localDSN != "" {
-				dsn = localDSN
-			}
-		} else if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
-			return "", fmt.Errorf("inspect local config: %w", statErr)
-		}
-	}
+	dsn := strings.TrimSpace(cfg.GetData().GetPostgres().GetDsn())
 	if dsn == "" {
 		return "", fmt.Errorf("postgres dsn is empty in %s", confPath)
 	}
 	return dsn, nil
-}
-
-func readPostgresDSN(path string) (string, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return "", fmt.Errorf("read config failed: %w", err)
-	}
-	var cfg bootstrapConfig
-	if err := yaml.Unmarshal(raw, &cfg); err != nil {
-		return "", fmt.Errorf("parse config failed in %s", path)
-	}
-	return strings.TrimSpace(cfg.Data.Postgres.DSN), nil
 }
 
 // NormalizePostgresURL canonicalizes the scheme without changing target identity.
@@ -78,7 +40,7 @@ func NormalizePostgresURL(raw string) (string, error) {
 		return "", errors.New("invalid postgres URL")
 	}
 	if u.Scheme != "postgres" && u.Scheme != "postgresql" {
-		return "", fmt.Errorf("unsupported scheme %q", u.Scheme)
+		return "", errors.New("unsupported postgres scheme")
 	}
 	if strings.TrimPrefix(u.Path, "/") == "" {
 		return "", errors.New("postgres dsn missing db name")

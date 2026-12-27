@@ -11,10 +11,11 @@ import { buildProjectGraph, projectGraphConnections, projectGraphEdgeKey } from 
 import { layoutProjectGraph } from '../../src/dev-workbench/config/devProjectGraphLayout.mjs'
 import { buildBusinessChainDesignLibrary, emptyBusinessChainDraft } from '../../src/dev-workbench/config/devBusinessChainDesign.mjs'
 import { projectBusinessChainMap, showBusinessChainWhole } from '../../src/dev-workbench/config/devBusinessChainMap.mjs'
-import { CHAIN_READING_LAYERS, businessChainReadingLabel, projectBusinessChainReading } from '../../src/dev-workbench/config/devBusinessChainReading.mjs'
+import { CHAIN_READING_LAYERS, businessChainReadingLabel } from '../../src/dev-workbench/config/devBusinessChainReading.mjs'
+import { projectBusinessChainDrawing } from '../../src/dev-workbench/config/devBusinessChainNotation.mjs'
 import { routeBusinessChainEdges, orientBusinessChainPoint, CHAIN_DESIGN_NODE_SIZE } from '../../src/dev-workbench/config/devBusinessChainDesignView.mjs'
 
-export function architectureCases() {
+export function architectureDiagrams() {
   const dictionary = new URL('../../../server/docs/database/', import.meta.url)
   const docs = Object.fromEntries(readdirSync(dictionary).filter((name) => name.endsWith('.md'))
     .map((name) => [`server/docs/database/${name}`, readFileSync(new URL(name, dictionary), 'utf8')]))
@@ -22,13 +23,7 @@ export function architectureCases() {
   const add = (key, diagram) => {
     for (const [direction, layout] of Object.entries(diagram.layouts || { fixed: diagram })) {
       const data = { ...diagram, ...layout }
-      result.push({
-        key: `${key}/${direction}`,
-        svg: renderIntegrationArchitectureSvg(data),
-        offset: data.offset || 0,
-        nodes: data.nodes?.map(({ x, y, width, height }) => [x, y, x + width, y + height]) || [],
-        count: data.relations?.length ?? data.messages.length,
-      })
+      result.push({ key: `${key}/${direction}`, data })
     }
   }
   for (const { key } of catalog.businessChains) {
@@ -46,6 +41,16 @@ export function architectureCases() {
   }
   for (const { value } of INTEGRATION_SYSTEM_VIEWS) add(`system/${value}`, buildIntegrationSystemDiagram(value))
   return result
+}
+
+export function architectureCases() {
+  return architectureDiagrams().map(({ key, data }) => ({
+    key,
+    svg: renderIntegrationArchitectureSvg(data),
+    offset: data.offset || 0,
+    nodes: data.nodes?.map(({ x, y, width, height }) => [x, y, x + width, y + height]) || [],
+    count: data.relations?.length ?? data.messages.length,
+  }))
 }
 
 export function projectCases() {
@@ -69,7 +74,7 @@ export function projectCases() {
             return {
               id,
               d: path,
-              paintD: layout.edges[id].paintD,
+              continuation: layout.edges[id].continuation,
               text: item.label,
               marker: [0, graph.directed ? 7.1 : 0],
               label: label && item.label ? [label[0] - half, label[1] - 11, label[0] + half, label[1] + 11] : null,
@@ -102,7 +107,7 @@ export function chainCases() {
         const graph = projectBusinessChainMap(draft, library, mode, { automaticLayout: true })
         for (const layers of [['mainline'], CHAIN_READING_LAYERS.map((l) => l.value)]) {
           for (const direction of ['LR', 'TB']) {
-            const view = projectBusinessChainReading(graph, library, { scope: 'whole', mode, layout, layers, direction })
+            const view = projectBusinessChainDrawing(graph, library, { scope: 'whole', mode, layout, layers, direction })
             const routes = routeBusinessChainEdges(view, direction)
             const size = view.nodeSize || CHAIN_DESIGN_NODE_SIZE
             cases.push({
@@ -116,6 +121,7 @@ export function chainCases() {
                 from: edge.from,
                 to: edge.to,
                 d: edge.d,
+                continuation: edge.continuation,
                 segments: edge.segments,
                 label: businessChainReadingLabel(edge, key === 'all' ? null : library).caption,
                 loopDirection: edge.loopDirection,

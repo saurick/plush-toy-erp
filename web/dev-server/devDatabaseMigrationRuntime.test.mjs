@@ -26,10 +26,26 @@ import {
   executeCommand,
   readDatabaseMigrationToolReadiness,
   readMigrationSourceIdentity,
+  resolveRuntimeLaunchEnvironment,
   redactDatabaseMigrationDiagnostic,
   waitForRuntime,
   readRuntimeStartupDiagnostic,
 } from './devDatabaseMigrationRuntime.mjs'
+
+test('restore uses the current checked port without rewriting an older bundle', () => {
+  const ports = { http: 8356 }
+  for (const saved of [{}, { DEV_HTTP_PORT: '8300' }]) {
+    const fixed = Object.freeze({ ...saved, ERP_CUSTOMER_KEY: 'demo' })
+    const launch = resolveRuntimeLaunchEnvironment(fixed, 'http://127.0.0.1:8356', ports)
+    assert.equal(launch.DEV_HTTP_PORT, '8356')
+    assert.equal(launch.ERP_CUSTOMER_KEY, 'demo')
+    assert.equal(fixed.DEV_HTTP_PORT, saved.DEV_HTTP_PORT)
+    assert.throws(
+      () => resolveRuntimeLaunchEnvironment(fixed, 'http://127.0.0.1:8300', ports),
+      /与当前开发端口不一致/u
+    )
+  }
+})
 
 test('workspace migration check executes the Make target and preserves failure diagnostics', async (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'migration-workspace-check-'))
@@ -363,6 +379,9 @@ test('migration identity ignores independent Vite edits but binds backend, confi
     audit,
   ]
   for (const file of boundFiles) write(file, 'FIXTURE=original\n')
+  const ports = 'DEV_HTTP_PORT=8356\nDEV_STYLE_PORT=6175\nDEV_AUX_PORT_START=15200\n'
+  write('config/dev-ports.env', 'DEV_PROJECT_ID=fixture\n' + ports)
+  write('config/dev-ports.local.env', ports)
   const gitOptions = {
     cwd: root,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
@@ -401,7 +420,7 @@ test('migration identity ignores independent Vite edits but binds backend, confi
   }
   for (const file of [...boundFiles, migration]) {
     const original = readFileSync(path.join(root, file), 'utf8')
-    write(file, `${original}\nchanged`)
+    write(file, original + '\n# changed\n')
     assert.notEqual(
       (await readMigrationSourceIdentity(root)).fingerprint,
       initial.fingerprint,

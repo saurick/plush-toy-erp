@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { normalizeApprovalCondition } from '../../common/utils/approvalCondition.mjs'
+import { compareNumeric20Scale6Units, numeric20Scale6Units } from '../../common/utils/numeric20Scale6.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import { buildDecisionCatalog, decisionDomains, filterDecisionCatalog, inspectDecision } from './devDecisionCatalog.mjs'
 import { decisionTables } from './devDecisionDefinitions.mjs'
@@ -80,21 +82,80 @@ test('直接依赖与表头同源，不能缺失、循环引用或使用上游�
 })
 
 // 仅用于对照边界预期，产品页不提供计算单据的入口。
-function result(key, ...values) {
+function matchRow(key, values) {
   const entry = byKey(key)
   assert.equal(entry.inputs.length, values.length)
+  for (const [i, value] of values.entries()) assert(entry.inputs[i].values.includes(value), `${key} 输入无效：${value}`)
   const hits = entry.rows.filter((row) => values.every((value, i) =>
     row[i] === '*' || [row[i]].flat().includes(value)))
-  assert.equal(hits.length, 1)
-  return hits[0].at(-2)
+  assert.equal(hits.length, 1, `${key} · ${values.join(' / ')}`)
+  return hits[0]
 }
 
-test('金额与币种、审批身份、可见库存及应付待办的关键边界', () => {
-  for (const key of ['sales.approval', 'purchase.approval']) {
-    assert.equal(result(key, '金额门槛', '低于', '是'), '免审')
-    assert.equal(result(key, '金额门槛', '低于', '否'), '需要')
-    assert.equal(result(key, '金额门槛', '等于或高于', '是'), '需要')
+const result = (key, ...values) => matchRow(key, values).at(-2)
+const yesNo = (value) => value ? '是' : '否'
+
+// 多行可输出同一个“需要”或“未就绪”。逐行核对 Go 原因，并要求每行都有实际向量命中。
+function checkVectors(file, tables, check) {
+  const cases = JSON.parse(source(file))
+  assert.equal(new Set(cases.map(({ key }) => key)).size, cases.length, file)
+  const unseen = new Set(tables.flatMap((key) => byKey(key).rows))
+  const causes = new Map()
+  for (const item of cases) {
+    check(item, (key, inputs, expected, cause) => {
+      const row = matchRow(key, inputs)
+      unseen.delete(row)
+      if (causes.has(row)) assert.equal(causes.get(row), cause, `${key} · ${item.key}`)
+      causes.set(row, cause)
+      assert.equal(row.at(-2), expected, `${key} · ${item.key}`)
+      return row.at(-2)
+    })
   }
+  assert.deepEqual([...unseen], [], file)
+}
+
+test('同 Go 提交入口核对销售和采购审批条件、币种与六位小数门槛', () => {
+  for (const domain of ['sales', 'purchase']) {
+    const key = `${domain}.approval`
+    checkVectors('biz/testdata/order-approval.json', [key], (item, verify) => {
+      const normalize = () => normalizeApprovalCondition(`${domain}_order`, item.rule)
+      if (item.reason === 'invalid_condition') {
+        assert.throws(normalize, /非负金额/u, item.key)
+        return
+      }
+      const rule = normalize()
+      const amount = numeric20Scale6Units(item.amount)
+      const threshold = numeric20Scale6Units(rule.amount)
+      const comparison = amount == null ? '缺失或负数'
+        : threshold != null && compareNumeric20Scale6Units(amount, threshold) < 0 ? '低于' : '等于或高于'
+      const inputs = [rule.mode === 'all' ? '全部审批' : '金额门槛', comparison, yesNo(item.currency === rule.currency)]
+      verify(key, inputs, item.required ? '需要' : '免审', item.reason)
+    })
+  }
+})
+
+test('同 Go 商业资料向量核对税务、运费及上游结果传递，区分报零与未填', () => {
+  const tables = ['sales.tax', 'sales.freight', 'source.sales_order']
+  checkVectors('data/testdata/sales-order-commercial.json', tables, (item, verify) => {
+    const { taxMode, taxRate, freightTerms, quotedFreightAmount, items, goodsAmount, taxAmount, orderTotal, missing } = item
+    const taxGap = missing.find((field) => field === 'tax_mode' || field === 'tax_rate')
+    const freightGap = missing.find((field) => field === 'freight_terms' || field === 'quoted_freight_amount')
+    const tax = verify('sales.tax', [
+      taxMode == null ? '未填' : taxMode === 'NONE' ? '不计税' : '计税', yesNo(taxRate != null),
+    ], taxGap ? '缺项' : '齐全', taxGap)
+    const freight = verify('sales.freight', [
+      freightTerms == null ? '未填' : freightTerms === 'EXCLUDED' ? '另计' : '其他已定条款', yesNo(quotedFreightAmount != null),
+    ], freightGap ? '缺项' : '齐全', freightGap)
+    const open = items.filter(({ status }) => status === 'open')
+    const lines = !open.length ? '没有' : open.some(({ unitPrice, amount }) =>
+      unitPrice == null || amount == null) ? '缺单价或金额' : '价格齐全'
+    const totals = yesNo([goodsAmount, taxAmount, orderTotal].every((value) => value != null))
+    const cause = taxGap ? 'tax' : freightGap ? 'freight' : missing[0]
+    verify('source.sales_order', [tax, freight, lines, totals], missing.length ? '未就绪' : '已就绪', cause)
+  })
+})
+
+test('审批身份、可见库存及应付待办的关键边界', () => {
   assert.equal(result('inventory.review', '盘点或人工调整', '是', '是'), '阻断')
   assert.equal(result('production.preparation', '是', '否', '否'), '无法判断')
   assert.equal(result('finance.payable', '已闭合', '是', '无', '是', '否'), '受阻')

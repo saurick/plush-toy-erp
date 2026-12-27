@@ -5,7 +5,6 @@ import { listBusinessProgressOwners } from '../../api/businessProgressApi.mjs'
 import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
-import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
 import RemoteReferenceSelect, { ReferenceRecordsProvider } from '../RemoteReferenceSelect.jsx'
 import FilterSelect from '@/common/components/select/FilterSelect.jsx'
 import FilterField from '@/common/components/navigation/FilterField.jsx'
@@ -16,16 +15,11 @@ import { DateRangeFilter } from '../business-list/BusinessDateInputs.jsx'
 import {
   PROGRESS_SCOPE_OPTIONS,
   PROGRESS_DELIVERY_STATUS_OPTIONS,
-  PROGRESS_DELIVERY_VIEW_OPTIONS,
   progressDueOptions,
 } from '../../utils/businessProgress.mjs'
 
 const countLabel = (value) =>
   Number.isSafeInteger(value) ? value.toLocaleString('zh-CN') : '—'
-
-export function ProgressDeliverySwitch({ query, onChange }) {
-  return <SlidingSegmented aria-label="交付查看方式" hierarchy="secondary" options={PROGRESS_DELIVERY_VIEW_OPTIONS} value={query.display || 'orders'} onChange={onChange} />
-}
 
 export function ProgressDeliveryFilters({ query, counts, onChange, showCounts = true, compact = false }) {
   const current = query.delivery_status || 'all'

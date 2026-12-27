@@ -55,9 +55,12 @@ export async function completeTaskEngineering({ orderID, sources, taskID, attemp
     throw new Error('本单产品的工程资料已被修改，请重新打开任务核对。')
   }
   if (!engineeringMaterialLocked(current.order)) {
+    // 同一次完成操作内共用版本读取，重试仍重新核对每个 BOM。
+    const versions = new Map()
     const items = await Promise.all(current.items.map(async (line) => {
       if (!line.product_id || !line.bom_id) throw new Error(`请先完善第 ${line.line_no} 行的产品和 BOM，再完成工程资料。`)
-      const bom = await getBOMVersion({ id: line.bom_id })
+      if (!versions.has(line.bom_id)) versions.set(line.bom_id, getBOMVersion({ id: line.bom_id }))
+      const bom = await versions.get(line.bom_id)
       return { id: line.id, product_id: line.product_id, product_sku_id: line.product_sku_id || null, bom_id: line.bom_id, expected_bom_version: bom.edit_version }
     }))
     await saveSalesOrderEngineering({ id: orderID, expected_version: current.order.version, complete: true, items })

@@ -320,11 +320,11 @@ export function createBusinessPageContractScenarios({
           '产品档案',
           '产品规格（SKU）',
           '加工环节',
-          '销售订单',
-          '采购订单',
+          '销售订单（SO）',
+          '采购订单（PO）',
           '委外订单',
-          '生产订单',
-          'BOM 版本',
+          '生产订单（MO）',
+          '物料清单（BOM）版本',
         ]
         const observedHistoryOptionLabels = []
         const observedHistoryOptionLabelSet = new Set()
@@ -389,7 +389,7 @@ export function createBusinessPageContractScenarios({
         await historyDropdown.waitFor({ state: 'visible', timeout: 10_000 })
         await selectVirtualizedAntOption(page, historyDropdown, {
           label: '历史记录类型',
-          optionLabel: '销售订单',
+          optionLabel: '销售订单（SO）',
         })
         await page.waitForFunction(
           () =>
@@ -398,7 +398,7 @@ export function createBusinessPageContractScenarios({
         )
         await historySelectRoot
           .locator('.ant-select-selection-item')
-          .filter({ hasText: /^销售订单$/u })
+          .filter({ hasText: /^销售订单（SO）$/u })
           .waitFor({ state: 'visible', timeout: 10_000 })
         assert.equal(
           String(
@@ -406,7 +406,7 @@ export function createBusinessPageContractScenarios({
               .locator('.ant-select-selection-item')
               .textContent()
           ).trim(),
-          '销售订单'
+          '销售订单（SO）'
         )
         await historySelectRoot.locator('.ant-select-selector').click()
         await historyDropdown.waitFor({ state: 'visible', timeout: 10_000 })
@@ -416,7 +416,7 @@ export function createBusinessPageContractScenarios({
               .locator('.ant-select-selection-item')
               .textContent()
           ).trim(),
-          '销售订单',
+          '销售订单（SO）',
           '重新打开历史来源下拉后必须保留 URL 对应选项'
         )
         await historySelect.press('Escape')
@@ -472,8 +472,7 @@ export function createBusinessPageContractScenarios({
         await assignmentDrawer.waitFor({ state: 'visible', timeout: 10_000 })
         await waitForFiniteAnimations(page)
         await assignmentDrawer.locator('#erp-task-action-step-action-tab').click()
-        await assignmentDrawer.getByRole('button', { name: '更多', exact: true }).click()
-        await page.getByRole('menuitem', { name: '转交任务', exact: true }).click()
+        await assignmentDrawer.getByRole('button', { name: '转交任务', exact: true }).click()
         const transfer = page.getByRole('dialog', { name: '转交任务', exact: true })
         const assignmentSelect = transfer.getByRole('combobox', {
           name: '转交去向',
@@ -574,14 +573,14 @@ export function createBusinessPageContractScenarios({
           '客户档案',
           '供应商与加工厂',
           '产品档案',
-          '销售订单',
+          '销售订单（SO）',
           '物料清单（BOM）',
-          '采购订单',
+          '采购订单（PO）',
           '质量检验',
           '采购入库',
           '库存台账',
           '委外订单',
-          '生产订单',
+          '生产订单（MO）',
           '生产记录',
           '出货放行',
           '应收管理',

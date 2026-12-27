@@ -12,25 +12,27 @@ import {
   CONNECTIONS,
   CONNECTION_TONES,
   connectionIndex,
+  connectionLegendSections,
   connectionStyle,
   connectionType,
+  nextDiagramWire,
 } from './diagramConnections.mjs'
+import {
+  ConnectionLegendContext as Context,
+  DiagramLegendVisibilityContext as Visibility,
+  useDiagramLegendSelection,
+  useDiagramLegendVisibility,
+} from './useDiagramLegend.mjs'
 import SplitLayout from '../layout/SplitLayout.jsx'
 import './diagramConnections.css'
 
-const Context = createContext(null)
 const Plot = createContext(null)
-const Visibility = createContext(null)
 
-// 可见性属于查看器，同一张图的节点图例、连线栏和全屏视图共用一次选择。
+// 图例统一默认展开。节点图例、连线栏和全屏视图共用用户在查看器内的显隐选择。
 export function DiagramLegendProvider({ children, notation }) {
   const [visible, setVisible] = useState(true)
   const value = useMemo(() => ({ visible, setVisible, notation }), [visible, notation])
   return <Visibility.Provider value={value}>{children}</Visibility.Provider>
-}
-
-export function useDiagramLegendVisibility() {
-  return useContext(Visibility)
 }
 
 // 沿用图例原来的默认占宽，手柄占用原先的栏间留白。
@@ -40,7 +42,8 @@ const initialLegendWidth = (width) => Math.min(304, Math.max(244, width * 0.23))
 export function DiagramLegendLayout({
   legendId, scope, rememberWidth = true, minPlotWidth, layoutRef, className = '', plot, children, ...props
 }) {
-  const visible = useDiagramLegendVisibility()?.visible ?? true
+  // 当前画布暂时退出阅读区时解绑图例，保留用户切回时的显隐选择。
+  const visible = (useDiagramLegendVisibility()?.visible ?? true) && Boolean(legendId)
   return (
     <SplitLayout
       {...props}
@@ -83,14 +86,6 @@ export function ConnectionProvider({ legend, native, children }) {
   if (!legend?.edges.length) return children
   if (legend.mode === 'hidden') return <Plot.Provider value={index}>{children}</Plot.Provider>
   return <Context.Provider value={value}>{children}</Context.Provider>
-}
-
-export function useConnectionLegend() {
-  return useContext(Context)?.legend
-}
-
-export function useConnectionLegendId() {
-  return useContext(Context)?.legendId
 }
 
 export function ConnectionToolbar({ children }) {
@@ -170,7 +165,7 @@ export function ConnectionTarget({ as: Tag = 'g', edgeKey, onActivate, onKeyDown
   )
 }
 
-function Stroke({ edge, d, ...props }) {
+function Stroke({ edge, d, continuation, ...props }) {
   const viewer = useContext(Context)
   const interactive = edge && viewer && viewer.legend.mode !== 'readonly'
   return (
@@ -184,6 +179,12 @@ function Stroke({ edge, d, ...props }) {
         aria-label={edge?.accessibleLabel || edge?.label}
         data-graph-edge={interactive ? edge.key : undefined}
       />
+      {continuation?.ports.map(({ x, y }, i) => (
+        <g key={i} data-wire-continuation={edge.key} data-graph-edge={interactive ? edge.key : undefined} transform={`translate(${x} ${y})`}>
+          <circle r="11" stroke="currentColor" fill="var(--erp-surface-bg)" />
+          <text textAnchor="middle" dominantBaseline="central" fontSize="12" fill="currentColor">{continuation.number}</text>
+        </g>
+      ))}
     </>
   )
 }
@@ -275,60 +276,6 @@ function WirePath({ edge, d, size = 8, interactive = false, ...props }) {
 const edgeKey = (target) =>
   target.closest?.('[data-graph-edge]')?.dataset.graphEdge
 
-// 专用图形保留自己的关系语义，复用预览、多选、逐条查看和返回行为。
-export function useDiagramLegendSelection(groups, byId, selectedEdgeKey) {
-  const [selection, select] = useState([])
-  const [single, inspect] = useState(selectedEdgeKey ?? null)
-  // 外部切换或清除转换时同步图例，保留此前勾选的线型和独立的临时查阅。
-  useLayoutEffect(() => {
-    inspect(selectedEdgeKey ?? null)
-  }, [selectedEdgeKey])
-  const [preview, hover] = useState(null)
-  const active = byId.get(single)
-  const focused = byId.get(preview?.key) || (!preview?.kind && active)
-  const chosen = new Set(active ? [] : selection)
-  if (preview?.kind) chosen.add(preview.kind)
-  const hits = focused
-    ? [focused]
-    : [...new Set([...chosen].flatMap((kind) => groups.get(kind) || []))]
-  const choose = (kind) => {
-    hover(null)
-    inspect(null)
-    select(
-      active
-        ? [kind]
-        : selection.includes(kind)
-          ? selection.filter((k) => k !== kind)
-          : [...selection, kind]
-    )
-  }
-  const focus = (key) => {
-    if (!byId.has(key)) return
-    hover(null)
-    inspect((current) => (current === key ? null : key))
-  }
-  const clear = () => {
-    hover(null)
-    inspect(null)
-    select([])
-  }
-  const reset = () => {
-    hover(null)
-    if (single) inspect(null)
-    else if (selection.length) clear()
-    else return false
-    return true
-  }
-  return { selection, select, active, preview, hover, inspect, hits, focused, choose, focus, clear, reset }
-}
-
-export function nextDiagramWire(choices, current, direction) {
-  if (!choices?.length) return null
-  const index = choices.indexOf(current)
-  const start = index < 0 && direction < 0 ? 0 : index
-  return choices[(start + direction + choices.length) % choices.length]
-}
-
 function ConnectionLegendKey({ kind: type, name, count, controls, interactive, path, symbol, notation }) {
   const kind = path ? `path/${type}` : symbol ? `symbol/${type}` : type
   const item = connectionType(kind, notation)
@@ -369,8 +316,9 @@ function ConnectionLegendKey({ kind: type, name, count, controls, interactive, p
 }
 
 // 仅展示当前画布实际登记的连线和节点，图例选择只负责高亮。
-export function ConnectionLegendPanel({ index, controls, labels, interactive = true }) {
+export function ConnectionLegendPanel({ index, controls, labels, interactive = true, renderSymbol, children }) {
   const { names, groups, kinds } = index
+  const sections = connectionLegendSections(kinds, index.notation)
   const { selection, active, preview, inspect, hits, focused, clear } = controls
   const nodeCount = hits.filter((item) => item.nodeKey != null).length
   const lineCount = hits.length - nodeCount
@@ -398,20 +346,23 @@ export function ConnectionLegendPanel({ index, controls, labels, interactive = t
           </>
         )}
       </div>
-      <div className="erp-connections__keys">
-        {kinds.map((key) => (
-          <ConnectionLegendKey
-            key={key}
-            kind={key}
-            notation={index.notation}
-            name={labels?.[key] || connectionType(key, index.notation).name}
-            count={groups.get(key).length}
-            controls={controls}
-            interactive={interactive}
-          />
-        ))}
-      </div>
-      {index.paths && (
+      {sections.map(({ label, kinds: lines }) => (
+        <div key={label} className="erp-connections__keys" role="group" aria-label={label}>
+          <strong>{label}</strong>
+          {lines.map((key) => (
+            <ConnectionLegendKey
+              key={key}
+              kind={key}
+              notation={index.notation}
+              name={labels?.[key] || connectionType(key, index.notation).name}
+              count={groups.get(key).length}
+              controls={controls}
+              interactive={interactive}
+            />
+          ))}
+        </div>
+      ))}
+      {index.paths?.length > 0 && (
         <div className="erp-connections__keys" role="group" aria-label="路径含义">
           <strong>路径含义</strong>
           {index.paths.map(([key, path]) => (
@@ -427,14 +378,14 @@ export function ConnectionLegendPanel({ index, controls, labels, interactive = t
           ))}
         </div>
       )}
-      {index.symbols && (
+      {index.symbols?.length > 0 && (
         <div className="erp-connections__keys erp-connections__symbols" role="group" aria-label="节点符号">
           <strong>节点符号</strong>
           {index.symbols.map(([key, symbol]) => (
             <ConnectionLegendKey
               key={key}
               kind={key}
-              symbol={symbol}
+              symbol={renderSymbol ? { ...symbol, sample: renderSymbol(symbol) } : symbol}
               name={symbol.name}
               count={groups.get(`symbol/${key}`).length}
               controls={controls}
@@ -443,6 +394,7 @@ export function ConnectionLegendPanel({ index, controls, labels, interactive = t
           ))}
         </div>
       )}
+      {children}
       {row && (
         <div className="erp-connections__detail" aria-live="polite">
           <strong>{row.heading || <>{names.get(row.from)} {type.undirected ? '与' : row.bidirectional ? '↔' : '→'} {names.get(row.to)}</>}</strong>
@@ -458,7 +410,7 @@ export function ConnectionLegendPanel({ index, controls, labels, interactive = t
 }
 
 // Bind only registered identities. SVG and HTML renderers keep their own camera and node actions.
-function Inspector({ legend, legendId, index, minPlotWidth, selectedEdgeKey, children }) {
+function Inspector({ legend, legendId, index, minPlotWidth, selectedEdgeKey, renderSymbol, legendExtra, children }) {
   const { byId, groups } = index
   const root = useRef(null)
   const interactive = legend.mode !== 'readonly'
@@ -494,7 +446,7 @@ function Inspector({ legend, legendId, index, minPlotWidth, selectedEdgeKey, chi
 
   const wireFor = (key) => {
     // 窄屏交接图把路径换成同一关系的按钮，异常回接也可用按钮绘制。
-    const targets = Array.from(root.current.querySelectorAll('path[data-graph-edge]:not(.erp-connections__hit), button[data-graph-edge]'))
+    const targets = Array.from(root.current.querySelectorAll('path[data-graph-edge]:not(.erp-connections__hit), button[data-graph-edge], g[role="button"][data-graph-edge]'))
       .filter((element) => element.dataset.graphEdge === key)
     return targets.find((element) => element.getClientRects().length) ?? targets[0]
   }
@@ -578,14 +530,28 @@ function Inspector({ legend, legendId, index, minPlotWidth, selectedEdgeKey, chi
         </div>
       )}
     >
-      <ConnectionLegendPanel index={index} controls={controls} labels={legend.labels} interactive={interactive} />
+      <ConnectionLegendPanel index={index} controls={controls} labels={legend.labels} interactive={interactive} renderSymbol={renderSymbol}>
+        {legendExtra}
+      </ConnectionLegendPanel>
     </DiagramLegendLayout>
   )
 }
 
-export function ConnectionSurface({ intrinsicWidth, preserveNaturalWidth = false, selectedEdgeKey, children }) {
+export function ConnectionSurface({
+  intrinsicWidth, preserveNaturalWidth = false, selectedEdgeKey, renderSymbol, legendExtra, standaloneLegendId, children,
+}) {
   const state = useContext(Context)
-  if (!state) return children
+  const visibility = useDiagramLegendVisibility()
+  // 有连线时，节点符号随选线面板一起显隐。纯节点图保留独立的图例目标。
+  if (!state) {
+    if (!legendExtra || !standaloneLegendId) return children
+    return (
+      <>
+        {children}
+        <div id={standaloneLegendId} data-diagram-legend-target hidden={!visibility?.visible}>{legendExtra}</div>
+      </>
+    )
+  }
   const { legend } = state
   // 只使用不受分栏和缩放影响的原图宽度。自适应画布沿用阅读下限，文档图保留原宽。
   const readingWidth = 640
@@ -600,7 +566,7 @@ export function ConnectionSurface({ intrinsicWidth, preserveNaturalWidth = false
   ])
   return (
     <div ref={state.frame} className="erp-connections__frame">
-      <Inspector key={scope} {...state} minPlotWidth={minPlotWidth} selectedEdgeKey={selectedEdgeKey}>
+      <Inspector key={scope} {...state} minPlotWidth={minPlotWidth} selectedEdgeKey={selectedEdgeKey} renderSymbol={renderSymbol} legendExtra={legendExtra}>
         {children}
       </Inspector>
     </div>

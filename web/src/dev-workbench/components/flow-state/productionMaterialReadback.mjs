@@ -13,18 +13,6 @@ import {
   validReadbackID,
 } from './purchaseReceiptEvidence.mjs'
 
-const STOCK_PREPARATION_STEPS = new Set([
-  'released_production_order:derives:production_preparation',
-  'production_plan_adjustment:returns:production_preparation',
-  'purchase_accepted:posts_fact:purchase_lot',
-])
-
-export function productionReadbackLabel(stepKey) {
-  if (stepKey === 'effective_bom:creates_source:production_order' ||
-      stepKey === 'released_production_order:posts_fact:wip_batch') return '核对生产单与工序'
-  return STOCK_PREPARATION_STEPS.has(stepKey) ? '核对齐套与采购入库' : ''
-}
-
 async function resolveProductionOrder(reference, options) {
   const id = /^[1-9]\d*$/u.test(reference) ? Number(reference) : 0
   if (validReadbackID(id)) return { id }

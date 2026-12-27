@@ -1,6 +1,6 @@
 import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { assertMobileBackToTop } from './mobileBackToTopAssertions.mjs'
-import { assertTrackingNavigation, assertTrackingExceptionContext, createTaskTrackingScenarios } from './taskTrackingScenarios.mjs'
+import { assertTrackingNavigation, assertTrackingExceptionContext, createTaskTrackingScenarios, trackingData } from './taskTrackingScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertTaskCopy, clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { pullToRefresh } from './mobileGestureAssertions.mjs'
@@ -25,6 +25,18 @@ export function createMobileWorkflowTrackingScenarios(deps) {
       beforeNavigate: async (page) => {
         offsets.length = 0
         deny = ''
+        // 关联页面按来源只读流程，首批、续读和恢复都必须返回同一单据下的流程。
+        const { summary, now } = trackingData()
+        const flows = Array.from({ length: 41 }, (_, index) => index === 20 ? summary : ({
+          ...summary,
+          id: 101 + index,
+          current_tasks: [],
+          display_context: null,
+          status: 'completed',
+          completed_at: now + 180,
+          resolution_kind: 'succeeded',
+        }))
+        const failOnce = new Set([0, 20])
         const fixture = readonly ? createTaskTrackingScenarios(deps, { readonly: true })[1] : base
         await fixture.beforeNavigate(page)
         await page.route('**/rpc/workflow', (route) => {
@@ -40,6 +52,19 @@ export function createMobileWorkflowTrackingScenarios(deps) {
                 jsonrpc: '2.0', id, result: { code: RpcErrorCode.PERMISSION_DENIED, message: '无权查看该单据的流转记录' },
               } })
             }
+            const offset = params.offset || 0
+            if (failOnce.delete(offset)) {
+              return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 500, message: '读取暂不可用', data: {} } } })
+            }
+            const items = params.keyword ? [] : flows
+            const data = {
+              items: items.slice(offset, offset + params.limit),
+              total: items.length,
+              status_counts: { active: items.length ? 1 : 0, completed: Math.max(0, items.length - 1) },
+              limit: params.limit,
+              offset,
+            }
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
           }
           return route.fallback()
         })
@@ -51,7 +76,7 @@ export function createMobileWorkflowTrackingScenarios(deps) {
         assert.equal(await panel.getByRole('group', { name: '跟踪范围', exact: true }).count(), 0)
         assert.equal(await panel.getByRole('button', { name: '清除单据范围', exact: true }).count(), 0)
         await panel.getByRole('button', { name: '重新读取', exact: true }).click()
-        await panel.getByText('任务分页记录 1', { exact: true }).waitFor()
+        await panel.locator('[data-mobile-tracking-entry="process:101"]').waitFor()
         const searchPage = mobileSearchPage(page)
         const search = searchPage.getByLabel('搜索流转记录', { exact: true })
         await submitMobileListSearch(page, search, '不存在的单据')
@@ -70,6 +95,7 @@ export function createMobileWorkflowTrackingScenarios(deps) {
         await continuation.getByRole('button', { name: '重试', exact: true }).click()
         const card = panel.locator('[data-mobile-tracking-entry="process:10"]')
         await card.waitFor()
+        assert.equal(await panel.locator('[data-mobile-tracking-entry]').count(), 40)
         assert.deepEqual(offsets, [...previousOffsets, 20, 20], '重试只读取失败的批次')
         assert.match(await card.innerText(), /SO-TRACK-001.*工程资料.*岗位：工程 · 待处理/s)
         assert.equal((await card.innerText()).match(/待处理/gu)?.length, 1)
@@ -174,7 +200,7 @@ export function createMobileWorkflowTrackingScenarios(deps) {
           deny = ''
           offsets.length = 0
           await panel.getByRole('button', { name: '重新读取', exact: true }).click()
-          await panel.getByText('任务分页记录 1', { exact: true }).waitFor()
+          await panel.locator('[data-mobile-tracking-entry="process:101"]').waitFor()
           assert.deepEqual(offsets, [0], '权限恢复从首批读取')
         }
         deny = 'append'

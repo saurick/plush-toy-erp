@@ -406,6 +406,26 @@ test("summary mode identifies a failed Go test without emitting its captured bod
   assert.doesNotMatch(result.stdout + result.stderr, /private fixture body/u);
 });
 
+test("摘要区分包失败与没有结束记录的用例，省略原始输出", () => {
+  const events = [
+    { Action: "run", Package: "store", Test: "TestWrite" },
+    { Action: "run", Package: "store", Test: "TestSkipped" },
+    { Action: "skip", Package: "store", Test: "TestSkipped" },
+    { Action: "output", Package: "store", Test: "TestWrite", Output: "private fixture body" },
+    { Action: "fail", Package: "build" },
+  ];
+  const result = spawnSync(process.execPath, [
+    new URL("./run-test-gate.mjs", import.meta.url).pathname,
+    "--kind", "go", "--label", "store", "--output-mode", "summary", "--",
+    process.execPath, "--eval", `console.log(${JSON.stringify(events.map(JSON.stringify).join("\n"))})`,
+  ], { encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /1 个包构建或执行失败.*1 个用例没有结束记录/u);
+  assert.match(result.stderr, /failedPackages=\["build"\] unresolvedTests=\["store:TestWrite"\]/u);
+  assert.match(result.stderr, /skippedTests=\["store:TestSkipped"\]/u);
+  assert.doesNotMatch(result.stdout + result.stderr, /private fixture body/u);
+});
+
 test("summary mode identifies a failed Node test without emitting its captured body", () => {
   const output = [
     "TAP version 13",

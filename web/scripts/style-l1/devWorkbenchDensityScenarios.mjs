@@ -29,6 +29,7 @@ async function verifyOperationGroups(page, assert) {
     ['/__dev/product-core', 2],
     ['/__dev/integration', 2],
     ['/__dev/flow-explorer', 2],
+    ['/__dev/flow-explorer?scene=production_to_inventory', 2],
     ['/__dev/flow-explorer?chain=purchase_to_inventory', 1],
     ['/__dev/ui-design?page=controls&control=workbench-layout', 1],
     ['/__dev/database-migration', 0],
@@ -68,11 +69,13 @@ async function verifyOperationGroups(page, assert) {
       assert(result.overflow <= 1, `${label} 操作区不溢出`)
       if (width === 1920) assert.equal(result.count, count, `${label} 按操作组分隔`)
       if (path === '/__dev/docs' || path === '/__dev/permission-relationships') {
+        if (path === '/__dev/docs') assert.equal(result.heights.length, 2, `${label} 搜索与筛选各一个`)
+        else assert(result.heights.length >= 4, `${label} 保留权限查询和视图控件`)
         if (width === 390) {
           assert.equal(result.count, 0, `${label} 换行不留线`)
           assert(result.heights.every((height) => height >= 44), `${label} 触控尺寸`)
         } else {
-          assert(result.heights.length >= 4 && result.heights.every((height) => height === 36), `${label} 控件等高`)
+          assert(result.heights.every((height) => height === 36), `${label} 控件等高`)
           assert(Math.max(...result.centers) - Math.min(...result.centers) <= 1, `${label} 同排垂直居中`)
           assert.equal(result.count, count, `${label} 放宽后恢复分组`)
         }
@@ -221,12 +224,15 @@ export function createDevWorkbenchDensityScenarios({
         } }))
       },
       verify: async (page) => {
-        const routes = Object.keys(DEV_PAGE_TITLE_BY_ROUTE)
+        const routes = [...Object.keys(DEV_PAGE_TITLE_BY_ROUTE), '/__dev/flow-explorer?scene=production_to_inventory']
         const withNavigation = new Set(routes.filter((route) =>
           route !== DEV_VERSION_GUIDE_ROUTE && resolveDevWorkspaceTool(route)?.tool.views.length > 1
         ))
         // 资源分组首页自带工具清单、项目关系图两个视图，独立于组内的各工具。
         withNavigation.add(DEV_DEVELOPMENT_RESOURCES_ROUTE)
+        for (const route of routes) {
+          if (['/__dev/status-flows','/__dev/flow-explorer'].includes(route.split('?')[0])) withNavigation.add(route)
+        }
         const measurements = []
         for (const route of routes) {
           await page.goto(new URL(route, page.url()).href)
@@ -246,8 +252,9 @@ export function createDevWorkbenchDensityScenarios({
               const unpainted = [...element.querySelectorAll('[data-workbench-area="operations"]')]
                 .filter(visible).filter((area) => getComputedStyle(area).backgroundColor !== headerFill)
               const scene = element.querySelector('.erp-scene')
-              const commands = scene?.querySelector('.erp-scene__tools')
-              const drawing = scene?.querySelector('.erp-scene__drawing')
+              const directory = element.querySelector('.erp-dev-flow-node-catalog')
+              const commands = directory ? directory.querySelector('[data-workbench-area="operations"]') : scene?.querySelector('.erp-scene__tools')
+              const drawing = directory ? directory.querySelector('.erp-model-detail') : scene?.querySelector('.erp-scene__drawing')
               const sceneGaps = commands && drawing ? [
                 commands.getBoundingClientRect().top - headerBox.bottom,
                 drawing.getBoundingClientRect().top - commands.getBoundingClientRect().bottom,
@@ -293,7 +300,7 @@ export function createDevWorkbenchDensityScenarios({
             })
             assert.equal(geometry.headerFill, 'rgb(255, 255, 255)', `${route} 浅色页头使用白色内容面`)
             assert.deepEqual(geometry.unpainted, [], `${route} 独立操作区与页头使用同一表面色`)
-            if (route === '/__dev/flow-explorer') {
+            if (route === '/__dev/flow-explorer' || route === '/__dev/flow-explorer?scene=production_to_inventory') {
               assert.equal(geometry.drawingFill, geometry.headerFill, '流程图内容使用同一表面色')
               assert(geometry.pageGap > 0 && geometry.sceneGaps?.every((gap) => Math.abs(gap - geometry.pageGap) <= 1), `建模工作台三块间距应一致：${geometry.sceneGaps}`)
             }

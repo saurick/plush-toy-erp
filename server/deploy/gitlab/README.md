@@ -113,7 +113,7 @@ CI 冷启动从本地种子或 GitLab 取包。运行包合同固定 `playwright
 | `chrome-headless-shell-linux64.zip` | `138014538` | `5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430` |
 | `ffmpeg-linux.zip` | `2302701` | `ee986434d158f74fb5d9c5ff1092026ceedb63f324fe90b5be89460926b7b679` |
 
-升级前按[运行包清单](../../../scripts/qa/ci-playwright-runtime.mjs)核验三个 ZIP，并复核 `chrome-linux64/chrome_sandbox` 的摘要和[沙箱脚本](runner-chromium-sandbox.sh)的来源路径。已有 Runner 需在获准的维护窗口等旧版作业结束，保留旧脚本和运行包回滚点，更新并回读 `/usr/local/sbin/plush-chromium-sandbox` 的内容与 `root:root 0755` 权限，再切换版本。仅改仓库不会更新现有主机。
+升级前按[运行包清单](../../../scripts/qa/ci-playwright-runtime.mjs)核验三个 ZIP，并复核 `chrome-linux64/chrome_sandbox` 的摘要和[沙箱脚本](runner-chromium-sandbox.sh)的来源路径。可使用同目录的 `runner-playwright-seed.mjs` 执行默认只读预检、三件套下载校验与带维护窗口空闲检查及回滚备份的冷种子投放（默认仅预览，须显式 `--execute --confirm` 且强制 `COPYFILE_DISABLE=1`；共用 `/run/plush-runner/capacity.lock` 维护锁，失败输出脱敏原因码与 `runId`，若上传失败、超时或触发 `post_commit_cleanup_incomplete`（退出码 `76`），运维按 `runId` 只读核对后精确清理 `/root/plush-runner-seed-staging/run-<runId>` 与 `/home/gitlab-runner/.plush-seed-prev-<runId>`）。已有 Runner 需在获准的维护窗口等旧版作业结束，保留旧脚本和运行包回滚点，更新并回读 `/usr/local/sbin/plush-chromium-sandbox` 的内容与 `root:root 0755` 权限，再切换版本。仅改仓库不会更新现有主机。
 
 只有 protected main 的自然 push 或手动 full 的 `prepare` job 在同项目 Generic Package 精确返回 404 时，才允许消费一次 Runner 本地冷种子。
 
@@ -136,6 +136,7 @@ CI 冷启动从本地种子或 GitLab 取包。运行包合同固定 `playwright
 - `runner-vm.sh`：唯一 VM provisioning 入口；显式验证 vCPU、内存、磁盘参数形状，不替工作负载猜测固定内存下限，并从唯一容量参数读取初始槽位和安全上限；默认只读预览，失败只回滚本操作创建的 domain/volume。
 - `runner-capacity.env`：唯一受版本控制的当前槽位参数；VM 创建、live helper 和 CI evidence 只从该参数建立一致性证明。
 - `runner-capacity.sh`：VM 内唯一槽位更新 helper；锁定旧值和 idle 状态，原子更新、服务读回并生成脱敏容量回执。
+- `runner-playwright-seed.mjs`：Playwright 升级预检与冷种子投放入口；直接复用运行包清单校验三件套 ZIP 与内层 `chrome_sandbox` 摘要，默认只读预览，仅显式 `--execute --confirm` 时在空闲维护窗口备份旧沙箱、原子更新并用 `COPYFILE_DISABLE=1` 投放冷种子。
 - `gitlab-backup.sh`：生成 GitLab 应用备份、config archive、本地 checksum、状态回执和加密交接包；默认只预览，必须显式给出 execute 与精确确认串。
 - `gitlab-backup-verify.sh`：校验本地归档、checksum 与当前 GitLab 自检，不会覆盖在线实例。
 - `gitlab-backup-health.sh`：检查最近成功状态、36 小时新鲜度和对应加密交接包；不冒充外盘复制状态。

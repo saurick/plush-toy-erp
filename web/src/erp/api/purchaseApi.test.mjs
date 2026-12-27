@@ -1,105 +1,175 @@
 import assert from 'node:assert/strict'
-
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { readContractSource as readFileSync } from '../../../scripts/test/publicContractSource.mjs'
+import { registerJSXTestLoader } from '../../../scripts/test/reactRuntime.mjs'
+import { mockRpc } from '../../../scripts/test/rpcApiTestHarness.mjs'
+import {
+  checkAdminPages,
+  checkRpcCall,
+} from '../../../scripts/test/rpcPageContract.mjs'
 
-const source = readFileSync(
-  fileURLToPath(new URL('./purchaseApi.mjs', import.meta.url)),
-  'utf8'
-)
-const readSource = readFileSync(
-  fileURLToPath(new URL('../../common/api/purchaseReceiptReadApi.mjs', import.meta.url)),
-  'utf8'
-)
+registerJSXTestLoader()
+const api = await import('./purchaseApi.mjs')
+const url = '/rpc/purchase'
+const shared = await import('../../common/api/purchaseReceiptReadApi.mjs')
+const item = {
+  id: 11,
+  receipt_id: 7,
+  material_id: 2,
+  warehouse_id: 3,
+  unit_id: 4,
+  lot_id: 5,
+  quantity: '1',
+}
+const draft = { id: 7, receipt_no: 'R7', status: 'DRAFT', items: [item] }
 
-test('purchaseApi: uses dedicated purchase JSON-RPC domain and admin auth', () => {
-  assert.match(source, /url:\s*'purchase'/)
-  assert.match(source, /authScope:\s*AUTH_SCOPE\.ADMIN/)
-})
-
-test('purchaseApi: exposes purchase receipt methods only', () => {
-  for (const methodName of [
-    'create_purchase_receipt_from_purchase_order',
-    'add_purchase_receipt_item',
-    'post_purchase_receipt',
-    'cancel_purchase_receipt',
-    'create_purchase_return_from_receipt',
-    'create_purchase_return_from_quality_inspection',
-    'get_purchase_return',
-    'list_purchase_returns',
-    'post_purchase_return',
-    'cancel_purchase_return',
-    'create_purchase_receipt_adjustment_from_receipt',
-    'get_purchase_receipt_adjustment',
-    'list_purchase_receipt_adjustments',
-    'post_purchase_receipt_adjustment',
-    'cancel_purchase_receipt_adjustment',
-    'create_purchase_rejection_disposition',
-    'post_purchase_rejection_disposition',
-    'cancel_purchase_rejection_disposition',
-    'get_purchase_rejection_disposition',
-    'list_purchase_rejection_dispositions',
-  ]) {
-    assert.match(source, new RegExp(`call\\(\\s*'${methodName}'`))
-  }
-
-  for (const retiredMethodName of [
-    'create_purchase_receipt_draft',
-    'create_purchase_receipt_with_items',
-  ]) {
-    assert.doesNotMatch(source, new RegExp(retiredMethodName))
-  }
-
-  for (const forbiddenActionName of [
+test('共用采购入口仅查询入库单，不允许直接创建脱离订单的入库或财务事实', () => {
+  assert.deepEqual(Object.keys(shared).sort(), [
+    'getPurchaseReceipt',
+    'listPurchaseReceipts',
+  ])
+  assert.equal(shared.getPurchaseReceipt, api.getPurchaseReceipt)
+  assert.equal(shared.listPurchaseReceipts, api.listPurchaseReceipts)
+  for (const name of [
+    'createPurchaseReceiptDraft',
+    'createPurchaseReceiptWithItems',
     'createQualityInspection',
     'postInventoryAdjustment',
     'generatePayable',
     'generateInvoice',
     'paySupplier',
   ]) {
-    assert.doesNotMatch(source, new RegExp(forbiddenActionName))
+    assert.equal(Object.hasOwn(api, name), false)
   }
 })
 
-test('purchaseApi: shares only the two purchase receipt reads', () => {
-  assert.match(readSource, /url:\s*'purchase'/u)
-  assert.match(readSource, /authScope:\s*AUTH_SCOPE\.ADMIN/u)
-  assert.deepEqual([...readSource.matchAll(/call\(\s*'([^']+)'/gu)].map((match) => match[1]), ['list_purchase_receipts', 'get_purchase_receipt'])
-  assert.match(readSource, /'list_purchase_receipts', params, options/u)
-  assert.match(readSource, /'get_purchase_receipt', params, options/u)
-})
+for (const [name, key] of [
+  ['PurchaseReceipts', 'purchase_receipts'],
+  ['PurchaseReturns', 'purchase_returns'],
+  ['PurchaseReceiptAdjustments', 'purchase_receipt_adjustments'],
+]) {
+  test(`${name} 按来源获取全部记录并拒绝跨页重复`, (t) =>
+    checkAdminPages({
+      setResponse: mockRpc(t),
+      load: api[`listAll${name}`],
+      url,
+      method: `list_${key}`,
+      key,
+      filters: { purchase_order_id: 7 },
+    }))
+}
 
-test('purchaseApi: retry-safe writes require hidden keys and validate business results', () => {
-  assert.match(
-    source,
-    /createPurchaseReceiptFromPurchaseOrder[\s\S]*?requirePurchaseReceiptIdempotencyKey\(params\.idempotency_key\)[\s\S]*?validatePurchaseReceiptDraft/u
-  )
-  assert.match(
-    source,
-    /addPurchaseReceiptItem[\s\S]*?requirePurchaseReceiptIdempotencyKey\(params\.idempotency_key\)[\s\S]*?validatePurchaseReceiptItem/u
-  )
-  assert.match(
-    source,
-    /createPurchaseReturnFromQualityInspection[\s\S]*?requirePurchaseReceiptIdempotencyKey\(params\.idempotency_key\)[\s\S]*?create_purchase_return_from_quality_inspection/u
-  )
-  assert.doesNotMatch(source, /idempotency_payload_hash/u)
-})
+for (const [name, method, key] of [
+  [
+    'createPurchaseReceiptFromPurchaseOrder',
+    'create_purchase_receipt_from_purchase_order',
+    'purchase_receipt',
+  ],
+  [
+    'addPurchaseReceiptItem',
+    'add_purchase_receipt_item',
+    'purchase_receipt_item',
+  ],
+  [
+    'createPurchaseReturnFromReceipt',
+    'create_purchase_return_from_receipt',
+    'purchase_return',
+  ],
+  [
+    'createPurchaseReturnFromQualityInspection',
+    'create_purchase_return_from_quality_inspection',
+    'purchase_return',
+  ],
+  [
+    'createPurchaseReceiptAdjustmentFromReceipt',
+    'create_purchase_receipt_adjustment_from_receipt',
+    'purchase_receipt_adjustment',
+  ],
+  [
+    'createPurchaseRejectionDisposition',
+    'create_purchase_rejection_disposition',
+    'purchase_rejection_disposition',
+  ],
+]) {
+  test(`${name} 缺幂等键零请求，有键按原意图提交`, async (t) => {
+    const setResponse = mockRpc(t)
+    let writes = 0
+    setResponse(() => {
+      writes++
+      return { data: {} }
+    })
+    await assert.rejects(
+      api[name]({ idempotency_key: ' ' }),
+      /采购入库内容有误/u
+    )
+    assert.equal(writes, 0)
+    const line = key === 'purchase_receipt_item'
+    const params = {
+      idempotency_key: 'receipt-7',
+      ...(line ? { receipt_id: 7, material_id: 2 } : { receipt_no: 'R7' }),
+    }
+    const expected = line ? item : draft
+    await checkRpcCall(setResponse, () => api[name](params), {
+      url,
+      method,
+      params,
+      data: { [key]: expected },
+      expected,
+    })
+    if (line || key === 'purchase_receipt') {
+      setResponse(() => ({
+        data: {
+          [key]: line
+            ? { ...item, material_id: 8 }
+            : { ...draft, receipt_no: 'R8' },
+        },
+      }))
+      await assert.rejects(api[name](params), { isInvalidResponse: true })
+    }
+  })
+}
 
-test('purchaseApi: purchase-order inbound preview uses complete receipt pagination', () => {
-  assert.match(
-    source,
-    /export async function listAllPurchaseReceipts[\s\S]*?listAllPaginatedRecords\(\s*listPurchaseReceipts,\s*params,\s*'purchase_receipts'/u
-  )
-})
-
-test('purchaseApi: receipt reversal records use complete pagination', () => {
-  assert.match(
-    source,
-    /export async function listAllPurchaseReturns[\s\S]*?listAllPaginatedRecords\(\s*listPurchaseReturns,\s*params,\s*'purchase_returns'/u
-  )
-  assert.match(
-    source,
-    /export async function listAllPurchaseReceiptAdjustments[\s\S]*?listAllPaginatedRecords\(\s*listPurchaseReceiptAdjustments,\s*params,\s*'purchase_receipt_adjustments'/u
+for (const [name, key] of [
+  ['PurchaseReceipt', 'purchase_receipt'],
+  ['PurchaseReturn', 'purchase_return'],
+  ['PurchaseReceiptAdjustment', 'purchase_receipt_adjustment'],
+  ['PurchaseRejectionDisposition', 'purchase_rejection_disposition'],
+]) {
+  for (const action of ['get', 'post', 'cancel']) {
+    test(`${action}${name} 仅返回对应采购单据`, async (t) => {
+      const expected = { id: 7 }
+      const params = { id: 7 }
+      const signal =
+        action === 'get' &&
+        ['PurchaseReceipt', 'PurchaseRejectionDisposition'].includes(name)
+          ? new AbortController().signal
+          : undefined
+      await checkRpcCall(
+        mockRpc(t),
+        () => api[`${action}${name}`](params, { signal }),
+        {
+          url,
+          method: `${action}_${key}`,
+          params,
+          data: { [key]: expected },
+          expected,
+          signal,
+        }
+      )
+    })
+  }
+}
+test('拒收处置列表保留筛选与取消信号', async (t) => {
+  const { signal } = new AbortController()
+  const params = { receipt_id: 7 }
+  await checkRpcCall(
+    mockRpc(t),
+    () => api.listPurchaseRejectionDispositions(params, { signal }),
+    {
+      url,
+      method: 'list_purchase_rejection_dispositions',
+      params,
+      signal,
+      data: { items: [] },
+    }
   )
 })

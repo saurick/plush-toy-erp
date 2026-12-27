@@ -143,7 +143,7 @@ export function measureTableSpacing(root, route) {
     }
   }
   const declaration = route === '/__dev/customer-config?view=preflight&section=declarations'
-  if (route === '/__dev/customer-config' || declaration) {
+  if (route === '/__dev/customer-config?view=preflight&section=fields' || declaration) {
     const name = declaration ? '客户包声明' : '配置字段及影响'
     const matches = tables.filter((record) => record.owner === name && record.flush)
     required(matches.length === 1, name, '唯一贴边工具表')

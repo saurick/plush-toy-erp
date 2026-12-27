@@ -39,10 +39,10 @@ test('旧声明深链定位声明页签，保留客户与字段筛选，其他�
     assert.equal(review.activeSection, 'declarations')
     assert.equal(review.canonicalSearch, 'customer=reference-customer&fieldScope=all&view=preflight&section=declarations')
     assert.equal(resolveCustomerConfigLocation(review.canonicalSearch).canonicalSearch, review.canonicalSearch)
-    assert.equal(customerConfigTaskSearch(review.canonicalSearch, 'review', 'fields'), 'customer=reference-customer&fieldScope=all')
+    assert.equal(customerConfigTaskSearch(review.canonicalSearch, 'review', 'fields'), 'customer=reference-customer&fieldScope=all&view=preflight&section=fields')
   }
   const validation = resolveCustomerConfigLocation('view=import&detail=export')
   assert.equal(validation.activeDetail, '')
   assert.equal(validation.activeTask, 'validation')
-  assert.equal(validation.activeSection, 'fields')
+  assert.equal(validation.activeSection, 'validation')
 })

@@ -6,7 +6,7 @@ import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
 
 const initialView = { mode: DEFAULT_DIAGRAM_ZOOM_MODE, zoom: 1 }
 
-export function WorkbenchDiagramCanvas({ ViewControls, title, heading, layout, layoutSizes, directionBreakpoint = 0, fixedLayoutReason, download = downloadDiagramCanvas, back, initialViewport, viewportRef, onMeasured, children }) {
+export function WorkbenchDiagramCanvas({ ViewControls, title, heading, layout, layoutSizes, directionBreakpoint = 0, fixedLayoutReason, download = downloadDiagramCanvas, exportTriggerRef, back, initialViewport, viewportRef, onMeasured, children }) {
   const surface = useRef(null)
   const viewport = useRef(null)
   const sheet = useRef(null)
@@ -138,7 +138,7 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, layout, l
       nextLayoutDirection={nextDirection}
       fixedLayoutReason={fixedLayoutReason}
       onSwitchLayout={switchLayout}
-      exportAction={{ onClick: exportDrawing, disabled: !size }}
+      exportAction={{ onClick: exportDrawing, disabled: !size, buttonRef: exportTriggerRef, opensDialog: Boolean(exportTriggerRef) }}
       onZoom={(scale) => changeView('manual', scale)}
       onReset={() => changeView('reset')}
       fullscreen={fullscreen}

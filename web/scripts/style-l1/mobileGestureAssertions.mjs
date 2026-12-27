@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { expect } from 'playwright/test'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 // Chromium 保留原生触摸注入；WebKit 的多指事件只验证处理逻辑，报告单独标记。
 export async function createMobileTouchSession(page) {
@@ -65,6 +67,87 @@ export async function createMobileTouchSession(page) {
     async detach() {
       await state?.dispose()
     },
+  }
+}
+
+// WebKit 的合成 TouchEvent 不会触发 Pointer Events，改用浏览器鼠标验证同一条拖动路径。
+export async function assertMobileSheetDismiss(page, dialog, { longList = false } = {}) {
+  const handle = dialog.locator('.mobile-bottom-sheet-handle')
+  await handle.waitFor()
+  await waitForFiniteAnimations(page)
+  const top = await handle.boundingBox()
+  const x = Math.round(top.x + top.width / 2)
+  const y = Math.round(top.y + 11)
+  assert(top.height >= 44 && await handle.evaluate((node) => {
+    const grip = getComputedStyle(node, '::before')
+    return parseFloat(grip.width) >= 32 && parseFloat(grip.height) >= 4
+  }), '标题区和短横线清晰可拖')
+  const close = await dialog.getByRole('button', { name: '关闭', exact: true }).boundingBox()
+  assert(close.width >= 44 && close.height >= 44 && close.y - top.y + close.height / 2 <= 44,
+    '关闭按钮靠近标题首行，不随下方说明移动')
+  const touch = page.context().browser().browserType().name() === 'chromium'
+    ? await createMobileTouchSession(page) : null
+  if (!touch) page.__styleL1TouchBackend = 'webkit-mouse'
+  const send = (type, pointY) => touch.send('Input.dispatchTouchEvent', {
+    type,
+    touchPoints: pointY === undefined ? [] : [{ x, y: pointY, id: 1 }],
+  })
+  const pull = async (distance, cancel = false) => {
+    if (touch) {
+      await send('touchStart', y)
+      for (const part of [0.25, 0.5, 0.75, 1]) await send('touchMove', y + distance * part)
+    } else {
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x, y + distance, { steps: 4 })
+    }
+    // 触摸命令返回时浏览器可能还没派发最后一个合并的 pointermove。
+    await expect.poll(async () => Math.abs((await handle.boundingBox()).y - top.y - distance), {
+      message: '松手前面板跟随手指移动',
+      timeout: 1500,
+    }).toBeLessThanOrEqual(2)
+    if (touch) await send(cancel ? 'touchCancel' : 'touchEnd')
+    else await page.mouse.up()
+  }
+  try {
+    if (longList) {
+      const list = dialog.locator('.app-panel-body')
+      const area = await list.boundingBox()
+      assert(await list.evaluate((node) => node.scrollHeight > node.clientHeight))
+      const readScroll = () => list.evaluate((node) => node.scrollTop)
+      const initialScroll = await readScroll()
+      if (touch) {
+        const scroll = async (direction) => {
+          const from = Math.round(area.y + area.height * (direction < 0 ? 0.8 : 0.2))
+          await send('touchStart', from)
+          for (const dy of [16, 44, 76, 120]) await send('touchMove', from + dy * direction)
+          // 停住再松手，避免上滑的惯性混入反向手势。
+          await page.waitForTimeout(150)
+          await send('touchEnd')
+        }
+        await scroll(-1)
+        await expect.poll(readScroll).toBeGreaterThan(initialScroll)
+        const scrolled = await readScroll()
+        await scroll(1)
+        await expect.poll(readScroll).toBeLessThan(scrolled)
+      } else {
+        await list.getByRole('button').last().scrollIntoViewIfNeeded()
+        await expect.poll(readScroll).toBeGreaterThan(initialScroll)
+      }
+      assert.ok(Math.abs((await handle.boundingBox()).y - top.y) < 1, '正文独立滚动，标题不动')
+      if (touch) {
+        await pull(124, true)
+        await waitForFiniteAnimations(page)
+        assert.ok(Math.abs((await handle.boundingBox()).y - top.y) < 1, '中断长拉仍回弹')
+      }
+    }
+    await pull(20)
+    await waitForFiniteAnimations(page)
+    assert.ok(Math.abs((await handle.boundingBox()).y - top.y) < 1, '轻拉后回弹')
+    await pull(124)
+    await dialog.waitFor({ state: 'hidden' })
+  } finally {
+    await touch?.detach()
   }
 }
 

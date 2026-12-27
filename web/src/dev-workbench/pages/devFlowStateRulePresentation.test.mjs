@@ -131,12 +131,9 @@ test('sales order state conditions distinguish normal progress and cancellation 
 
 test('diagram labels stay short while preserving cancellation, reversal, and conditional rework semantics', () => {
   const salesOrder = flow('source.sales_order')
-  assert.equal(
-    getDevFlowStateTransitionDiagramLabel(
-      transition(salesOrder, 'draft->submitted')
-    ),
-    '启动流程'
-  )
+  const submit = transition(salesOrder, 'draft->submitted')
+  assert.equal(submit.action, 'execute_sales_order_acceptance_submit')
+  assert.equal(getDevFlowStateTransitionDiagramLabel(submit), '提交')
   assert.equal(
     getDevFlowStateTransitionDiagramLabel(
       transition(salesOrder, 'submitted->canceled')
@@ -320,4 +317,13 @@ test('state diagrams retain disconnected states, terminals and every registered 
     assert.deepEqual(graph.edges.map(({ from, to }) => [from, to]), source.transitions.map(({ from, to }) => [from, to]))
     assert.deepEqual(model.nodes.filter((node) => node.kind === 'terminal').map((node) => node.key).sort(), [...source.terminalStates].sort())
   }
+})
+
+test('独立冲正按纠正转换画线，混合取消与冲正仍保留终止含义，重开不染成异常', () => {
+  const kind = (source, key) => buildBusinessFlowMermaid(buildDevFlowStateRuleGraph(flow(source)))
+    .connections.edges.find((edge) => edge.key === key).kind
+  assert.equal(kind('source.production_exception_execution', 'APPLIED->REVERSED'), 'correction')
+  assert.equal(kind('fact.finance_payment', 'POSTED->REVERSED'), 'correction')
+  assert.equal(kind('fact.production', 'POSTED->CANCELLED'), 'exception')
+  assert.equal(kind('fact.finance', 'SETTLED->POSTED'), 'return')
 })

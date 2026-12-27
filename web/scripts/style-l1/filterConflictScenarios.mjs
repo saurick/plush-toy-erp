@@ -1,4 +1,4 @@
-import { openMobileListSearch } from './mobileListSearchActions.mjs'
+import { openMobileListSearch, cancelMobileListSearch, mobileSearchPage } from './mobileListSearchActions.mjs'
 import { applyDateFilter, assertDateFilterPanelFits, dateFilterButton, manualDateInputs, openDateFilter, visibleCalendarDays } from './dateFilterActions.mjs'
 import { chooseSelectOption } from './selectControlActions.mjs'
 import { createMobileProgressScenarios } from './mobileProgressScenarios.mjs'
@@ -120,7 +120,8 @@ export function createFilterConflictScenarios(deps) {
     const filters = page.getByRole('dialog', { name: '筛选进度', exact: true })
     const clear = filters.getByRole('button', { name: phone ? '重置筛选' : '清空筛选', exact: true })
     const trigger = panel.getByRole('button', { name: /^筛选进度/ })
-    const search = panel.getByLabel(phone ? '搜索进度' : '搜索订单、客户或产品', { exact: true })
+    const searchPanel = phone ? mobileSearchPage(page) : panel
+    const search = searchPanel.getByLabel(phone ? '搜索进度' : '搜索订单、客户或产品', { exact: true })
     const waitQuery = async (expected) => {
       await page.waitForFunction(({ phone, expected }) => {
         const query = phone ? window.history.state?.mobileProgress?.query : Object.fromEntries(new URLSearchParams(location.search))
@@ -136,7 +137,7 @@ export function createFilterConflictScenarios(deps) {
           const label = { all: '不限交期', overdue: '已逾期', due_soon: '7天内到期', undated: '未定交期' }[expected.due_status]
           if (expected.due_status === 'undated') {
             const applied = document.querySelector(phone ? '.mobile-progress-panel .mobile-filter-trigger' : '.erp-progress-active-filters')
-            if (!applied?.textContent.includes(label) || (phone && !applied.getAttribute('title')?.includes(label))) return false
+            if (phone ? !applied?.getAttribute('title')?.includes(label) || !applied.getAttribute('aria-label')?.includes('已应用 1 项') : !applied?.textContent.includes(label)) return false
           } else if (buttons.find((node) => node.getAttribute('aria-label')?.startsWith(label))?.getAttribute('aria-pressed') !== 'true') return false
         }
         return true
@@ -210,13 +211,28 @@ export function createFilterConflictScenarios(deps) {
     if (phone) await openMobileListSearch(panel)
     await search.fill('云朵')
     await search.press('Enter')
-    await trigger.click()
+    const searchTrigger = searchPanel.getByRole('button', { name: /^筛选进度/ })
+    await searchTrigger.click()
     await waitForFilters(page, filters)
     assert.equal(await clear.isDisabled(), true)
     assert.equal(await search.inputValue(), '云朵')
-    assert.equal(await trigger.getAttribute('aria-label'), '筛选进度')
+    assert.equal(await searchTrigger.getAttribute('aria-label'), '筛选进度')
     if (phone) {
       assert.equal(await filters.locator('.erp-filter-date-trigger').count(), 0)
+      const request = page.waitForRequest((request) => {
+        const body = request.postDataJSON()
+        return body?.method === 'list_progress' && body.params.keyword === '云朵' && body.params.due_status === 'undated'
+      })
+      await due(filters, '未定交期').click()
+      await request
+      assert.equal(await search.inputValue(), '云朵')
+      await page.keyboard.press('Escape')
+      await filters.waitFor({ state: 'hidden' })
+      await cancelMobileListSearch(page)
+      // 搜索页的条件独立，返回后只有浏览列表自己的筛选会被刷新恢复。
+      await waitQuery({ due_status: 'all', q: '' })
+      await trigger.click()
+      await waitForFilters(page, filters)
       await due(filters, '未定交期').click()
       await waitQuery({ due_status: 'undated' })
     } else {
@@ -243,8 +259,14 @@ export function createFilterConflictScenarios(deps) {
     await clear.click()
     if (!phone) assert.equal(new URL(page.url()).searchParams.get('due_status'), 'all', '重置后立即清除交期条件')
     await page.keyboard.press('Escape')
-    if (phone) await openMobileListSearch(panel)
-    await search.fill(''); await search.press('Enter')
+    if (phone) {
+      await openMobileListSearch(panel)
+      assert.equal(await search.inputValue(), '')
+      await cancelMobileListSearch(page)
+    } else {
+      await search.fill('')
+      await search.press('Enter')
+    }
     if (!phone) assert.equal(new URL(page.url()).searchParams.get('due_status'), 'all', '清空搜索不能恢复重置前的交期条件')
     await waitQuery({ due_status: 'all', q: '' })
     const views = panel.getByLabel(phone ? '进度视图' : '进度查看方式', { exact: true })

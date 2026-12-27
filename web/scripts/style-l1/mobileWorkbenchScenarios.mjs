@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { expect } from 'playwright/test'
+import { checkSiblingTabs } from './slidingMotionAssertions.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 
@@ -159,20 +160,18 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
           if (method !== 'list_finance_payments') return route.fallback()
           calls.push({ method, params })
           const totals = [
-            { currency: 'CNY', direction: 'RECEIPT', amount: '125.00', count: 1 },
-            { currency: 'USD', direction: 'DISBURSEMENT', amount: '80.15', count: 1 },
+            { currency: 'CNY', status: 'POSTED', direction: 'RECEIPT', amount: '125.00', count: 1 },
+            { currency: 'USD', status: 'POSTED', direction: 'DISBURSEMENT', amount: '80.15', count: 1 },
           ]
-          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ totals }) } })
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ totals, total: 2 }) } })
         })
       },
       verify: async (page) => {
-        const switcher = (label) => page.getByRole('radio', { name: label, exact: true })
         const nav = page.locator('.mobile-task-workbench__navigation')
-        const show = (label) => nav.locator('label').filter({ has: switcher(label) }).tap()
-        const todo = page.getByRole('region', { name: '工作概览' })
-        const tabs = nav.getByRole('tablist', { name: '汇总类型' })
+        const tabs = nav.getByRole('tablist', { name: '工作概览视图' })
         const summaryTab = (label) => tabs.getByRole('tab', { name: label, exact: true })
         const summaryPanel = (label) => page.getByRole('tabpanel', { name: label, exact: true })
+        const todo = rights.length ? summaryPanel('待办') : page.getByRole('region', { name: '工作概览' })
         const scroll = page.getByTestId('mobile-role-scroll')
         const scrollToTail = () => scroll.evaluate((node) => { node.scrollTop = node.scrollHeight })
         const capture = (state) => page.screenshot({ path: path.join(outputDir, `${name}-${state}.png`), animations: 'disabled' })
@@ -180,23 +179,28 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         await expect(todo.locator('.erp-business-card')).toHaveCount(workflowTaskFixtures.length)
         assert.deepEqual(calls, [], '待办首屏无需请求任何汇总')
         if (!rights.length) {
-          await expect(switcher('业务汇总')).toHaveCount(0)
+          await expect(nav.getByRole('tab')).toHaveCount(0)
           await expect(tabs).toHaveCount(0)
           return
         }
-        await expect(switcher('待办')).toBeChecked()
-        const mainControl = await nav.locator('.ant-segmented').boundingBox()
+        const labels = rights === allSummaries ? ['待办', '销售订单汇总', '材料汇总', '收付款汇总']
+          : ['待办', rights === materialsAccess ? '材料汇总' : '销售订单汇总']
+        const checkTabs = await checkSiblingTabs(tabs, assert, labels)
+        await checkTabs('待办')
+        const mainControl = await tabs.boundingBox()
         const firstCard = await todo.locator('.erp-business-card').first().boundingBox()
-        assert.ok(mainControl.y + mainControl.height <= firstCard.y && mainControl.height === 36)
-        for (const label of await nav.locator('.ant-segmented-item-label').all()) {
-          assert.ok((await label.boundingBox()).height >= 44, '视图切换保留 44px 点按范围')
+        assert.ok(mainControl.y + mainControl.height <= firstCard.y)
+        for (const tab of await tabs.getByRole('tab').all()) {
+          assert.ok((await tab.boundingBox()).height >= 44, '视图切换保留 44px 点按范围')
         }
-        const shortcuts = todo.getByRole('group', { name: '工作概览快捷入口' })
-        assert.ok(await shortcuts.evaluate((row) => [...row.querySelectorAll('button')].every((button) => {
+        const shortcuts = todo.getByRole('group', { name: '工作概览任务' })
+        assert.equal(await shortcuts.locator('button,a,[role="button"]').count(), 0)
+        assert.ok(await shortcuts.locator('.mobile-workbench-count').count() >= 2)
+        assert.ok(await shortcuts.evaluate((row) => [...row.querySelectorAll('.mobile-workbench-count')].every((button) => {
           const label = button.querySelector('span').getBoundingClientRect()
           const count = button.querySelector('strong').getBoundingClientRect()
-          return button.offsetHeight === 36 && label.right <= count.left && Math.abs(label.top - count.top) <= 1
-        })), '快捷入口名称和数量同行')
+          return label.right <= count.left && Math.abs(label.bottom - count.bottom) <= 2
+        })), '概览统计名称和数量同行')
         const scrollable = await shortcuts.evaluate((row) => {
           const counts = [...row.querySelectorAll('strong')]
           const original = counts.map((el) => el.textContent)
@@ -213,30 +217,31 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
             row.scrollLeft = left
           }
         })
-        assert.ok(scrollable, '大数量只横向滚动工作概览快捷入口，最后一个数量可完整查看')
+        assert.ok(scrollable, '大数量只横向滚动工作概览任务，最后一个数量可完整查看')
         await capture('todo')
-        await show('业务汇总')
+        await summaryTab(labels[1]).tap()
+        await checkTabs(labels[1])
         if (rights === materialsAccess) {
-          const materials = page.getByRole('region', { name: '材料汇总', exact: true })
+          const materials = summaryPanel('材料汇总')
           await materials.getByRole('button', { name: '重试', exact: true }).tap()
           const task = materials.getByRole('button', { name: '查看当前任务', exact: true })
           await task.tap()
           await expect(page.getByTestId('mobile-task-detail-screen')).toBeVisible()
           await page.getByRole('button', { name: '返回工作概览', exact: true }).tap()
-          await expect(switcher('业务汇总')).toBeChecked()
+          await checkTabs('材料汇总')
           await expect(task).toBeFocused()
-          await expect(tabs).toHaveCount(0)
+          await expect(tabs.getByRole('tab')).toHaveCount(2)
           return
         }
         await expect(page.getByText('SO-WB-1 · 演示客户', { exact: true })).toBeVisible()
         await expect(todo).toHaveCount(0)
         assert.deepEqual(calls.map(({ method }) => method), ['list_sales_order_summary'])
         if (rights === salesAccess) {
-          await expect(tabs).toHaveCount(0)
-          await expect(page.getByRole('region', { name: '销售订单汇总' })).toBeVisible()
+          await expect(tabs.getByRole('tab')).toHaveCount(2)
+          await expect(summaryPanel('销售订单汇总')).toBeVisible()
           return
         }
-        await expect(tabs.getByRole('tab')).toHaveCount(3)
+        await expect(tabs.getByRole('tab')).toHaveCount(4)
         await expect(page.getByTestId('mobile-role-nav-progress')).toBeVisible()
         const sales = summaryPanel('销售订单汇总')
         const search = sales.getByRole('textbox', { name: '搜索汇总' })
@@ -248,6 +253,8 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         await page.setViewportSize({ width: 320, height: 540 })
         await assertNoHorizontalOverflow(page, name)
         const narrowStrip = await tabs.boundingBox()
+        const checkNarrow = await checkSiblingTabs(tabs, assert, labels)
+        await checkNarrow('销售订单汇总')
         for (const tab of await tabs.getByRole('tab').all()) {
           const box = await tab.boundingBox()
           assert.ok(box.height >= 44 && box.x >= narrowStrip.x - 1 && box.x + box.width <= narrowStrip.x + narrowStrip.width + 1)
@@ -335,7 +342,8 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         await summaryTab('收付款汇总').tap()
         const payments = summaryPanel('收付款汇总')
         await expect(payments.getByText('2026-12-01 至 2026-12-13 已入账')).toBeVisible()
-        await expect(payments.getByText('CNY 125.00')).toBeVisible()
+        await expect(payments.getByText('CNY 125.00', { exact: true })).toHaveCount(2)
+        await expect(payments.getByText('USD -80.15', { exact: true })).toBeVisible()
         await expect(payments.getByText('USD 80.15')).toBeVisible()
         await expect(payments.getByRole('textbox')).toHaveCount(0)
         const paymentCall = calls.find(({ method }) => method === 'list_finance_payments')
@@ -351,7 +359,7 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         await sales.getByRole('button', { name: '清除搜索', exact: true }).tap()
         await expect(salesCards).toHaveCount(20)
 
-        await show('待办')
+        await summaryTab('待办').tap()
         await page.setViewportSize({ width: 320, height: 460 })
         const card = todo.locator('[data-mobile-task-id="803"]')
         await card.scrollIntoViewIfNeeded()
@@ -360,10 +368,10 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         await clickTaskCardContent(card, card.getByText('确认材料入库', { exact: true }))
         await expect(page.getByTestId('mobile-task-detail-screen')).toBeVisible()
         await page.getByRole('button', { name: '返回工作概览', exact: true }).tap()
-        await expect(switcher('待办')).toBeChecked()
+        await expect(summaryTab('待办')).toHaveAttribute('aria-selected', 'true')
         await expect(card.locator('.erp-business-card__open')).toBeFocused()
         assert.ok(Math.abs(await scroll.evaluate((node) => node.scrollTop) - taskScroll) <= 1)
-        await show('业务汇总')
+        await summaryTab('销售订单汇总').tap()
         await expect(summaryTab('销售订单汇总')).toHaveAttribute('aria-selected', 'true')
         await expect(search).toHaveValue('')
         await assertNoHorizontalOverflow(page, name)

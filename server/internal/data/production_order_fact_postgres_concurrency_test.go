@@ -291,6 +291,67 @@ func TestProductionOrderPostgresConcurrentFactReplayAndQuantityWinner(t *testing
 
 }
 
+func TestProductionOrderPostgresScheduleRejectAndIssueOneWinner(t *testing.T) {
+	ctx := context.Background()
+	f := openProductionOrderPGFixture(t)
+	created, err := f.uc.CreateDraft(ctx, &biz.ProductionOrderCreate{Draft: f.draft("MO-RJ-" + f.suffix), ActorID: f.actorID, IdempotencyKey: "schedule-create-" + f.suffix})
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := f.uc.Release(ctx, &biz.ProductionOrderAction{ID: created.Order.ID, ExpectedVersion: created.Order.Version, ActorID: f.actorID, IdempotencyKey: "schedule-release-" + f.suffix})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inventory := biz.NewInventoryUsecase(NewInventoryRepo(f.data, log.NewStdLogger(io.Discard)))
+	lot := createTestInventoryLot(t, ctx, inventory, biz.InventorySubjectMaterial, f.materialID, "RJ-"+f.suffix)
+	if _, err = inventory.ApplyInventoryTxnAndUpdateBalance(ctx, &biz.InventoryTxnCreate{
+		SubjectType: biz.InventorySubjectMaterial, SubjectID: f.materialID, WarehouseID: f.materialWarehouseID, LotID: &lot.ID, UnitID: f.unitID,
+		TxnType: biz.InventoryTxnIn, Direction: 1, Quantity: decimal.NewFromInt(10), SourceType: "TEST_SCHEDULE", IdempotencyKey: "schedule-opening-" + f.suffix,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	issue, err := f.factUC.CreateProductionMaterialIssueFromOrder(ctx, productionMaterialIssueInput("MI-RJ-"+f.suffix, "rj-"+f.suffix, order.Order.ID, order.Items[0].ID, order.MaterialRequirements[0].ID, f.materialWarehouseID, lot.ID, decimal.NewFromInt(1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	post, reject := make(chan error, 1), make(chan error, 1)
+	go func() {
+		<-start
+		_, err := f.factUC.PostProductionFact(ctx, operationalFactStatusMutation(issue.ID, issue.Version, f.actorID, ""))
+		post <- err
+	}()
+	go func() {
+		<-start
+		reject <- changeSchedulingForTest(ctx, f.data, order.Order.ID, f.actorID, "rejected", "reject_task_action")
+	}()
+	close(start)
+	postErr, rejectErr := <-post, <-reject
+	posted := postErr == nil && errors.Is(rejectErr, biz.ErrProductionSchedulingCommitted)
+	rejected := rejectErr == nil && errors.Is(postErr, biz.ErrProductionSchedulingRejected)
+	if !posted && !rejected {
+		t.Fatalf("post=%v reject=%v", postErr, rejectErr)
+	}
+	task, err := getSourceWorkflowTaskWithClient(ctx, f.client, biz.WorkflowSourceTaskProductionSchedulingGroup, order.Order.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	balance, err := NewInventoryRepo(f.data, log.NewStdLogger(io.Discard)).GetInventoryBalance(ctx, biz.InventoryBalanceKey{
+		SubjectType: biz.InventorySubjectMaterial, SubjectID: f.materialID, WarehouseID: f.materialWarehouseID, LotID: &lot.ID, UnitID: f.unitID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := f.client.ProductionFact.GetX(ctx, issue.ID).Status
+	wantTask, wantFact, wantBalance := "ready", biz.OperationalFactStatusPosted, int64(9)
+	if rejectErr == nil {
+		wantTask, wantFact, wantBalance = "rejected", biz.OperationalFactStatusDraft, 10
+	}
+	if task.TaskStatusKey != wantTask || status != wantFact || !balance.Quantity.Equal(decimal.NewFromInt(wantBalance)) {
+		t.Fatalf("schedule=%s fact=%s balance=%s", task.TaskStatusKey, status, balance.Quantity)
+	}
+}
+
 func TestProductionOrderPostgresCancellationAndFactPostingOneWinner(t *testing.T) {
 	ctx := context.Background()
 	f := openProductionOrderPGFixture(t)

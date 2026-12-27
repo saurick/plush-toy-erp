@@ -351,6 +351,7 @@
 
 .mobile-task-business-primary .erp-business-selection-action-bar__compact-visible > div,
 .mobile-task-business-primary .erp-business-selection-action-bar__compact-visible .erp-business-action-tooltip-anchor,
+.mobile-task-business-primary .erp-business-selection-action-bar__compact-visible .erp-business-action-tooltip-anchor > :has(> .ant-btn),
 .mobile-task-business-primary .erp-business-selection-action-bar__compact-visible .ant-btn {
   width: 100%;
 }

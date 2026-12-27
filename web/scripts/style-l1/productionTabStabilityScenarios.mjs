@@ -227,7 +227,7 @@ dpr: devicePixelRatio,
           0
         )
         assert.equal(
-          await page.getByRole('tab', { name: '生产订单', exact: true }).count(),
+          await page.getByRole('tab', { name: '生产订单（MO）', exact: true }).count(),
           0
         )
       },
@@ -260,10 +260,11 @@ dpr: devicePixelRatio,
           '生产记录视图切换不再单独占用一条卡片'
         )
         assert.deepEqual(await navigation.getByRole('tab').allTextContents(), [
-          '生产订单',
+          '生产订单（MO）',
           '生产执行',
           '生产记录',
           '异常处理',
+          '月度成本',
         ])
         assert.equal(
           await page.getByRole('radiogroup', { name: '页面展示方式' }).count(),
@@ -271,7 +272,7 @@ dpr: devicePixelRatio,
           '生产记录不叠加第二组视图切换'
         )
         const samples = []
-        for (const target of ['生产执行', '异常处理', '生产订单', '生产记录']) {
+        for (const target of ['生产执行', '异常处理', '生产订单（MO）', '生产记录']) {
           samples.push({
             target,
             ...(await assertProductionRecordTabMotion(page, target)),
@@ -284,9 +285,9 @@ dpr: devicePixelRatio,
           )
         }
         samples.push({
-          target: '生产订单',
+          target: '生产订单（MO）',
           reverse: true,
-          ...(await assertProductionRecordTabMotion(page, '生产订单', {
+          ...(await assertProductionRecordTabMotion(page, '生产订单（MO）', {
             reverse: true,
           })),
         })
@@ -325,7 +326,7 @@ dpr: devicePixelRatio,
             page,
             `production-record-tabs-${width}`
           )
-          await navigation.getByRole('tab', { name: '生产订单' }).click()
+          await navigation.getByRole('tab', { name: '生产订单（MO）' }).click()
           await navigation.getByRole('tab', { name: '生产记录' }).click()
           await page
             .locator('.erp-production-record-workspace .ant-table-wrapper')
@@ -338,9 +339,9 @@ dpr: devicePixelRatio,
         await page.setViewportSize({ width: 1440, height: 900 })
         await clickERPThemeOption(page, '暗色')
         samples.push({
-          target: '生产订单',
+          target: '生产订单（MO）',
           theme: 'dark',
-          ...(await assertProductionRecordTabMotion(page, '生产订单')),
+          ...(await assertProductionRecordTabMotion(page, '生产订单（MO）')),
         })
         await writeFile(
           path.join(outputDir, 'production-record-tabs-motion.json'),

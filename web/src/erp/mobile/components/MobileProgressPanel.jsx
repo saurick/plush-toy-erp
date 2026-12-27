@@ -262,7 +262,7 @@ export default function MobileProgressPanel({
     if (target) revealChildInScrollContainer(strip, target, 'inline')
   }, [active, hasView, loading, queryKey])
 
-  const open = (row, section, sourceOrderNo) => {
+  const open = (row, section) => {
     remember()
     setSuppressDetailOpenMotion(false)
     const next = {
@@ -271,7 +271,6 @@ export default function MobileProgressPanel({
       view: row.view,
       orderNo: row.order_no,
       section: section ?? 'overview',
-      sourceOrderNo,
       ...(section === 'tasks' ? { taskQuery: { status: 'open' } } : {}),
     }
     window.history.pushState(
@@ -290,10 +289,6 @@ export default function MobileProgressPanel({
   const close = () => {
     if (window.history.state?.mobileProgress?.detailEntry) window.history.back()
     else setSelection(null)
-  }
-  const openProductionFromDetail = (record, context) => {
-    latest.current.selection = { ...selection, ...context }
-    open({ id: record.id, view: 'production', order_no: record.number }, null, selection.orderNo)
   }
   const openTaskFromDetail = (taskID, context) => {
     remember({ selection: { ...selection, ...context } })
@@ -630,10 +625,9 @@ export default function MobileProgressPanel({
         covered={coveredByDetail}
         suppressOpenMotion={suppressDetailOpenMotion}
         selection={active && !scopedOrderID ? selection : null}
-        sourceOrderNo={selection?.sourceOrderNo}
         adminProfile={adminProfile}
         onClose={close}
-        onOpenProduction={selection?.view === 'orders' ? openProductionFromDetail : undefined}
+        canReadProduction={access.production}
         onOpenTask={onOpenTask ? openTaskFromDetail : undefined}
         onSectionChange={(section) =>
           setSelection((current) =>

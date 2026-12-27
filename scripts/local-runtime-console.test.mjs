@@ -15,6 +15,7 @@ import {
   takeOverRuntimeDesktopViewers,
   findRuntimeDesktopViewers,
   formatRuntimeLogLine,
+  runtimeLogRecord,
   readRuntimeLogPlan,
   followRuntimeConsole,
   parseRuntimeLogOptions,
@@ -852,3 +853,178 @@ test(
     assert.doesNotThrow(() => process.kill(process.pid, 0));
   },
 );
+
+test("plain panic, fatal and warnings are highlighted without leaking credentials or controls", () => {
+  for (const [label, tone] of [
+    ["panic:", "1;31"],
+    ["fatal error:", "1;31"],
+    ["WARN", "1;33"],
+  ]) {
+    const raw = label + " \u001b[32mpostgres://user:secret@host/db\u001b[0m";
+    const colored = formatRuntimeLogLine(raw, { color: true });
+    assert.ok(colored.startsWith("\u001b[" + tone + "m"));
+    assert.ok(!colored.includes("secret"));
+    assert.equal(stripVTControlCharacters(colored), formatRuntimeLogLine(raw));
+  }
+});
+
+test("successful RPCs retain correlation and collapse only the matching transport envelope", () => {
+  const entry = {
+    level: "INFO", msg: "request completed", kind: "server", component: "http",
+    "logger.name": "server.http", operation: "/jsonrpc.v1.Jsonrpc/PostJsonrpc",
+    "rpc.service": "workflow", "rpc.method": "get_task_board", latency: 0.0639,
+    request: "jsonrpc.post url=workflow method=get_task_board id=196",
+    outcome: "success", code: 0, rpc_result_code: 0, actor_id: 7,
+    request_id: "req", "trace.id": "trace", "task.id": "task",
+  };
+  const line = JSON.stringify(entry);
+  const summary = formatRuntimeLogLine(line);
+  assert.match(summary, /workflow\.get_task_board 成功 63\.9 ms id=196/u);
+  assert.equal(summary.split("get_task_board").length, 2);
+  for (const value of ["actor_id=7", "request_id=req", "trace.id=trace", "task.id=task"])
+    assert.ok(summary.includes(value));
+  const colored = formatRuntimeLogLine(line, {color:true});
+  assert.equal(stripVTControlCharacters(colored), summary);
+  assert.ok(colored.includes("\u001b[1;32m成功"));
+  assert.ok(formatRuntimeLogLine(line, {full:true}).includes(entry.request));
+  for (const change of [{level:"WARN"}, {outcome:"canceled"}, {rpc_result_code:1}, {request:"different"}]) {
+    const diagnostic = formatRuntimeLogLine(JSON.stringify({...entry,...change}));
+    assert.ok(diagnostic.includes("request completed"));
+    assert.ok(!diagnostic.includes("成功"));
+  }
+});
+
+test("CI with a TTY reports the backend without entering a terminal viewer", async (t) => {
+  const root = fixture(t);
+  activate(root);
+  const lines = [];
+  await presentRuntimeConsole(root, {
+    interactive: true,
+    env: { CI: "true", ITERM_SESSION_ID: "fixture" },
+    write: (line) => lines.push(line),
+    follow: () => assert.fail("CI must return"),
+    takeOver: () => assert.fail("CI must not replace any viewer"),
+    show: async (_, { env }) => assert.equal(env.CI, "true"),
+  });
+  assert.ok(lines.some((line) => line.includes("后端正在运行")));
+});
+
+test("an unexpected tail exit cannot leave a silent viewer, even on code zero", async (t) => {
+  const root = fixture(t);
+  activate(root);
+  for (const [code, signal] of [[0, null], [null, "SIGKILL"]]) {
+    const tail = Object.assign(new EventEmitter(), {
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+      kill() { this.stdout.end(); this.stderr.end(); },
+    });
+    let turns = 0;
+    await assert.rejects(followRuntimeConsole(root, {
+      running: () => true,
+      spawnTail: () => tail,
+      write: () => {},
+      pause: async () => {
+        assert.equal(++turns, 1);
+        tail.emit("exit", code, signal);
+      },
+    }), /日志查看进程退出.*make dev_logs/u);
+  }
+});
+
+test("日常视图只隐藏快速成功请求，启动与实时流都保留慢请求、拒绝、取消和诊断", async (t) => {
+  const entry = {
+    level: "INFO", msg: "request completed", kind: "server", component: "http",
+    "logger.name": "server.http", operation: "/jsonrpc.v1.Jsonrpc/PostJsonrpc",
+    "rpc.service": "admin", "rpc.method": "me", request: "jsonrpc.post url=admin method=me id=7",
+    latency: 0.999, outcome: "success", reason: "", code: 0, rpc_result_code: 0,
+  };
+  const changes = [
+    ["fast", {}], ["slow", { latency: 1 }], ["canceled", { outcome: "canceled" }],
+    ["rejected", { level: "WARN", rpc_result_code: 4 }], ["failure", { level: "ERROR", code: 500 }],
+    ["partial", { latency: null }], ["reason", { reason: "retry" }], ["other", { "logger.name": "another" }],
+    ["err", { err: "timeout" }], ["warning", { warning: "retry" }], ["extra", { degraded: true }],
+  ];
+  const records = (phase) => changes.map(([name, change]) =>
+    JSON.stringify({ ...entry, ...change, request_id: `${phase}-${name}` })).join("\n") + "\n";
+  for (const args of [[], ["--log-match=admin"], ["--log-level=DEBUG"], ["--log-full"]]) {
+    const root = fixture(t);
+    activate(root, { text: records("boot") });
+    const controller = new AbortController();
+    const output = [];
+    const tail = Object.assign(new EventEmitter(), {
+      stdout: new PassThrough(), stderr: new PassThrough(),
+      kill() { this.stdout.end(); this.stderr.end(); },
+    });
+    await followRuntimeConsole(root, {
+      signal: controller.signal,
+      logOptions: parseRuntimeLogOptions(args).logOptions,
+      spawnTail: () => tail,
+      write: (line) => output.push(line),
+      color: true,
+      pause: async () => { tail.stdout.write(records("live")); controller.abort(); },
+    });
+    const text = stripVTControlCharacters(output.join("\n"));
+    for (const phase of ["boot", "live"]) {
+      for (const [name] of changes) assert.equal(text.includes(`${phase}-${name}`), name !== "fast" || args.length > 0);
+    }
+    if (!args.length) assert.match(text, /慢请求（成功） 1000\.0 ms/u);
+    assert.equal(fs.readFileSync(readRuntimeConsole(root).logFile, "utf8"), records("boot"));
+  }
+});
+
+test("同一条失败记录可用短编号查到完整追踪，默认只显示排障摘要", async (t) => {
+  const root = fixture(t);
+  const entry = {
+    ts: "2026-12-26T16:23:05+08:00", level: "ERROR", msg: "request completed",
+    "logger.name": "server.http", "rpc.service": "sales_order", "rpc.method": "save",
+    request_id: "423e48fc6db7464082c69c5c82a6925c", "trace.id": "trace-technical",
+    "span.id": "span-technical", "task.id": 678, reason: "数据库连接超时",
+    code: 500, outcome: "error", latency: 5.2, stack: "database.driver frame",
+    detail: { user: { apiKey: "private-key" } },
+  };
+  const raw = JSON.stringify(entry);
+  activate(root, { text: raw + "\n" });
+  const record = runtimeLogRecord(raw);
+  assert.equal(record.request_id, entry.request_id);
+  assert.equal(record["trace.id"], entry["trace.id"]);
+  assert.equal(record.stack, entry.stack);
+  assert.doesNotMatch(JSON.stringify(record), /private-key/u);
+  for (const full of [false, true]) {
+    const stop = new AbortController();
+    const output = [];
+    await followRuntimeConsole(root, {
+      signal: stop.signal, write: (line) => output.push(line), color: false,
+      pause: async () => stop.abort(), logOptions: { level: "INFO", match: "", full },
+    });
+    const text = output.join("\n");
+    assert.ok(text.includes(entry.request_id.slice(0, 12)));
+    assert.ok(text.includes("数据库连接超时"));
+    assert.doesNotMatch(text, /private-key/u);
+    for (const value of [entry.request_id, entry.stack, entry["trace.id"], entry["span.id"]])
+      assert.equal(text.includes(value), full);
+    if (!full) assert.match(text, /sales_order\.save 请求失败 5200\.0 ms/u);
+  }
+  assert.equal(fs.readFileSync(readRuntimeConsole(root).logFile, "utf8"), raw + "\n");
+});
+
+test("就绪状态说明具体依赖、返回码和恢复结果，原始机器字段不混进摘要", async (t) => {
+  const root = fixture(t);
+  const records = [
+    { msg: "dependency not ready", level: "WARN", component: "template_pdf_warmup", status: 503 },
+    { msg: "dependency not ready", level: "WARN", component: "postgres", status: 503 },
+    { msg: "dependencies ready", level: "INFO" },
+  ].map((item) => JSON.stringify({ ...item, operation: "server.http.readyz", "trace.id": "technical-trace" }));
+  activate(root, { text: records.join("\n") + "\n" });
+  const stop = new AbortController();
+  const lines = [];
+  await followRuntimeConsole(root, {
+    signal: stop.signal, color: false,
+    write: (line) => lines.push(line), pause: async () => stop.abort(),
+  });
+  const text = lines.join("\n");
+  assert.match(text, /PDF 模板预热尚未就绪.*503/u);
+  assert.match(text, /数据库尚未就绪.*503/u);
+  assert.match(text, /依赖已就绪，后端已恢复可用/u);
+  assert.doesNotMatch(text, /server.http.readyz|technical-trace/u);
+  assert.equal(runtimeLogRecord(records[0]).component, "template_pdf_warmup");
+});

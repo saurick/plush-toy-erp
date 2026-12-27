@@ -31,8 +31,8 @@ export async function verifyColumnDivider(page, target, { right = true, keep = f
   const expected = await handle.evaluate((node, ratio) => {
     const available = node.parentElement.clientWidth - node.offsetWidth
     return Math.max(Number(node.ariaValueMin), Math.min(Number(node.ariaValueMax), Math.round(available * ratio)))
-  }, right ? 0.35 : 0.65)
-  assert.ok(Math.abs(initial - expected) <= 1, `${label}按列表和详情 65:35 分配，预期 ${expected}px，实测 ${initial}px`)
+  }, right ? 0.35 : 0.55)
+  assert.ok(Math.abs(initial - expected) <= 1, `${label}按列表和详情 ${right ? '65:35' : '55:45'} 分配，预期 ${expected}px，实测 ${initial}px`)
   const url = page.url()
   const drag = async (dx, cancel) => {
     const box = await handle.boundingBox()
@@ -62,7 +62,7 @@ export async function verifyColumnDivider(page, target, { right = true, keep = f
   await handle.press(right ? 'ArrowRight' : 'ArrowLeft')
   await expect.poll(width).toBeCloseTo(initial + distance - 20, 0)
   await handle.press('Home')
-  await expect.poll(width).toBeCloseTo(right ? 350 : 300, 0)
+  await expect.poll(width).toBeCloseTo(right ? 350 : 430, 0)
   await handle.press('End')
   await expect.poll(width).toBeCloseTo(Number(await handle.getAttribute('aria-valuemax')), 0)
   await handle.dblclick()

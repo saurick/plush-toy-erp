@@ -118,7 +118,7 @@ export function getProcessInitiationEvidence(payload = {}) {
   const name = formatAdminIdentity(actor, { fallback: '', includeUsername: false })
   const account = actorID ? `账号 #${actorID}` : ''
   const roleKey = normalizeRoleKey(actor?.role_key)
-  const role = roleKey === 'admin' ? '管理员' : getRoleDisplayName(roleKey, roleKey)
+  const role = roleKey === 'admin' ? '管理员' : getRoleDisplayName(roleKey)
   const processID = target?.type === 'process_instance' ? positiveID(target.id) : 0
   return {
     actor: name && account ? `${name}（${account}）` : name || account || '未记录',

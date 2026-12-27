@@ -86,8 +86,7 @@ export function createInformationDensityScenarios({ assert, path, outputDir, cus
         const steps = page.getByRole('tablist', { name: '任务处理步骤' })
         await steps.getByRole('tab', { name: /任务办理/u }).click()
         const openResume = async () => {
-          await page.getByRole('button', { name: '更多', exact: true }).filter({ visible: true }).click()
-          await page.getByRole('menuitem', { name: '解除任务阻塞', exact: true }).click()
+          await page.getByRole('button', { name: '解除任务阻塞', exact: true }).click()
         }
         await openResume()
         const action = page.getByRole('dialog', { name: '解除任务阻塞', exact: true })

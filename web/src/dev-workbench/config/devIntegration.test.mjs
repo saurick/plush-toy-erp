@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import test from 'node:test'
+import { extractMarkdownHeadings } from '../../common/components/markdown/anchors.mjs'
 import { RpcMethod, RpcTransport } from '../../common/consts/rpcMethods.generated.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import {
@@ -8,6 +9,7 @@ import {
   filterIntegrationEntries,
   integrationContractLocation,
   integrationFieldRows,
+  integrationAccessLabel,
   integrationPermissions,
   readIntegrationScenarios,
   readIntegrationEvidence,
@@ -94,37 +96,26 @@ test('integration field tables preserve nullable unions, conditions and escaped 
   assert.deepEqual(readIntegrationCallDetails(source.replaceAll('\\|', '&#124;'), RpcMethod).get('admin.set_disabled').request.fields[0], parsed)
 })
 
-test('integration selection reads the formal guide and links to its chapter', () => {
-  const specification = readFileSync(
-    new URL(`../../../../${INTEGRATION_GUIDE_DOCUMENT}`, import.meta.url),
-    'utf8'
-  )
-  const guide = readIntegrationGuide(specification)
-  assert(specification.includes(guide.source))
-  assert.match(guide.selectionSource, /当前优先保障 ERP 核心业务稳定、可扩展、可维护/u)
-  assert.match(guide.selectionSource, /明确业务需求、对接对象和数据交换规则后再实施，不作为当前完成条件/u)
-  assert.match(guide.selectionSource, /已有实现继续维护/u)
-  for (const status of ['已有实现', '模拟验证', '真实接入']) {
-    assert(guide.selectionSource.includes(`| ${status} |`), `${status} is visible from the formal source`)
+const specification = readFileSync(new URL(`../../../../${INTEGRATION_GUIDE_DOCUMENT}`, import.meta.url), 'utf8')
+
+test('接入清单的六个步骤、依据和核对标准都来自正式规范，链接指向对应原文', () => {
+  const steps = readIntegrationGuide(specification)
+  assert.deepEqual(steps.map(({ key }) => key), ['contract', 'input', 'submit', 'readback', 'evidence', 'docs'])
+  for (const { title, scope, materials, done, target } of steps) {
+    for (const text of [title, scope, materials, done]) assert(specification.includes(text))
+    const source = readFileSync(new URL(`../../../../${target.path}`, import.meta.url), 'utf8')
+    assert(extractMarkdownHeadings(source, [1, 2, 3, 4, 5, 6]).some(({ id, aliases }) =>
+      id === target.headingId || aliases.includes(target.headingId)), title)
   }
-  assert.match(guide.selectionSource, /尚无真实第三方或上下游系统接入/u)
-  assert.match(guide.selectionSource, /不能替代真实联调或验收/u)
-  assert.match(guide.source, /直接调用已有 API/u)
-  assert.match(guide.source, /共用接入代码/u)
-  assert.match(guide.source, /增加小型适配器/u)
-  assert.match(guide.source, /合作方身份、真实联调和验收/u)
-  assert.match(guide.selectionSource, /增加小型适配器/u)
-  assert.doesNotMatch(guide.selectionSource, /适配器负责/u)
-  assert.match(guide.boundarySource, /授权、状态、数量、并发幂等/u)
-  assert.equal(
-    new URLSearchParams(guide.location.search).get('path'),
-    INTEGRATION_GUIDE_DOCUMENT
-  )
-  assert.equal(
-    decodeURIComponent(guide.location.hash),
-    '#接入方式选择--integration-selection'
-  )
-  assert.doesNotMatch(guide.source, /## 命名/u)
+  assert.deepEqual(steps[3].target, { path: 'docs/architecture/README.md', headingId: 'responsibilities-across-business-chains' })
+  assert.deepEqual(steps[4].target, { path: 'server/docs/api.md', headingId: '模拟消费者与接入验证' })
+  assert.match(steps[4].materials, /隔离数据库运行回执/u)
+  const selection = specification.split('### 接入方式选择 / Integration Selection')[1].split('### 接入任务与责任')[0]
+  for (const phrase of ['当前优先保障 ERP 核心业务稳定、可扩展、可维护', '明确业务需求、对接对象和数据交换规则后再实施，不作为当前完成条件',
+    '已有实现继续维护', '| 已有实现 |', '| 模拟验证 |', '| 真实接入 |', '尚无真实第三方或上下游系统接入', '不能替代真实联调或验收',
+    '直接调用已有 API', '共用接入代码', '增加小型适配器', '授权、状态、数量、并发幂等', '合作方身份、真实联调和验收']) {
+    assert(selection.includes(phrase), phrase)
+  }
 })
 
 test('integration keeps every field across grouped tables and excludes explanatory tables', () => {
@@ -146,17 +137,17 @@ test('integration keeps every field across grouped tables and excludes explanato
   assert.doesNotMatch(request.notesSource, /\| `id`/u)
 })
 
-test('integration selection respects Markdown fences and chapter boundaries and marks absent guidance', () => {
-  const heading = '### 接入方式选择 / Integration Selection'
-  const body = '正文\n\n#### 业务含义\n\n保留本节内容\n\n```md\n### 示例标题\n```'
-  const source = [
-    '```md', heading, '围栏示例不能作为指引', '```',
-    heading, '', body, '', '### 其他章节', '其他内容',
-  ].join('\n')
-  assert.equal(readIntegrationGuide(source).source, body)
-  assert.equal(readIntegrationGuide(source.replaceAll('\n', '\r\n')).source, body)
+test('接入清单遵守章节与围栏，缺步骤、重复标识或无效来源不展示残缺清单', () => {
+  const fenced = ['``````md', specification, '``````'].join('\n')
+  const steps = readIntegrationGuide(specification)
+  assert.deepEqual(readIntegrationGuide(specification.replaceAll('\n', '\r\n')), steps)
+  assert.deepEqual(readIntegrationGuide(`${fenced}\n${specification}`), steps)
+  assert.equal(readIntegrationGuide(fenced), null)
   assert.equal(readIntegrationGuide('没有对应章节'), null)
-  assert.equal(readIntegrationGuide(`${heading}\n\n## 其他章节`), null)
+  assert.equal(readIntegrationGuide(specification.replace('check-readback', 'check-submit')), null)
+  assert.equal(readIntegrationGuide(specification.replace('check-readback', 'check-unknown')), null)
+  assert.equal(readIntegrationGuide(specification.replace('#responsibilities-across-business-chains)', ')')), null)
+  assert.equal(readIntegrationGuide(specification.replace('### 接入核对步骤 / Integration Checklist', '### 接入核对步骤 / Integration Checklist\n## 其他章节')), null)
 })
 
 test('integration scenarios derive unique real methods and tests from the formal table', () => {
@@ -442,9 +433,14 @@ test('all registered methods have complete call documentation and preserve produ
   const get = entries.find((entry) => entry.key === 'production_order.get_production_order')
   assert.equal(get.domainLabel, '生产订单')
   assert.deepEqual(get.contract.documentation.request.fields, [{
+    name: 'include_material_review',
+    type: 'boolean | null',
+    required: '可选',
+    description: '解析器 `getOptionalJSONRPCBool`；调用 `getOptionalJSONRPCBool(pm, "include_material_review")`。 依据：`server/internal/service/jsonrpc_production_order.go#jsonrpcDispatcher.getProductionOrder`。',
+  }, {
     name: 'production_order_id',
-type: 'integer',
-required: '必填',
+    type: 'integer',
+    required: '必填',
     description: '正 JSON 安全整数；不接受 id 别名或额外字段。',
   }])
   assert.equal(get.contract.kind, 'detail')
@@ -454,6 +450,37 @@ required: '必填',
   assert.match(curl, /<服务地址>\/rpc\/production_order/u)
   assert.match(curl, /Bearer <访问令牌>/u)
   assert.match(curl, /"production_order_id":1/u)
+})
+
+test('接口的公开范围与分发器一致，权限关联缺失不降低访问条件', () => {
+  const entries = buildIntegrationEntries(RpcMethod, api, RpcInspection)
+  const byKey = new Map(entries.map((entry) => [entry.key, entry]))
+  const guards = readFileSync(new URL('../../../../server/internal/service/jsonrpc_dispatch_guards.go', import.meta.url), 'utf8')
+  const body = guards.split('isPublic(url, method string) bool {')[1].split('\n}')[0]
+  const declared = [...body.matchAll(/url == "(\w+)" && (.+)/gu)].flatMap(([, domain, clause]) =>
+    [...clause.matchAll(/method == "(\w+)"/gu)].map(([, method]) => `${domain}.${method}`))
+  assert.deepEqual(entries.filter((entry) => integrationAccessLabel(entry).startsWith('公开')).map((e) => e.key).sort(), declared.sort())
+  for (const key of ['admin.me', 'admin.change_password', 'admin.list_my_sessions', 'admin.legal_notice_status',
+    'admin.acknowledge_legal_notice', 'auth.report_client_error', 'customer_config.get_effective_session']) {
+    assert.equal(integrationAccessLabel(byKey.get(key)), '登录会话可用', key)
+  }
+  for (const key of ['admin.effective_role_access', 'debug.capabilities', 'workflow.list_workbench_role_tasks', 'workflow.get_workbench']) {
+    assert.equal(integrationAccessLabel(byKey.get(key)), '需岗位授权', key)
+  }
+  assert.equal(integrationAccessLabel(byKey.get('auth.me')), '员工登录会话')
+  assert.equal(integrationAccessLabel(byKey.get('partner.me')), '合作方登录会话')
+  assert.equal(integrationAccessLabel(byKey.get('auth.partner_login')), '公开认证入口')
+  assert.equal(integrationAccessLabel({ domain: 'other', method: 'me' }), '未登记')
+  for (const entry of entries) {
+    assert.match(entry.operationLabel, /^(查询|写入)$/u, entry.key)
+    assert.notEqual(integrationAccessLabel(entry), '未登记', entry.key)
+  }
+  for (const key of ['admin.me', 'sales_order.export_sales_orders', 'customer_config.validate_customer_config']) {
+    assert.equal(byKey.get(key).operationLabel, '查询')
+  }
+  for (const key of ['auth.logout', 'admin.change_password', 'production_wip.prepare_production_outsourcing_order']) {
+    assert.equal(byKey.get(key).operationLabel, '写入')
+  }
 })
 
 test('all current interfaces have independent Chinese names, purposes and exact source entries', () => {
@@ -538,13 +565,10 @@ test('integration access and future examples reuse formal sources without invent
   assert.match(boundary, /没有合作方业务写入、外部小系统或真实第三方联调/u)
   assert.doesNotMatch(boundary, /Swagger/u)
   assert.equal(readIntegrationBoundary('# 缺失'), '')
-  const specification = readFileSync(
-    new URL(`../../../../${INTEGRATION_GUIDE_DOCUMENT}`, import.meta.url), 'utf8'
-  )
   assert.match(specification, /接入关系展示 \/ Integration Relationships/u)
   assert.match(specification, /均未实施/u)
   assert.match(specification, /入站适配器/u)
-  assert.doesNotMatch(readIntegrationGuide(specification).selectionSource, /入站适配器/u)
+  assert.doesNotMatch(JSON.stringify(readIntegrationGuide(specification)), /入站适配器/u)
   assert.equal(parseIntegrationSearch('?detail=response').detail, 'response')
   assert.equal(parseIntegrationSearch('?detail=response&detail=governance').detail, 'request')
   assert.equal(parseIntegrationSearch('?detail=unknown').detail, 'request')

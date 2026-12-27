@@ -3,7 +3,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import nodeAssert from "node:assert/strict";
 import path from "node:path";
-import vm from "node:vm";
+import { readYoyoosunCustomerConfigExample } from "./lib/customer-config-example.mjs";
 import { yoyoosunFieldNumberingConfig } from "../../config/customers/yoyoosun/fieldNumberingConfig.mjs";
 import { yoyoosunImportConfig } from "../../config/customers/yoyoosun/importConfig.mjs";
 import { yoyoosunMenuConfig } from "../../config/customers/yoyoosun/menuConfig.mjs";
@@ -510,16 +510,6 @@ function pickRuntimeCustomerConfig(config) {
   });
 }
 
-function readYoyoosunCustomerConfigExample() {
-  const examplePath = "config/customers/yoyoosun/customer-config.example.js";
-  const source = readFileSync(repoPath(examplePath), "utf8");
-  const sandbox = { window: {} };
-  vm.runInNewContext(source, sandbox, {
-    filename: repoPath(examplePath),
-  });
-  return sandbox.window.__PLUSH_ERP_CUSTOMER_CONFIG__;
-}
-
 function validateYoyoosunRuntimeInjectionExample() {
   const exampleConfig = readYoyoosunCustomerConfigExample();
   assert(
@@ -585,6 +575,10 @@ function validateCustomerConfigReleaseOverlay() {
     "**/.env",
     "**/.env.*",
     "**/.npmrc.local",
+    "**/.yarnrc.local.yml",
+    "config/dev-ports.local.env",
+    "server/configs/**/config.local.yaml",
+    "server/configs/**/database-roles.local.json",
   ]) {
     assert(
       dockerignoreEntries.has(privateBuildContextPath),

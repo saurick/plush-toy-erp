@@ -137,7 +137,6 @@ func (x *Server) GetHttp() *Server_HTTP {
 type Data struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Postgres      *Data_Postgres         `protobuf:"bytes,1,opt,name=postgres,proto3" json:"postgres,omitempty"`
-	Etcd          *Data_Etcd             `protobuf:"bytes,2,opt,name=etcd,proto3" json:"etcd,omitempty"`
 	Auth          *Data_Auth             `protobuf:"bytes,3,opt,name=auth,proto3" json:"auth,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -176,13 +175,6 @@ func (*Data) Descriptor() ([]byte, []int) {
 func (x *Data) GetPostgres() *Data_Postgres {
 	if x != nil {
 		return x.Postgres
-	}
-	return nil
-}
-
-func (x *Data) GetEtcd() *Data_Etcd {
-	if x != nil {
-		return x.Etcd
 	}
 	return nil
 }
@@ -434,50 +426,6 @@ func (x *Data_Postgres) GetStartupTimeout() *durationpb.Duration {
 	return nil
 }
 
-type Data_Etcd struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Hosts         []string               `protobuf:"bytes,1,rep,name=hosts,proto3" json:"hosts,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Data_Etcd) Reset() {
-	*x = Data_Etcd{}
-	mi := &file_conf_conf_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Data_Etcd) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Data_Etcd) ProtoMessage() {}
-
-func (x *Data_Etcd) ProtoReflect() protoreflect.Message {
-	mi := &file_conf_conf_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Data_Etcd.ProtoReflect.Descriptor instead.
-func (*Data_Etcd) Descriptor() ([]byte, []int) {
-	return file_conf_conf_proto_rawDescGZIP(), []int{2, 1}
-}
-
-func (x *Data_Etcd) GetHosts() []string {
-	if x != nil {
-		return x.Hosts
-	}
-	return nil
-}
-
 type Data_Auth struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	JwtSecret        string                 `protobuf:"bytes,1,opt,name=jwtSecret,proto3" json:"jwtSecret,omitempty"`
@@ -490,7 +438,7 @@ type Data_Auth struct {
 
 func (x *Data_Auth) Reset() {
 	*x = Data_Auth{}
-	mi := &file_conf_conf_proto_msgTypes[8]
+	mi := &file_conf_conf_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -502,7 +450,7 @@ func (x *Data_Auth) String() string {
 func (*Data_Auth) ProtoMessage() {}
 
 func (x *Data_Auth) ProtoReflect() protoreflect.Message {
-	mi := &file_conf_conf_proto_msgTypes[8]
+	mi := &file_conf_conf_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -515,7 +463,7 @@ func (x *Data_Auth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Data_Auth.ProtoReflect.Descriptor instead.
 func (*Data_Auth) Descriptor() ([]byte, []int) {
-	return file_conf_conf_proto_rawDescGZIP(), []int{2, 2}
+	return file_conf_conf_proto_rawDescGZIP(), []int{2, 1}
 }
 
 func (x *Data_Auth) GetJwtSecret() string {
@@ -556,7 +504,7 @@ type Data_Auth_Admin struct {
 
 func (x *Data_Auth_Admin) Reset() {
 	*x = Data_Auth_Admin{}
-	mi := &file_conf_conf_proto_msgTypes[9]
+	mi := &file_conf_conf_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -568,7 +516,7 @@ func (x *Data_Auth_Admin) String() string {
 func (*Data_Auth_Admin) ProtoMessage() {}
 
 func (x *Data_Auth_Admin) ProtoReflect() protoreflect.Message {
-	mi := &file_conf_conf_proto_msgTypes[9]
+	mi := &file_conf_conf_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -581,7 +529,7 @@ func (x *Data_Auth_Admin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Data_Auth_Admin.ProtoReflect.Descriptor instead.
 func (*Data_Auth_Admin) Descriptor() ([]byte, []int) {
-	return file_conf_conf_proto_rawDescGZIP(), []int{2, 2, 0}
+	return file_conf_conf_proto_rawDescGZIP(), []int{2, 1, 0}
 }
 
 func (x *Data_Auth_Admin) GetUsername() string {
@@ -607,7 +555,7 @@ type Data_Auth_SMS struct {
 
 func (x *Data_Auth_SMS) Reset() {
 	*x = Data_Auth_SMS{}
-	mi := &file_conf_conf_proto_msgTypes[10]
+	mi := &file_conf_conf_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -619,7 +567,7 @@ func (x *Data_Auth_SMS) String() string {
 func (*Data_Auth_SMS) ProtoMessage() {}
 
 func (x *Data_Auth_SMS) ProtoReflect() protoreflect.Message {
-	mi := &file_conf_conf_proto_msgTypes[10]
+	mi := &file_conf_conf_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -632,7 +580,7 @@ func (x *Data_Auth_SMS) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Data_Auth_SMS.ProtoReflect.Descriptor instead.
 func (*Data_Auth_SMS) Descriptor() ([]byte, []int) {
-	return file_conf_conf_proto_rawDescGZIP(), []int{2, 2, 1}
+	return file_conf_conf_proto_rawDescGZIP(), []int{2, 1, 1}
 }
 
 func (x *Data_Auth_SMS) GetMode() string {
@@ -653,7 +601,7 @@ type Trace_Jaeger struct {
 
 func (x *Trace_Jaeger) Reset() {
 	*x = Trace_Jaeger{}
-	mi := &file_conf_conf_proto_msgTypes[11]
+	mi := &file_conf_conf_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -665,7 +613,7 @@ func (x *Trace_Jaeger) String() string {
 func (*Trace_Jaeger) ProtoMessage() {}
 
 func (x *Trace_Jaeger) ProtoReflect() protoreflect.Message {
-	mi := &file_conf_conf_proto_msgTypes[11]
+	mi := &file_conf_conf_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -718,10 +666,9 @@ const file_conf_conf_proto_rawDesc = "" +
 	"\x04HTTP\x12\x18\n" +
 	"\anetwork\x18\x01 \x01(\tR\anetwork\x12\x12\n" +
 	"\x04addr\x18\x02 \x01(\tR\x04addr\x123\n" +
-	"\atimeout\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\atimeoutJ\x04\b\x02\x10\x03\"\x90\x06\n" +
+	"\atimeout\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\atimeoutJ\x04\b\x02\x10\x03\"\xd3\x05\n" +
 	"\x04Data\x125\n" +
 	"\bpostgres\x18\x01 \x01(\v2\x19.kratos.api.Data.PostgresR\bpostgres\x12)\n" +
-	"\x04etcd\x18\x02 \x01(\v2\x15.kratos.api.Data.EtcdR\x04etcd\x12)\n" +
 	"\x04auth\x18\x03 \x01(\v2\x15.kratos.api.Data.AuthR\x04auth\x1a\xc7\x02\n" +
 	"\bPostgres\x12\x10\n" +
 	"\x03dsn\x18\x01 \x01(\tR\x03dsn\x12\x14\n" +
@@ -730,9 +677,7 @@ const file_conf_conf_proto_rawDesc = "" +
 	"\fmaxIdleConns\x18\x04 \x01(\x05R\fmaxIdleConns\x12C\n" +
 	"\x0fconnMaxLifetime\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\x0fconnMaxLifetime\x12C\n" +
 	"\x0fconnMaxIdleTime\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\x0fconnMaxIdleTime\x12A\n" +
-	"\x0estartupTimeout\x18\a \x01(\v2\x19.google.protobuf.DurationR\x0estartupTimeout\x1a\x1c\n" +
-	"\x04Etcd\x12\x14\n" +
-	"\x05hosts\x18\x01 \x03(\tR\x05hosts\x1a\x8c\x02\n" +
+	"\x0estartupTimeout\x18\a \x01(\v2\x19.google.protobuf.DurationR\x0estartupTimeout\x1a\x8c\x02\n" +
 	"\x04Auth\x12\x1c\n" +
 	"\tjwtSecret\x18\x01 \x01(\tR\tjwtSecret\x12*\n" +
 	"\x10jwtExpireSeconds\x18\x02 \x01(\x05R\x10jwtExpireSeconds\x121\n" +
@@ -742,7 +687,7 @@ const file_conf_conf_proto_rawDesc = "" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x1a\x19\n" +
 	"\x03SMS\x12\x12\n" +
-	"\x04mode\x18\x01 \x01(\tR\x04modeJ\x04\b\x04\x10\x05\"\x93\x01\n" +
+	"\x04mode\x18\x01 \x01(\tR\x04modeJ\x04\b\x02\x10\x03J\x04\b\x04\x10\x05R\x04etcd\"\x93\x01\n" +
 	"\x05Trace\x120\n" +
 	"\x06jaeger\x18\x01 \x01(\v2\x18.kratos.api.Trace.JaegerR\x06jaeger\x1aX\n" +
 	"\x06Jaeger\x12\x1c\n" +
@@ -764,7 +709,7 @@ func file_conf_conf_proto_rawDescGZIP() []byte {
 	return file_conf_conf_proto_rawDescData
 }
 
-var file_conf_conf_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_conf_conf_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_conf_conf_proto_goTypes = []any{
 	(*Bootstrap)(nil),           // 0: kratos.api.Bootstrap
 	(*Server)(nil),              // 1: kratos.api.Server
@@ -773,12 +718,11 @@ var file_conf_conf_proto_goTypes = []any{
 	(*Log)(nil),                 // 4: kratos.api.Log
 	(*Server_HTTP)(nil),         // 5: kratos.api.Server.HTTP
 	(*Data_Postgres)(nil),       // 6: kratos.api.Data.Postgres
-	(*Data_Etcd)(nil),           // 7: kratos.api.Data.Etcd
-	(*Data_Auth)(nil),           // 8: kratos.api.Data.Auth
-	(*Data_Auth_Admin)(nil),     // 9: kratos.api.Data.Auth.Admin
-	(*Data_Auth_SMS)(nil),       // 10: kratos.api.Data.Auth.SMS
-	(*Trace_Jaeger)(nil),        // 11: kratos.api.Trace.Jaeger
-	(*durationpb.Duration)(nil), // 12: google.protobuf.Duration
+	(*Data_Auth)(nil),           // 7: kratos.api.Data.Auth
+	(*Data_Auth_Admin)(nil),     // 8: kratos.api.Data.Auth.Admin
+	(*Data_Auth_SMS)(nil),       // 9: kratos.api.Data.Auth.SMS
+	(*Trace_Jaeger)(nil),        // 10: kratos.api.Trace.Jaeger
+	(*durationpb.Duration)(nil), // 11: google.protobuf.Duration
 }
 var file_conf_conf_proto_depIdxs = []int32{
 	1,  // 0: kratos.api.Bootstrap.server:type_name -> kratos.api.Server
@@ -787,20 +731,19 @@ var file_conf_conf_proto_depIdxs = []int32{
 	4,  // 3: kratos.api.Bootstrap.log:type_name -> kratos.api.Log
 	5,  // 4: kratos.api.Server.http:type_name -> kratos.api.Server.HTTP
 	6,  // 5: kratos.api.Data.postgres:type_name -> kratos.api.Data.Postgres
-	7,  // 6: kratos.api.Data.etcd:type_name -> kratos.api.Data.Etcd
-	8,  // 7: kratos.api.Data.auth:type_name -> kratos.api.Data.Auth
-	11, // 8: kratos.api.Trace.jaeger:type_name -> kratos.api.Trace.Jaeger
-	12, // 9: kratos.api.Server.HTTP.timeout:type_name -> google.protobuf.Duration
-	12, // 10: kratos.api.Data.Postgres.connMaxLifetime:type_name -> google.protobuf.Duration
-	12, // 11: kratos.api.Data.Postgres.connMaxIdleTime:type_name -> google.protobuf.Duration
-	12, // 12: kratos.api.Data.Postgres.startupTimeout:type_name -> google.protobuf.Duration
-	9,  // 13: kratos.api.Data.Auth.admin:type_name -> kratos.api.Data.Auth.Admin
-	10, // 14: kratos.api.Data.Auth.sms:type_name -> kratos.api.Data.Auth.SMS
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	7,  // 6: kratos.api.Data.auth:type_name -> kratos.api.Data.Auth
+	10, // 7: kratos.api.Trace.jaeger:type_name -> kratos.api.Trace.Jaeger
+	11, // 8: kratos.api.Server.HTTP.timeout:type_name -> google.protobuf.Duration
+	11, // 9: kratos.api.Data.Postgres.connMaxLifetime:type_name -> google.protobuf.Duration
+	11, // 10: kratos.api.Data.Postgres.connMaxIdleTime:type_name -> google.protobuf.Duration
+	11, // 11: kratos.api.Data.Postgres.startupTimeout:type_name -> google.protobuf.Duration
+	8,  // 12: kratos.api.Data.Auth.admin:type_name -> kratos.api.Data.Auth.Admin
+	9,  // 13: kratos.api.Data.Auth.sms:type_name -> kratos.api.Data.Auth.SMS
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_conf_conf_proto_init() }
@@ -814,7 +757,7 @@ func file_conf_conf_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conf_conf_proto_rawDesc), len(file_conf_conf_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

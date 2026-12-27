@@ -33,7 +33,7 @@ export const PRODUCT_CHANGE_AREAS = Object.freeze({
 export const PRODUCT_CHANGE_TYPES = Object.freeze({
   rule: '规则变更',
   request: '新需求',
-  defect: '缺陷',
+  defect: '缺陷修复',
   usability: '易用性',
 })
 
@@ -144,6 +144,16 @@ const localDate = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-
 
 export function productChangeLocalDate(value = new Date()) {
   return localDate.format(new Date(value))
+}
+
+export function productChangeDistribution(rows, field, labels, selected) {
+  const counts = new Map()
+  for (const row of rows) counts.set(row[field], (counts.get(row[field]) || 0) + 1)
+  return Object.entries(labels).flatMap(([value, label]) => {
+    const count = counts.get(value) || 0
+    if (!count && selected !== value) return []
+    return [{ value, label, count, percent: rows.length ? count * 100 / rows.length : 0 }]
+  })
 }
 
 export function filterProductChangeRecords(records, { query = '', area, type, status, updatedFrom, updatedTo } = {}) {

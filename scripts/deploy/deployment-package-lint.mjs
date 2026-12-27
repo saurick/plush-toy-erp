@@ -14,6 +14,7 @@ const DEFAULT_CUSTOMER = "yoyoosun";
 
 const CANONICAL_COMPOSE = "server/deploy/compose/prod/compose.yml";
 const SHARED_SCRIPTS = [
+  "production-preflight.sh",
   "collect-evidence.sh",
   "collect-evidence.mjs",
   "run-smoke.sh",
@@ -59,29 +60,11 @@ const REQUIRED_FILES = [
   "scripts/verify-env.sh",
 ];
 
-const REQUIRED_ENV_KEYS = [
-  "PROJECT_SLUG",
-  "APP_IMAGE",
-  "WEB_IMAGE",
-  "TZ",
-  "POSTGRES_DSN",
-  "POSTGRES_PASSWORD",
-  "POSTGRES_DB",
-  "POSTGRES_USER",
-  "POSTGRES_DATA_DIR",
-  "MIGRATION_LOCK_FILE",
-  "TRACE_ENDPOINT",
-  "WEB_API_ORIGIN",
-  "APP_JWT_SECRET",
-  "APP_ADMIN_USERNAME",
-  "ERP_DEBUG_ENV",
-  "ERP_DEBUG_SEED_ENABLED",
-  "ERP_DEBUG_CLEANUP_ENABLED",
-  "ERP_DEBUG_BUSINESS_CLEAR_ENABLED",
-  "ERP_DEBUG_CLEANUP_SCOPE",
-];
+const ENV_CONTRACT = "scripts/deploy/production-env-contract.json";
+const COMMON_ENV_EXAMPLE = "server/deploy/compose/prod/.env.example";
 
 const FORBIDDEN_PATH_PATTERNS = [
+  /\.env$/iu,
   /(^|\/)\.env($|[./_-])/,
   /\.env\.(production|prod|customer|customer-trial|local)$/i,
   /\.(pem|key|p12|pfx|sql|dump|bak|backup|tar|tgz|gz|zip)$/i,
@@ -136,7 +119,7 @@ function walkFiles(rootDir) {
       const absolute = path.join(current, entry.name);
       if (entry.isDirectory()) {
         visit(absolute);
-      } else if (entry.isFile()) {
+      } else {
         results.push(absolute);
       }
     }
@@ -154,6 +137,7 @@ export function findForbiddenFiles(packageDir) {
   return walkFiles(packageDir)
     .map((file) => normalizeRelative(packageDir, file))
     .filter((relativePath) => {
+      if (!fs.lstatSync(path.join(packageDir, relativePath)).isFile()) return true;
       if (relativePath === "env/.env.example") {
         return false;
       }
@@ -256,39 +240,87 @@ function hasCredentialedUrl(value) {
   return /^[a-z][a-z0-9+.-]*:\/\/[^/?#\s]+@/i.test(String(value ?? "").trim());
 }
 
-function validateEnvExample(packageDir, errors) {
-  const envPath = path.join(packageDir, "env/.env.example");
-  if (!fs.existsSync(envPath)) {
+function validateEnvExamples(repoRoot, packageDir, errors) {
+  const contractPath = path.join(repoRoot, ENV_CONTRACT);
+  if (!fs.lstatSync(contractPath, { throwIfNoEntry: false })?.isFile()) {
+    errors.push("Missing shared deployment source: " + ENV_CONTRACT);
     return;
   }
-  const content = readText(envPath);
-  for (const key of REQUIRED_ENV_KEYS) {
+  let contract;
+  try {
+    contract = JSON.parse(readText(contractPath));
+  } catch {
+    errors.push("Invalid production environment contract");
+    return;
+  }
+  const groups = [contract?.required, contract?.managed, contract?.provider];
+  if (groups.some((keys) => !Array.isArray(keys) || !keys.length) ||
+      groups.flat().some((key) => typeof key !== "string" || !/^[A-Z][A-Z0-9_]*$/u.test(key)) ||
+      new Set(groups.flat()).size !== groups.flat().length) {
+    errors.push("Invalid production environment contract");
+    return;
+  }
+  for (const [label, file] of [
+    [COMMON_ENV_EXAMPLE, path.join(repoRoot, COMMON_ENV_EXAMPLE)],
+    ["env/.env.example", path.join(packageDir, "env/.env.example")],
+  ]) {
+    if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
+      errors.push("Missing environment example: " + label);
+      continue;
+    }
+    const values = new Map();
+    for (const line of readText(file).split(/\r?\n/u)) {
+      if (/^\s*(?:#|$)/u.test(line)) continue;
+      const pair = /^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=(.*)$/u.exec(line);
+      if (!pair) {
+        errors.push(label + " invalid assignment");
+        continue;
+      }
+      const [, key, value] = pair;
+      if (values.has(key)) errors.push(label + " duplicate " + key);
+      const normalized = value.trim().replace(/^["']|["']$/gu, "");
+      if (key === "ATTACHMENT_STORAGE_MODE" &&
+          !/^ATTACHMENT_STORAGE_MODE=(managed|external)$/u.test(line)) {
+        errors.push(label + " invalid ATTACHMENT_STORAGE_MODE");
+      }
+      if (/(?:PASSWORD|SECRET|ACCESS_KEY_ID|SECRET_ACCESS_KEY)$/u.test(key) && normalized) {
+        assert(
+          /^(?:change-this|replace-|<[^>]+>$|example\.)/iu.test(normalized),
+          label + " must use a placeholder for " + key,
+          errors,
+        );
+      }
+      if (key === "POSTGRES_DSN") {
+        assert(
+          /^postgres(?:ql)?:\/\/[^:@]+:(?:change-this|replace-|<)[^@]*@/iu.test(normalized),
+          label + " must use a placeholder for POSTGRES_DSN",
+          errors,
+        );
+      }
+      values.set(key, normalized);
+    }
+    const storage = values.get("ATTACHMENT_STORAGE_MODE");
+    const sms = values.get("APP_AUTH_SMS_MODE")?.toLowerCase();
+    assert(values.has("ATTACHMENT_STORAGE_MODE"), label + " missing ATTACHMENT_STORAGE_MODE", errors);
+    const profiles = values.get("COMPOSE_PROFILES") || "";
     assert(
-      new RegExp(`^${key}=`, "m").test(content),
-      `env/.env.example missing ${key}`,
+      profiles === (storage === "managed" ? "attachment-local" : ""),
+      label + " inconsistent COMPOSE_PROFILES",
       errors,
     );
+    assert(["disabled", "provider"].includes(sms), label + " invalid APP_AUTH_SMS_MODE", errors);
+    for (const key of [
+      ...contract.required,
+      ...(storage === "managed" ? contract.managed : []),
+      ...(sms === "provider" ? contract.provider : []),
+    ]) {
+      assert(values.has(key), label + " missing " + key, errors);
+    }
+    assert(values.get("ERP_DEBUG_ENV") === "prod", label + " must set ERP_DEBUG_ENV=prod", errors);
+    for (const key of ["ERP_DEBUG_SEED_ENABLED", "ERP_DEBUG_CLEANUP_ENABLED", "ERP_DEBUG_BUSINESS_CLEAR_ENABLED"]) {
+      assert(values.get(key) === "false", label + " must disable " + key, errors);
+    }
   }
-  assert(
-    /ERP_DEBUG_ENV=prod/m.test(content),
-    "env/.env.example must set ERP_DEBUG_ENV=prod",
-    errors,
-  );
-  assert(
-    /ERP_DEBUG_SEED_ENABLED=false/m.test(content),
-    "env/.env.example must disable ERP_DEBUG_SEED_ENABLED",
-    errors,
-  );
-  assert(
-    /ERP_DEBUG_CLEANUP_ENABLED=false/m.test(content),
-    "env/.env.example must disable ERP_DEBUG_CLEANUP_ENABLED",
-    errors,
-  );
-  assert(
-    /ERP_DEBUG_BUSINESS_CLEAR_ENABLED=false/m.test(content),
-    "env/.env.example must disable ERP_DEBUG_BUSINESS_CLEAR_ENABLED",
-    errors,
-  );
 }
 
 function validateDeploymentBoundary(repoRoot, packageDir, errors) {
@@ -844,6 +876,16 @@ function validateSmokeReportExample(packageDir, errors) {
   );
 }
 
+function rejectInvalidPackage(errors) {
+  if (errors.length > 0) {
+    const error = new Error(
+      `deployment package lint failed:\n- ${errors.join("\n- ")}`,
+    );
+    error.errors = errors;
+    throw error;
+  }
+}
+
 export function validateDeploymentPackage({
   repoRoot = process.cwd(),
   customer = DEFAULT_CUSTOMER,
@@ -869,7 +911,9 @@ export function validateDeploymentPackage({
     errors.push(`Forbidden file in deployments/${customer}: ${relativePath}`);
   }
 
-  validateEnvExample(packageDir, errors);
+  // Never parse or scan the contents of private files or symbolic links.
+  rejectInvalidPackage(errors);
+  validateEnvExamples(repoRoot, packageDir, errors);
   validateDeploymentBoundary(repoRoot, packageDir, errors);
   const canonicalServices = validateCompose(repoRoot, errors);
   validateCustomerCompose(packageDir, canonicalServices, errors);
@@ -883,13 +927,7 @@ export function validateDeploymentPackage({
   validateRollbackForwardFixPlanTemplate(packageDir, errors);
   validateSmokeReportExample(packageDir, errors);
 
-  if (errors.length > 0) {
-    const error = new Error(
-      `deployment package lint failed:\n- ${errors.join("\n- ")}`,
-    );
-    error.errors = errors;
-    throw error;
-  }
+  rejectInvalidPackage(errors);
 
   return {
     customer,

@@ -71,9 +71,9 @@ function Status({ text }) {
   )
 }
 
-function Matrix({ headings, rows, onRow }) {
+function Matrix({ label, headings, rows, onRow }) {
   return (
-    <table className="erp-infra-table" data-table-lines="appearance">
+    <table aria-label={label} className="erp-infra-table" data-table-lines="appearance">
       <thead>
         <tr>
           {headings.map((item) => (
@@ -148,6 +148,7 @@ function TopologyPanel({ model, update, params }) {
                 description="假设其他依赖正常，厂内解析与登录服务独立可用。"
               />
               <Matrix
+                label="故障影响对照表"
                 headings={['场景', ...impactLabels]}
                 onRow={(value) => ({
                   ...recordRowAction(() => selectScenario(value), { title: '查看故障影响', popup: false }),
@@ -182,6 +183,7 @@ function TopologyPanel({ model, update, params }) {
         {table ? (
           <>
             <Matrix
+              label="网络与存储路径"
               headings={['来源', '条件或动作', '去向']}
               onRow={(key) => recordRowAction(() => setPathKey(key))}
               rows={edges.map(({ from, to, label }) => ({
@@ -262,6 +264,7 @@ function SecurityPanel({ params, update }) {
       </div>
       <WorkbenchSection flat title="访问权限矩阵" description="建议策略 · 不代表当前环境已启用">
         <Matrix
+          label="访问权限矩阵"
           headings={['访问主体', 'ERP 入口', '管理入口', '准入条件']}
           rows={policies.map(([name, erp, admin, rule]) => ({
             key: name,
@@ -293,6 +296,7 @@ function RecoveryPanel({ params, update }) {
       }
     >
       <Matrix
+        label="恢复模拟核对结果"
         headings={['核对对象', '检查依据', '模拟结果']}
         rows={[
           {

@@ -158,4 +158,4 @@ function RuntimeView({
   )
 }
 
-export { RuntimeView }
+export { RuntimeView, ProcessDefinitionCard }

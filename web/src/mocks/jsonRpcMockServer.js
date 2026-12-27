@@ -367,7 +367,12 @@ const mockMenus = [
   },
 ]
 
+const mockLoginSessions = [
+  { current: true, client_label: 'iPhone · Safari', issued_at: Math.floor(Date.now() / 1000) },
+  { current: false, client_label: 'Mac · Chrome', issued_at: Math.floor(Date.now() / 1000) - 3600 },
+]
 const mockSuperAdminProfile = {
+  last_login_at: mockLoginSessions[0].issued_at,
   id: 1,
   user_id: 1,
   username: 'mock-admin',
@@ -1202,6 +1207,10 @@ export function setupJsonRpcMockServer() {
           result: makeBizResult(mockSuperAdminProfile),
           error: '',
         }
+      } else if (method === 'list_my_sessions') {
+        responseBody = { jsonrpc: '2.0', id, result: makeBizResult({ sessions: mockLoginSessions }), error: '' }
+      } else if (method === 'revoke_other_sessions') {
+        responseBody = { jsonrpc: '2.0', id, result: makeBizResult({ revoked_session_count: mockLoginSessions.splice(1).length }), error: '' }
       } else if (method === 'set_erp_appearance') {
         mockSuperAdminProfile.erp_preferences.appearance =
           normalizeERPAccountAppearance({

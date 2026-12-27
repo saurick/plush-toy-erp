@@ -1,6 +1,5 @@
 import { statusTagColor } from './businessStatusTone.mjs'
 import { ShipmentFinanceReleaseStatus } from '../../common/consts/statuses.generated.mjs'
-import { trackingURL } from './workflowTracking.mjs'
 
 const APPROVAL_STATES = Object.freeze({
   [ShipmentFinanceReleaseStatus.PENDING]: { label: '待放行', color: statusTagColor('release', ShipmentFinanceReleaseStatus.PENDING) },
@@ -13,11 +12,12 @@ export function shipmentApprovalState(shipment = {}) {
   return APPROVAL_STATES[shipment?.finance_release_status] || { label: '待核对', color: 'default' }
 }
 
-export function shipmentApprovalPath(shipment) {
-  if (!Number.isSafeInteger(shipment?.id) || shipment.id <= 0) return ''
-  const processID = shipment.finance_release_process_instance_id
-  const ref = Number.isSafeInteger(processID) && processID > 0
-    ? { kind: 'process', id: processID }
-    : null
-  return trackingURL(ref, { type: 'shipment', id: shipment.id })
+export function shipmentApprovalSource(shipment) {
+  const processID = shipment?.finance_release_process_instance_id
+  return {
+    sourceType: 'shipment',
+    sourceID: Number.isSafeInteger(shipment?.id) && shipment.id > 0 ? shipment.id : null,
+    sourceNo: shipment?.shipment_no,
+    processID: Number.isSafeInteger(processID) && processID > 0 ? processID : null,
+  }
 }

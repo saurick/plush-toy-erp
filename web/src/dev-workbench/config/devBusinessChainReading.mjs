@@ -71,6 +71,18 @@ export function businessChainHandoffs(catalog, chainKey) {
   return catalog.businessChainOverview.relations.filter((edge) => edge.fromChainKey === chainKey || edge.toChainKey === chainKey)
 }
 
+export function businessHandoffLegend(chainKey, edges, label) {
+  return {
+    scope: chainKey,
+    labels: { main: '业务交接', reference: '横切影响' },
+    nodes: [...new Set(edges.flatMap((edge) => [edge.fromChainKey, edge.toChainKey]))]
+      .map((key) => ({ key, label: label(key) })),
+    edges: edges.map((edge) => ({
+      key: edge.key, from: edge.fromChainKey, to: edge.toChainKey, kind: handoffWireKinds[edge.kind], label: edge.label,
+    })),
+  }
+}
+
 export function businessChainHandoffPeer({ fromChainKey, toChainKey }, chainKey) {
   if (fromChainKey === chainKey) return toChainKey
   if (toChainKey === chainKey) return fromChainKey
@@ -393,7 +405,7 @@ export function businessChainReadingFit(graph, library, { baseLayers, allLayers,
   // A mostly straight, continuous lane layout already separates the main and
   // return paths. Keep it when folding other layers for a smaller viewport.
   const straightLanes = layout === 'lanes' && routes.length > 0 &&
-    routes.every((route) => !route.continuation && !route.paintD) &&
+    routes.every((route) => !route.continuation) &&
     routes.reduce((sum, route) => sum + route.segments.length - 1, 0) <= routes.length / 4
   if (scale >= MIN_READABLE_BUSINESS_CHAIN_SCALE || !baseLayers || allLayers.every((layer) => baseLayers.includes(layer))) return { scale, focus: false, straightLanes }
   const primary = project(baseLayers)

@@ -503,6 +503,13 @@ func TestProductionOrderJSONRPCWIPReadCanReadButCannotMaintainPlan(t *testing.T)
 	if detail.Code != errcode.OK.Code {
 		t.Fatalf("WIP reader detail=%#v", detail)
 	}
+	if _, ok := detail.Data.AsMap()["material_review"]; ok {
+		t.Fatal("normal order returned restricted review")
+	}
+	_, review, _ := d.handleProductionOrder(ctx, "get_production_order", "wip-review", mustJSONRPCStruct(t, map[string]any{"production_order_id": float64(orderID), "include_material_review": true}))
+	if review.Code != errcode.PermissionDenied.Code {
+		t.Fatalf("review without finance permission: %v", review)
+	}
 	_, options, _ := d.handleProductionOrder(ctx, "list_production_order_reference_options", "wip-options", mustJSONRPCStruct(t, map[string]any{
 		"reference_type": biz.ProductionOrderReferenceProduct,
 		"limit":          float64(20),

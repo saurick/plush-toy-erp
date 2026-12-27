@@ -31,9 +31,9 @@ endif
 
 BUILD_TIME ?= $(shell date +"%Y%m%dT%H%M%S")
 IMAGE_TAG  := $(BUILD_TIME)-$(GIT_SHA_SHORT)
-# 镜像仓库地址先留空，export DOCKER_HOST=xxx，xxx为镜像仓库地址，后再执行 make build_server 即可
-DOCKER_HOST ?=
-IMAGE_NAME = $(if $(DOCKER_HOST),$(DOCKER_HOST)/plush-toy-erp-server,$(NULL)plush-toy-erp-server)
+# Docker daemon 由 Docker CLI 选择，镜像仓库前缀独立指定。
+IMAGE_REGISTRY ?=
+IMAGE_NAME = $(if $(IMAGE_REGISTRY),$(IMAGE_REGISTRY)/)plush-toy-erp-server
 
 ifeq ($(GOHOSTOS), windows)
 	Git_Bash=$(subst \,/,$(subst cmd\,bin\bash.exe,$(dir $(shell where git))))
@@ -97,11 +97,17 @@ build_linux:
 	mkdir -p bin/ && GOOS=linux GOARCH=amd64 go build -ldflags "-X main.Version=$(VERSION)" -o ./bin/ ./...
 
 .PHONY: generate
-# generate
+# 只按当前模块依赖生成。整理或调整依赖需要单独执行。
 generate:
-	go mod tidy
-	go get github.com/google/wire/cmd/wire@latest
 	go generate ./...
+
+.PHONY: deps_tidy wire_upgrade
+deps_tidy:
+	go mod tidy
+
+wire_upgrade:
+	@printf '%s\n' "$$WIRE_VERSION" | grep -Eq '^v[0-9]+[.][0-9]+[.][0-9]+$$' || { echo "请用 WIRE_VERSION=v主.次.修订 指定 Wire 版本"; exit 1; }
+	go get "github.com/google/wire/cmd/wire@$$WIRE_VERSION"
 
 .PHONY: validate
 # generate validate proto
@@ -115,9 +121,9 @@ validate:
 .PHONY: all
 # generate all
 all:
-	make api;
-	make config;
-	make generate;
+	$(MAKE) api
+	$(MAKE) config
+	$(MAKE) generate
 
 .PHONY: atlas_check ent_migrate
 atlas_check:
@@ -152,13 +158,7 @@ MIGRATE_MAINTENANCE_CONFIRM_FROM_COMMAND_ENV := $(MIGRATE_MAINTENANCE_CONFIRM)
 MIGRATE_OPERATION_ID_FROM_COMMAND_ENV := $(MIGRATE_OPERATION_ID)
 MIGRATE_OPERATION_CONFIRM_FROM_COMMAND_ENV := $(MIGRATE_OPERATION_CONFIRM)
 
-ENV_FILE := .env
-
-ifneq ("$(wildcard $(ENV_FILE))","")
-  include $(ENV_FILE)
-  export
-endif	
-
+# server/.env 由使用它的命令按白名单读取。数据库目标和迁移确认只取显式输入。
 .PHONY: migrate_check migrate migrate_prepare migrate_execute migrate_status migrate_audit migrate_plan migrate_apply
 # 检查当前工作区的迁移链路合同；不要求提交，不连接目标库。
 migrate_check:
@@ -227,17 +227,13 @@ print_db_url:
 	@go run ./cmd/dburl -conf ./configs/dev/config.yaml -safe-target && echo
 
 .PHONY: seed_role_demo_admins
-# 生成开发/验收角色演示账号；无输入默认仅限登记的 106 本地开发库族和十个 demo 角色。
+# 仅给账号命令传入对应凭据，目标检查和实际写入由 Go 命令负责。
 seed_role_demo_admins:
-	go run ./cmd/seed-role-demo-admins -conf ./configs/dev/config.yaml
+	@node ../scripts/local-admin-command.mjs seed-role-demo-admins
 
 .PHONY: reset_local_admin_password
-# 只修复登记开发库中的稳定管理员；显式 APP_ADMIN_* 会覆盖本地默认值。
 reset_local_admin_password:
-	@username="$${APP_ADMIN_USERNAME:-admin}"; \
-	go run ./cmd/reset-local-admin-password \
-		-conf ./configs/dev/config.yaml \
-		-confirm "RESET_LOCAL_ADMIN_PASSWORD:$$username"
+	@node ../scripts/local-admin-command.mjs reset-local-admin-password
 
 .PHONY: migrate_set
 # 通用 revision 标记入口已封闭；异常修复必须走带备份、指纹和读回证据的专项 runbook。
@@ -339,22 +335,9 @@ purchase_return_pg_test:
 purchase_return_pg_dropdb:
 	@PURCHASE_RETURN_PG_DB_URL="$(PURCHASE_RETURN_PG_DB_URL)" bash ../scripts/purchase-return-pg.sh dropdb
 
-# show help
+.PHONY: help
 help:
-	@echo ''
-	@echo 'Usage:'
-	@echo ' make [target]'
-	@echo ''
-	@echo 'Targets:'
-	@awk '/^[a-zA-Z\-\_0-9]+:/ { \
-	helpMessage = match(lastLine, /^# (.*)/); \
-		if (helpMessage) { \
-			helpCommand = substr($$1, 0, index($$1, ":")); \
-			helpMessage = substr(lastLine, RSTART + 2, RLENGTH); \
-			printf "\033[36m%-22s\033[0m %s\n", helpCommand,helpMessage; \
-		} \
-	} \
-	{ lastLine = $$0 }' $(MAKEFILE_LIST)
+	@node ../scripts/dev-commands.mjs server
 
 .DEFAULT_GOAL := help
 
@@ -367,19 +350,9 @@ MAIN_PKG ?= ./cmd/server
 DEV_BIN ?= ./bin/server-dev
 ARGS ?=
 
-DEV_MAKEFILE_DIR := $(dir $(abspath $(firstword $(MAKEFILE_LIST))))
-DEV_PORTS_FILE ?= $(abspath $(DEV_MAKEFILE_DIR)/../config/dev-ports.env)
-DEV_PORTS_LOCAL_FILE ?= $(abspath $(DEV_MAKEFILE_DIR)/../config/dev-ports.local.env)
-include $(DEV_PORTS_FILE)
--include $(DEV_PORTS_LOCAL_FILE)
-export DEV_PROJECT_ID DEV_HTTP_PORT DEV_STYLE_PORT DEV_AUX_PORT_START
-
 # Chromium refuses to start as root with its sandbox enabled. Only the local
 # Make entry opts in on Linux root shells; the server re-checks OS and euid.
 DEV_PDF_ALLOW_LOCAL_NO_SANDBOX := $(if $(and $(filter linux,$(GOHOSTOS)),$(filter 0,$(shell id -u 2>/dev/null))),1,0)
-
-# 当前项目本地 dev 会占用的端口；端口只用于诊断和查找候选进程，停止前必须校验进程 cwd 属于本仓库。
-DEV_PORTS := $(DEV_HTTP_PORT)
 
 .PHONY: dev_ports_preflight dev_preflight dev_build
 # validate the complete tracked/local bundle before any local runtime action.
@@ -398,7 +371,6 @@ dev_build:
 
 .PHONY: run run_yoyoosun
 # ensure a healthy backend exists; source changes are applied by dev_restart
-run: export ERP_CUSTOMER_KEY ?= yoyoosun
 run: export ERP_ALLOW_LOCAL_TEST_CUSTOMER_CONFIG := 1
 run: export ERP_PDF_ALLOW_LOCAL_NO_SANDBOX := $(DEV_PDF_ALLOW_LOCAL_NO_SANDBOX)
 run: dev_ports_preflight
@@ -419,14 +391,12 @@ dev_stop: dev_ports_preflight
 
 .PHONY: dev_restart dev_restart_yoyoosun
 # restart current workspace, reusing matching verified build inputs
-dev_restart: export ERP_CUSTOMER_KEY ?= yoyoosun
 dev_restart: export ERP_ALLOW_LOCAL_TEST_CUSTOMER_CONFIG := 1
 dev_restart: export ERP_PDF_ALLOW_LOCAL_NO_SANDBOX := $(DEV_PDF_ALLOW_LOCAL_NO_SANDBOX)
 dev_restart: dev_ports_preflight
 	@node ../scripts/local-runtime-start.mjs $(ARGS)
 
 .PHONY: dev_rebuild dev_status
-dev_rebuild: export ERP_CUSTOMER_KEY ?= yoyoosun
 dev_rebuild: export ERP_ALLOW_LOCAL_TEST_CUSTOMER_CONFIG := 1
 dev_rebuild: export ERP_PDF_ALLOW_LOCAL_NO_SANDBOX := $(DEV_PDF_ALLOW_LOCAL_NO_SANDBOX)
 dev_rebuild: dev_ports_preflight
@@ -447,14 +417,25 @@ dev_database_roles:
 
 WORKBENCH_DB_CLI := ../web/dev-server/productChangeDbCli.mjs
 
-.PHONY: workbench
+.PHONY: workbench workbench_restart workbench_stop
 # 启动控制台前端和专用库，在当前终端显示两边的日志。
-workbench:
+workbench workbench_restart:
 	@node $(WORKBENCH_DB_CLI) start
 	@node $(WORKBENCH_DB_CLI) logs & \
 		log_pid=$$!; \
 		trap 'kill "$$log_pid" 2>/dev/null || :; wait "$$log_pid" 2>/dev/null || :' EXIT; \
-		pnpm --dir ../web start:workbench
+		pnpm --dir ../web $(if $(filter workbench_restart,$@),restart:workbench,start:workbench)
+
+workbench_stop:
+	@pnpm --dir ../web stop:workbench
+
+.PHONY: workbench_status workbench_logs
+workbench_status:
+	@status=0; pnpm --dir ../web run status:workbench || status=1; \
+		node $(WORKBENCH_DB_CLI) status || status=1; exit $$status
+
+workbench_logs:
+	@pnpm --dir ../web run logs:workbench $(ARGS)
 
 .PHONY: workbench_db
 # 启动需求变更专用库并在当前终端跟随日志，ARGS=status 查状态，ARGS=backup 备份。
@@ -467,45 +448,31 @@ dev_restart_yoyoosun: dev_restart
 
 .PHONY: clean_dev
 # clean dev binary
+clean_dev: export PLUSH_DEV_BIN := $(DEV_BIN)
 clean_dev:
-	@rm -f $(DEV_BIN)
+	@case "$$PLUSH_DEV_BIN" in ./bin/server-dev|bin/server-dev) ;; *) echo "仅允许清理 bin/server-dev"; exit 1;; esac
+	@test ! -L bin && test ! -L bin/server-dev || { echo "开发二进制路径包含链接，停止清理"; exit 1; }
+	@rm -f ./bin/server-dev
 
-# 清理 dangling / builder 缓存
-.PHONY: docker_prune
-docker_prune:
-	@echo ">>> Pruning build cache and dangling images..."
-	@docker builder prune -f
-	@docker image prune -f
-
-# ========================
-# Docker 构建 / 推送
-# ========================
-
-# 保留本地最新 N 个镜像（同一个 repo:tag 列表里按创建时间）
+# 只处理本项目带标记的本机镜像。清理授权只接受同次命令行的预览摘要。
 KEEP_IMAGES ?= 4
-
-.PHONY: image_gc
-image_gc:
-	@echo ">>> Keeping latest $(KEEP_IMAGES) images for $(IMAGE_NAME), removing older ones..."
-	@docker images --format '{{.Repository}}:{{.Tag}} {{.CreatedAt}}' '$(IMAGE_NAME)' \
-		| sort -rk2 \
-		| awk 'NR>$(KEEP_IMAGES){print $$1}' \
-		| xargs -r docker rmi -f || true
+.PHONY: docker_prune image_gc
+docker_prune image_gc: export PLUSH_LOCAL_IMAGE_NAME := $(IMAGE_NAME)
+docker_prune image_gc: export PLUSH_KEEP_IMAGES := $(KEEP_IMAGES)
+docker_prune image_gc: export PLUSH_IMAGE_CONFIRM := $(if $(filter command,$(origin CONFIRM)),$(CONFIRM))
+docker_prune image_gc:
+	@node ../scripts/local-docker-images.mjs $@
 
 .PHONY: build_server push_server
 
 # 仅供本地/开发环境额外打固定 tag；正式部署必须使用 manifest 固定的不可变镜像，禁止 dev/latest。
 FIXED_TAG ?= dev
-NODE_BUILDER_IMAGE ?= node:24.22.1
-GO_BUILDER_IMAGE ?= golang:1.26.8
-RUNTIME_BASE_IMAGE ?= debian:bookworm-slim
 
 # 构建服务器镜像（在 server/ 目录执行）
 build_server:
 	docker build \
-		--build-arg NODE_BUILDER_IMAGE="$(NODE_BUILDER_IMAGE)" \
-		--build-arg GO_BUILDER_IMAGE="$(GO_BUILDER_IMAGE)" \
-		--build-arg RUNTIME_BASE_IMAGE="$(RUNTIME_BASE_IMAGE)" \
+		--label "dev.plush.local-server=$(IMAGE_NAME)" \
+		$(foreach image,NODE_BUILDER_IMAGE GO_BUILDER_IMAGE RUNTIME_BASE_IMAGE,$(if $(strip $($(image))),--build-arg "$(image)=$($(image))")) \
 		--build-arg GIT_SHA="$(GIT_SHA)" \
 		--build-arg GIT_SHA_SHORT="$(GIT_SHA_SHORT)" \
 		--build-arg BUILD_TIME="$(BUILD_TIME)" \
@@ -513,10 +480,9 @@ build_server:
 		-f Dockerfile \
 		-t $(IMAGE_NAME):$(IMAGE_TAG) \
 		-t $(IMAGE_NAME):$(FIXED_TAG) ..
-	@$(MAKE) image_gc
 
 # 推送服务器镜像
 push_server:
-	@if [ -z "$(DOCKER_HOST)" ]; then echo "ERROR: DOCKER_HOST is empty"; exit 1; fi
+	@if [ -z "$(IMAGE_REGISTRY)" ]; then echo "ERROR: IMAGE_REGISTRY is empty"; exit 1; fi
 	docker push $(IMAGE_NAME):$(IMAGE_TAG)
 	docker push $(IMAGE_NAME):$(FIXED_TAG)

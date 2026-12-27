@@ -1,6 +1,6 @@
 import { ERP_COMPANY_NAME } from '../consts/brand.js'
 
-export const LEGAL_NOTICE_CONTENT_REVISION = '2026-08-11.1'
+export const LEGAL_NOTICE_CONTENT_REVISION = '2026-12-26.1'
 export const DEFAULT_LEGAL_NOTICE_VERSION = '2026-08-11.1'
 export const DEFAULT_LEGAL_NOTICE_EFFECTIVE_DATE = '2026-08-11'
 

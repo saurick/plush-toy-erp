@@ -16,6 +16,21 @@ function files(directory, extensions) {
   })
 }
 
+test('图例分类名称和画布连线入口只由共享组件维护', () => {
+  const base = path.join(root, 'web/src')
+  const violations = []
+  for (const file of files(base, ['.jsx', '.js', '.mjs', '.tsx', '.ts'])) {
+    if (/\.test\./u.test(file)) continue
+    const name = path.relative(base, file)
+    const source = readFileSync(file, 'utf8')
+    if (name !== 'common/components/diagram/diagramConnections.mjs' &&
+        /['"`>](?:推进流|数据与账据流)(?:['"`<]| · )/u.test(source)) violations.push(name)
+    if (name !== 'common/components/diagram/DiagramConnections.jsx' &&
+        /\bdata-line-kind\s*=|aria-label=["']画布图例["']|className=["']erp-connections__keys\b/u.test(source)) violations.push(name)
+  }
+  assert.deepEqual(violations, [], '业务分类复用 FLOW_LABELS，画布连线通过 ConnectionLegendPanel 展示')
+})
+
 test('current documentation and workbench guidance keep diagrams valid and bounded', async () => {
   const requireFromWeb = createRequire(path.join(root, 'web/package.json'))
   const { Window } = requireFromWeb('happy-dom')

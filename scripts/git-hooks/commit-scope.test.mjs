@@ -477,5 +477,6 @@ for (const digit of ['a', 'b']) console.log('Requirement-Decision: ' + digit.rep
   }
   const result = f.run('--decision', '4:1', '--decision', '5:2', '--', 'a.txt')
   assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /\[commit-scope:timing\] status=ok files=1 candidate_ms=\d+ lock_wait_ms=\d+ preflight_ms=\d+ commit_ms=\d+ total_ms=\d+/u)
   assert.equal(f.git('log', '-1', '--format=%(trailers:key=Requirement-Decision,valueonly,separator=%x2C)'), ['a'.repeat(64), 'b'.repeat(64)].join(','))
 })

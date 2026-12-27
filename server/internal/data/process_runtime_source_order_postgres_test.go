@@ -550,6 +550,21 @@ func TestOutsourcingNormalClosePostgresCountsOnlyReturnReceipts(t *testing.T) {
 	}
 }
 
+func TestOutsourcingNormalClosePostgresMixedLines(t *testing.T) {
+	ctx := context.Background()
+	data, client := openPurchaseReceiptPostgresTestData(t)
+	suffix := postgresTestSuffix()
+	unit := createTestUnit(t, ctx, client, "MIX-U-"+suffix)
+	fixtures := inventoryTestFixtures{
+		unitID:             unit.ID,
+		materialID:         createTestMaterial(t, ctx, client, unit.ID, "MIX-M-"+suffix).ID,
+		warehouseID:        createTestWarehouse(t, ctx, client, "MIX-W-"+suffix).ID,
+		productID:          createTestProduct(t, ctx, client, unit.ID, "MIX-P-"+suffix).ID,
+		productWarehouseID: createTestProductWarehouse(t, ctx, client, "MIX-F-"+suffix).ID,
+	}
+	testOrdinaryMixedContract(t, ctx, data, client, fixtures, suffix, true)
+}
+
 func assertSourceOrderLineResult(
 	t *testing.T,
 	result map[string]any,

@@ -32,9 +32,6 @@ message Data {
     google.protobuf.Duration connMaxIdleTime = 6;
     google.protobuf.Duration startupTimeout = 7;
   }
-  message Etcd {
-    repeated string hosts = 1;
-  }
   message Auth {
     string jwtSecret = 1;
     int32 jwtExpireSeconds = 2;
@@ -50,9 +47,9 @@ message Data {
   }
 
   Postgres postgres = 1;
-  Etcd etcd = 2;
   Auth auth = 3;
-  reserved 4;
+  reserved 2, 4;
+  reserved "etcd";
 }
 
 message Trace {

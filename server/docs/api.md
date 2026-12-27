@@ -300,6 +300,8 @@ HTTP 路由：
 | `audit_logs` | 查询系统操作记录 | 按操作人、风险、对象和时间查阅管理操作、敏感访问及授权单据记录。 |
 | `list_document_history` | 查询单据状态记录 | 员工按当前业务权限查阅指定单据的关键动作、状态和关联凭证。 |
 | `change_password` | 修改本人密码 | 校验本人原密码并更新登录密码，不接受指定其他账号。 |
+| `list_my_sessions` | 查看本人登录设备 | 查询本账号的有效登录、签发时间及设备类别，标明本次登录。 |
+| `revoke_other_sessions` | 退出其他登录 | 仅撤销本人其他有效登录，保留当前登录并返回实际撤销数量。 |
 | `create_partner` | 创建合作方账号 | 由有账号创建权限的员工绑定现有供应商或客户，不分配员工岗位。 |
 | `list_partners` | 查询合作方账号 | 由有账号查看权限的员工查看绑定和状态，复用现有停用、注销及重置密码入口。 |
 | `create` | 创建员工账号 | 创建后台账号并保存姓名、登录资料及允许分配的角色。 |
@@ -351,7 +353,7 @@ HTTP 路由：
 
 记录中的 `actor_current` 表示按账号回查的当前身份。缺少历史前后值时只显示初始状态或实际结果，不按当下状态回推。财务放行、实际出货、批准、过账和冲正分别核对。业务页不返回审计事件编号、账号编号、原始命令或配置。
 
-**系统操作记录如何查询**
+**系统操作记录查询**
 
 `admin.audit_logs` 要求 `system.audit.read`。不传来源时查询全部授权记录。系统管理、客户业务设置、系统准备、流程与任务沿用原来源。`sensitive_access` 只记录服务器已成功准备的附件原件、销售订单和 BOM 用料明细导出结果，缩略图不计入。审计写入失败时不返回原件或导出数据。服务器记录不能证明接收端文件已保存。
 
@@ -638,7 +640,7 @@ HTTP 路由：
 
 用途：读取和处理 Workflow 协同任务。
 
-**哪些任务可以创建**
+**任务创建范围**
 
 `create_task` 只用于普通、无流程关联的协同任务；独立任务可同时省略 `source_type / source_id / source_no`，返回空来源类型和 `0` 来源 ID，数据库保持成对空值；关联任务必须同时提供非空来源类型与正整数 ID，不接受半组来源或无来源的单号；公开入口精确拒绝 registry 中全部 19 个可驱动领域 transition 或生成下游任务的 task group，不会因更换 task code / payload 而绕过。
 
@@ -708,7 +710,7 @@ HTTP 路由：
 
 两档范围均按事件 ID 倒序，只返回事件 ID 小于游标的记录；`truncated=true` 时以当前页最后一条 ID 继续读取，新增事件不改变旧页边界。每页重新验证锚点及关联任务的可见性，流程范围不先截断任务数量。响应保留任务版本、事件类型、状态变化、处理岗位、意见和时间，不返回操作者内部 ID。`scope=flow` 的每条记录另有 `task`，公开来源任务的 `id / task_name / task_group / owner_role_key / required_capability_key / source_type / source_id`，用于显示所属任务并区分普通处理和审批；事件 payload 仅保留来源状态前后值与跟进结果，不公开任务快照或命令回执。桌面及手机据此显示“处理记录”，提供“含关联任务 / 只看本任务”和加载更早记录。它不是完整审批链；流程节点进度以 `get_task_process_context` 为准，库存、出货、质检和财务事实仍以各领域读模型为准。
 
-**转交给谁及如何留痕**
+**转交对象与留痕**
 
 任务转交是独立的归属控制动作，不属于上述普通完成 / 阻塞 / 退回代办。
 
@@ -1273,13 +1275,19 @@ API 存在不代表正式 Web UI 可达。销售与采购正式页面分别只�
 | action | 追加参数 | 权限 |
 | --- | --- | --- |
 | `SPLIT_BATCH` | `production_wip_batch_id`、`splits[]` | `production.wip.assign` |
-| `ASSIGN_EXECUTION` | `production_wip_batch_id`、`execution_mode`、`outsourcing_allocations[]` | `production.wip.assign` |
+| `ASSIGN_EXECUTION` | `production_wip_batch_id`、`execution_mode`、`outsourcing_allocations[]` | 包装用 `warehouse.packaging.execute`，其他工序用 `production.wip.assign` |
 | `CANCEL_BATCH` | `production_wip_batch_id`、`reason` | `production.wip.assign` |
 | `START_OPERATION` / `COMPLETE_OPERATION` | `production_wip_batch_id` | 车缝 / 手工 `production.wip.execute`，包装 `warehouse.packaging.execute` |
 | `RECEIVE_OUTSOURCING_RETURN` | `production_wip_batch_id`、实点 `quantity` 字符串 | `outsourcing.return_receipt.create` |
 | `TRANSFER_TO_NEXT_OPERATION` | `production_wip_batch_id`、`target_operation_id`、`quantity`，移交包装时须有 `finished_goods_receipt_id` | 普通转序 `production.wip.execute`，手工批移交包装 `warehouse.packaging.execute` |
 | `REWORK` | `production_wip_batch_id`、`target_operation_id`、`quantity`、`reason` | `production.wip.rework` |
 | `CONFIRM_PACKAGING_MATERIAL` | `production_order_item_id`、`packaging_version_snapshot`、可选 `note` | `production.packaging_material.confirm` |
+
+**包装作业仓库范围**
+
+移交包装按所选收仓单的仓库校验。包装批的拆分、取消、安排、开工和完工按批次原有收仓单校验。调用方不能通过指定仓库改变归属。岗位权限和仓库范围必须同时满足。撤权后再次发送原请求也拒绝并返回权限不足，恢复授权后可按原意图重放。无法确认归仓的历史包装批不对受限账号开放办理。包材版面确认仍按生产行办理。
+
+在制查询、操作结果和重放都按当前仓库授权返回 `finished_goods_receipts`。生产批次进度仍按整单展示。手工批存在不可见的有效收仓单时，`receipt_scope_limited` 为真，只用可见收仓单计算可移交数量。此时 `receipt_remaining_quantity` 返回按整批扣除已入库和草稿占用后的剩余可收数量。编辑本仓草稿时仅加回该草稿占用。其他批次该字段为空。包装批对应收仓单不可见时，同一标记为真且 `finished_goods_receipt_id` 为空。原事件快照不随权限变化。
 
 **批次拆分、流转和关闭条件**
 
@@ -1555,6 +1563,8 @@ ProcessRuntime 入库命令只在上述来源交接全部完成后记录 durable
 老板与 PMC 的客户配置模板均包含这项只读能力，不授予生产执行、返工或事实过账；已启用环境需通过正常客户配置更新采用当前模板。没有销售读取能力时，生产视图不投影客户与业务负责人。关联任务复用任务看板的 RBAC、stored revision、岗位、assignee 与监督范围，不能通过查询参数扩大权限。`access=false` 展示无权限，不展示为真实零；异常整次失败，不拼接部分成功。
 
 `counts` 按搜索、记录范围、处理人和交期条件在数据库分页前汇总，风险可重叠；`total` 另应用所选风险。列表、数量和明细分别在各自的只读一致性事务中返回。交期统一按北京时间自然日计算；销售使用最早未交明细交期，明细缺失时采用单头交期，已结束单据不进入逾期或任务阻塞计数。
+
+领料按生产需求行逐项核对。`get_progress` 的 `sections.materials[]` 仅在可读生产时返回，无记录为空数组。每行的 `id` 是需求标识，`parent_id` 是生产单标识，`number/label` 为生效料号和名称，`material_replaced` 标明换料。`original_quantity` 保留原计划，`quantity` 表示调量后的生效计划，未调整时等于原计划。`issued_quantity` 合计该行已过账的生产领料与正常流程委外发料。三项数量均为十进制字符串，单位取 `unit`。已领少于生效计划时为 `PENDING`，其余为 `ISSUED`。待领优先，同状态按需求标识排序。`row.material_total/material_pending` 统计本单全部可见需求项和未领齐项，明细超过 100 项时 `has_more.materials` 为真。不同需求不互抵，批准超领额度不增加计划量。
 
 出货数量仅累计 `SHIPPED`，取消出货不计入；错联或缺失销售行时返回待核对，不给百分比。不同单位不相加。有效完工累计已登记的 `FINISHED_GOODS_RECEIPT` 并扣除已登记 `REWORK`，不由关闭生产单或任务完成推导；领料对比生产计划用量和已登记领料，不等同仓库可用量或采购齐套。未关联销售的生产单在生产视图单独筛选；无法可靠关联订单的其他协同任务仍从任务看板查询。
 
@@ -1896,6 +1906,8 @@ SKU 使用 `create_product_sku / update_product_sku / get_product_sku / list_pro
 
 `items[].quantity / loss_rate` 使用完整精度的十进制字符串，数据库为无固定小数位的 `numeric`，拒绝 JSON number。输入最多 14 位整数、324 位小数、384 个字符，允许有界的科学计数法；超出范围明确拒绝，不四舍五入后继续保存。单位用量必须为正数，损耗必须非负。导入、编辑、复制、保存与计算保留完整有效数值，显示位数独立遵循原表格式。原文件不被修改，完整原值和显示格式通过可选 `items[].source_snapshot` 随草稿保存、读回与复制；来源值不覆盖已编辑的业务系数。
 
+手工录入且没有原表数据的明细，保存、复制与读取时的 `source_snapshot` 均返回 `null`。有导入来源的明细返回快照对象，工程任务须在核对读回一致后再关联销售行。
+
 | 来源快照字段 | 用途与边界 |
 | --- | --- |
 | `file_name / sheet_name / row_number` | 文件、工作表和原始行号；仅为核对线索，不证明文件真实性 |
@@ -1920,7 +1932,7 @@ SKU 使用 `create_product_sku / update_product_sku / get_product_sku / list_pro
 
 ### 源单聚合与生命周期
 
-销售、采购和委外的公开关闭 / 取消现在共用收窄的强动作信封：客户端提交 `expected_version + idempotency_key`，关闭再明确 `normal / short`，短结必须填写原因，取消也必须填写原因；actor 只从会话注入。`normal` 只有在各行有效履约量达到计划量时通过，委外履约只统计已过账回货，不把发料算成回货；`short` 明确终止剩余量。
+销售、采购和委外的公开关闭 / 取消现在共用收窄的强动作信封：客户端提交 `expected_version + idempotency_key`，关闭再明确 `normal / short`，短结必须填写原因，取消也必须填写原因；actor 只从会话注入。`normal` 只有在各行有效履约量达到计划量时通过，普通委外产品行按净回货量，普通混合合同的材料行按已过账发料量，发料不能抵产品回货，纯材料合同不能只凭发料正常关闭。普通回货已发起的有效检验须结束，拒收数量须全部处置。返厂过账后按净回货量重验。工序委外按验收及分配核对。`short` 明确终止剩余量。
 
 事务会同时终结 open 行并追加 `source-order-lifecycle-result/v1` 回执，逐行保存计划、有效履约、剩余与终态。关闭与取消继续使用各自独立 RBAC，页面只按当前状态展示一个主动作和少量次动作。
 
@@ -2130,7 +2142,7 @@ start、submit command 和审批对账都是可重试的持久步骤；任一步
 | `cancel_production_order` | 取消生产订单 | 检查当前状态及下游引用后取消生产订单。 |
 | `close_production_order` | 关闭生产订单 | 按完工、在制和下游事实规则关闭生产订单。 |
 | `create_production_order` | 新建生产订单 | 创建尚未发布的生产订单及其明细。 |
-| `get_production_order` | 查看生产订单 | 核对生产订单、明细、材料需求与当前版本。 |
+| `get_production_order` | 查看生产订单 | 核对生产订单、明细、材料需求与当前版本。可选 include_material_review 仅对已发布和已关闭工单返回整单累计用料核对，另需财务报表读取权限及生产、财务模块可读。按需求行列已过账退仓、净领和相对当前计划的差异，手工未全量完成或仍需用料时差异为空。净领含正常委外发料，非实耗或月末历史余额。凭证仅列有生产事实读取权且仓库可见的本厂已过账领退料。 |
 | `get_production_order_preparation` | 查询物料齐套 | 查询已发布生产单的当前计划需求、已发、还需领、可见仓库的可领量及缺口。 |
 | `list_production_order_reference_options` | 查询生产订单引用选项 | 查询生产计划可使用的产品、单位、销售来源与 BOM 引用。 |
 | `list_production_orders` | 查询生产订单列表 | 按过滤条件读取生产订单及状态计数。 |
@@ -2693,6 +2705,7 @@ start、submit command 和审批对账都是可重试的持久步骤；任一步
 
 | 字段 | 类型 | 必填条件 | 说明 |
 | --- | --- | --- | --- |
+| `include_material_review` | boolean &#124; null | 可选 | 解析器 `getOptionalJSONRPCBool`；调用 `getOptionalJSONRPCBool(pm, "include_material_review")`。 依据：`server/internal/service/jsonrpc_production_order.go#jsonrpcDispatcher.getProductionOrder`。 |
 | `production_order_id` | integer | 必填 | 正 JSON 安全整数；不接受 id 别名或额外字段。 |
 
 ```json
@@ -2700,6 +2713,7 @@ start、submit command 和审批对账都是可重试的持久步骤；任一步
   "jsonrpc": "2.0",
   "method": "get_production_order",
   "params": {
+    "include_material_review": true,
     "production_order_id": 1
   },
   "id": "example-get_production_order"
@@ -2719,6 +2733,38 @@ start、submit command 和审批对账都是可重试的持久步骤；任一步
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `result.data.material_requirements_state` | string | 物料需求状态，按所属领域结果返回。 |
+| `result.data.material_review` | array | 后端返回映射。 |
+| `result.data.material_review[]` | object | 依据：`server/internal/service/jsonrpc_production_order.go#productionMaterialReviewRows`。 |
+
+**`material_review[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.material_review[].difference` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionMaterialReviewRows`。 |
+| `result.data.material_review[].entries` | array | 依据：`server/internal/service/jsonrpc_production_order.go#productionMaterialReviewRows`。 |
+| `result.data.material_review[].entries[]` | object | 依据：`server/internal/service/jsonrpc_production_order.go#productionMaterialReviewRows`。 |
+
+**`material_review[].entries[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.material_review[].entries[].fact_no` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionMaterialReviewRows`。 |
+| `result.data.material_review[].entries[].fact_type` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionMaterialReviewRows`。 |
+| `result.data.material_review[].entries[].occurred_at` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionMaterialReviewRows`。 |
+| `result.data.material_review[].entries[].quantity` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionMaterialReviewRows`。 |
+
+**`material_review[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.material_review[].net_quantity` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionMaterialReviewRows`。 |
+| `result.data.material_review[].requirement_id` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionMaterialReviewRows`。 |
+| `result.data.material_review[].returned_quantity` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionMaterialReviewRows`。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.production_material_requirements` | array | 生产订单物料需求快照。 |
 | `result.data.production_material_requirements[]` | object | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
 
@@ -2881,18 +2927,81 @@ start、submit command 和审批对账都是可重试的持久步骤；任一步
     "code": 0,
     "message": "OK",
     "data": {
+      "material_requirements_state": "READY",
+      "material_review": [
+        {
+          "difference": null,
+          "entries": [],
+          "net_quantity": "0",
+          "requirement_id": 1,
+          "returned_quantity": "0"
+        }
+      ],
+      "production_material_requirements": [
+        {
+          "approved_over_issue_quantity": "0",
+          "bom_header_id": 1,
+          "bom_item_id": 1,
+          "created_at": 1792394185,
+          "effective_limit_quantity": "10.5",
+          "id": 1,
+          "issued_quantity": "0",
+          "loss_rate_snapshot": "0",
+          "material_code_snapshot": "PO-MATERIAL",
+          "material_id": 1,
+          "material_name_snapshot": "PO-MATERIAL材料",
+          "planned_quantity": "10.5",
+          "production_order_id": 1,
+          "production_order_item_id": 2,
+          "remaining_quantity": "10.5",
+          "unit_code_snapshot": "PO-UNIT",
+          "unit_id": 1,
+          "unit_name_snapshot": "PO-UNIT单位",
+          "unit_quantity_snapshot": "1",
+          "updated_at": 1792394185
+        }
+      ],
       "production_order": {
+        "cancel_reason": null,
+        "cancelled_at": null,
+        "cancelled_by": null,
+        "close_reason": null,
+        "closed_at": null,
+        "closed_by": null,
+        "created_at": 1792394185,
+        "created_by": 7,
         "id": 1,
+        "note": null,
         "order_no": "MO-DEMO-001",
-        "status": "DRAFT",
-        "version": 1
+        "planned_end_at": null,
+        "planned_start_at": null,
+        "released_at": 1792394185,
+        "released_by": 7,
+        "status": "RELEASED",
+        "updated_at": 1792394185,
+        "version": 3
       },
       "production_order_items": [
         {
+          "bom_header_id": 1,
+          "bom_version_snapshot": "API-ACTIVE",
+          "created_at": 1792394185,
+          "customer_inspection_required": false,
+          "id": 2,
           "line_no": 1,
+          "note": null,
+          "planned_quantity": "10.5",
+          "product_code_snapshot": "PO-PRODUCT",
           "product_id": 1,
+          "product_name_snapshot": "PO-PRODUCT成品",
+          "product_sku_id": null,
+          "production_order_id": 1,
+          "route_code": "PLUSH_SEW_HAND_V1",
+          "sales_order_item_id": null,
+          "sku_code_snapshot": null,
           "unit_id": 1,
-          "planned_quantity": "10.5"
+          "unit_name_snapshot": "PO-UNIT单位",
+          "updated_at": 1792394185
         }
       ]
     }
@@ -3920,7 +4029,7 @@ start 成功不等于任一 Fact 已写入；旧 `start_material_supply_process`
 
 | 业务动作 | 任务组 | 来源 | 责任岗位 | 确定性内部识别码（task_code） |
 | --- | --- | --- | --- | --- |
-| 生产订单从 `DRAFT` 下达到 `RELEASED` | `production_scheduling` | `production-orders` | PMC | `source-production-scheduling-<生产订单ID>` |
+| 生产订单从 `DRAFT` 下达到 `RELEASED`，未投入且批次生成的委外合同均已取消时可退回。已开工或已过账投入时退回返回业务规则错误，改用受阻、恢复、确认。退回后撤回未执行的生产与包材待办，禁止生成工序委外合同、安排加工、开工、确认包材、创建或修改领料草稿、申请或批准超领、过账领料、关联工序发料和成品入库。旧领料草稿仍可撤销 | `production_scheduling` | `production-orders` | PMC | `source-production-scheduling-<生产订单ID>` |
 | 来源完工事实创建的返工事实从 `DRAFT` 过账到 `POSTED` | `production_exception` | `production-progress` | 生产 | `source-production-exception-<返工事实ID>` |
 | 历史 `DRAFT` 出货单显式提交放行（公开 producer 已退出） | `shipment_release` | `shipments` | 仓库 | `source-shipment-release-<出货单ID>` |
 
@@ -4074,9 +4183,15 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 返回当前管理员的最小信息，用于前端恢复登录态。旧普通用户 token 会按未登录处理。
 
+### `admin.list_my_sessions` 与 `admin.revoke_other_sessions`
+
+手机「我的 → 登录设备」仅供当前员工本人使用，包括超级管理员。两个方法均只接受空参数对象，账号、会话与认证版本取自登录上下文。返回的每项表示一次有效登录，同一设备使用不同浏览器可能有多项。当前登录在首位，其余按登录时间倒序。设备标签只保存签发时识别的系统和浏览器类别，历史缺失或未识别时为空。标签不证明物理设备身份或在线状态。接口不返回会话键或凭据。
+
+退出操作在事务中锁定账号与当前登录，再核对有效状态和认证版本，只撤销本人同版本的其他有效登录。存在变更时与 `admin_user.sessions.revoke_others` 审计同时提交。没有其他有效登录时返回零。网络中断先重新读取，不自动重发，避免影响之后的新登录。
+
 ### `admin.change_password`
 
-所有正常登录账号均可修改本人的密码，包括超级管理员，不要求账号管理权限。桌面入口为右上角账号菜单的“修改密码”；岗位任务端入口为“我的 → 入口与安全 → 修改密码”。
+正常登录的员工均可修改本人的密码，包括超级管理员，无需账号管理权限。电脑端从账号菜单进入，手机端可直接选择“我的 → 修改密码”。
 
 请求只接受两个字符串字段：
 
@@ -5609,6 +5724,72 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 执行核对入口：[TestRPCDocumentedExamples/admin.list_document_history](../internal/service/jsonrpc_documented_examples_test.go)；实际执行状态读取对应源码身份的原始回执。
 
+#### 查看本人登录设备 `admin.list_my_sessions`
+
+##### 请求参数
+
+
+此方法不读取业务参数；示例使用空对象。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "list_my_sessions",
+  "params": {},
+  "id": "rpc-demo-admin.list_my_sessions"
+}
+```
+
+##### 返回结果
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.code` | integer | 成功为 0；错误复用正式码表。 |
+| `result.message` | string | 业务结果提示。 |
+| `result.data` | object / null | 当前方法的返回内容。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sessions` | array | 依据：`server/internal/service/jsonrpc_dispatch_admin.go#jsonrpcDispatcher.handleAdmin`。 |
+| `result.data.sessions[]` | object | 依据：`server/internal/service/jsonrpc_dispatch_admin.go#jsonrpcDispatcher.handleAdmin`。 |
+
+**`sessions[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sessions[].client_label` | string | 依据：`server/internal/service/jsonrpc_dispatch_admin.go#jsonrpcDispatcher.handleAdmin`。 |
+| `result.data.sessions[].current` | boolean | 依据：`server/internal/service/jsonrpc_dispatch_admin.go#jsonrpcDispatcher.handleAdmin`。 |
+| `result.data.sessions[].issued_at` | integer | 依据：`server/internal/service/jsonrpc_dispatch_admin.go#jsonrpcDispatcher.handleAdmin`。 |
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "rpc-demo-admin.list_my_sessions",
+  "result": {
+    "code": 0,
+    "message": "OK",
+    "data": {
+      "sessions": [
+        {
+          "client_label": "iPhone · Safari",
+          "current": true,
+          "issued_at": 1798248000
+        },
+        {
+          "client_label": "",
+          "current": false,
+          "issued_at": 1798244400
+        }
+      ]
+    }
+  }
+}
+```
+
+样例依据：[TestAdminLoginSessionContracts](../internal/service/jsonrpc_admin_login_sessions_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
+
 #### 查询合作方账号 `admin.list_partners`
 
 ##### 请求参数
@@ -6631,6 +6812,52 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 ```
 
 样例依据：[TestJsonrpcDispatcher_AdminRevokeRequiresDedicatedPermission](../internal/service/jsonrpc_admin_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
+
+#### 退出其他登录 `admin.revoke_other_sessions`
+
+##### 请求参数
+
+
+此方法不读取业务参数；示例使用空对象。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "revoke_other_sessions",
+  "params": {},
+  "id": "rpc-demo-admin.revoke_other_sessions"
+}
+```
+
+##### 返回结果
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.code` | integer | 成功为 0；错误复用正式码表。 |
+| `result.message` | string | 业务结果提示。 |
+| `result.data` | object / null | 当前方法的返回内容。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.revoked_session_count` | integer | 依据：`server/internal/service/jsonrpc_dispatch_admin.go#jsonrpcDispatcher.handleAdmin`。 |
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "rpc-demo-admin.revoke_other_sessions",
+  "result": {
+    "code": 0,
+    "message": "OK",
+    "data": {
+      "revoked_session_count": 1
+    }
+  }
+}
+```
+
+样例依据：[TestAdminLoginSessionContracts](../internal/service/jsonrpc_admin_login_sessions_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
 #### 设置账号启停 `admin.set_disabled`
 
@@ -10603,7 +10830,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
   "jsonrpc": "2.0",
   "method": "get_progress",
   "params": {
-    "id": 2
+    "id": 2,
+    "view": "production"
   },
   "id": "rpc-demo-business.get_progress"
 }
@@ -10724,7 +10952,150 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.sections` | object &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressDetail.Sections`。 |
+| `result.data.sections` | object | 依据：`server/internal/biz/business_progress.go#BusinessProgressDetail.Sections`。 |
+
+**`sections`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.batches` | array &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressSections.Batches`。 |
+| `result.data.sections.batches[]` | object | 依据：`server/internal/biz/business_progress.go#BusinessProgressSections.Batches`。 |
+
+**`sections.batches[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.batches[].date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Date`。 |
+| `result.data.sections.batches[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ID`。 |
+| `result.data.sections.batches[].kind` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Kind`。 |
+| `result.data.sections.batches[].label` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Label`。 |
+| `result.data.sections.batches[].note` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Note`。 |
+| `result.data.sections.batches[].number` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Number`。 |
+| `result.data.sections.batches[].owner` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Owner`。 |
+| `result.data.sections.batches[].parent_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ParentID`。 |
+| `result.data.sections.batches[].product_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ProductID`。 |
+| `result.data.sections.batches[].quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Quantity`。 |
+| `result.data.sections.batches[].role` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Role`。 |
+| `result.data.sections.batches[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Status`。 |
+| `result.data.sections.batches[].task_group` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.TaskGroup`。 |
+| `result.data.sections.batches[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Unit`。 |
+
+**`sections`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.lines` | array &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressSections.Lines`。 |
+| `result.data.sections.lines[]` | object | 依据：`server/internal/biz/business_progress.go#BusinessProgressSections.Lines`。 |
+
+**`sections.lines[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.lines[].date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Date`。 |
+| `result.data.sections.lines[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ID`。 |
+| `result.data.sections.lines[].kind` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Kind`。 |
+| `result.data.sections.lines[].label` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Label`。 |
+| `result.data.sections.lines[].note` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Note`。 |
+| `result.data.sections.lines[].number` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Number`。 |
+| `result.data.sections.lines[].owner` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Owner`。 |
+| `result.data.sections.lines[].parent_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ParentID`。 |
+| `result.data.sections.lines[].product_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ProductID`。 |
+| `result.data.sections.lines[].quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Quantity`。 |
+| `result.data.sections.lines[].role` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Role`。 |
+| `result.data.sections.lines[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Status`。 |
+| `result.data.sections.lines[].task_group` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.TaskGroup`。 |
+| `result.data.sections.lines[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Unit`。 |
+
+**`sections`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.materials` | array &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressSections.Materials`。 |
+| `result.data.sections.materials[]` | object | 依据：`server/internal/biz/business_progress.go#BusinessProgressSections.Materials`。 |
+
+**`sections.materials[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.materials[].date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Date`。 |
+| `result.data.sections.materials[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ID`。 |
+| `result.data.sections.materials[].issued_quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressMaterial.IssuedQuantity`。 |
+| `result.data.sections.materials[].kind` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Kind`。 |
+| `result.data.sections.materials[].label` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Label`。 |
+| `result.data.sections.materials[].material_replaced` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressMaterial.MaterialReplaced`。 |
+| `result.data.sections.materials[].note` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Note`。 |
+| `result.data.sections.materials[].number` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Number`。 |
+| `result.data.sections.materials[].original_quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressMaterial.OriginalQuantity`。 |
+| `result.data.sections.materials[].owner` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Owner`。 |
+| `result.data.sections.materials[].parent_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ParentID`。 |
+| `result.data.sections.materials[].product_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ProductID`。 |
+| `result.data.sections.materials[].quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Quantity`。 |
+| `result.data.sections.materials[].role` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Role`。 |
+| `result.data.sections.materials[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Status`。 |
+| `result.data.sections.materials[].task_group` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.TaskGroup`。 |
+
+**`sections.materials[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.materials[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Unit`。 |
+
+**`sections`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.production` | array &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressSections.Production`。 |
+| `result.data.sections.production[]` | object | 依据：`server/internal/biz/business_progress.go#BusinessProgressSections.Production`。 |
+
+**`sections.production[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.production[].date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Date`。 |
+| `result.data.sections.production[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ID`。 |
+| `result.data.sections.production[].kind` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Kind`。 |
+| `result.data.sections.production[].label` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Label`。 |
+| `result.data.sections.production[].note` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Note`。 |
+| `result.data.sections.production[].number` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Number`。 |
+| `result.data.sections.production[].owner` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Owner`。 |
+| `result.data.sections.production[].parent_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ParentID`。 |
+| `result.data.sections.production[].product_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ProductID`。 |
+| `result.data.sections.production[].quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Quantity`。 |
+| `result.data.sections.production[].role` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Role`。 |
+| `result.data.sections.production[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Status`。 |
+| `result.data.sections.production[].task_group` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.TaskGroup`。 |
+| `result.data.sections.production[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Unit`。 |
+
+**`sections`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.tasks` | array &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressSections.Tasks`。 |
+| `result.data.sections.tasks[]` | object | 依据：`server/internal/biz/business_progress.go#BusinessProgressSections.Tasks`。 |
+
+**`sections.tasks[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.tasks[].date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Date`。 |
+| `result.data.sections.tasks[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ID`。 |
+| `result.data.sections.tasks[].kind` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Kind`。 |
+| `result.data.sections.tasks[].label` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Label`。 |
+| `result.data.sections.tasks[].note` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Note`。 |
+| `result.data.sections.tasks[].number` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Number`。 |
+| `result.data.sections.tasks[].owner` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Owner`。 |
+| `result.data.sections.tasks[].parent_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ParentID`。 |
+| `result.data.sections.tasks[].product_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ProductID`。 |
+| `result.data.sections.tasks[].quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Quantity`。 |
+| `result.data.sections.tasks[].role` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Role`。 |
+| `result.data.sections.tasks[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Status`。 |
+| `result.data.sections.tasks[].task_group` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.TaskGroup`。 |
+| `result.data.sections.tasks[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Unit`。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.snapshot_at` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressDetail.SnapshotAt`。 |
 | `result.data.task_total` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressDetail.TaskTotal`。 |
 
@@ -10744,53 +11115,108 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
       },
       "has_more": {},
       "row": {
-        "active": false,
-        "attention_owner": "DEMO",
-        "attention_reason": "DEMO",
-        "attention_role": "DEMO",
-        "attention_task": "DEMO",
-        "attention_task_id": 1,
+        "active": true,
+        "attention_owner": "",
+        "attention_reason": "",
+        "attention_role": "",
+        "attention_task": "",
+        "attention_task_id": 0,
         "blocked": false,
-        "blocked_tasks": 1,
-        "completed_quantity": "DEMO",
-        "current_operation": "DEMO",
-        "customer": "DEMO",
+        "blocked_tasks": 0,
+        "completed_quantity": null,
+        "current_operation": "",
+        "customer": "",
         "delivery_known": false,
-        "due_date": "DEMO",
+        "due_date": "2026-11-25",
         "due_soon": false,
-        "engineering_ready": 1,
-        "engineering_total": 1,
-        "id": 1,
-        "in_progress_batches": 1,
+        "engineering_ready": 0,
+        "engineering_total": 0,
+        "id": 2,
+        "in_progress_batches": 0,
         "linked_product_count": 1,
         "material_pending": 1,
         "material_total": 1,
-        "open_tasks": 1,
-        "operation_count": 1,
-        "order_no": "DEMO",
-        "ordered_quantity": "DEMO",
-        "outsourced_batches": 1,
+        "open_tasks": 0,
+        "operation_count": 0,
+        "order_no": "MO-DEMO-02",
+        "ordered_quantity": "10",
+        "outsourced_batches": 0,
         "overdue": false,
-        "planned_batches": 1,
-        "product": "DEMO",
+        "planned_batches": 0,
+        "product": "示例小熊",
         "product_count": 1,
         "product_id": 1,
-        "product_match_count": 1,
+        "product_match_count": 0,
         "product_type_count": 1,
-        "production_closed": 1,
+        "production_closed": 0,
         "production_orders": 1,
-        "rejected_batches": 1,
-        "sales_owner": "DEMO",
-        "shipped_quantity": "DEMO",
-        "status": "DEMO",
-        "unassigned_tasks": 1,
-        "unit": "DEMO",
+        "rejected_batches": 0,
+        "sales_owner": "",
+        "shipped_quantity": null,
+        "status": "RELEASED",
+        "unassigned_tasks": 0,
+        "unit": "个",
         "unlinked": false,
-        "updated_at": "DEMO",
-        "view": "DEMO",
-        "waiting_batches": 1
+        "updated_at": "2026-10-19",
+        "view": "production",
+        "waiting_batches": 0
       },
-      "sections": {},
+      "sections": {
+        "lines": [
+          {
+            "date": "",
+            "id": 1,
+            "kind": "production_line",
+            "label": "示例小熊",
+            "note": "",
+            "number": "1",
+            "owner": "",
+            "parent_id": 2,
+            "product_id": 1,
+            "quantity": "10",
+            "role": "",
+            "status": "",
+            "unit": "个"
+          }
+        ],
+        "materials": [
+          {
+            "date": "",
+            "id": 3,
+            "issued_quantity": "0.25",
+            "kind": "material",
+            "label": "短毛绒面料",
+            "material_replaced": true,
+            "note": "",
+            "number": "MAT-01",
+            "original_quantity": "0.8",
+            "owner": "",
+            "parent_id": 2,
+            "product_id": 0,
+            "quantity": "0.6",
+            "role": "",
+            "status": "PENDING",
+            "unit": "码"
+          }
+        ],
+        "production": [
+          {
+            "date": "",
+            "id": 2,
+            "kind": "production",
+            "label": "",
+            "note": "",
+            "number": "MO-DEMO-02",
+            "owner": "",
+            "parent_id": 2,
+            "product_id": 0,
+            "quantity": "",
+            "role": "",
+            "status": "RELEASED",
+            "unit": ""
+          }
+        ]
+      },
       "snapshot_at": "2026-10-19T07:16:23.192414Z",
       "task_total": 0
     }
@@ -39252,7 +39678,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 }
 ```
 
-样例依据：[TestJsonrpcDispatcher_CancelFinanceFactAuthAndPermissions](../internal/service/jsonrpc_operational_fact_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
+样例依据：[TestJsonrpcDispatcher_CancelFinanceFactAuthAndPermissions](../internal/service/jsonrpc_operational_fact_finance_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
 #### 取消收付款 `operational_fact.cancel_finance_payment`
 
@@ -40136,7 +40562,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 }
 ```
 
-样例依据：[TestJsonrpcDispatcher_ShipmentAPIRequiresEnabledModules](../internal/service/jsonrpc_operational_fact_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
+样例依据：[TestJsonrpcDispatcher_ShipmentAPIRequiresEnabledModules](../internal/service/jsonrpc_operational_fact_shipment_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
 #### 核对返工退库实物 `operational_fact.confirm_production_rework_handover`
 
@@ -45567,7 +45993,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 }
 ```
 
-样例依据：[TestJsonrpcDispatcher_ShipmentAPIRequiresDedicatedShipmentPermissions](../internal/service/jsonrpc_operational_fact_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
+样例依据：[TestJsonrpcDispatcher_ShipmentAPIRequiresDedicatedShipmentPermissions](../internal/service/jsonrpc_operational_fact_shipment_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
 #### 查询库存预留 `operational_fact.list_stock_reservations`
 
@@ -48222,7 +48648,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 }
 ```
 
-样例依据：[TestJsonrpcDispatcher_ShipmentAPIRequiresEnabledModules](../internal/service/jsonrpc_operational_fact_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
+样例依据：[TestJsonrpcDispatcher_ShipmentAPIRequiresEnabledModules](../internal/service/jsonrpc_operational_fact_shipment_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
 #### 提交生产异常 `operational_fact.submit_production_exception`
 
@@ -50139,8 +50565,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.material_requirements_state` | string | 依据：`server/internal/service/jsonrpc_production_order.go#jsonrpcDispatcher.productionOrderAggregateResult`。 |
-| `result.data.production_material_requirements` | array | 依据：`server/internal/service/jsonrpc_production_order.go#jsonrpcDispatcher.productionOrderAggregateResult`。 |
+| `result.data.material_requirements_state` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderAggregateData`。 |
+| `result.data.production_material_requirements` | array | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderAggregateData`。 |
 | `result.data.production_material_requirements[]` | object | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
 
 **`production_material_requirements[]`**
@@ -50181,7 +50607,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_order` | object | 依据：`server/internal/service/jsonrpc_production_order.go#jsonrpcDispatcher.productionOrderAggregateResult`。 |
+| `result.data.production_order` | object | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderAggregateData`。 |
 
 **`production_order`**
 
@@ -50260,7 +50686,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_order_items` | array | 依据：`server/internal/service/jsonrpc_production_order.go#jsonrpcDispatcher.productionOrderAggregateResult`。 |
+| `result.data.production_order_items` | array | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderAggregateData`。 |
 | `result.data.production_order_items[]` | object | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
 
 **`production_order_items[]`**
@@ -50829,13 +51255,15 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_wip_batches[].production_order_item_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].production_order_operation_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
-| `result.data.production_wip_batches[].rework_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
-| `result.data.production_wip_batches[].source_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.production_wip_batches[].receipt_remaining_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.production_wip_batches[].receipt_scope_limited` | boolean | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 
 **`production_wip_batches[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_wip_batches[].rework_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.production_wip_batches[].source_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].started_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].updated_at` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
@@ -50989,6 +51417,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "production_order_item_id": 11,
           "production_order_operation_id": 101,
           "quantity": "10.5",
+          "receipt_remaining_quantity": null,
+          "receipt_scope_limited": false,
           "rework_reason": null,
           "source_batch_id": null,
           "started_at": null,
@@ -51322,13 +51752,15 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_wip_batches[].production_order_item_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].production_order_operation_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
-| `result.data.production_wip_batches[].rework_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
-| `result.data.production_wip_batches[].source_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.production_wip_batches[].receipt_remaining_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.production_wip_batches[].receipt_scope_limited` | boolean | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 
 **`production_wip_batches[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_wip_batches[].rework_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.production_wip_batches[].source_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].started_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].updated_at` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
@@ -51482,6 +51914,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "production_order_item_id": 11,
           "production_order_operation_id": 101,
           "quantity": "10.5",
+          "receipt_remaining_quantity": null,
+          "receipt_scope_limited": false,
           "rework_reason": null,
           "source_batch_id": null,
           "started_at": null,
@@ -51968,13 +52402,15 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_wip_batches[].production_order_item_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].production_order_operation_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
-| `result.data.production_wip_batches[].rework_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
-| `result.data.production_wip_batches[].source_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.production_wip_batches[].receipt_remaining_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.production_wip_batches[].receipt_scope_limited` | boolean | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 
 **`production_wip_batches[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_wip_batches[].rework_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.production_wip_batches[].source_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].started_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 | `result.data.production_wip_batches[].updated_at` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
@@ -64339,7 +64775,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 }
 ```
 
-样例依据：[TestJsonrpcDispatcher_WorkflowExplainActionAccess](../internal/service/jsonrpc_workflow_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
+样例依据：[TestJsonrpcDispatcher_WorkflowExplainActionAccess](../internal/service/jsonrpc_workflow_explain_access_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
 #### 解释任务分派 `workflow.explain_task_assignment`
 
@@ -64600,7 +65036,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 }
 ```
 
-样例依据：[TestJsonrpcDispatcher_WorkflowExplainTaskAssignmentReportsActionScopeMatches](../internal/service/jsonrpc_workflow_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
+样例依据：[TestJsonrpcDispatcher_WorkflowExplainTaskAssignmentReportsActionScopeMatches](../internal/service/jsonrpc_workflow_explain_assignment_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
 #### 查看协作任务 `workflow.get_task`
 

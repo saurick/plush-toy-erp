@@ -549,6 +549,19 @@ func (r *workflowRepo) UpdateWorkflowTaskStatus(ctx context.Context, in *biz.Wor
 	if (in.TaskStatusKey == "blocked" || in.TaskStatusKey == "rejected") && strings.TrimSpace(in.Reason) == "" {
 		return nil, biz.ErrBadParam
 	}
+	rejectSchedule := in.TaskStatusKey == "rejected" && biz.IsTrustedProductionSchedulingSourceTask(entWorkflowTaskToBiz(current))
+	if rejectSchedule {
+		// 与开工、领料、委外发料和收仓共用生产单锁。锁后重查回执，避免并发重试误报。
+		if _, err := r.workflowFollowupSource(ctx, tx.Client(), "production_order", current.SourceID, true); err != nil {
+			return nil, err
+		}
+		if replayed, found, err := resolveWorkflowTaskMutationInTx(ctx, tx, in.ID, in.IdempotencyKey, in.IntentHash, in.CommandKey, actorID); err != nil || found {
+			return replayed, err
+		}
+		if err := validateProductionSchedulingRejection(ctx, tx.Client(), current.SourceID); err != nil {
+			return nil, err
+		}
+	}
 	resumePreservesBusinessProjection := current.TaskStatusKey == "blocked" && in.TaskStatusKey == "ready"
 	if resumePreservesBusinessProjection && (strings.TrimSpace(in.BusinessStatusKey) != "" || in.SideEffects != nil) {
 		return nil, biz.ErrBadParam
@@ -606,6 +619,11 @@ func (r *workflowRepo) UpdateWorkflowTaskStatus(ctx context.Context, in *biz.Wor
 			return nil, getErr
 		}
 		return nil, workflowTaskMutationConflict(latest.TaskStatusKey)
+	}
+	if rejectSchedule {
+		if err := syncProductionHandoffs(ctx, tx.Client(), current.SourceID, actorID); err != nil {
+			return nil, err
+		}
 	}
 	row, err := tx.WorkflowTask.Get(ctx, in.ID)
 	if err != nil {

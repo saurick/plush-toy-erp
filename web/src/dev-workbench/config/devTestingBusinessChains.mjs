@@ -22,8 +22,8 @@ export function defaultTestingBatch(batches) {
 
 export const TESTING_REPORT_FRESHNESS = {
   historical: '历史批次',
-  unverified: '与当前工作区版本一致性未证明',
-  unknown: '报告的受测版本待核对',
+  unverified: '尚不能确认受测版本与当前工作区一致',
+  unknown: '未能读取当前工作区版本',
 }
 
 const statuses = {

@@ -19,7 +19,17 @@ function completed() {
   }));
   const expectedFailures = flows.map((flow, index) => ({ actor: `actor-${index}`, method: `save-${index}`, browser: true, code: CODE.RESOURCE_VERSION_CONFLICT }));
   const browserRPC = expectedFailures.map(entry => ({ role: entry.actor, method: entry.method, code: entry.code, http: 200 }));
-  const engineering = ["desktop", "mobile"].map(surface => ({ surface, preparationSurface: "desktop", passed: true, staleSourceRejected: true, permissionDenied: true, rejectReasonRequired: true, rejectedResubmitted: true, approvalOrdered: true, financeRecovered: true, replayExact: true, changedReviewRejected: true, purchaseSourceVerified: true, factsUnchanged: true, purchaseOrders: 1, financeFault: { injected: true, backendCode: 0, requestID: `finance-${surface}` } }));
+  const engineering = ["desktop", "mobile"].map(surface => ({
+    surface,
+    intake: { orderID: 5, lineID: 8, productID: 9, bomID: 10, approvedBOM: 11, productionID: 12, unlinked: true, engineeringDone: true, planned: { lineID: 8, productID: 9, bomID: 11, quantity: 2 } },
+    revision: { orderID: 5, taskID: 33, previous: 1, current: 2, taskStatus: "done" },
+    approvalTasks: [
+      { actor: "boss", group: "engineering_material_boss_review", taskID: 32, requestID: 1, status: "ready" },
+      { actor: "boss", group: "engineering_material_boss_review", taskID: 34, requestID: 2, status: "ready" },
+      { actor: "finance", group: "engineering_material_finance_review", taskID: 35, requestID: 2, status: "ready" },
+      { actor: "finance", group: "engineering_material_finance_review", taskID: 35, requestID: 2, status: "done" },
+    ],
+    preparationSurface: "desktop", passed: true, staleSourceRejected: true, permissionDenied: true, rejectReasonRequired: true, rejectedResubmitted: true, revisionFromTask: true, originalPreserved: true, approvalOrdered: true, financeRecovered: true, replayExact: true, changedReviewRejected: true, purchaseSourceVerified: true, factsUnchanged: true, purchaseOrders: 1, financeFault: { injected: true, backendCode: 0, requestID: `finance-${surface}` } }));
   const tables = ["inventory_txns", "inventory_balances", "inventory_lots", "inventory_operations", "inventory_operation_items", "stock_reservations", "purchase_receipts", "purchase_receipt_items", "purchase_returns", "purchase_return_items", "purchase_receipt_adjustments", "purchase_receipt_adjustment_items", "outsourcing_facts", "quality_inspections", "finance_facts", "finance_payments", "finance_allocations", "finance_credit_notes", "production_facts", "production_wip_batches", "production_wip_events", "production_order_operations", "production_packaging_confirmations", "shipments", "shipment_items"];
   const factsBefore = Object.fromEntries(tables.map(table => [table, "frozen"]));
   return { flows, engineering, audit: { singleCancellation: true, exactOrderEvents: 3, orderApprovalReadback: true, unauthorizedReadDenied: true, businessReader: true, historyDetail: true }, pageErrors: [], expectedFailures, browserRPC, unexpectedRPC: [], factsBefore, factsAfter: structuredClone(factsBefore) };
@@ -61,6 +71,18 @@ test("a missed backend fault, unexpected rejection or duplicate failure cannot b
     report => { report.flows[1].mobileAuthoringUnavailable = false; },
     report => { report.engineering[1].preparationSurface = 'mobile'; },
     report => { report.engineering[0].rejectedResubmitted = false; },
+    report => { report.engineering[1].revisionFromTask = false; },
+    report => { report.engineering[1].originalPreserved = false; },
+    report => { report.engineering[1].revision.current = 1; },
+    report => { report.engineering[0].revision.taskStatus = "ready"; },
+    report => { report.engineering[0].intake.unlinked = false; },
+    report => { report.engineering[0].intake.planned.bomID = 10; },
+    report => { report.engineering[0].intake.planned.lineID = 7; },
+    report => { report.engineering[1].approvalTasks[1].requestID = 1; },
+    report => { report.engineering[1].approvalTasks[3].taskID = 36; },
+    report => { for (const row of report.engineering[1].approvalTasks.slice(2)) delete row.taskID; },
+    report => { report.engineering[1].approvalTasks[0].taskID = 0; },
+    report => { report.engineering[1].approvalTasks[2].group = "engineering_material_boss_review"; },
     report => { report.engineering[1].purchaseOrders = 2; },
     report => { report.engineering[1].financeFault.backendCode = CODE.INVALID_PARAM; },
   ]) {

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import {
+  assertNodeLaneOutputClean,
   CI_NODE_TEST_LANES,
   CI_NODE_TEST_LANE_SCHEMA,
   ciNodeTestLaneCommandFingerprint,
@@ -256,4 +257,31 @@ test("Node fan-in rejects missing, duplicate, skipped, drifted and extra lane ev
       }),
     /ambiguous/u,
   );
+});
+
+test("CI guards ignored temporary copies while leaving reports, caches and outside targets intact", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "plush-ci-output-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const output = path.join(root, "output");
+  for (const name of ["cache/gitlab/node_modules","qa/receipt","ops","playwright","style-l1"]) {
+    await mkdir(path.join(output,name),{recursive:true});
+  }
+  await writeFile(path.join(output,"qa/receipt/result.json"),"{}");
+  await symlink(path.join(output,"cache"),path.join(output,"qa/receipt/link"),"dir");
+  assertNodeLaneOutputClean(root);
+  for (const name of ["qa/build/.git","ops/tmp/web/node_modules","playwright/check/.git","style-l1/.git"]) {
+    const file=path.join(output,name);
+    await mkdir(file,{recursive:true});
+    assert.throws(()=>assertNodeLaneOutputClean(root),/left a checkout/u);
+    await rm(file,{recursive:true});
+  }
+  for (const name of ["server", "web", "scripts"]) await mkdir(path.join(output, "qa/build", name));
+  assertNodeLaneOutputClean(root);
+  for (const [module, manifest, source] of [["server", "go.mod", "internal"], ["web", "package.json", "src"]]) {
+    const base = path.join(output, "qa/build", module);
+    await writeFile(path.join(base, manifest), "fixture");
+    await mkdir(path.join(base, source));
+    assert.throws(() => assertNodeLaneOutputClean(root), /left a checkout/u);
+    await rm(path.join(base, manifest));
+  }
 });

@@ -568,7 +568,11 @@ export function filterBusinessChainEntries(
     role = '',
   } = filters
   const terms = search.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean)
-  const matches = library.entries
+  // 建模目录按发生位置检索。链路图仍用已归并的图形入口。
+  const entries = view === 'directory'
+    ? library.nodes.map((node) => ({ key: node.id, label: node.label, nodes: [node] }))
+    : library.entries
+  const matches = entries
     .map((entry) => ({
       ...entry,
       nodes: entry.nodes.filter(

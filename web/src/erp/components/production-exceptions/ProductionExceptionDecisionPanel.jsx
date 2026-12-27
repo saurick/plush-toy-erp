@@ -9,7 +9,6 @@ import BusinessStatusFilter from '../business-list/BusinessStatusFilter.jsx'
 import { resolveBusinessStatusCounts } from '../../utils/businessStatusCounts.mjs'
 import { ProcessStatus, ProductionExceptionExecutionStatus, ProductionExceptionStatus } from '../../../common/consts/statuses.generated.mjs'
 import useWorkflowTaskBusinessResult from '../../hooks/useWorkflowTaskBusinessResult.js'
-import useBusinessNavigate from '../../hooks/useBusinessNavigate.js'
 import WorkflowSourceProgressButton from '../workflow/WorkflowSourceProgressButton.jsx'
 import { useProcessSubmissionReceipt } from '../workflow/ProcessSubmissionReceipt.jsx'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
@@ -151,7 +150,6 @@ export default function ProductionExceptionDecisionPanel({
   const taskBusiness = useBusinessPageContext()?.taskBusiness
   const inTask = Boolean(taskBusiness)
   const showProcessSubmissionReceipt = useProcessSubmissionReceipt()
-  const navigate = useBusinessNavigate()
   const [searchParams, setSearchParams] = useBusinessSearchParams()
   const beginLatestRequest = useLatestRequestCoordinator()
   const [rows, setRows] = useState([])
@@ -169,10 +167,6 @@ export default function ProductionExceptionDecisionPanel({
   const [handlingStatus, setHandlingStatus] = useBusinessPageState('exceptionHandlingStatus', '')
   const [executionStatusFilter, setExecutionStatusFilter] = useBusinessPageState('exceptionExecutionStatus', '')
   const canRead = canReadProductionExceptionDecisions(adminProfile)
-  const canDecide = !taskBusiness && hasActionPermission(
-    adminProfile,
-    PermissionCode.PRODUCTION_EXCEPTION_APPROVE
-  )
   const canExecute = taskBusiness?.readOnly !== true && hasActionPermission(adminProfile, PermissionCode.PRODUCTION_EXCEPTION_EXECUTE)
   const canRecoverProcess = !taskBusiness && hasActionPermission(
     adminProfile,
@@ -576,12 +570,6 @@ export default function ProductionExceptionDecisionPanel({
       requesterOwned: selectedRequesterOwned,
       busy: loading,
     }),
-    decide: resolveProductionExceptionActionAvailability({
-      action: 'decide',
-      authorized: canDecide,
-      productionException: selectedRecord,
-      busy: loading,
-    }),
     withdraw: resolveProductionExceptionActionAvailability({
       action: 'withdraw',
       authorized: canSubmitAny,
@@ -746,26 +734,6 @@ export default function ProductionExceptionDecisionPanel({
                 onClick={() => ensureApprovalProcess(selectedRecord)}
               >
                 核对审批流
-              </Button>
-            </BusinessActionTooltip>
-          ) : null}
-          {actionAvailability.decide.visible ? (
-            <BusinessActionTooltip
-              disabled={actionAvailability.decide.disabled}
-              disabledReason={actionAvailability.decide.disabledReason}
-            >
-              <Button
-                icon={recordActionIcons.approve}
-                className="erp-action-button"
-                size="small"
-                type="primary"
-                data-business-action-key="production-exception-decide"
-                data-business-action-role="primary"
-                data-business-action-group="collaboration"
-                onClick={() => navigate('/erp/task-board')}
-                disabled={actionAvailability.decide.disabled}
-              >
-                去任务中心审批
               </Button>
             </BusinessActionTooltip>
           ) : null}

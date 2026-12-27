@@ -94,3 +94,212 @@ test('账款调整独立加载和刷新，候选账款按读取权限查询', as
   assert.equal(calls.at(-1).params.fact_type, 'PAYABLE')
   assert.equal(calls.filter((call) => call.method === 'list_finance_facts').length, 1)
 })
+
+test('核销候选仅属于打开时的收付款及版本，切单、刷新和取消后不复用', async (t) => {
+  const pending = []
+  const ui = await businessFormHarness(t, {
+    rpc(method, params, options) {
+      if (method === 'list_finance_payment_allocation_candidates') {
+        return new Promise((resolve) => pending.push({ id: params.id, resolve, signal: options.signal }))
+      }
+      return { data: { payments: [], credit_notes: [], customers: [], suppliers: [], total: 0, limit: 200, offset: 0 } }
+    },
+  })
+  const [{ MemoryRouter }, { default: useRecords }, { default: useLatest }, { default: useAllocation }] = await Promise.all([
+    import('react-router-dom'), import('./useFinancePaymentRecords.mjs'),
+    import('../../hooks/useLatestRequestCoordinator.js'), import('./useFinancePaymentAllocation.mjs'),
+  ])
+  let records
+  let editor
+  function View() {
+    records = useRecords({ beginLatestRequest: useLatest() })
+    editor = useAllocation({ ...records, attemptsRef: { current: { peek: () => null } } })
+    return null
+  }
+  await ui.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(View)))
+  const select = (id, version = 1) => act(async () => {
+    records.rememberPayment({ id, version, status: 'APPROVED', direction: 'RECEIPT', currency: 'CNY', amount: '20', counterparty_id: 3 })
+  })
+  const open = () => act(async () => { editor.openAllocation() })
+  const reply = (i, id) => act(async () => {
+    pending[i].resolve({ data: { facts: [{ id, fact_type: 'RECEIVABLE', status: 'POSTED', currency: 'CNY', counterparty_id: 3, outstanding_amount: '20' }] } })
+  })
+  await select(17)
+  await open()
+  await select(18)
+  assert.equal(pending[0].signal.aborted, true)
+  await reply(0, 91)
+  assert.equal(editor.allocationOpen, false)
+  assert.equal(records.allocationCandidates.length, 0)
+  await open()
+  await select(18, 2)
+  await open()
+  await reply(2, 93)
+  await reply(1, 92)
+  assert.equal(editor.allocationOpen, true)
+  assert.deepEqual(records.allocationCandidates.map((row) => row.id), [93])
+  await select(18, 3)
+  assert.equal(editor.allocationOpen, false)
+  await open()
+  await act(async () => editor.closeAllocation())
+  await reply(3, 94)
+  assert.equal(editor.allocationOpen, false)
+  assert.equal(editor.allocationLoading, false)
+})
+
+test('抵扣和收付款读回必须属于本单，错误回执保留原抵扣意图', async (t) => {
+  let payment = null
+  await businessFormHarness(t, { rpc() { return { data: { payment } } } })
+  const { allocateFinancePayment, getFinancePayment } = await import('../../api/operationalFactApi.mjs')
+  const { createSourceBusinessActionAttemptStore } = await import('../../utils/sourceBusinessAction.mjs')
+  const store = createSourceBusinessActionAttemptStore()
+  const scope = 'finance-allocation:17'
+  const attempt = store.prepare(scope, { id: 17, expected_version: 3, allocations: [{ finance_fact_id: 91, amount: '20' }] })
+  for (payment of [null, { id: 18 }]) {
+    await assert.rejects(getFinancePayment({ id: 17 }), { isInvalidResponse: true, message: '来源资料已变化，请刷新单据后重试' })
+    await assert.rejects(allocateFinancePayment(attempt.params), (error) => {
+      assert.equal(error.message, '操作结果暂未核对，请刷新单据后确认')
+      return store.settle(scope, attempt, error)
+    })
+    assert.equal(store.peek(scope).params.idempotency_key, attempt.params.idempotency_key)
+  }
+  payment = { id: 17, version: 4 }
+  assert.equal((await allocateFinancePayment(attempt.params)).id, 17)
+})
+
+test('重新读单的迟到响应不能覆盖改选或清空后的状态', async (t) => {
+  let reply
+  const ui = await businessFormHarness(t, { rpc(method) {
+    if (method === 'get_finance_payment') return new Promise((resolve) => { reply = resolve })
+    return { data: { payments: [], customers: [], suppliers: [], total: 0 } }
+  } })
+  const [{ MemoryRouter }, { default: useRecords }, { default: useLatest }] = await Promise.all([
+    import('react-router-dom'), import('./useFinancePaymentRecords.mjs'), import('../../hooks/useLatestRequestCoordinator.js'),
+  ])
+  let records
+  function View() {
+    records = useRecords({ beginLatestRequest: useLatest(), storageKey: 'review-payment' })
+    return null
+  }
+  await ui.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(View)))
+  const switchWhileReading = async (next) => {
+    let read
+    await act(async () => records.rememberPayment({ id: 17 }))
+    await act(async () => { read = records.recoverPayment(17) })
+    await act(async () => next ? records.rememberPayment({ id: next }) : records.clearPaymentSelection())
+    await act(async () => {
+      reply({ data: { payment: { id: 17, version: 3 } } })
+      assert.equal(await read, null)
+    })
+    assert.equal(records.currentPayment?.id ?? null, next)
+    assert.equal(window.sessionStorage.getItem('review-payment'), next ? String(next) : null)
+  }
+  await switchWhileReading(18)
+  await switchWhileReading(null)
+})
+
+for (const lost of [false, true]) {
+  test(`首款执行发出后切单，原单${lost ? '回执丢失' : '成功'}仍核对列表且不覆盖新单`, async (t) => {
+    const payment = { id: 17, payment_no: 'PAY-017', kind: 'ADVANCE', version: 1, status: 'APPROVED', direction: 'RECEIPT', currency: 'CNY', amount: '20', counterparty_id: 3, counterparty_type: 'CUSTOMER' }
+    const next = { ...payment, id: 18, payment_no: 'PAY-018' }
+    let resolvePost
+    let posted = false
+    let reads = 0
+    let writes = 0
+    const result = () => {
+      const node = { id: 92, process_instance_id: 88, node_type: 'domain_command', node_key: 'post_finance_payment', version: posted ? 2 : 1, status: posted ? 'completed' : 'active' }
+      return {
+        source_readback: posted ? { ...payment, version: 2, status: 'POSTED', allocations: [] } : payment,
+        process_context: {
+          process_instance: { id: 88, process_key: 'finance_payment_approval', business_ref_type: 'finance_payment', business_ref_id: 17, status: posted ? 'completed' : 'active' },
+          nodes: [node],
+          active_nodes: posted ? [] : [node],
+          settled_nodes: posted ? [node] : [],
+        },
+        completed_node: posted ? node : undefined,
+      }
+    }
+    const ui = await businessFormHarness(t, { rpc(method, params) {
+      if (method === 'get_finance_payment_approval_process') {
+        assert.equal(params.finance_payment_id, 17)
+        reads++
+        return { data: result() }
+      }
+      if (method === 'execute_finance_payment_post') {
+        assert.equal(params.finance_payment_id, 17)
+        writes++
+        return new Promise((resolve) => { resolvePost = resolve })
+      }
+      if (method === 'list_finance_payments') return { data: { payments: [result().source_readback, next], total: 2 } }
+      return { data: { customers: [], suppliers: [], total: 0 } }
+    } })
+    const [{ MemoryRouter }, { default: useRecords }, { default: useLatest }, { default: useAllocation }] = await Promise.all([
+      import('react-router-dom'), import('./useFinancePaymentRecords.mjs'), import('../../hooks/useLatestRequestCoordinator.js'), import('./useFinancePaymentAllocation.mjs'),
+    ])
+    let records
+    let editor
+    let post
+    function View() {
+      records = useRecords({ beginLatestRequest: useLatest() })
+      editor = useAllocation({ ...records, setLoading: () => {}, attemptsRef: { current: { peek: () => null } } })
+      return null
+    }
+    await ui.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(View)))
+    await act(async () => records.rememberPayment(payment))
+    await act(async () => { post = editor.postPayment(true) })
+    assert.equal(writes, 1)
+    await act(async () => records.rememberPayment(next))
+    posted = true
+    await act(async () => {
+      resolvePost({ data: lost ? {} : result() })
+      await post
+    })
+    assert.equal(records.currentPayment.id, 18)
+    assert.equal(records.payments[0].status, 'POSTED')
+    assert.equal(reads, lost ? 2 : 1)
+    assert.equal(writes, 1)
+  })
+}
+
+test('点读与列表先后返回时同单版本不倒退，退出页面后迟到的点读不恢复选中', async (t) => {
+  let reply
+  let records
+  let listVersion = 1
+  const ui = await businessFormHarness(t, { rpc(method) {
+    if (method === 'get_finance_payment') return new Promise((resolve) => { reply = resolve })
+    if (method === 'list_finance_payments') {
+      return { data: { payments: [{ id: 17, version: listVersion }], total: 1 } }
+    }
+    return { data: { customers: [], suppliers: [], total: 0 } }
+  } })
+  const [{ MemoryRouter }, { default: useRecords }, { default: useLatest }] = await Promise.all([
+    import('react-router-dom'), import('./useFinancePaymentRecords.mjs'), import('../../hooks/useLatestRequestCoordinator.js'),
+  ])
+  function View() {
+    records = useRecords({ beginLatestRequest: useLatest(), storageKey: 'review-versions' })
+    return null
+  }
+  await ui.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(View)))
+  await act(async () => records.rememberPayment({ id: 17, version: 1 }))
+  let read
+  await act(async () => { read = records.recoverPayment(17) })
+  listVersion = 2
+  await act(async () => records.loadReferences())
+  await act(async () => {
+    reply({ data: { payment: { id: 17, version: 1 } } })
+    await read
+  })
+  assert.equal(records.currentPayment.version, 2)
+  await act(async () => records.rememberPayment({ id: 17, version: 3 }))
+  await act(async () => records.loadReferences())
+  assert.equal(records.currentPayment.version, 3)
+  assert.equal(records.payments[0].version, 3)
+  await act(async () => { read = records.recoverPayment(17) })
+  await ui.render(null)
+  window.sessionStorage.setItem('review-versions', '18')
+  await act(async () => {
+    reply({ data: { payment: { id: 17, version: 4 } } })
+    assert.equal(await read, null)
+  })
+  assert.equal(window.sessionStorage.getItem('review-versions'), '18')
+})

@@ -10,6 +10,7 @@ import {
   validateProductionOrderList,
   validateProductionOrderOptions,
 } from '../utils/productionOrderModel.mjs'
+import { validateMonthlyMaterialReview } from '../utils/monthlyMaterialReview.mjs'
 import { listAllPaginatedRecords } from '../utils/referencePagination.mjs'
 
 export { getProductionOrderPreparation } from '@/common/api/productionOrderReadApi.mjs'
@@ -62,6 +63,14 @@ export async function getProductionOrder(productionOrderID, options = {}) {
   return validateProductionOrderAggregate(await getProductionOrderData(productionOrderID, options), {
     id: productionOrderID,
   })
+}
+
+export async function getMonthlyMaterialReview(id, options = {}) {
+  if (!positiveSafeInteger(id)) throw new Error('请选择有效的生产订单')
+  const result = await rpc.call(RpcMethod.production_order.GET_PRODUCTION_ORDER, {
+    production_order_id: id, include_material_review: true,
+  }, options)
+  return validateMonthlyMaterialReview(dataOf(result), id)
 }
 
 export async function adjustProductionOrderPlan(params) {

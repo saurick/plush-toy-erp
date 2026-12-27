@@ -857,3 +857,60 @@ test("CLI progress does not claim success until backend verification finishes", 
   assert(lines.at(-1).startsWith("\u001b[1;32m"));
   assert(lines.at(-1).includes("health=passed ready=passed business=passed"));
 });
+
+test("rotation submission errors never turn verified startup into failure and cancellation never submits", async (t) => {
+  const root = fs.mkdtempSync(
+    path.join(os.tmpdir(), "plush-optional-rotation-"),
+  );
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const controller = new AbortController();
+  const progress = [];
+  let rotations = 0;
+  const run = () =>
+    startWorkspaceRuntime(root, {
+      ports: () => ({ http: 8300 }),
+      signal: controller.signal,
+      preflight: async () => {},
+      build: async (_root, id) => ({ id, sourceFingerprint: "same" }),
+      createRuntime: () => ({ restart: async () => ({ available: true }) }),
+      source: async () => {
+        if (rotations) controller.abort();
+        return { fingerprint: "same" };
+      },
+      progress: (text, tone) => progress.push({ text, tone }),
+      rotate() {
+        rotations++;
+        throw new Error("test error");
+      },
+    });
+  assert.ok((await run()).available);
+  assert.equal(progress.at(-1).tone, "warning");
+  await run();
+  assert.equal(rotations, 1);
+  assert.equal(
+    readDatabaseMigrationExecutionLock(
+      resolveDatabaseMigrationOperationStore(root),
+    ),
+    null,
+  );
+});
+
+test("startup stage tones distinguish waiting, failure, recovery and nonblocking maintenance", async () => {
+  const lines = [];
+  await runWorkspaceRuntimeCLI(["--background"], {
+    color: true,
+    write: (line) => lines.push(line),
+    present: async () => {},
+    start: async (_root, { progress }) => {
+      progress("[等待] 原进程仍运行", "warning");
+      progress("[失败] 候选验证失败", "error");
+      progress("[恢复] 原后端已恢复", "warning");
+      progress("[异步] 已提交轮转", "muted");
+      return { reused: true };
+    },
+  });
+  assert.deepEqual(
+    lines.map((line) => line.split("m")[0]),
+    ["\u001b[1;33", "\u001b[1;31", "\u001b[1;33", "\u001b[90"],
+  );
+});

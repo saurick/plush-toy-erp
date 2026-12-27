@@ -267,6 +267,9 @@ function buildAuditConclusion(event = {}) {
   if (event.event_key === 'admin_user.password.change') {
     return `${actor} 修改了自己的密码`
   }
+  if (event.event_key === 'admin_user.sessions.revoke_others') {
+    return `${actor} 退出了本账号的其他登录，保留本次登录`
+  }
   if (event.event_key === 'admin_user.disabled.set') {
     return `${actor} ${after.disabled ? '禁用了' : '恢复了'} ${target}`
   }

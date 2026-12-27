@@ -35,7 +35,21 @@ export function readDrawing(element, key) {
       return (attr === 'marker-start' ? box.width - inset : inset) * (frame.width ? item.markerWidth.baseVal.value / frame.width : 1)
     }
     const matrix = inverse.multiply(path.getScreenCTM())
+    const marks = [...svg.querySelectorAll('g[data-wire-continuation]')].filter((mark) => mark.dataset.wireContinuation === id)
+    const ports = marks.map((mark) => {
+      const circle = mark.querySelector('circle')
+      if (marks.length !== 2 || !circle || circle.r.baseVal.value !== 11 || !circle.getClientRects().length ||
+        !circle.checkVisibility({ visibilityProperty: true, opacityProperty: true }) ||
+        mark.querySelector('text')?.textContent !== path.dataset.continuation) return null
+      const { x, y } = new DOMPoint(circle.cx.baseVal.value, circle.cy.baseVal.value).matrixTransform(inverse.multiply(circle.getScreenCTM()))
+      return { x, y }
+    }).filter(Boolean)
+    const hit = path.dataset.graphEdge && svg.querySelector(`path.erp-connections__hit[data-graph-edge="${CSS.escape(path.dataset.graphEdge)}"]`)
+    const sameTransform = hit && ['a', 'b', 'c', 'd', 'e', 'f'].every((field) =>
+      Math.abs(hit.getScreenCTM()[field] - path.getScreenCTM()[field]) < 0.001)
     return {
+      continuation: marks.length || path.dataset.continuation ? { number: Number(path.dataset.continuation), ports } : undefined,
+      hitD: path.dataset.graphEdge ? (sameTransform ? hit.getAttribute('d') : '') : undefined,
       id,
       d: path.dataset.wireRoute || path.getAttribute('d'),
       paintD: path.getAttribute('d'),

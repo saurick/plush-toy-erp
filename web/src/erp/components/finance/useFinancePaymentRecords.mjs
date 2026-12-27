@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { financePaymentFilterParams } from '../../utils/financePaymentFilters.mjs'
 
 import { showPageLoadError } from '../PageLoadFeedback.jsx'
@@ -34,6 +34,11 @@ import {
 } from '../../utils/numeric20Scale6.mjs'
 
 const DEFAULT_FINANCE_FACT_TYPES = ['RECEIVABLE', 'PAYABLE']
+
+function newestPayment(current, incoming) {
+  if (current?.id && current.id === incoming?.id && current.version > incoming.version) return current
+  return incoming
+}
 
 export default function useFinancePaymentRecords({
   outletContext,
@@ -118,9 +123,12 @@ export default function useFinancePaymentRecords({
     ''
   )
 
+  const selection = useRef(0)
+  useLayoutEffect(() => () => { selection.current++ }, [storageKey, linkedFinancePaymentID, recordType])
   const rememberPayment = useCallback(
     (payment) => {
-      setCurrentPayment(payment || null)
+      selection.current++
+      setCurrentPayment((current) => newestPayment(current, payment || null))
       if (storageKey && payment?.id) {
         window.sessionStorage.setItem(storageKey, String(payment.id))
       }
@@ -129,21 +137,23 @@ export default function useFinancePaymentRecords({
   )
 
   const clearPaymentSelection = useCallback(() => {
+    selection.current++
     setCurrentPayment(null)
     if (storageKey) window.sessionStorage.removeItem(storageKey)
   }, [storageKey])
 
   const recoverPayment = useCallback(
-    async (id, quiet = false) => {
+    async (id, quiet = false, request = null) => {
+      const current = ++selection.current
+      const isCurrent = () => selection.current === current && (!request || request.isCurrent())
       try {
         const payment = await getFinancePayment({ id: Number(id) })
-        if (!payment?.id) {
-          throw new Error('收付款回执不完整')
-        }
+        if (!isCurrent()) return null
         rememberPayment(payment)
         setPaymentRecovery((current) => current?.id === Number(id) ? null : current)
         return payment
       } catch (error) {
+        if (!isCurrent()) return null
         setPaymentRecovery({ id: Number(id), message: getActionErrorMessage(error, '读取收付款最新结果') })
         if (!quiet) {
           message.error(getActionErrorMessage(error, '恢复收付款记录'))
@@ -182,8 +192,7 @@ export default function useFinancePaymentRecords({
       setPaymentStatusCounts(resolveBusinessStatusCounts(result))
       setCurrentPayment((current) =>
         current?.id
-          ? nextRows.find((item) => Number(item.id) === Number(current.id)) ||
-            current
+          ? newestPayment(current, nextRows.find((item) => Number(item.id) === Number(current.id)) || current)
           : null
       )
     } catch (error) {
@@ -368,6 +377,11 @@ export default function useFinancePaymentRecords({
     [loadReferences, outletContext]
   )
 
+  // 列表与单据重读是独立请求，迟到的列表行不能把已选单据的版本降回去。
+  const visiblePayments = useMemo(() => payments.map((row) =>
+    row.id === currentPayment?.id ? newestPayment(currentPayment, row) : row
+  ), [currentPayment, payments])
+
   const allocationCandidates = useMemo(() => {
     if (!currentPayment) return []
     const factType =
@@ -393,7 +407,7 @@ export default function useFinancePaymentRecords({
     currentPayment,
     currentCredit,
     setCurrentCredit,
-    payments,
+    payments: visiblePayments,
     creditNotes,
     financeFacts,
     setFinanceFacts,
@@ -401,7 +415,6 @@ export default function useFinancePaymentRecords({
     suppliers,
     tableLoading,
     referenceLoading,
-    setReferenceLoading,
     paymentTotal,
     paymentTotals,
     paymentFilters,

@@ -20,7 +20,58 @@
 
 .app-panel-dialog .app-panel-content {
   height: auto;
-  max-height: calc(var(--erp-overlay-height, 100dvh) - 32px);
+  max-height: calc(var(--erp-overlay-height, 100dvh) - var(--erp-modal-viewport-gap, 32px));
+}
+
+.app-panel-bottom {
+  --erp-modal-viewport-gap: calc(var(--erp-overlay-height, 100dvh) * 0.2);
+
+  transform: translateY(var(--app-panel-offset, 0px));
+}
+
+.app-panel-bottom:not(.app-panel-slide) {
+  transition: transform var(--app-panel-snap, 0ms) cubic-bezier(0.22, 0.78, 0.24, 1);
+}
+
+/* 退出从松手位置继续。动画挂在弹窗本体，结束后由弹窗恢复焦点。 */
+@keyframes app-panel-slide {
+  from { transform: translateY(var(--app-panel-offset, 0px)); }
+  to { transform: translateY(100%); }
+}
+
+@keyframes app-panel-dim {
+  from { opacity: var(--app-panel-dim, 1); }
+  to { opacity: 0; }
+}
+
+.app-panel-slide-appear,
+.app-panel-slide-enter {
+  transform: translateY(100%);
+}
+
+.app-panel-slide-appear-active,
+.app-panel-slide-enter-active {
+  animation: app-panel-slide 260ms cubic-bezier(0.6, 0, 0.78, 0.22) reverse both;
+}
+
+.app-panel-slide-leave-active {
+  animation: app-panel-slide 200ms ease-in both;
+}
+
+.app-panel-dim-appear-prepare,
+.app-panel-dim-appear-start,
+.app-panel-dim-enter-prepare,
+.app-panel-dim-enter-start {
+  visibility: hidden;
+}
+
+.app-panel-dim-appear-active,
+.app-panel-dim-enter-active {
+  animation: app-panel-dim 200ms ease-in reverse both;
+}
+
+.app-panel-dim-leave-active {
+  animation: app-panel-dim 200ms ease-out both;
 }
 
 .app-panel-dialog--full {

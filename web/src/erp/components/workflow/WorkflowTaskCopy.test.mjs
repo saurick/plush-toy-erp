@@ -21,7 +21,7 @@ test('the task header menu contains only copies and clears removed product infor
   const { container, render, act } = await createReactTestHarness(t)
   const { WorkflowTaskCopySummary } = await import('./WorkflowTaskCopy.jsx')
   await render(createElement(WorkflowTaskCopySummary, { task, compact: true }))
-  await act(async () => container.querySelector('[aria-label="更多操作"]').click())
+  await act(async () => container.querySelector('[aria-label="复制选项"]').click())
   const labels = () => [...document.querySelectorAll('[role="menuitem"]')].map((node) => node.textContent)
   assert.deepEqual(labels(), ['复制任务链接', '复制任务信息', '复制产品信息'])
   await render(createElement(WorkflowTaskCopySummary, { task: { ...task, display_context: { available: true, items: [] } }, compact: true }))

@@ -39,7 +39,13 @@ export function createDevRoleFlowScenarios({ assert, outputDir, path }) {
           if (source.plans.length > 1) {
             const allPlans = exception.getByRole('button', { name: '查看全部方案', exact: true })
             if (await allPlans.count()) await allPlans.click()
-            await exception.getByRole('button', { name: plan.label, exact: true }).click()
+            const overview = exception.locator('[data-business-flow][data-notation="bpmn"]')
+            await overview.locator('svg.erp-task-pool [data-gateway="exclusive"]').waitFor()
+            if (source.plans.length > 3 && plan === source.plans[0]) {
+              await waitForFiniteAnimations(page)
+              await overview.screenshot({ path: path.join(outputDir, 'exception-plan-overview.png'), scale: 'device' })
+            }
+            await overview.getByRole('button', { name: plan.label, exact: true }).click()
           }
           const diagram = exception.locator(`[data-exception-plan="${plan.key}"] [data-business-flow]`)
           await diagram.locator('svg.erp-task-pool').waitFor()

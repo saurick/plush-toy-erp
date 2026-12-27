@@ -11,6 +11,7 @@ export default function SlidingTabList({
   onChange,
   onReselect,
   block = false,
+  fitLabels = false,
   boxed = false,
   horizontalScroll = false,
   disabled = false,
@@ -28,6 +29,7 @@ export default function SlidingTabList({
       id={option.tabId}
       type="button"
       role="tab"
+      aria-label={option['aria-label']}
       aria-controls={option.panelId}
       aria-selected={option.value === value}
       disabled={disabled || option.disabled}
@@ -47,7 +49,7 @@ export default function SlidingTabList({
       ref={ref}
       role="tablist"
       tabIndex={-1}
-      className={`erp-sliding-tab-list ${options ? (boxed ? 'erp-navigation-tabs--boxed erp-navigation-tabs--options' : 'erp-navigation-tabs erp-navigation-tabs--options') : ''} ${block ? 'erp-navigation-tabs--block' : ''} ${horizontalScroll ? 'erp-horizontal-scroll' : ''} ${className}`}
+      className={`erp-sliding-tab-list ${options ? (boxed ? 'erp-navigation-tabs--boxed erp-navigation-tabs--options' : 'erp-navigation-tabs erp-navigation-tabs--options') : ''} ${block ? 'erp-navigation-tabs--block' : ''} ${fitLabels ? 'erp-navigation-tabs--fit' : ''} ${horizontalScroll ? 'erp-horizontal-scroll' : ''} ${className}`}
       onKeyDown={(event) => {
         onKeyDown?.(event)
         if (event.defaultPrevented) return

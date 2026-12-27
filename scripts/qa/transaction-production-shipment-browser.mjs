@@ -29,6 +29,7 @@ import {
   faultEvidence,
 } from "./transaction-browser-ui.mjs";
 import { BUSINESS_ROUTE_PATHS } from "../../web/src/erp/utils/masterDataOrderView.mjs";
+import { operationalFactActionPresentation } from "../../web/src/erp/utils/businessFactActionPresentation.mjs";
 import { getBusinessDocumentTitle } from "../../web/src/erp/config/businessModules.mjs";
 import {
   PRODUCTION_WIP_ROUTE_CODE,
@@ -140,8 +141,8 @@ export function assertProductionShipmentEvidence(report) {
       production.fulfillment.map(({ stage }) => stage),
       [
         "handwork_completed",
-        "finished_goods_inbound",
         "finished_quality_passed",
+        "finished_goods_inbound",
         "packaging_completed",
       ],
     );
@@ -149,7 +150,8 @@ export function assertProductionShipmentEvidence(report) {
       production.fulfillment.map(({ stock }) => stock),
       [
         { quantity: 0, net: 0, txns: 0 },
-        ...Array.from({ length: 3 }, () => ({
+        { quantity: 0, net: 0, txns: 0 },
+        ...Array.from({ length: 2 }, () => ({
           quantity: production.stock.quantity,
           net: production.stock.quantity,
           txns: 1,
@@ -157,13 +159,8 @@ export function assertProductionShipmentEvidence(report) {
       ],
     );
     assert.deepEqual(
-      production.fulfillment.slice(1).map(({ readiness }) => readiness),
+      production.fulfillment.slice(2).map(({ readiness }) => readiness),
       [
-        {
-          pendingInspection: production.stock.quantity,
-          pendingPackaging: 0,
-          ready: 0,
-        },
         {
           pendingInspection: 0,
           pendingPackaging: production.stock.quantity,
@@ -176,7 +173,12 @@ export function assertProductionShipmentEvidence(report) {
         },
       ],
     );
-    for (const stage of production.fulfillment.slice(1)) {
+    for (const stage of production.fulfillment.slice(0, 2)) {
+      assert.equal(stage.inventoryRecordID, undefined);
+      assert.equal(stage.readiness, undefined);
+      assert.equal(stage.visibleReadiness, undefined);
+    }
+    for (const stage of production.fulfillment.slice(2)) {
       assert.deepEqual(stage.visibleReadiness, stage.readiness, 'the actual inventory surface must show the same fulfillment quantities');
       assert.ok(Number.isSafeInteger(stage.inventoryRecordID) && stage.inventoryRecordID > 0);
     }
@@ -216,6 +218,16 @@ async function openOutsourcingHandling(page, order) {
   return businessFormPage(page, `办理明细 · ${order.outsourcing_order_no}`);
 }
 
+export async function openDesktopOutsourcingIssue(page, order) {
+  const handling = await openOutsourcingHandling(page, order);
+  const material = handling.locator(".erp-business-row-item-card").filter({
+    has: page.getByRole("button", { name: "委外发料", exact: true }),
+  });
+  await expect(material).toHaveCount(1);
+  await material.getByRole("button", { name: "委外发料", exact: true }).click();
+  return businessFormPage(page, "委外发料");
+}
+
 function mobileWipEntry(role, operation, action) {
   if (action === WIP.CONFIRM_PACKAGING_MATERIAL) return ["handoff_production_packaging", "确认包材要求"];
   if (action === WIP.RECEIVE_OUTSOURCING_RETURN) return ["handoff_production_return", "登记外发回仓"];
@@ -237,7 +249,7 @@ function mobileWipEntry(role, operation, action) {
   return null;
 }
 
-export async function searchReference(page, control, keyword, referenceType) {
+async function searchReference(page, control, keyword, referenceType) {
   await settleRPCPage(page);
   await control.locator("xpath=ancestor::div[contains(@class,'ant-select-selector')][1]").click();
   await settleRPCPage(page);
@@ -264,6 +276,30 @@ export async function searchReference(page, control, keyword, referenceType) {
   await expect(option).toHaveCount(1);
   await option.click();
   await settleRPCPage(page);
+}
+
+export async function selectProductionReferences(page, form, source) {
+  await searchReference(page, form.getByLabel("销售订单行（可选）", { exact: true }), source.salesOrder.order_no, "sales_order_item");
+  await searchReference(page, form.getByLabel("物料清单（BOM）版本（可选）", { exact: true }), source.bom.version, "active_bom");
+}
+
+// 列表入口固定，具体库存动作只在选中草稿后的确认层办理。
+export async function openProductionPostReview(page, fact, expectedAction) {
+  assert.equal(fact.status, "DRAFT");
+  assert.equal(operationalFactActionPresentation("production", fact).label, expectedAction);
+  const row = page.locator(`tr.ant-table-row[data-row-key="${fact.id}"]:visible`);
+  await expect(row.getByRole("radio")).toBeChecked();
+  await expect(row).toContainText(fact.fact_no);
+  const entry = page.locator('button[data-business-action-key="operational-fact-post"]:visible');
+  await expect(entry).toHaveText("确认生产记录");
+  await entry.click();
+  const product = ["FINISHED_GOODS_RECEIPT", "REWORK"].includes(fact.fact_type);
+  const review = product
+    ? page.getByRole("dialog", { name: "核对本次生产记录", exact: true })
+    : page.locator(".ant-popover:visible");
+  if (product) await expect(review).toContainText(fact.fact_no);
+  await expect(review.getByRole("button", { name: expectedAction, exact: true })).toBeEnabled();
+  return review;
 }
 
 export async function productionShipmentFlow(
@@ -396,18 +432,7 @@ export async function productionShipmentFlow(
     await form
       .getByLabel("生产单号", { exact: true })
       .fill(`${source.prefix}-MO`);
-    await searchReference(
-      page,
-      form.getByLabel("销售订单行（可选）", { exact: true }),
-      source.salesOrder.order_no,
-      "sales_order_item",
-    );
-    await searchReference(
-      page,
-      form.getByLabel("BOM 版本（可选）", { exact: true }),
-      source.bom.version,
-      "active_bom",
-    );
+    await selectProductionReferences(page, form, source);
     await form.getByLabel("计划数量", { exact: true }).fill("0");
     const beforeInvalid = client.query(
       `SELECT to_json(count(*)) FROM production_orders WHERE order_no='${source.prefix}-MO'`,
@@ -496,17 +521,10 @@ export async function productionShipmentFlow(
       await expect(actions).toBeVisible();
       await expect(page.getByRole("button", { name: "查看完整单据", exact: true })).toHaveCount(0);
       await actions.getByRole("button", { name: "委外发料", exact: true }).click();
-    } else {
-      const handling = await openOutsourcingHandling(page, source.contract);
-      const material = handling.locator(".erp-business-row-item-card").filter({
-        has: page.getByRole("button", { name: "委外发料", exact: true }),
-      });
-      await expect(material).toHaveCount(1);
-      await material.getByRole("button", { name: "委外发料", exact: true }).click();
     }
     const issueDialog = options.mobile
       ? await taskFormPage(page, "委外发料")
-      : await businessFormPage(page, "委外发料");
+      : await openDesktopOutsourcingIssue(page, source.contract);
     const warehouseProfile = await client.rpc("warehouse", "auth", "me");
     const { session: warehouseSession } = await client.rpc(
       "warehouse",
@@ -956,7 +974,8 @@ export async function productionShipmentFlow(
       assert.equal(current.batch.status, "WAITING_QUALITY");
       const gateCount = current.operation.required_quality_gates.length;
       assert.equal(gateCount, code === "HANDWORK" ? 2 : 1);
-      if (code !== "HANDWORK") {
+      // 待检时没有成品收仓单，仓库也不能把手工批移交包装。
+      {
         const beforeGate = await readWip();
         const target = beforeGate.production_order_operations.find(
           (operation) => operation.step_no > current.operation.step_no,
@@ -965,7 +984,7 @@ export async function productionShipmentFlow(
         assert.equal(
           (
             await client.raw(
-              "production",
+              code === "HANDWORK" ? "warehouse" : "production",
               "production_wip",
               "execute_production_wip_action",
               {
@@ -992,15 +1011,18 @@ export async function productionShipmentFlow(
         await scenario.onShellRejected({ browser, options, client, report, open, readWip, batch: current.batch, source, production, inventory });
         return;
       }
+      if (code === "HANDWORK") fulfillment.push({ stage: "handwork_completed", stock: inventory() });
+      for (let gate = 0; gate < gateCount; gate++) {
+        await passStage(current.batch.id);
+        assert.deepEqual(inventory(), { quantity: 0, net: 0, txns: 0 });
+      }
+      current = batchFor(await readWip(), code);
+      assert.equal(current.batch.status, "ACCEPTED");
       if (code !== "HANDWORK") {
-        for (let gate = 0; gate < gateCount; gate++)
-          await passStage(current.batch.id);
-        current = batchFor(await readWip(), code);
-        assert.equal(current.batch.status, "ACCEPTED");
         await actWip("production", code, WIP.TRANSFER_TO_NEXT_OPERATION);
       }
     }
-    fulfillment.push({ stage: "handwork_completed", stock: inventory() });
+    fulfillment.push({ stage: "finished_quality_passed", stock: inventory() });
 
     if (options.mobile) {
       page = await getPage("warehouse");
@@ -1110,10 +1132,9 @@ export async function productionShipmentFlow(
     );
     page = await open("warehouse", BUSINESS_ROUTE_PATHS.productionProgress);
     await selectRow(page, receipt.id);
-    if (!options.mobile) await pageAction(page, "确认成品入库");
     const taskReview = options.mobile
       ? await taskFormPage(page, "核对本次生产记录")
-      : page.getByRole("dialog", { name: "核对本次生产记录", exact: true });
+      : await openProductionPostReview(page, receipt, "确认成品入库");
     await expect(taskReview).toContainText(receipt.fact_no);
     const confirmInbound = options.mobile ? taskFormAction(page, "确认成品入库") : taskReview.getByRole("button", { name: "确认成品入库", exact: true });
     receipt = (await clickRPC(page, "post_production_fact", () => confirmInbound.click())).production_fact;
@@ -1125,7 +1146,7 @@ export async function productionShipmentFlow(
       txns: 1,
     });
     if (scenario.afterInbound) {
-      return await scenario.afterInbound({ source, production, receipt, actions, passStage, open, readWip, batchFor, transportFault: faultEvidence(lostCompletion.state) });
+      return await scenario.afterInbound({ source, production, receipt, actions, open, readWip, batchFor, transportFault: faultEvidence(lostCompletion.state) });
     }
     const assertReadiness = async (
       pendingInspection,
@@ -1222,53 +1243,8 @@ export async function productionShipmentFlow(
       fulfillment.push({ stage, stock: inventory(), readiness, visibleReadiness, inventoryRecordID, screenshot });
       return p;
     };
-    await recordFulfillment("finished_goods_inbound", source.quantity, 0, 0);
+    await recordFulfillment("finished_goods_inbound", 0, source.quantity, 0);
     await closeSessions();
-    const beforeQuality = await readWip();
-    const handwork = batchFor(beforeQuality, "HANDWORK").batch;
-    const packaging = beforeQuality.production_order_operations.find(
-      ({ operation_code }) => operation_code === "PACKAGING",
-    );
-    assert.equal(handwork.status, "WAITING_QUALITY");
-    assert.equal(
-      (
-        await client.raw(
-          "warehouse",
-          "production_wip",
-          "execute_production_wip_action",
-          {
-            action: WIP.TRANSFER_TO_NEXT_OPERATION,
-            production_order_id: production.id,
-            production_wip_batch_id: handwork.id,
-            target_operation_id: packaging.id,
-            finished_goods_receipt_id: receipt.id,
-            quantity: String(source.quantity),
-            expected_version: handwork.version,
-            idempotency_key: `${source.prefix}:quality-blocks-packing`,
-          },
-        )
-      ).code,
-      CODE.BUSINESS_RULE_VIOLATION,
-    );
-    assert.deepEqual(await readWip(), beforeQuality);
-    assert.deepEqual(inventory(), {
-      quantity: source.quantity,
-      net: source.quantity,
-      txns: 1,
-    });
-    for (let gate = 0; gate < 2; gate++) {
-      await passStage(handwork.id);
-      await assertReadiness(
-        gate === 0 ? source.quantity : 0,
-        gate === 0 ? 0 : source.quantity,
-        0,
-      );
-    }
-    assert.equal(
-      batchFor(await readWip(), "HANDWORK").batch.status,
-      "ACCEPTED",
-    );
-    await recordFulfillment("finished_quality_passed", 0, source.quantity, 0);
     await actWip(
       "warehouse",
       "HANDWORK",

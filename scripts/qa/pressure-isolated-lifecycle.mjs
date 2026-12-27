@@ -2,8 +2,9 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash, randomBytes } from "node:crypto";
-import { chownSync, cpSync, createWriteStream, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chownSync, cpSync, createWriteStream, lstatSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
+import { stopOwnedService } from "./lib/owned-service.mjs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -76,7 +77,7 @@ export function pressureBuildSourceFingerprint(directory) {
   visit(directory); return hash.digest("hex");
 }
 export const PRESSURE_LIFECYCLE_FILES = Object.freeze([
-  "scripts/qa/pressure-isolated-lifecycle.mjs", "web/src/dev-workbench/config/devPressureData.mjs", "scripts/qa/manual-acceptance-capacity-pressure.mjs",
+  "scripts/qa/pressure-isolated-lifecycle.mjs", "scripts/qa/lib/owned-service.mjs", "web/src/dev-workbench/config/devPressureData.mjs", "scripts/qa/manual-acceptance-capacity-pressure.mjs",
   "scripts/qa/capacity-dataset.mjs", "scripts/qa/capacity-customer-config.mjs",
 ]);
 const LIFECYCLE_STEPS = Object.freeze([
@@ -96,19 +97,48 @@ export function updatePressureProgress(current, event, now = new Date().toISOStr
     total: Number.isSafeInteger(event.total) && event.total >= 0 ? event.total : null,
     targetDurationMs: Number.isFinite(event.targetDurationMs) && event.targetDurationMs >= 0 ? event.targetDurationMs : null };
 }
-export async function runPressureLifecycle({ profile = "capacity", dataScale = "baseline", out, onProgress = () => {}, signal }) {
+// Only this run's private directory can be reclaimed, after process and
+// container teardown. Keep failure logs without keeping copies of credentials.
+export function createPressureWorkspace() {
+  const parent = process.platform === "linux" && process.getuid?.() === 0 ? "/tmp" : os.tmpdir();
+  const directory = mkdtempSync(path.join(parent, "plush-pressure-"));
+  const identity = lstatSync(directory);
+  return {
+    directory,
+    dispose(passed) {
+      const current = lstatSync(directory);
+      if (!current.isDirectory() || current.dev !== identity.dev || current.ino !== identity.ino)
+        throw new Error("pressure workspace ownership changed");
+      const files = passed ? [directory] : ["source", "backend", "fixture.env", "config.yaml", "compose.yml"].map(name => path.join(directory, name));
+      for (const file of files) {
+        rmSync(file, { recursive: true, force: true });
+        if (lstatSync(file, { throwIfNoEntry: false })) throw new Error("pressure workspace cleanup incomplete");
+      }
+      if (!passed && !readdirSync(directory).length) rmdirSync(directory);
+      return !lstatSync(directory, { throwIfNoEntry: false });
+    },
+  };
+}
+
+export async function runPressureLifecycle({ profile = "capacity", dataScale = "baseline", out, onProgress: notify = () => {}, signal }) {
   const networkConfig = pressureNetworkConfig(process.env.PRESSURE_NETWORK_SUBNET || "");
   const plan = pressureLifecyclePlan(profile, dataScale), runID = createDatabaseRunID();
   const databaseName = databaseNameForRun("capacity", runID);
-  const directory = mkdtempSync(path.join(process.platform === "linux" && process.getuid?.() === 0 ? "/tmp" : os.tmpdir(), "plush-pressure-"));
+  const lifecycleSourceFingerprint = pressureLogicFingerprint(PRESSURE_LIFECYCLE_FILES);
   const project = "plush-pressure-" + randomBytes(6).toString("hex"), secret = () => randomBytes(24).toString("hex");
   const secrets = { PRESSURE_PG_PASSWORD: secret(), PRESSURE_S3_ACCESS_KEY: secret(), PRESSURE_S3_SECRET: secret(),
     adminPassword: randomBytes(10).toString("hex"), rolePassword: randomBytes(10).toString("hex"), jwtSecret: secret() };
   const redact = (value) => Object.values(secrets).reduce((text, value) => text.replaceAll(value, "<redacted>"), String(value || ""))
     .replace(/postgres(?:ql)?:\/\/[^\s]+/gu, "postgres://<redacted>");
+  const workspace = createPressureWorkspace(), { directory } = workspace;
   const report = { schemaVersion: "plush-pressure-lifecycle/v1", profile, dataScale, runID, databaseName, project,
     startedAt: new Date().toISOString(), passed: false, steps: [], cleanup: { passed: false }, evidenceDirectory: directory,
-    lifecycleSourceFingerprint: pressureLogicFingerprint(PRESSURE_LIFECYCLE_FILES) };
+    lifecycleSourceFingerprint };
+  // A failed progress sink must not interrupt teardown or hide the final report.
+  function onProgress(event) {
+    try { notify(event); }
+    catch { report.progressUnavailable = true; }
+  }
   let backend, logStream, composeCreated = false, stage = "preflight";
   const controller = new AbortController(), activeSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
   const totalTimer = setTimeout(() => controller.abort(), 45 * 60000);
@@ -132,6 +162,7 @@ export async function runPressureLifecycle({ profile = "capacity", dataScale = "
     onProgress({ step: name, status: "completed", passed: result?.passed !== false }); return result;
   }
   try {
+    activeSignal.throwIfAborted();
     const commit = await command("git", ["rev-parse", "HEAD"]);
     report.commit = commit; report.treeState = (await command("git", ["status", "--porcelain", "--untracked-files=no"])) ? "dirty" : "clean";
     const source = path.join(directory, "source", "server");
@@ -299,13 +330,9 @@ export async function runPressureLifecycle({ profile = "capacity", dataScale = "
     clearTimeout(totalTimer); controller.abort();
     const cleanupStarted = performance.now();
     onProgress({ step: "cleanup", status: "started" });
-    if (backend?.pid && backend.exitCode === null) {
-      backend.kill("SIGTERM");
-      await Promise.race([new Promise((resolve) => backend.once("exit", resolve)), delay(5000)]);
-      if (backend.exitCode === null) { backend.kill("SIGKILL"); await new Promise((resolve) => backend.once("exit", resolve)); }
-    }
-    logStream?.end();
     try {
+      if (backend?.pid) await stopOwnedService(backend);
+      logStream?.end();
       if (composeCreated) {
         await command("docker", [...composeArgs, "down", "--volumes", "--timeout", "5"], { signal: undefined, timeout: 30000 });
         const containers = await command("docker", ["ps", "-aq", "--filter", "label=com.docker.compose.project=" + project], { signal: undefined });
@@ -314,7 +341,7 @@ export async function runPressureLifecycle({ profile = "capacity", dataScale = "
         if (containers || volumes || networks) throw new Error("owned fixture resources still exist");
       }
       report.cleanup = { passed: true, backendStopped: true, containersRemoved: true, ownedVolumesRemoved: true, ownedNetworksRemoved: true };
-      if (report.passed) { rmSync(directory, { recursive: true, force: true }); delete report.evidenceDirectory; }
+      if (workspace.dispose(report.passed)) delete report.evidenceDirectory;
     } catch { report.cleanup = { passed: false, preservedDirectory: directory }; report.passed = false; }
     report.steps.push({ key: "cleanup", durationMs: performance.now() - cleanupStarted, passed: report.cleanup.passed });
     onProgress({ step: "cleanup", status: "completed", passed: report.cleanup.passed });

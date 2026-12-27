@@ -102,10 +102,64 @@ export const CI_PLAYWRIGHT_RUNTIME = Object.freeze({
   archiveSetSha256: ARCHIVE_SET_SHA256,
 });
 
+export const CI_PLAYWRIGHT_RUNTIME_FAILURE_REASONS = Object.freeze([
+  "invalid_usage",
+  "untrusted_gitlab_identity",
+  "untrusted_package_endpoint",
+  "invalid_runtime_paths",
+  "playwright_metadata_mismatch",
+  "runner_local_seed_absent",
+  "runner_local_seed_untrusted",
+  "inventory_not_exact",
+  "asset_checksum_mismatch",
+  "sandbox_checksum_mismatch",
+  "package_absent_outside_prepare",
+  "package_unreadable",
+  "package_upload_rejected",
+  "package_readback_missing",
+  "package_size_invalid",
+  "response_invalid",
+  "stale_runtime_residue",
+  "tool_operation_failed",
+  "cleanup_incomplete",
+  "invalid_file_or_directory",
+  "prepare_job_required",
+  "unexpected_error",
+]);
+
+const VALID_FAILURE_REASONS = new Set(CI_PLAYWRIGHT_RUNTIME_FAILURE_REASONS);
+
+class PlaywrightRuntimeError extends Error {
+  constructor(reasonCode, description) {
+    super(description);
+    this.name = "PlaywrightRuntimeError";
+    this.reasonCode = VALID_FAILURE_REASONS.has(reasonCode)
+      ? reasonCode
+      : "unexpected_error";
+  }
+}
+
+export function classifyPlaywrightRuntimeError(error) {
+  if (
+    error instanceof PlaywrightRuntimeError &&
+    VALID_FAILURE_REASONS.has(error.reasonCode)
+  ) {
+    return error.reasonCode;
+  }
+  return "unexpected_error";
+}
+
+function runtimeFailure(reasonCode, description) {
+  return new PlaywrightRuntimeError(reasonCode, description);
+}
+
 function assertRegularFile(file) {
   const observed = lstatSync(file);
   if (!observed.isFile() || observed.isSymbolicLink()) {
-    throw new Error("Playwright runtime input is not a regular file");
+    throw runtimeFailure(
+      "invalid_file_or_directory",
+      "Playwright runtime input is not a regular file",
+    );
   }
   return observed;
 }
@@ -113,7 +167,10 @@ function assertRegularFile(file) {
 function assertPrivateDirectory(directory) {
   const observed = lstatSync(directory);
   if (!observed.isDirectory() || observed.isSymbolicLink()) {
-    throw new Error("Playwright runtime directory identity is invalid");
+    throw runtimeFailure(
+      "invalid_file_or_directory",
+      "Playwright runtime directory identity is invalid",
+    );
   }
 }
 
@@ -121,7 +178,10 @@ function assertExactEntries(directory, expected) {
   const observed = readdirSync(directory).sort();
   const wanted = [...expected].sort();
   if (JSON.stringify(observed) !== JSON.stringify(wanted)) {
-    throw new Error("Playwright runtime inventory is not exact");
+    throw runtimeFailure(
+      "inventory_not_exact",
+      "Playwright runtime inventory is not exact",
+    );
   }
 }
 
@@ -140,7 +200,10 @@ export function assertRuntimeAssetObservation(asset, observation) {
     observation.sha256 !== asset.sha256 ||
     !SHA256_PATTERN.test(observation.sha256)
   ) {
-    throw new Error("Playwright runtime asset checksum mismatch");
+    throw runtimeFailure(
+      "asset_checksum_mismatch",
+      "Playwright runtime asset checksum mismatch",
+    );
   }
   return true;
 }
@@ -156,7 +219,10 @@ async function verifyAssetFile(directory, asset) {
 
 function assertRunnerLocalSeedIdentity(directory) {
   if (process.platform !== "linux" || typeof process.getuid !== "function") {
-    throw new Error("Runner-local Playwright seed requires Linux identity");
+    throw runtimeFailure(
+      "runner_local_seed_untrusted",
+      "Runner-local Playwright seed requires Linux identity",
+    );
   }
   const uid = process.getuid();
   const observedDirectory = lstatSync(directory);
@@ -166,7 +232,10 @@ function assertRunnerLocalSeedIdentity(directory) {
     observedDirectory.uid !== uid ||
     (observedDirectory.mode & 0o777) !== 0o700
   ) {
-    throw new Error("Runner-local Playwright seed directory is untrusted");
+    throw runtimeFailure(
+      "runner_local_seed_untrusted",
+      "Runner-local Playwright seed directory is untrusted",
+    );
   }
   assertExactEntries(directory, ASSET_NAMES);
   for (const asset of CI_PLAYWRIGHT_RUNTIME_ASSETS) {
@@ -177,7 +246,10 @@ function assertRunnerLocalSeedIdentity(directory) {
       observedFile.uid !== uid ||
       (observedFile.mode & 0o777) !== 0o600
     ) {
-      throw new Error("Runner-local Playwright seed file is untrusted");
+      throw runtimeFailure(
+        "runner_local_seed_untrusted",
+        "Runner-local Playwright seed file is untrusted",
+      );
     }
   }
 }
@@ -221,7 +293,8 @@ export function assertPinnedPlaywrightMetadata({ version, browsers }) {
     ffmpeg?.revision !== FFMPEG_REVISION ||
     ffmpeg?.installByDefault !== true
   ) {
-    throw new Error(
+    throw runtimeFailure(
+      "playwright_metadata_mismatch",
       "Playwright package metadata does not match the pinned runtime",
     );
   }
@@ -278,7 +351,10 @@ function assertGitLabIdentity(env) {
     process.platform !== "linux" ||
     process.arch !== "x64"
   ) {
-    throw new Error("Playwright runtime GitLab identity is untrusted");
+    throw runtimeFailure(
+      "untrusted_gitlab_identity",
+      "Playwright runtime GitLab identity is untrusted",
+    );
   }
 }
 
@@ -287,7 +363,10 @@ export function runtimePackageUrl(env) {
     env.CI_API_V4_URL !== EXPECTED_API_URL ||
     !/^\d+$/u.test(String(env.CI_PROJECT_ID || ""))
   ) {
-    throw new Error("Playwright runtime package endpoint is untrusted");
+    throw runtimeFailure(
+      "untrusted_package_endpoint",
+      "Playwright runtime package endpoint is untrusted",
+    );
   }
   return [
     env.CI_API_V4_URL,
@@ -303,7 +382,10 @@ export function runtimePackageUrl(env) {
 
 export function expectedRuntimePaths(root, env) {
   if (!/^\d+$/u.test(String(env.CI_JOB_ID || ""))) {
-    throw new Error("Playwright runtime job identity is invalid");
+    throw runtimeFailure(
+      "invalid_runtime_paths",
+      "Playwright runtime job identity is invalid",
+    );
   }
   const archiveDirectory = path.join(
     root,
@@ -325,7 +407,10 @@ export function expectedRuntimePaths(root, env) {
     path.resolve(String(env.PLAYWRIGHT_BROWSERS_PATH || "")) !==
       browserDirectory
   ) {
-    throw new Error("Playwright runtime paths do not match the job contract");
+    throw runtimeFailure(
+      "invalid_runtime_paths",
+      "Playwright runtime paths do not match the job contract",
+    );
   }
   return Object.freeze({ archiveDirectory, browserDirectory });
 }
@@ -336,7 +421,10 @@ async function downloadResponse(
   { exactBytes = null, maxBytes },
 ) {
   if (!response.body)
-    throw new Error("Playwright runtime response body is missing");
+    throw runtimeFailure(
+      "response_invalid",
+      "Playwright runtime response body is missing",
+    );
   const declared = Number(response.headers.get("content-length"));
   if (
     (Number.isFinite(declared) && declared > maxBytes) ||
@@ -346,7 +434,10 @@ async function downloadResponse(
       declared !== exactBytes)
   ) {
     await response.body.cancel();
-    throw new Error("Playwright runtime response size is invalid");
+    throw runtimeFailure(
+      "response_invalid",
+      "Playwright runtime response size is invalid",
+    );
   }
   const handle = await open(file, "wx", 0o600);
   let observed = 0;
@@ -355,7 +446,10 @@ async function downloadResponse(
     for await (const chunk of response.body) {
       observed += chunk.byteLength;
       if (observed > maxBytes) {
-        throw new Error("Playwright runtime response exceeded its size cap");
+        throw runtimeFailure(
+          "response_invalid",
+          "Playwright runtime response exceeded its size cap",
+        );
       }
       digest.update(chunk);
       let offset = 0;
@@ -366,7 +460,10 @@ async function downloadResponse(
           chunk.byteLength - offset,
         );
         if (bytesWritten <= 0) {
-          throw new Error("Playwright runtime response write is incomplete");
+          throw runtimeFailure(
+            "response_invalid",
+            "Playwright runtime response write is incomplete",
+          );
         }
         offset += bytesWritten;
       }
@@ -380,7 +477,10 @@ async function downloadResponse(
   await handle.close();
   if (exactBytes !== null && observed !== exactBytes) {
     rmSync(file, { force: true });
-    throw new Error("Playwright runtime response is incomplete");
+    throw runtimeFailure(
+      "response_invalid",
+      "Playwright runtime response is incomplete",
+    );
   }
   return Object.freeze({ size: observed, sha256: digest.digest("hex") });
 }
@@ -393,7 +493,10 @@ function runTool(command, args, cwd) {
     stdio: ["ignore", "pipe", "pipe"],
   });
   if (result.error || result.status !== 0) {
-    throw new Error("Playwright runtime " + command + " operation failed");
+    throw runtimeFailure(
+      "tool_operation_failed",
+      "Playwright runtime " + command + " operation failed",
+    );
   }
   return String(result.stdout || "");
 }
@@ -407,7 +510,10 @@ function assertBundleInventory(bundle, cwd) {
     entries.length !== ASSET_NAMES.length ||
     JSON.stringify(entries.sort()) !== JSON.stringify([...ASSET_NAMES].sort())
   ) {
-    throw new Error("Playwright runtime package inventory is not exact");
+    throw runtimeFailure(
+      "inventory_not_exact",
+      "Playwright runtime package inventory is not exact",
+    );
   }
 }
 
@@ -450,7 +556,10 @@ function createBundle(archiveDirectory, bundle, cwd) {
   );
   const observed = assertRegularFile(bundle);
   if (observed.size <= 0 || observed.size > PACKAGE_MAX_BYTES) {
-    throw new Error("Playwright runtime package size is invalid");
+    throw runtimeFailure(
+      "package_size_invalid",
+      "Playwright runtime package size is invalid",
+    );
   }
   assertBundleInventory(bundle, cwd);
 }
@@ -472,7 +581,10 @@ async function downloadPackageBundle(env, bundle) {
   }
   if (response.status !== 200) {
     await response.body?.cancel();
-    throw new Error("GitLab Playwright runtime package is unreadable");
+    throw runtimeFailure(
+      "package_unreadable",
+      "GitLab Playwright runtime package is unreadable",
+    );
   }
   await downloadResponse(response, bundle, {
     exactBytes: null,
@@ -519,7 +631,10 @@ function removeExactDirectory(directory) {
   assertPrivateDirectory(directory);
   rmSync(directory, { recursive: true, force: false });
   if (existsSync(directory)) {
-    throw new Error("Playwright runtime cleanup is incomplete");
+    throw runtimeFailure(
+      "cleanup_incomplete",
+      "Playwright runtime cleanup is incomplete",
+    );
   }
 }
 
@@ -530,12 +645,18 @@ async function publishRuntimePackage(env, staging, root, candidate) {
   createBundle(candidate, bundle, root);
   const uploadStatus = await uploadPackageBundle(env, bundle);
   if (![0, 200, 201, 409].includes(uploadStatus)) {
-    throw new Error("GitLab Playwright runtime package upload was rejected");
+    throw runtimeFailure(
+      "package_upload_rejected",
+      "GitLab Playwright runtime package upload was rejected",
+    );
   }
 
   const readbackBundle = path.join(staging, "readback.tar");
   if (!(await downloadPackageBundle(env, readbackBundle))) {
-    throw new Error("GitLab Playwright runtime package readback is missing");
+    throw runtimeFailure(
+      "package_readback_missing",
+      "GitLab Playwright runtime package readback is missing",
+    );
   }
   const readback = path.join(staging, "readback");
   extractBundle(readbackBundle, readback, root);
@@ -576,7 +697,9 @@ async function bootstrapPackageFromRunnerLocalSeed(env, staging, root) {
     return readback;
   } catch (error) {
     process.stderr.write(
-      "[ci-playwright-runtime] phase=runner-local-seed status=failed\n",
+      "[ci-playwright-runtime] phase=runner-local-seed status=failed reason=" +
+        classifyPlaywrightRuntimeError(error) +
+        "\n",
     );
     throw error;
   } finally {
@@ -617,12 +740,16 @@ export async function ensurePlaywrightRuntimeArchives({
       await verifyRuntimeArchiveSet(candidate);
     } else {
       if (!canBootstrapRuntimePackage(env)) {
-        throw new Error(
+        throw runtimeFailure(
+          "package_absent_outside_prepare",
           "GitLab Playwright runtime package is absent outside the protected prepare job",
         );
       }
       if (!existsSync(CI_PLAYWRIGHT_RUNTIME_LOCAL_SEED_DIRECTORY)) {
-        throw new Error("Runner-local Playwright seed is absent");
+        throw runtimeFailure(
+          "runner_local_seed_absent",
+          "Runner-local Playwright seed is absent",
+        );
       }
       candidate = await bootstrapPackageFromRunnerLocalSeed(
         env,
@@ -641,7 +768,10 @@ export async function ensurePlaywrightRuntimeArchives({
 function assertExecutable(file) {
   const observed = assertRegularFile(file);
   if ((observed.mode & 0o111) === 0) {
-    throw new Error("Playwright runtime executable mode is invalid");
+    throw runtimeFailure(
+      "invalid_file_or_directory",
+      "Playwright runtime executable mode is invalid",
+    );
   }
 }
 
@@ -663,7 +793,10 @@ function verifyMaterializedRuntime(browserDirectory) {
         .update(readFileSync(sandbox))
         .digest("hex");
       if (sandboxSha256 !== asset.sandboxSha256) {
-        throw new Error("Playwright Chromium sandbox checksum mismatch");
+        throw runtimeFailure(
+          "sandbox_checksum_mismatch",
+          "Playwright Chromium sandbox checksum mismatch",
+        );
       }
     }
   }
@@ -692,7 +825,10 @@ export async function materializePlaywrightRuntime({
     env,
   );
   if (existsSync(browserDirectory)) {
-    throw new Error("Playwright per-job runtime has stale residue");
+    throw runtimeFailure(
+      "stale_runtime_residue",
+      "Playwright per-job runtime has stale residue",
+    );
   }
   const runtimeParent = path.dirname(browserDirectory);
   const staging = createPrivateStaging(
@@ -751,7 +887,10 @@ export function cleanupPlaywrightRuntime({
 async function seedPlaywrightRuntime(options = {}) {
   const env = options.env || process.env;
   if (env.CI_JOB_NAME !== "prepare") {
-    throw new Error("Playwright runtime seed is restricted to prepare");
+    throw runtimeFailure(
+      "prepare_job_required",
+      "Playwright runtime seed is restricted to prepare",
+    );
   }
   const archives = await ensurePlaywrightRuntimeArchives(options);
   let materialized = false;
@@ -769,7 +908,8 @@ function parseMode(argv) {
     argv.length !== 1 ||
     !["seed", "materialize", "cleanup"].includes(argv[0])
   ) {
-    throw new Error(
+    throw runtimeFailure(
+      "invalid_usage",
       "usage: ci-playwright-runtime.mjs seed|materialize|cleanup",
     );
   }
@@ -793,8 +933,12 @@ if (isDirectRun) {
         CI_PLAYWRIGHT_RUNTIME_SCHEMA +
         "\n",
     );
-  } catch {
-    process.stderr.write("[ci-playwright-runtime] status=failed\n");
+  } catch (error) {
+    process.stderr.write(
+      "[ci-playwright-runtime] status=failed reason=" +
+        classifyPlaywrightRuntimeError(error) +
+        "\n",
+    );
     process.exitCode = 1;
   }
 }

@@ -1,5 +1,5 @@
 import React from 'react'
-import { CopyOutlined, EllipsisOutlined, ExportOutlined, LinkOutlined } from '@ant-design/icons'
+import { CopyOutlined, ExportOutlined, LinkOutlined } from '@ant-design/icons'
 import { Button, Dropdown } from 'antd'
 import SearchMatch from '@/common/components/SearchMatch'
 import ClipboardCopyButton, { copyWithFeedback } from '@/common/components/feedback/ClipboardCopyButton.jsx'
@@ -91,7 +91,7 @@ function WorkflowTaskCopyMenu({ task, assigneeLabel, includeTask, includeLink, d
         },
       }}
     >
-      <Button ref={triggerRef} disabled={disabled} className="erp-task-more" type="text" size="small" icon={<EllipsisOutlined aria-hidden="true" />} aria-label="更多操作" aria-haspopup="menu" aria-expanded={open} onKeyDown={handleKeyDown} onClick={(event) => event.stopPropagation()} />
+      <Button ref={triggerRef} disabled={disabled} className="erp-task-more" type="text" size="small" icon={<CopyOutlined aria-hidden="true" />} aria-label="复制选项" title="复制选项" aria-haspopup="menu" aria-expanded={open} onKeyDown={handleKeyDown} onClick={(event) => event.stopPropagation()} />
     </Dropdown>
   )
 }

@@ -1,5 +1,6 @@
 import { FlatCompat } from '@eslint/eslintrc'
 import js from '@eslint/js'
+import explicitNavigation from './scripts/explicitNavigationRule.mjs'
 import path from 'node:path'
 import { isNonWireDiagramKind } from './src/common/components/diagram/diagramConnections.mjs'
 
@@ -68,6 +69,7 @@ const sharedControlSyntaxRule = {
     schema: [],
     messages: {
       linkAction: '控制台操作复用 ToolbarButton，互斥视图用分段选择。正文引用保留真实地址。',
+      rawSummary: '标题、提示和正文直接说明对象与结果。精确 JSON 仅用于明确的技术字段、样例或原始凭据。',
       tableAction: '普通记录表通过 recordRowAction 整行查阅，独立操作放在操作区或详情分栏。保留矩阵单元、复制和展开等独立语义。',
       toolbarAction: '控制台操作区的独立按钮统一使用默认尺寸的 ToolbarButton，主动作使用 primary，其他动作使用默认描边。',
       nativeDate: '复用 DateInput / DateTimeInput 或 DateRangeFilter，统一日期的选择、清空和键盘操作。',
@@ -111,6 +113,16 @@ const sharedControlSyntaxRule = {
     }
     const isDate = (value) => matchesValue(value, dateTypes)
     const workbench = file.startsWith('src/dev-workbench/')
+    const rendersJSON = (expression, seen = new Set()) => {
+      const node = resolveConst(expression)
+      if (!node || seen.has(node)) return false
+      seen.add(node)
+      if (node.type === 'ConditionalExpression') return rendersJSON(node.consequent, seen) || rendersJSON(node.alternate, seen)
+      if (node.type === 'LogicalExpression') return rendersJSON(node.right, seen) || (node.operator !== '&&' && rendersJSON(node.left, seen))
+      if (node.type === 'TemplateLiteral') return node.expressions.some((part) => rendersJSON(part, seen))
+      if (node.type === 'BinaryExpression' && node.operator === '+') return rendersJSON(node.left, seen) || rendersJSON(node.right, seen)
+      return node.type === 'CallExpression' && node.callee.object?.name === 'JSON' && propertyName(node.callee.property) === 'stringify'
+    }
     const linkValues = new Set(['link'])
     const buttonName = (component) => {
       const target = resolveConst(component)
@@ -256,6 +268,15 @@ const sharedControlSyntaxRule = {
     }
     return {
       'ImportDeclaration, ExportNamedDeclaration[source], ExportAllDeclaration, ImportExpression, CallExpression[callee.name="require"]': checkDiagramImport,
+      JSXExpressionContainer(node) {
+        const owner = node.parent
+        // 技术样例可原样复制。键、持久化和请求参数不承担界面文案职责。
+        if (owner.type === 'JSXAttribute' && !['title', 'heading', 'summary', 'label', 'message', 'description', 'children', 'placeholder', 'aria-label'].includes(owner.name.name)) return
+        const tag = owner.openingElement
+        if (workbench && (tag?.name.name === 'code' || (tag?.name.name === 'Text' &&
+          tag.attributes.some((attr) => attr.name?.name === 'code' && (!attr.value || attr.value.expression?.value === true))))) return
+        if (rendersJSON(node.expression)) context.report({ node, messageId: 'rawSummary' })
+      },
       JSXOpeningElement(node) {
         const name = workbench && buttonName(node.name)
         // 交叉矩阵中的开关和树表的展开控件有独立语义，不能用单条记录代替。
@@ -466,12 +487,13 @@ export default [
     ignores: ['src/**/*.test.{js,jsx,mjs,ts,tsx}'],
     plugins: {
       'select-controls': { rules: { 'clear-exception': selectClearExceptionRule, 'duplicate-label': selectDuplicateLabelRule } },
-      'shared-controls': { rules: { syntax: sharedControlSyntaxRule } },
+      'shared-controls': { rules: { syntax: sharedControlSyntaxRule, 'explicit-navigation': explicitNavigation } },
     },
     rules: {
       'select-controls/clear-exception': 'error',
       'select-controls/duplicate-label': 'error',
       'shared-controls/syntax': 'error',
+      'shared-controls/explicit-navigation': 'error',
       'no-restricted-imports': sharedImportRestrictions(),
       'no-restricted-syntax': ['error', ...sharedSyntaxRestrictions],
     },

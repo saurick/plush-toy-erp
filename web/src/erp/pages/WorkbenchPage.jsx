@@ -1,94 +1,65 @@
 import React, { useEffect, useState } from 'react'
-import { Button, Card } from 'antd'
-import { CalendarOutlined, ClockCircleOutlined, RightOutlined, WarningOutlined } from '@ant-design/icons'
-import { useSearchParams, useOutletContext } from 'react-router-dom'
+import { Card } from 'antd'
+import { useOutletContext } from 'react-router-dom'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { getWorkflowWorkbench } from '../api/workflowApi.mjs'
 import { hasActionPermission } from '../utils/masterDataOrderView.mjs'
 import { canViewWorkflowApprovalInbox } from '../utils/workflowApprovalInbox.mjs'
 import { effectiveSessionAllowsPage } from '../utils/adminProfileSync.mjs'
 import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
-import { getWorkflowTaskDisplayName } from '../utils/processRuntimePresentation.mjs'
-import { getWorkflowTaskSourceNo } from '../utils/dashboardTaskDisplay.mjs'
-import { formatWorkflowTaskTime } from '../utils/workflowTaskTiming.mjs'
+import { WORKFLOW_TASKS_CHANGED } from '../utils/workflowTaskChanges.mjs'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import { BusinessOperationPanel, PageHeaderCard } from '../components/business-list/BusinessListLayout.jsx'
+import { PageHeaderCard } from '../components/business-list/BusinessListLayout.jsx'
 import WorkbenchSummaries from '../components/workbench/WorkbenchSummaries.jsx'
 import { ProductCoreDashboard } from '../components/workflow/WorkflowDashboardViews.jsx'
 import { getWorkbenchSummaryOptions } from '../utils/workbenchSummary.mjs'
 
 const queues = [
-  { value: 'actionable', label: '待处理', Icon: ClockCircleOutlined, query: 'mode=todo' },
-  { value: 'approval', label: '待审批', Icon: CalendarOutlined, query: 'mode=approval' },
-  { value: 'risk', label: '需关注', Icon: WarningOutlined, query: 'view=risk' },
+  { key: 'todo', label: '待处理' },
+  { key: 'approval', label: '待审批' },
+  { key: 'risk', label: '需关注' },
 ]
 
-function WorkbenchInbox({ profile, revision }) {
-  const [params, setParams] = useSearchParams()
-  const navigate = useBusinessNavigate()
-  const [response, setResponse] = useState(null)
-  const [reload, setReload] = useState(0)
-  const options = queues.filter((q) => q.value !== 'approval' || canViewWorkflowApprovalInbox(profile))
-  const selected = options.find((q) => q.value === params.get('queue')) || options[0]
-  const key = JSON.stringify([selected.value, revision, reload])
-  const current = response?.key === key ? response : null
+function WorkbenchTaskCounts({ profile, revision, todoCount }) {
+  const [result, setResult] = useState(null)
+  const [changes, setChanges] = useState(0)
+  const canApprove = canViewWorkflowApprovalInbox(profile)
+  useEffect(() => {
+    const refresh = () => setChanges((n) => n + 1)
+    window.addEventListener(WORKFLOW_TASKS_CHANGED, refresh)
+    return () => window.removeEventListener(WORKFLOW_TASKS_CHANGED, refresh)
+  }, [])
   useEffect(() => {
     const controller = new AbortController()
-    getWorkflowWorkbench({ queue_key: selected.value, limit: 3, offset: 0 }, { signal: controller.signal }).then(
-      (data) => { if (!controller.signal.aborted) setResponse({ data, key }) },
-      () => { if (!controller.signal.aborted) setResponse({ failed: true, key }) },
+    // 概览接口同时返回审批和风险总数，取最小页即可。普通队列排除了风险任务，不能代替待办总数。
+    getWorkflowWorkbench({ queue_key: 'risk', limit: 1, offset: 0 }, { signal: controller.signal }).then(
+      ({ counts }) => { if (!controller.signal.aborted) setResult({ counts, revision, changes }) },
+      () => { if (!controller.signal.aborted) setResult({ failed: true, revision, changes }) }
     )
     return () => controller.abort()
-  }, [key, selected.value])
-  const open = (id) => navigate(`/erp/task-board?${selected.query}${id ? `&task_id=${id}` : ''}`,
-    { state: { workbenchTask: id ? { adminID: profile.id, taskID: id } : null } })
+  }, [revision, changes])
+  const current = result?.revision === revision && result.changes === changes ? result : null
   return (
-    <section className="erp-workbench-priorities" aria-label="我的工作" aria-busy={!current}>
-      <PageHeaderCard
-        compact
-        title="工作概览"
-        viewSwitch={(
-          <SlidingTabList
-            aria-label="工作概览任务"
-            value={selected.value}
-            options={options.map(({ value, label, Icon }) => ({
-            value,
-            label: <><Icon aria-hidden="true" /> {label} {current?.data?.counts[value] ?? '—'}</>,
-          }))}
-            onChange={(value) => {
-            const next = new URLSearchParams(params)
-            next.set('queue', value)
-            setParams(next, { replace: true })
-          }}
-          />
-      )}
-      />
-      <BusinessOperationPanel
-        compact
-        commandSummary={<strong><CalendarOutlined aria-hidden="true" /> {selected.value === 'risk' ? '需要关注' : selected.value === 'approval' ? '待我审批' : '待我办理'}</strong>}
-        actions={<Button type="link" size="small" onClick={() => open()}>任务管理<RightOutlined aria-hidden="true" /></Button>}
-      />
-      <div className="erp-workbench-inbox">
-        {!current ? <span role="status">正在读取任务…</span> : current.failed ? (
-          <span role="alert">暂时无法读取任务<Button type="link" size="small" onClick={() => setReload((value) => value + 1)}>重新读取</Button></span>
-      ) : !current.data.items.length ? <span>暂无{selected.label}的任务</span> : current.data.items.map((task) => (
-        <button key={task.id} type="button" className="erp-workbench-inbox__entry" onClick={() => open(task.id)}>
-          <strong>{getWorkflowTaskDisplayName(task)}</strong>
-          <span>{getWorkflowTaskSourceNo(task)}</span>
-          <span>{task.due_at ? `截止 ${formatWorkflowTaskTime(task.due_at, { exact: true })}` : '截止未设置'}</span>
-          <span className="erp-workbench-inbox__action">{selected.value === 'approval' ? '审核' : '查看'}<RightOutlined aria-hidden="true" /></span>
-        </button>
-      ))}
-      </div>
-    </section>
+    <dl className="erp-workbench-task-counts" aria-label="工作概览任务" role="group" aria-busy={!current || todoCount === undefined}>
+      {queues.filter(({ key }) => key !== 'approval' || canApprove).map(({ key, label }) => {
+        const count = key === 'todo' ? todoCount : current?.counts?.[key]
+        const failed = key === 'todo' ? todoCount === null : current?.failed
+        const missing = failed ? '数量暂不可用，请刷新重试' : '数量读取中'
+        return (
+          <div key={key} title={count == null ? missing : undefined}>
+            <dt>{label}</dt>
+            <dd aria-label={count == null ? missing : `${count} 项`}>{count ?? '—'}</dd>
+          </div>
+        )
+      })}
+    </dl>
   )
 }
 
 export default function WorkbenchPage() {
-  const { adminProfile, registerPageRefresh, allowedMenuPaths } = useOutletContext()
+  const { adminProfile, registerPageRefresh, allowedMenuPaths, desktopTodoCount } = useOutletContext()
   const navigate = useBusinessNavigate()
   const [refreshRevision, setRefreshRevision] = useState(0)
   const preview = adminProfile?.is_super_admin === true && !adminProfile.effective_session?.customer?.key
@@ -105,7 +76,18 @@ export default function WorkbenchPage() {
 
   return (
     <section aria-label="工作概览" className="erp-dashboard-page erp-business-page-layout">
-      {canReadTasks ? <WorkbenchInbox key={adminAccessRequestIdentity(adminProfile)} profile={adminProfile} revision={refreshRevision} /> : <PageHeaderCard compact title="工作概览" />}
+      <PageHeaderCard
+        compact
+        title="工作概览"
+        viewSwitch={canReadTasks ? (
+          <WorkbenchTaskCounts
+            key={adminAccessRequestIdentity(adminProfile)}
+            profile={adminProfile}
+            revision={refreshRevision}
+            todoCount={desktopTodoCount}
+          />
+        ) : null}
+      />
       {preview ? <ProductCoreDashboard onNavigate={navigate} /> : hasSummaries ? (
         <WorkbenchSummaries options={options} refreshRevision={refreshRevision} />
       ) : (

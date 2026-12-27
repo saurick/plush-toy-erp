@@ -18,6 +18,7 @@ icons: [],
 })
 const nodes = [node('a', -520, -100), node('b', 920, 1600, 'purchase')]
 const snapshot = {
+  notation: 'dependency',
   nodes,
 lanes: [],
   edges: [{ from: 'a', to: 'b', kind: 'pending', d: 'M -344 -56 H -300 V 1900 H 880 V 1644 H 920', title: '订单 → 采购', texts: [] }],
@@ -42,8 +43,8 @@ test('完整图含负坐标、屏幕外节点与绕行线，导出不改变原�
   const result = renderBusinessChainExport(snapshot, options, measure)
   const doc = parse(result.svg)
   assert.equal(doc.querySelectorAll('[data-export-node]').length, 2)
-  assert.equal(doc.querySelector('[data-export-node="a"] rect').getAttribute('x'), '-520')
-  assert.equal(doc.querySelector('[data-export-node="b"] rect').getAttribute('y'), '1600')
+  assert.match(doc.querySelector('[data-export-node="a"] path').getAttribute('d'), /^M -518.5 -98.5 H/u)
+  assert.match(doc.querySelector('[data-export-node="b"] path').getAttribute('d'), /^M 921.5 1601.5 H/u)
   assert.equal(doc.querySelector('[data-export-edge] path').getAttribute('d'), snapshot.edges[0].d)
   assert(result.width >= 1096 - (-520) + 56)
   assert(result.height > 1900 - (-100) + 56)
@@ -71,81 +72,99 @@ test('图例和操作说明可独立关闭，图内容及坐标不变', () => {
     assert.equal(doc.textContent.includes('图例'), includeLegend)
     assert.equal(doc.textContent.includes('操作说明（在流程探索页面使用）'), includeOperations)
     assert.equal(doc.querySelectorAll('[data-export-node]').length, 2)
-    assert.equal(doc.querySelector('[data-export-node="a"] rect').getAttribute('x'), '-520')
+    assert.match(doc.querySelector('[data-export-node="a"] path').getAttribute('d'), /^M -518.5 -98.5 H/u)
   }
 })
 
-test('系统节点与图例使用四角浅切，异常系统节点沿切角保留虚线', () => {
-  const system = { ...node('system', 0, 0, 'purchase'), type: 'system' }
-  const exception = { ...node('rejected', 240, 0, 'purchase'), type: 'system', exception: true }
-  const input = { ...snapshot, nodes: [system, exception], edges: [], bounds: [system, exception] }
-  const doc = parse(renderBusinessChainExport(input, options, measure).svg)
-  const shape = doc.querySelector('[data-export-node="system"] > path')
-  const rejection = doc.querySelector('[data-export-node="rejected"] > path')
-  const legend = doc.querySelector('[data-export-legend-outline="shallow-cut"] > path')
-  const corners = (path) => path.match(/ L /gu).length + Number(path.endsWith(' Z'))
-  assert.equal(shape.getAttribute('d'), 'M 12.5 1.5 H 163.5 L 174.5 12.5 V 75.5 L 163.5 86.5 H 12.5 L 1.5 75.5 V 12.5 Z')
-  assert.equal(shape.hasAttribute('stroke-dasharray'), false)
-  assert.equal(corners(rejection.getAttribute('d')), 4)
-  assert.equal(rejection.getAttribute('stroke-dasharray'), '9 6')
-  assert.equal(corners(legend.getAttribute('d')), 4)
-  assert.equal(doc.querySelectorAll('[data-export-node] > rect').length, 0)
-})
-
-test('链路图导出按节点类型分开图标，保留四种外框和当前范围', () => {
-  const examples = ['task', 'document', 'business_action', 'record', 'system'].map((type, index) => ({ ...node(type, index * 230, 0), type }))
-  const input = { ...snapshot, nodes: examples, edges: [], bounds: examples }
-  const doc = parse(renderBusinessChainExport(input, options, measure).svg)
+test('活动用圆角实框，数据对象有折角，数据存储使用柱形，只有明确结束的结果使用结束事件', () => {
+  const examples = ['task', 'document', 'business_action', 'record', 'system', 'result', 'master'].map((type, i) =>
+    ({ ...node(type, i * 220, 0), type }))
+  examples.push({ ...node('scrap', 0, 140), type: 'record', terminal: true, exception: true },
+    { ...node('end', 220, 140), type: 'result', terminal: true },
+    { ...node('reject', 440, 140), type: 'system', exception: true })
+  const doc = parse(renderBusinessChainExport({ ...snapshot, nodes: examples, edges: [], bounds: examples }, options, measure).svg)
+  const frame = (id) => doc.querySelector(`[data-export-node="${id}"]`)
+  for (const id of ['task', 'business_action', 'system', 'reject']) {
+    const rect = frame(id).querySelector('rect')
+    assert.equal(rect.getAttribute('rx'), '22')
+    assert.equal(rect.getAttribute('ry'), '22')
+    assert.equal(rect.hasAttribute('stroke-dasharray'), false)
+  }
+  assert.equal(frame('reject').querySelector('rect').getAttribute('stroke'), ERP_LIGHT_PALETTE.warning)
+  for (const id of ['document', 'record', 'result', 'scrap']) {
+    assert.match(frame(id).querySelector('path').getAttribute('d'), / L .* Z M .* V .* H /u)
+    assert.equal(frame(id).querySelectorAll('rect').length, 0)
+  }
+  assert.equal(frame('master').querySelector('path').getAttribute('d').match(/ A /gu).length, 5)
+  assert.equal(frame('end').querySelectorAll('rect').length, 0)
   const samples = [...doc.querySelectorAll('[data-export-legend-outline]')]
-  assert.deepEqual(samples.map((sample) => sample.getAttribute('data-export-legend-outline')), ['rectangular', 'rectangular', 'rounded', 'double', 'shallow-cut'])
-  assert.deepEqual(samples.map((sample) => sample.nextElementSibling.textContent), [
-    '直角 · 协同任务',
-    '直角 · 业务单据',
-    '圆角 · 业务动作',
-    '双边框 · 业务记录',
-    '四角浅切 · 系统处理',
+  assert.deepEqual(samples.map((sample) => sample.getAttribute('data-export-legend-outline')), [
+    'rounded', 'rounded', 'rounded', 'object', 'object', 'object', 'object', 'store', 'end',
   ])
-  assert.equal(samples[0].querySelector('rect').getAttribute('rx'), '1')
-  assert.equal(samples[1].querySelector('rect').getAttribute('rx'), '1')
-  assert.equal(samples[2].querySelector('rect').getAttribute('rx'), '5.25')
-  assert.equal(samples[3].querySelectorAll('rect').length, 2)
-  assert.equal(samples[3].querySelectorAll('circle').length, 0)
-  assert.equal(samples[4].querySelectorAll(':scope > path').length, 1)
-  assert.deepEqual(samples.map((sample) => sample.querySelector('svg')?.getAttribute('data-notation-mark')),
-    ['user', 'object', 'activity', undefined, 'service'])
+  assert.deepEqual(samples.map((sample) => sample.querySelector('svg').getAttribute('data-notation-mark')), [
+    'user', 'user', 'service', 'object', 'object', 'object', 'object', 'store', 'end',
+  ])
+  assert(doc.textContent.includes('数据对象 · 业务记录 · 本次流程结束'))
+  assert(doc.textContent.includes('结束事件 · 业务结果 · 本次流程结束'))
+  assert(!doc.textContent.includes('出口条件'))
 })
 
-test('终点结果用胶囊，终止记录同时保留异常虚框和记录内框', () => {
-  const nodes = [
-    { ...node('result', 0, 0), type: 'result' },
-    { ...node('end', 240, 0), type: 'result', terminal: true },
-    { ...node('scrap', 480, 0), type: 'record', terminal: true, exception: true },
+test('导出分开表达路径含义和连线，条件顺序流实线、关联点线，节点引用不充当顺序流', () => {
+  const edges = [
+    { ...snapshot.edges[0], kind: 'main', pathKind: 'condition', flowOrigin: 'conditional' },
+    { ...snapshot.edges[0], kind: 'main', pathKind: 'exception', flowOrigin: 'conditional' },
+    { ...snapshot.edges[0], kind: 'dataAssociation', pathKind: 'correction' },
   ]
-  const doc = parse(renderBusinessChainExport({ ...snapshot, nodes, edges: [], bounds: nodes }, options, measure).svg)
-  assert.equal(doc.querySelector('[data-export-node="result"] > rect').getAttribute('rx'), '4')
-  assert.equal(doc.querySelector('[data-export-node="end"] > rect').getAttribute('rx'), '44')
-  const frames = [...doc.querySelectorAll('[data-export-node="scrap"] > rect')]
-  assert.equal(frames.length, 2)
-  assert.equal(frames[0].getAttribute('stroke-dasharray'), '9 6')
-  assert.equal(frames[1].hasAttribute('stroke-dasharray'), false)
-  assert(doc.querySelector('[data-export-legend-outline="capsule"]'))
-  assert(doc.textContent.includes('业务记录 · 本次流程结束'))
-  assert.doesNotMatch(doc.textContent, /附加标记|连线条件|同号圆标/u)
-  const legend = doc.querySelector('[data-export-legend-outline="double"]')
-  const inner = legend.querySelectorAll('rect')[1]
-  const circles = [...legend.querySelectorAll('circle')]
-  assert.equal(circles.length, 2)
-  const attr = (element, key) => Number(element.getAttribute(key))
-  for (const circle of circles) {
-    assert.equal(attr(circle, 'cx'), attr(inner, 'x') + attr(inner, 'width') / 2)
-    assert.equal(attr(circle, 'cy'), attr(inner, 'y') + attr(inner, 'height') / 2)
+  const doc = parse(renderBusinessChainExport({ ...snapshot, edges, notation: 'bpmn' }, options, measure).svg)
+  const labels = (root) => [...root.querySelectorAll('text')].map((item) => item.textContent)
+    .filter((text) => ['推进流', '数据与账据流'].includes(text))
+  assert.deepEqual(labels(doc), ['推进流', '数据与账据流'])
+  for (const [subset, expected] of [
+    [edges.slice(0, 2), ['推进流']],
+    [edges.slice(2), ['数据与账据流']],
+    [[{ ...edges[2], pathKind: undefined }], []],
+  ]) {
+    const sample = { ...snapshot, edges: subset, notation: 'bpmn' }
+    assert.deepEqual(labels(parse(renderBusinessChainExport(sample, options, measure).svg)), expected)
+    assert.deepEqual(labels(parse(renderBusinessChainExport(sample, { ...options, includeLegend: false }, measure).svg)), [])
   }
-  const [ring, dot] = circles
-  assert.equal(ring.getAttribute('fill'), 'none')
-  assert.equal(dot.getAttribute('fill'), ring.getAttribute('stroke'))
-  assert(attr(dot, 'r') < attr(ring, 'r') - attr(ring, 'stroke-width') / 2)
-  assert(2 * attr(ring, 'r') + attr(ring, 'stroke-width') < attr(inner, 'height') - 1)
-  assert(!doc.textContent.includes('出口条件'))
+  const sampleBranch = doc.querySelector('[data-export-meaning-key="condition"] path')
+  assert.equal(sampleBranch.getAttribute('marker-start'), 'url(#export-conditional)')
+  assert.equal(sampleBranch.getAttribute('marker-end'), 'url(#export-arrow-main-condition)')
+  const correction = doc.querySelector('[data-export-meaning-key="correction"] path')
+  assert.equal(correction.getAttribute('stroke-dasharray'), '1 4')
+  assert.equal(correction.getAttribute('marker-end'), 'url(#export-arrow-dataAssociation-correction)')
+  assert.equal(doc.querySelectorAll('[data-export-meaning-key] rect').length, 0)
+  const conditional = doc.querySelector('[data-export-meaning="condition"] path')
+  assert.equal(conditional.getAttribute('marker-start'), 'url(#export-conditional)')
+  assert.equal(conditional.getAttribute('stroke-dasharray'), 'none')
+  assert.equal(doc.querySelectorAll('[data-export-meaning-key="condition"]').length, 1)
+  assert(doc.textContent.includes('条件分支'))
+  const branch = doc.querySelector('[data-export-meaning="exception"] path')
+  assert.equal(branch.getAttribute('marker-start'), 'url(#export-conditional)')
+  assert.equal(branch.getAttribute('stroke-dasharray'), 'none')
+  assert.equal(branch.getAttribute('stroke'), ERP_LIGHT_PALETTE.danger)
+  assert.equal(doc.querySelector('#export-arrow-main-exception path').getAttribute('fill'), ERP_LIGHT_PALETTE.danger)
+  const link = doc.querySelector('[data-export-meaning="correction"] path')
+  assert.equal(link.getAttribute('stroke-dasharray'), '1 4')
+  assert.equal(link.getAttribute('marker-start'), null)
+  const marker = doc.querySelector('#export-arrow-dataAssociation-correction path')
+  assert.equal(marker.getAttribute('fill'), 'none')
+  assert.equal(marker.getAttribute('stroke'), ERP_LIGHT_PALETTE.relation)
+  for (const label of ['顺序流', '数据关联', '异常分支', '过账后纠正']) assert(doc.textContent.includes(label))
+})
+
+test('同一含义只合并相同线样，条件、普通顺序、关联分别展示', () => {
+  const edges = [
+    { kind: 'main', flowOrigin: 'conditional' }, { kind: 'main' },
+    { kind: 'directedAssociation' }, { kind: 'dataAssociation' },
+  ].map((edge) => ({ ...snapshot.edges[0], ...edge, pathKind: 'exception' }))
+  const doc = parse(renderBusinessChainExport({ ...snapshot, edges, notation: 'bpmn' }, options, measure).svg)
+  const samples = doc.querySelectorAll('[data-export-meaning-key="exception"] path')
+  assert.equal(samples.length, 3)
+  assert.equal([...samples].filter((path) => path.hasAttribute('marker-start')).length, 1)
+  assert.equal([...samples].filter((path) => path.getAttribute('stroke-dasharray') === '1 4').length, 1)
+  assert.equal(doc.querySelectorAll('[data-export-meaning="exception"]').length, 4)
 })
 
 test('PNG 固定 2 倍采样，尺寸或像素预算超限时明确拒绝而非缩小', () => {
@@ -180,10 +199,11 @@ test('链路依赖和来源导出时沿用画布的端点、方向和图例', ()
 
 test('标准标记共用画布与导出路径，普通结果、接入条件和记录不冒充结束或决策', async () => {
   const { chainMark, notationMarks } = await import('./devChainSymbols.mjs')
-  assert.equal(chainMark('result', false), undefined)
-  assert.equal(chainMark('rule', false), undefined)
-  assert.equal(chainMark('record', true), undefined)
-  const types = ['task', 'document', 'master', 'business_action', 'group', 'system', 'result']
+  assert.equal(chainMark('result', false), 'object')
+  assert.equal(chainMark('rule', false), 'annotation')
+  assert.throws(() => chainMark('unregistered'), /记法/u)
+  assert.equal(chainMark('record', true), 'object')
+  const types = ['task', 'document', 'master', 'business_action', 'group', 'system', 'result', 'rule']
   const examples = types.map((type, i) => ({
     ...node(type, i * 205, 0),
     type,
@@ -191,9 +211,9 @@ test('标准标记共用画布与导出路径，普通结果、接入条件和�
     icons: [{ x: i * 205, y: 5, width: 16, height: 16, viewBox: '0 0 20 20', mark: chainMark(type, true) }],
   }))
   const doc = parse(renderBusinessChainExport({ ...snapshot, nodes: examples, edges: [], bounds: examples }, options, measure).svg)
-  for (const kind of ['user', 'object', 'store', 'activity', 'group', 'service', 'end']) {
+  for (const kind of ['user', 'object', 'store', 'group', 'service', 'end', 'annotation']) {
     const marks = [...doc.querySelectorAll(`svg[data-notation-mark="${kind}"]`)]
-    assert.equal(marks.length, 2, kind)
+    assert.equal(marks.length, kind === 'user' ? 4 : 2, kind)
     for (const mark of marks) {
       assert.equal(mark.getAttribute('stroke-dasharray'), notationMarks[kind].dash || 'none')
       assert.equal(mark.getAttribute('stroke-width'), String(notationMarks[kind].width ?? 1.5))

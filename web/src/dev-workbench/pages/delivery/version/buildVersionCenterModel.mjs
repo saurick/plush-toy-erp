@@ -11,6 +11,7 @@ import {
   deliveryTargetCachePresentation,
   deliveryVersionForTarget,
   formatDeliveryBytes,
+  formatDeliveryText,
   formatDeliveryDuration,
   formatDeliveryPercent,
   formatDeliveryRate,
@@ -166,8 +167,8 @@ export function buildVersionCenterModel({
                   color: selectedTargetFullyProven ? 'success' : 'warning',
                   label: selectedTargetFullyProven ? '目标已就绪' : '仍需补证',
                   title: selectedTargetFullyProven
-                    ? `当前提交已在${selectedTargetDefinition.shortLabel}运行`
-                    : `当前提交已在${selectedTargetDefinition.shortLabel}运行，仍需补齐目标证据`,
+                    ? formatDeliveryText(`当前提交已在${selectedTargetDefinition.shortLabel}运行`)
+                    : formatDeliveryText(`当前提交已在${selectedTargetDefinition.shortLabel}运行，仍需补齐目标证据`),
                   description: selectedTargetFullyProven
                     ? '运行版本、公网入口与基础健康已完成同一 SHA 核对。'
                     : '运行 SHA 已识别，但目标预检或公网入口尚未形成完整证明。',
@@ -177,7 +178,7 @@ export function buildVersionCenterModel({
                     color: 'blue',
                     label: '制品已就绪',
                     title: '当前提交已有不可变制品',
-                    description: `无需重复发布，请核对制品与${selectedTargetDefinition.shortLabel}的运行版本。`,
+                    description: formatDeliveryText(`无需重复发布，请核对制品与${selectedTargetDefinition.shortLabel}的运行版本。`),
                   }
                 : !releaseDispatchAllowed
                   ? deliveryReadOnlyReleasePresentation(summary)

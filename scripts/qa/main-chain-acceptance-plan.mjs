@@ -84,7 +84,7 @@ const MAIN_CHAIN_ACCEPTANCE_PHASES = [
       "cd server && make purchase_return_pg_test",
       "cd server && go test ./internal/core/... ./internal/biz ./internal/data",
       "node scripts/qa/purchase-receipt-real-write-e2e.mjs --out output/qa/purchase-receipt-real-write-e2e",
-      "pnpm --dir web smoke:purchase-receipt-real-write",
+      "pnpm --dir web smoke:purchase-receipt-real-write --accept-persistent-test-data",
     ],
     acceptance: [
       "库存变化来自事实 usecase 和 inventory_txns。",

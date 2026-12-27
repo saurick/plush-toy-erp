@@ -1,19 +1,14 @@
 import assert from 'node:assert/strict'
-import test, { after } from 'node:test'
+import test from 'node:test'
 
 import * as approvalSettingsApi from './approvalSettingsApi.mjs'
-import { installRpcCallHarness } from '../../../scripts/test/rpcApiTestHarness.mjs'
+import { mockRpc } from '../../../scripts/test/rpcApiTestHarness.mjs'
 
-const setApprovalSettingsCall = installRpcCallHarness(after)
-
-async function loadApi(call) {
-  setApprovalSettingsCall(call)
-  return approvalSettingsApi
-}
-
-test('approval settings API uses fixed strict revision contract', async () => {
+test('approval settings API uses fixed strict revision contract', async (t) => {
+  const setResponse = mockRpc(t)
   const calls = []
-  const api = await loadApi(async (method, params) => {
+  const api = approvalSettingsApi
+  setResponse(async (method, params) => {
     calls.push({ method, params })
     return {
       data:
@@ -75,8 +70,10 @@ test('approval settings API uses fixed strict revision contract', async () => {
   assert.deepEqual(calls[2].params, input)
 })
 
-test('approval settings API rejects missing CAS and invalid members locally', async () => {
-  const api = await loadApi(async () => {
+test('approval settings API rejects missing CAS and invalid members locally', async (t) => {
+  const setResponse = mockRpc(t)
+  const api = approvalSettingsApi
+  setResponse(async () => {
     throw new Error('RPC must not be called')
   })
   assert.throws(
@@ -118,8 +115,10 @@ test('approval settings API rejects missing CAS and invalid members locally', as
   )
 })
 
-test('approval settings API fails closed when a successful response has no payload', async () => {
-  const api = await loadApi(async () => ({ data: null }))
+test('approval settings API fails closed when a successful response has no payload', async (t) => {
+  const setResponse = mockRpc(t)
+  const api = approvalSettingsApi
+  setResponse(async () => ({ data: null }))
   await assert.rejects(() => api.getApprovalSettings(), /审批责任数据不完整/)
   await assert.rejects(
     () =>
@@ -139,8 +138,10 @@ test('approval settings API fails closed when a successful response has no paylo
   )
 })
 
-test('approval settings API requires explicit configured state', async () => {
-  const api = await loadApi(async () => ({
+test('approval settings API requires explicit configured state', async (t) => {
+  const setResponse = mockRpc(t)
+  const api = approvalSettingsApi
+  setResponse(async () => ({
     data: {
       approval_settings: {
         items: [
@@ -155,8 +156,10 @@ test('approval settings API requires explicit configured state', async () => {
   await assert.rejects(() => api.getApprovalSettings(), /审批责任数据不完整/)
 })
 
-test('approval settings API marks incomplete mutation receipts as uncertain', async () => {
-  const api = await loadApi(async (method) => ({
+test('approval settings API marks incomplete mutation receipts as uncertain', async (t) => {
+  const setResponse = mockRpc(t)
+  const api = approvalSettingsApi
+  setResponse(async (method) => ({
     data: {
       revision:
         method === 'apply_approval_settings'

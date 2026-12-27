@@ -109,16 +109,18 @@ test('business dashboard remains valid JSX', async () => {
 })
 
 test('progress lists and details share independently previewable product identities', () => {
-  assert.match(source, /<table\s+className="erp-progress-table"/u)
+  assert.match(source, /<AppTable\s+className=\{`erp-progress-table/u)
+  assert.match(source, /pagination=\{false\}/u)
+  assert.match(source, /<WorkflowTaskPagination\s+recordLabel="进度"/u)
+  assert.doesNotMatch(source, /ProgressOrderProducts|productPage|<tbody|<tr\b/u)
   assert.doesNotMatch(source, /className="erp-progress-summary"/u)
   assert.match(
     mobilePanel,
     /<BusinessCard[\s\S]*?contentClassName="mobile-progress-card-main"/u
   )
-  assert.match(
-    salesDelivery,
-    /<table className="erp-progress-table erp-progress-table--delivery"/u
-  )
+  assert.match(source, /lines \? progressDeliveryColumns\(/u)
+  assert.match(salesDelivery, /<ProgressLineProduct row=\{row\}>/u)
+  assert.doesNotMatch(salesDelivery, /listBusinessProgress|Pagination|colSpan|<tr\b/u)
   assert.doesNotMatch(
     [source, mobilePanel, salesDelivery].join('\n'),
     /preview=\{false\}/u
@@ -144,8 +146,8 @@ test('progress lists and details share independently previewable product identit
   assert.match(mobileSummary, /<BusinessProgressSummary/u)
   assert.match(drawer, /<BusinessProgressHeader/u)
   assert.match(progressContent, /<ProductIdentity\b[^>]*productId=\{row\.product_id\}/u)
-  assert.match(drawer, /record\.kind === 'sales_line'/u)
-  assert.match(drawer, /productId=\{record\.product_id\}/u)
+  assert.match(drawer, /<ProductLineRecord[^>]*record=\{record\}/u)
+  assert.match(drawer, /<ProductIdentity productId=\{record\.product_id\} name=\{line\.name\}/u)
 })
 
 test('business product images share the standard size and retain compact controls', () => {
@@ -190,12 +192,13 @@ test('mobile progress restores history details without replaying the opening mot
   )
   assert.match(
     mobilePanel,
-    /const open = \(row, section, sourceOrderNo\) => \{[\s\S]*?setSuppressDetailOpenMotion\(false\)/u
+    /const open = \(row, section\) => \{[\s\S]*?setSuppressDetailOpenMotion\(false\)/u
   )
   assert.match(
     mobilePanel,
     /<BusinessProgressDrawer[\s\S]*?suppressOpenMotion=\{suppressDetailOpenMotion\}/u
   )
+  assert.doesNotMatch(mobilePanel, /sourceOrderNo|openProductionFromDetail/u)
   assert.match(
     drawer,
     /const surfaceProps = mobile[\s\S]*?suppressOpenMotion,/u

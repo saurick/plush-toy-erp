@@ -83,7 +83,7 @@ export default function DevProductChangeImpact({ record, captureSourceContext })
             </section>
           ) : null}
           <Space wrap>
-            {jump(devFlowExplorerChainURL(selectedChain), '流程与动作清单')}
+            {jump(devFlowExplorerChainURL(selectedChain), '查看链路图')}
             {jump(chainStepAuditURL(selectedChain, ''), '链路实测报告')}
             {model.capability ? <DevDocumentReferenceLink buttonType="default" {...PRODUCT_CAPABILITY_LEDGER} fromLabel="需求变更" captureSourceContext={captureImpact}>打开能力台账</DevDocumentReferenceLink> : null}
           </Space>

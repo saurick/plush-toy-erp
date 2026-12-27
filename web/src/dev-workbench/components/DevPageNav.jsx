@@ -5,8 +5,8 @@ import {
   DeploymentUnitOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons'
-import { Button, theme } from 'antd'
-import { Link, useLocation } from 'react-router-dom'
+import { Button, Grid, theme } from 'antd'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Loading } from '@/common/components/loading'
 import MainSidebarShell from '@/common/components/navigation/MainSidebarShell.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
@@ -21,6 +21,7 @@ import {
 import { DEV_DATABASE_MIGRATION_RECOVERY_ROUTE, isDevDatabaseMigrationRecoveryActive } from '../config/devRuntimeRecovery.mjs'
 import { preloadDevRoute } from '../config/devRouteModules.mjs'
 import { devWorkspaceViewSearch, getDevWorkspaceAreaTools, resolveDevWorkspaceTool } from '../config/devWorkspaceTools.mjs'
+import { resolveDevCustomerScope } from '../config/devCustomerScope.mjs'
 import { recordDevWorkbenchVisit } from '../config/devWorkbenchRecent.mjs'
 import { DiagramPresentationContext } from '@/common/components/diagram/DiagramPresentationContext.mjs'
 
@@ -65,6 +66,8 @@ export function DevWorkspaceNavigation({ children, source, reading = false }) {
   const location = source || current
   const desktopScrollTop = useRef(0)
   const [refreshTarget, setRefreshTarget] = useState(null)
+  // 反例只在当前控制台会话内生效，不写客户配置或测试报告。
+  const [reviewMode, setReviewMode] = useState('baseline')
 
   const routedPathname = normalizePathname(location.pathname)
   const [navigationIntent, setNavigationIntent] = useState(
@@ -116,6 +119,18 @@ export function DevWorkspaceNavigation({ children, source, reading = false }) {
     return () => window.removeEventListener('popstate', handleHistoryNavigation)
   }, [routedPathname, reading, source])
 
+  const setRouteIntent = useCallback((targetPathname, targetSearch) => {
+    if (targetPathname === routedPathname) {
+      setNavigationIntent(EMPTY_NAVIGATION_INTENT)
+      return
+    }
+    setNavigationIntent({
+      sourcePathname: routedPathname,
+      targetPathname,
+      targetSearch,
+    })
+  }, [routedPathname])
+
   const selectTool = useCallback((event, item, active, { onActiveRouteClick, onNavigate } = {}) => {
     if (!isPlainRouteClick(event)) return
     const { route: targetPathname, search: targetSearch = '' } = item
@@ -130,16 +145,8 @@ export function DevWorkspaceNavigation({ children, source, reading = false }) {
       return
     }
     onNavigate?.()
-    if (targetPathname === routedPathname) {
-      setNavigationIntent(EMPTY_NAVIGATION_INTENT)
-      return
-    }
-    setNavigationIntent({
-      sourcePathname: routedPathname,
-      targetPathname,
-      targetSearch,
-    })
-  }, [currentPathname, currentSearch, location.hash, routePending, routedPathname])
+    setRouteIntent(targetPathname, targetSearch)
+  }, [currentPathname, currentSearch, location.hash, routePending, routedPathname, setRouteIntent])
   const value = useMemo(() => ({
     location,
     reading,
@@ -148,10 +155,13 @@ export function DevWorkspaceNavigation({ children, source, reading = false }) {
     currentTool,
     routePending,
     selectTool,
+    setRouteIntent,
     desktopScrollTop,
     refreshTarget,
     setRefreshTarget,
-  }), [reading, refreshTarget, location, routedPathname, currentPathname, currentTool, routePending, selectTool])
+    reviewMode,
+    setReviewMode,
+  }), [reviewMode, reading, refreshTarget, location, routedPathname, currentPathname, currentTool, routePending, selectTool, setRouteIntent])
 
   return (
     <DevWorkspaceNavigationContext.Provider value={value}>
@@ -165,30 +175,77 @@ export function DevWorkspaceNavigation({ children, source, reading = false }) {
 export function DevPageHeaderNavigation({ children, primaryNavigation, onViewChange, viewLocation, disabled }) {
   const workspace = useContext(DevWorkspaceNavigationContext)
   const currentTool = workspace?.currentTool
-  const views = !primaryNavigation && currentTool?.tool.views.length > 1 ? currentTool.tool.views : null
+  const tool = currentTool?.tool
+  const views = !primaryNavigation && tool?.views.length > 1 ? tool.views : null
+  const navigate = useNavigate()
+  const narrow = Grid.useBreakpoint().xs === true
+  const compact = narrow && views?.every((view) => view.shortLabel) &&
+    (!tool.reviews || tool.reviews.every((view) => view.shortLabel))
+  const caption = (view) => compact ? view.shortLabel : view.label
+  if (!primaryNavigation && tool?.reviews) {
+    const tabs = [...tool.reviews, ...tool.views]
+    const active = tabs.includes(currentTool.view) ? currentTool.view : currentTool.primaryView
+    const { state, search } = workspace.location
+    const customer = resolveDevCustomerScope(search).customerKey
+    const saved = state?.toolViews
+    const positions = customer && saved?.tool === tool.key && saved.customer === customer ? saved.positions : {}
+    const choose = (key) => {
+      const tab = tabs.find((item) => item.label === key)
+      if (!tab || tab === active || disabled) return
+      // 仅核对专题记住查询。报告一级页签始终按标准入口打开，避免被二级视图覆盖。
+      const restored = tab.review ? positions[tab.label] : undefined
+      const next = restored ?? devWorkspaceViewSearch(tab, workspace.routedPathname, search)
+      workspace.setRouteIntent(tab.route, next)
+      navigate({ pathname: tab.route, search: next }, {
+        state: {
+          ...state,
+          toolViews: { tool: tool.key, customer, positions: active.review ? { ...positions, [active.label]: search } : positions },
+        },
+        preventScrollReset: tab.route === workspace.routedPathname,
+      })
+    }
+    return (
+      <div className="erp-dev-page-header__navigation">
+        <SlidingTabList
+          horizontalScroll
+          fitLabels={compact}
+          className="erp-navigation-tabs erp-dev-workspace-tool-views"
+          aria-label={`${tool.label}视图`}
+          value={active.label}
+          options={tabs.map((item) => ({ value: item.label, label: caption(item), 'aria-label': compact ? item.label : undefined, disabled }))}
+          onChange={choose}
+        />
+        {children}
+      </div>
+    )
+  }
   if (!views && !children) return null
 
   return (
     <div className="erp-dev-page-header__navigation">
       {views ? (
-        <SlidingTabList className="erp-navigation-tabs erp-dev-workspace-tool-views" aria-label={`${currentTool.tool.label}视图`}>
-          {views.filter((view) => !view.headerAction).map((view) => {
+        <SlidingTabList fitLabels={compact} className="erp-navigation-tabs erp-dev-workspace-tool-views" aria-label={`${currentTool.tool.label}视图`}>
+          {views.map((view) => {
             const active = currentTool.primaryView === view
             const target = viewLocation?.(view) ?? {
               pathname: view.route,
               search: devWorkspaceViewSearch(view, workspace.routedPathname, workspace.location.search),
             }
             const sameRoute = target.pathname === workspace.routedPathname
+            const archive = view.sourceKey === 'archive'
             if (disabled) {
-              return <button key={view.label} type="button" role="tab" aria-selected={active} disabled>{view.label}</button>
+              return <button key={view.label} type="button" role="tab" aria-label={compact ? view.label : undefined} aria-selected={active} disabled>{caption(view)}</button>
             }
             return (
               <Link
                 key={view.label}
                 to={target}
-                state={sameRoute ? workspace.location.state : undefined}
+                state={archive && !active
+                  ? { reportReturn: workspace.location.pathname + workspace.location.search }
+                  : sameRoute || archive ? workspace.location.state : undefined}
                 preventScrollReset={sameRoute}
                 role="tab"
+                aria-label={compact ? view.label : undefined}
                 id={sameRoute ? view.tabId : undefined}
                 aria-controls={sameRoute ? view.panelId : undefined}
                 aria-selected={active}
@@ -203,7 +260,7 @@ export function DevPageHeaderNavigation({ children, primaryNavigation, onViewCha
                   workspace.selectTool(event, { route: target.pathname, search: target.search }, currentTool.view === view)
                 }}
               >
-                {view.label}
+                {caption(view)}
               </Link>
             )
           })}
@@ -353,10 +410,11 @@ function WorkspaceSidebar({ navRef = null, id, compactAction, onActiveRouteClick
                 >
                   {tools.map((item) => {
                     const isActive = currentTool?.tool === item
+                    const entry = item.reviews?.[0] ?? item.views[0]
                     const search = delivery && areaActive
-                      ? devWorkspaceViewSearch(item.views[0], '', location.search)
+                      ? devWorkspaceViewSearch(entry, '', location.search)
                       : item.search
-                    const atToolEntry = isActive && (!taskArea || currentTool.view === item.views[0])
+                    const atToolEntry = isActive && (item.reviews ? currentTool.view === entry : !taskArea || currentTool.view === entry)
                     return (
                       <Link
                         ref={isActive ? currentRouteRef : undefined}

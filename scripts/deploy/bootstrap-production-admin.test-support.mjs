@@ -200,6 +200,10 @@ function writeFixture(t) {
     .replaceAll(productionCustomerTestDataDir, customerTestDataDir)
     .replaceAll(productionCustomerTestLockFile, customerTestLockFile);
   fs.writeFileSync(fixturePreflight, fixturePreflightSource, "utf8");
+  fs.copyFileSync(
+    path.join(repoRoot, "scripts/deploy/production-env-contract.json"),
+    path.join(root, "production-env-contract.json"),
+  );
   fs.chmodSync(fixturePreflight, 0o755);
 
   const preflightAssignment =

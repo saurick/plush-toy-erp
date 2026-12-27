@@ -158,7 +158,9 @@ test('failed project batches keep the failed and unexecuted steps visible withou
   assert.deepEqual([report.metrics.stepStates.passed, report.metrics.stepStates.failed, report.metrics.stepStates.not_run], [105, 1, 1]);
   const steps = report.chains.find(({ key }) => key === failed.chainKey).steps;
   assert.equal(steps.find(({ key }) => key === failed.key).status, 'failed');
+  assert.match(steps.find(({ key }) => key === failed.key).observed, /收货读回与预期不符/u);
   assert.equal(steps.find(({ key }) => key === omitted.key).status, 'not_run');
+  assert.match(steps.find(({ key }) => key === omitted.key).observed, /没有可归属本环节的执行结果/u);
   assert.equal(report.findings.length, 1);
   x.browser.failedSteps[0].requestIDs = ['some-other-batch'];
   bindFixture(x);
@@ -257,6 +259,10 @@ test('publisher fixes a readable existing-workbench batch and refuses overwrite'
       const service = createDevBusinessChainAuditService({ projectRoot: root, readIdentity: async () => x.lifecycle.source });
       const loaded = await service.report(published.batch);
       assert.equal(loaded.report.chains.length, x.browser.catalogAudit ? 11 : 7);
+      const observations = loaded.report.chains.flatMap(chain => chain.steps.map(step => step.observed));
+      assert.match(observations.join('\n'), /订单到结清 · 销售订单 1（关联 1 条请求日志）/u);
+      assert.doesNotMatch([...observations, ...loaded.report.lineage.map(row => row.proof)].join('\n'), /\{"|salesOrderID/u);
+      assert.equal((await service.artifact(published.batch, 'execution.json')).bytes.toString(), x.browserJSON);
       for (const file of ['report.md', 'requests.log', 'postgres.log', 'observability.log']) assert.ok((await service.artifact(published.batch, file)).bytes.length > 0);
       await assert.rejects(publishFulfillmentChainEvidence({ root, directory }));
       const markdown = await fs.readFile(path.join(published.directory, 'report.md'), 'utf8');

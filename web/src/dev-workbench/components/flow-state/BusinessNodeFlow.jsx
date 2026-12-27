@@ -1,14 +1,12 @@
 import React, { useMemo } from 'react'
-import { ArrowRightOutlined, BranchesOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import BusinessChainSymbol from './BusinessChainSymbol.jsx'
 import BusinessStepFlow from '@/common/components/diagram/BusinessStepFlow.jsx'
-import { diagramDomainStyle } from '@/common/components/diagram/diagramSemantics.mjs'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
 import {
   CHAIN_DESIGN_DOMAINS,
   CHAIN_DESIGN_TYPES,
 } from '../../config/devBusinessChainDesign.mjs'
-import { nodePortLabels } from '../../config/devBusinessComposition.mjs'
 import { nodePathDiagram, nodeRelationDiagram } from '../../config/devBusinessNodeDiagrams.mjs'
 import { nodeAliases } from '../../config/devBusinessChainNodeCatalog.mjs'
 import { WorkbenchFacts } from '../WorkbenchPattern.jsx'
@@ -50,48 +48,7 @@ export function NodeFlow({ node, row, ports, role }) {
   )
 }
 
-export function NodeCard({ entry, buttonId, label, open }) {
-  const { node, uses } = entry
-  const [input, output] = nodePortLabels(entry)
-  return (
-    <article
-      className="erp-node-card"
-      style={diagramDomainStyle(node.domain)}
-      data-node-directory-card={node.id}
-    >
-      <button type="button" id={buttonId} aria-label={label} onClick={open}>
-        <span className="erp-node-card__type">
-          <BusinessChainSymbol type={node.type} terminal={node.terminal} />{' '}
-          {CHAIN_DESIGN_DOMAINS[node.domain]} · {CHAIN_DESIGN_TYPES[node.type]}
-          {uses.length > 0 && (
-            <span>
-              <BranchesOutlined /> {uses.length} 处引用
-            </span>
-          )}
-        </span>
-        <strong>{node.label}</strong>
-        <span className="erp-node-card__ports">
-          <span>{input}</span>
-          <ArrowRightOutlined
-            aria-label={
-              node.source.ports?.outcomeKind === 'requires' ? '依赖' : '关联'
-            }
-          />
-          <span>
-            {node.source.ports?.outcomeKind === 'requires' && '需核对 · '}
-            {output}
-          </span>
-        </span>
-        {node.type !== 'system' && <span>{ownerText(node)}</span>}
-      </button>
-      <footer>
-        <span>{node.variantLabel || node.chainLabel}</span>
-      </footer>
-    </article>
-  )
-}
-
-function NodeReferences({ uses }) {
+export function NodeReferences({ uses }) {
   if (!uses.length) return null
   return (
     <section className="erp-node-references" aria-label="场景与履约引用">
@@ -103,6 +60,20 @@ function NodeReferences({ uses }) {
         </div>
       ))}
     </section>
+  )
+}
+
+export function NodePath({ flow, node }) {
+  return (
+    <BusinessFlowDiagram
+      notation="lineage"
+      title="办理路径"
+      label="输入、办理与结果"
+      connectionScope={`node-path:${node.id}`}
+      flow={flow}
+      detailed
+      selectedKey={node.id}
+    />
   )
 }
 
@@ -123,15 +94,7 @@ export function NodeComposition({ library, entry, facts, condition, summary, chi
         {aliases.length > 0 && <span>常用说法 {aliases.join('、')}</span>}
       </div>
       {summary.length > 0 && <WorkbenchFacts aria-label="节点办理总览" layout="rows" items={summary} />}
-      <BusinessFlowDiagram
-        notation="lineage"
-        title="办理路径"
-        label="输入、办理与结果"
-        connectionScope={`node-path:${node.id}`}
-        flow={flow}
-        detailed
-        selectedKey={node.id}
-      />
+      <NodePath flow={flow} node={node} />
       <div className="erp-node-profile__facts">
         {inputs.length || outputs.length ? (
           <div className="erp-node-profile__states">

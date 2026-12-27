@@ -80,9 +80,19 @@
   font-size: var(--erp-font-caption);
 }
 
+.erp-document-summary-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.erp-document-summary-source > strong {
+  display: block;
+}
+
 .erp-document-summary-related {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
   gap: var(--erp-page-gap);
 }
 

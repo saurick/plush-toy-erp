@@ -58,6 +58,12 @@
    - Every visible module must answer at least one useful question: why the user needs it, what decision or action it supports, and what changes after the user acts.
    - Classify each visible element as decision information, action entry, operational feedback/status, navigation/context, or auxiliary explanation.
 
+### 工作中心入口去重 / Work center ownership
+
+改工作概览、任务管理、工作跟踪或进度看板，先查[工作中心职责与复用](../../../../docs/design/菜单与正式入口合同.md#work-center-ownership)。按岗位、对象、范围、动作核对已有清单、请求和详情。相同工作复用主入口，其他页面只给摘要与带对象身份的入口。筛选项留在操作区。新增职责须同时说明为何不能复用、如何限制读取和怎样返回原记录。
+
+核对直达、受限账号、返回和手机入口。通过项目 Node 门禁跑 [职责反例](../../../../web/src/erp/utils/workCenterOwnership.test.mjs)、[查询归属](../../../../web/src/erp/utils/workflowTrackingFilters.test.mjs)和[订单详情](../../../../web/src/erp/components/business-visualizations/BusinessProgressDrawer.test.mjs)。命中重复入口先合并到原实现，不能只把新页面加入允许列表。
+
 ## Evaluate feature and detail semantics before visual simplification.
    - For each feature, button, field, filter, status, tab, card, table column, empty state, error state, and shortcut, state which role uses it and which business action, decision, or feedback it supports.
    - Verify that the user action has a real outcome: data changes, task state changes, navigation changes, validation feedback, exported output, or a clear next step. If nothing meaningful changes, delete, rename, merge, or downgrade the control.

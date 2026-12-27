@@ -233,8 +233,14 @@ export function buildProductionCompletionChoices(
           const posted = postedByBatch.get(batchID) || 0n
           const draft = draftByBatch.get(batchID) || 0n
           const consumed = posted + draft
-          const remaining =
-            quantity > consumed ? quantity - consumed : 0n
+          let remaining = quantity > consumed ? quantity - consumed : 0n
+          if (batch.receipt_scope_limited) {
+            const editing = excludedFactID > 0 && wipAggregate.finishedGoodsReceipts.find(
+              (receipt) => receipt.id === excludedFactID && receipt.production_wip_batch_id === batchID && receipt.status === OperationalFactStatus.DRAFT
+            )
+            // 服务器余额已扣除所有仓库的占用，编辑只加回当前可见草稿。
+            remaining = quantityUnits(batch.receipt_remaining_quantity, true) + (editing ? quantityUnits(editing.quantity) : 0n)
+          }
           const lineage = productionWipBatchLineageMeta(batch)
           const batchNo = String(batch?.batch_no || '').trim()
           return {

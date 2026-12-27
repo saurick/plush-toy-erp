@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { clearTrackingFilters, readTrackingFilters, writeTrackingFilters, readTrackingPagination, writeTrackingPagination } from './workflowTrackingFilters.mjs'
+import { resolveTrackingRoute, toggleIndependentTasks, readTrackingView, clearTrackingSelection, clearTrackingSource, switchTrackingView, TRACKING_VIEW_OPTIONS, clearTrackingFilters, readTrackingFilters, writeTrackingFilters, readTrackingPagination, writeTrackingPagination } from './workflowTrackingFilters.mjs'
 
 test('tracking filters preserve peer scopes and source-document deep links', () => {
   const original = new URLSearchParams('track_search_started=小熊&track_source_type=sales_order&track_source_id=12&track_kind=process&track_id=1')
@@ -60,4 +60,61 @@ test('结束记录清除当前岗位和关注条件，链接恢复与再次切�
   const restored = writeTrackingFilters(params, 'started', { status: 'active' })
   assert.equal(restored.has('track_attention_started'), false)
   assert.equal(restored.has('track_owner_role_key_started'), false)
+})
+
+test('跟踪入口默认查流程，任务直达归任务查询，关闭详情保持归属', () => {
+  assert.deepEqual(TRACKING_VIEW_OPTIONS.map(({ label }) => label), ['流程追溯', '异常跟踪'])
+  for (const [query, expected] of [
+    ['tracking=visible', 'flow'],
+    ['tracking=participated&view=task', 'task'],
+    ['tracking=visible&track_record_type_visible=task', 'task'],
+    ['tracking=visible&track_kind=task&track_id=19207', 'task'],
+    ['tracking=visible&track_record_type_visible=flow', 'flow'],
+    ['tracking=visible&view=flow&track_kind=task&track_id=19207', 'task'],
+    ['tracking=started&track_kind=process&track_id=112', 'flow'],
+    ['tracking=visible&track_kind=material_review&track_id=51', 'flow'],
+    ['view=exceptions', 'exceptions'],
+  ]) {
+    const params = new URLSearchParams(query)
+    assert.equal(readTrackingView(params), expected)
+    const route = resolveTrackingRoute(params)
+    assert.equal(route.view, expected)
+    assert.equal(route.workTracking, expected !== 'task')
+    assert.deepEqual(resolveTrackingRoute(params, false), { view: null, scope: '', workTracking: false })
+    const closed = clearTrackingSelection(params)
+    assert.equal(readTrackingView(closed), expected)
+    assert.equal(closed.has('track_kind') || closed.has('track_id'), false)
+  }
+})
+
+test('任务查询切换独立任务保留关键词，不串用分页、范围和单据', () => {
+  const all = new URLSearchParams('mode=all&q=辅布&page=4')
+  const subset = toggleIndependentTasks(all, true)
+  assert.deepEqual(resolveTrackingRoute(subset), { view: 'task', scope: 'visible', workTracking: false })
+  assert.equal(subset.get('track_search_visible'), '辅布')
+  assert.equal(readTrackingPagination(subset, 'visible').page, 1)
+  const unchanged = toggleIndependentTasks(subset, false)
+  assert.equal(unchanged.toString(), all.toString())
+  const selected = new URLSearchParams('tracking=started&view=task&track_search_started=包装&track_source_id=9&track_kind=task&track_id=10&page=3')
+  assert.deepEqual(Object.fromEntries(toggleIndependentTasks(selected, false)), { mode: 'all', q: '包装' })
+  for (const search of ['mode=all', 'view=risk&tracking=visible', 'tracking=bad', 'view=documents']) {
+    assert.equal(resolveTrackingRoute(new URLSearchParams(search)).view, null)
+  }
+})
+
+test('流程与异常来回切换保留范围和分页，不保留原详情', () => {
+  const start = new URLSearchParams('tracking=started&track_search_started=入库&track_page_started=3&track_kind=process&track_id=12&track_source_type=sales_order&track_source_id=9')
+  const exceptions = switchTrackingView(start, 'exceptions')
+  assert.equal(readTrackingView(exceptions), 'exceptions')
+  assert.equal(exceptions.has('track_id') || exceptions.has('track_kind'), false)
+  const flow = switchTrackingView(exceptions, 'flow')
+  assert.equal(readTrackingView(flow), 'flow')
+  assert.equal(flow.get('tracking'), 'started')
+  assert.equal(flow.get('track_source_id'), '9')
+  assert.equal(flow.get('track_search_started'), '入库')
+  assert.equal(flow.get('track_page_started'), '3')
+  const all = clearTrackingSource(flow)
+  assert.equal(all.has('track_source_id'), false)
+  assert.equal(all.has('track_page_started'), false)
+  assert.equal(switchTrackingView(new URLSearchParams('view=exceptions'), 'flow').get('tracking'), 'visible')
 })

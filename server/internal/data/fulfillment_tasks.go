@@ -372,6 +372,14 @@ func syncProductionHandoffs(ctx context.Context, client *ent.Client, orderID, ac
 	if err != nil {
 		return err
 	}
+	// 首次冻结路线时排产任务尚未创建。退回后重算也不能重新派发执行任务。
+	rejected, err := client.WorkflowTask.Query().Where(
+		workflowtask.TaskGroup(biz.WorkflowSourceTaskProductionSchedulingGroup),
+		workflowtask.SourceID(orderID), workflowtask.TaskStatusKey("rejected"),
+	).Exist(ctx)
+	if err != nil {
+		return err
+	}
 	batches, err := client.ProductionWIPBatch.Query().Where(productionwipbatch.ProductionOrderID(orderID)).Order(ent.Asc(productionwipbatch.FieldID)).All(ctx)
 	if err != nil {
 		return err
@@ -483,7 +491,7 @@ func syncProductionHandoffs(ctx context.Context, client *ent.Client, orderID, ac
 				exception = "done"
 			}
 		}
-		inactive := order.Status == biz.ProductionOrderStatusCancelled ||
+		inactive := rejected || order.Status == biz.ProductionOrderStatusCancelled ||
 			(order.Status == biz.ProductionOrderStatusClosed && batch.OriginReworkFactID == nil)
 		if inactive {
 			execute, transfer, exception, completion = "", "", "", ""
@@ -495,7 +503,7 @@ func syncProductionHandoffs(ctx context.Context, client *ent.Client, orderID, ac
 		if operation.OperationCode == biz.ProductionWIPOperationHandwork {
 			transferKind = "production_packaging_transfer"
 		}
-		if operation.OperationCode == biz.ProductionWIPOperationFabricProcessing && batch.ExecutionMode != nil && *batch.ExecutionMode == biz.ProductionWIPExecutionOutsourced {
+		if !inactive && operation.OperationCode == biz.ProductionWIPOperationFabricProcessing && batch.ExecutionMode != nil && *batch.ExecutionMode == biz.ProductionWIPExecutionOutsourced {
 			cutting, execute = execute, "done"
 		}
 
@@ -564,7 +572,7 @@ func syncProductionHandoffs(ctx context.Context, client *ent.Client, orderID, ac
 		if row.Status == "CONFIRMED" {
 			status = "done"
 		}
-		if order.Status == biz.ProductionOrderStatusCancelled || order.Status == biz.ProductionOrderStatusClosed {
+		if rejected || order.Status == biz.ProductionOrderStatusCancelled || order.Status == biz.ProductionOrderStatusClosed {
 			status = ""
 		}
 		path := fmt.Sprintf("/erp/production/orders?production_order_id=%d&production_order_item_id=%d", orderID, row.ProductionOrderItemID)

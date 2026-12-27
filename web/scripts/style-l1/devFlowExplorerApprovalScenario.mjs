@@ -88,11 +88,13 @@ export function createFlowExplorerApprovalScenario({ assert }) {
         await close.click()
       }
       const ends = ['销售订单受理完成', '销售订单审批驳回结束']
-      await expect(viewport.locator('[data-node-outline="capsule"]')).toHaveCount(2)
+      await expect(viewport.locator('[data-node-outline="end"]')).toHaveCount(2)
       for (const title of ends) {
-        const node = viewport.locator('[data-terminal][data-node-outline="capsule"]').getByRole('button', { name: `查看节点：${title}`, exact: true })
+        const node = viewport.locator('[data-terminal][data-node-outline="end"]').getByRole('button', { name: `查看节点：${title}`, exact: true })
         await expect(node).toBeInViewport({ ratio: 0.99 })
-        await expect(node).toHaveCSS('border-top-style', title === ends[1] ? 'dashed' : 'solid')
+        await expect(node).toHaveCSS('border-top-style', 'none')
+        await expect(node.locator('[data-notation-mark="end"]')).toHaveAttribute('stroke-width', '3')
+        await expect(node.locator('..')).toHaveAttribute('data-terminal', 'true')
         await node.click()
         await expect(page.locator('.erp-chain-design__card')).toHaveCount(0)
         await page.getByRole('button', { name: '查看节点资料', exact: true }).click()
@@ -102,10 +104,11 @@ export function createFlowExplorerApprovalScenario({ assert }) {
       const folder = process.env.STYLE_L1_OUTPUT_DIR
       if (folder) await page.screenshot({ path: `${folder}/sales-approval-fit.png` })
       const legend = page.getByRole('complementary', { name: '画布图例', exact: true })
-      await expect(legend.locator('[data-legend-outline="capsule"]')).toHaveText('业务结果 · 本次流程结束')
-      await expect(legend.locator('[data-node-outline="capsule"]')).toHaveCount(1)
+      await expect(legend.locator('[data-legend-outline="end"]')).toHaveText('业务结果 · 本次流程结束')
+      await expect(legend.locator('[data-node-outline="end"]')).toHaveCount(1)
       await expect(legend).not.toContainText(/连线条件|点选可查看完整说明|同号圆标/u)
-      await expect(legend.locator('.erp-connections__key[data-line-kind="condition"] > span')).toHaveText('条件分支')
+      await expect(legend.locator('[data-path-meaning="condition"]')).toContainText('条件分支')
+      await expect(viewport.locator('[data-design-edge]:has([data-outlet-label]) [marker-start]')).toHaveCount(2)
       const displayed = (await geometry()).labels.map(({ text, mode }) => [text, mode === 'callout'])
       const files = {}
       const exportFile = async (format) => {
@@ -123,18 +126,20 @@ export function createFlowExplorerApprovalScenario({ assert }) {
       const exported = await page.evaluate((source) => {
         const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
         const groups = [...doc.querySelectorAll('[data-export-label]')].filter((g) => ['通过', '驳回'].includes(g.querySelector('text')?.textContent))
-        const frames = [...doc.querySelectorAll('[data-export-node]')].filter((node) => node.textContent.includes('本次终止')).map((node) => node.querySelector('rect'))
+        const frames = [...doc.querySelectorAll('[data-export-node]')].filter((node) => node.textContent.includes('本次终止')).map((node) => node.querySelector('[data-notation-mark="end"]'))
         return {
           width: Number(doc.documentElement.getAttribute('width')),
           height: Number(doc.documentElement.getAttribute('height')),
           tags: groups.map((g) => [g.querySelector('text').textContent, !!g.querySelector('line')]),
-          ends: frames.map((r) => [Number(r.getAttribute('rx')) === Number(r.getAttribute('height')) / 2, r.hasAttribute('stroke-dasharray')]),
-          legend: !!doc.querySelector('[data-export-legend-outline="capsule"]') && !!doc.querySelector('[data-export-legend-edge="condition"]'),
+          ends: frames.map((r) => [r.getAttribute('stroke-width'), r.getAttribute('stroke-dasharray')]),
+          origins: groups.map((g) => g.parentElement.querySelector('path').getAttribute('marker-start')),
+          legend: !!doc.querySelector('[data-export-legend-outline="end"]') && !!doc.querySelector('[data-export-meaning-key="condition"]'),
           instructions: /连线条件|点选可查看完整说明|同号圆标/u.test(doc.documentElement.textContent),
         }
       }, files.SVG.toString())
       assert.deepEqual(exported.tags, displayed)
-      assert.deepEqual(exported.ends.sort(), [[true, false], [true, true]].sort())
+      assert.deepEqual(exported.ends, [['3', 'none'], ['3', 'none']])
+      assert.deepEqual(exported.origins, ['url(#export-conditional)', 'url(#export-conditional)'])
       assert(exported.legend)
       assert.equal(exported.instructions, false)
       assert.equal(files.PNG.readUInt32BE(16), exported.width * 2)

@@ -1,11 +1,13 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { RightOutlined } from '@ant-design/icons'
-import AppPanel from '@/common/components/layout/AppPanel.jsx'
+import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
+import { getWorkflowTaskIdentityPresentation } from '../../utils/workflowTaskIdentity.mjs'
+import ProductAttachmentThumbnail from '../media/ProductAttachmentThumbnail.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import AppPagination from '@/common/components/pagination/AppPagination'
 import SearchMatch, { SearchMatchContext } from '@/common/components/SearchMatch'
-import Table from '@/common/components/table/AppTable'
+import Table from '@/common/components/table/AppTable.jsx'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { getWorkflowTaskDocumentPage } from '../../api/workflowApi.mjs'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator.js'
@@ -92,7 +94,7 @@ function TaskOwner({ task }) {
   )
 }
 
-function TaskEntry({ task, onOpenTask, context }) {
+function TaskEntry({ task, onOpenTask, context, onKeyDown }) {
   const name = getWorkflowTaskDisplayName(task)
   return (
     <Button
@@ -102,6 +104,7 @@ function TaskEntry({ task, onOpenTask, context }) {
       className="erp-document-summary-entry"
       data-task-entry
       data-document-task-entry
+      onKeyDown={onKeyDown}
       onClick={(event) => {
         event.currentTarget.focus({ preventScroll: true })
         onOpenTask(task, event.currentTarget)
@@ -144,7 +147,7 @@ function DocumentPagination({ page, limit, total, onChange, label, group, pageSi
   )
 }
 
-function DocumentRelatedRecords({ scopeKey, params, task, view, page, onPage, refreshKey, onOpenTask }) {
+function DocumentRelatedRecords({ scopeKey, params, task, view, page, onPage, refreshKey, onOpenTask, onKeyDown }) {
   const history = view === 'history'
   const title = history ? '处理记录' : '待处理'
   const query = { ...params, limit: RELATED_PAGE_SIZE }
@@ -163,7 +166,7 @@ function DocumentRelatedRecords({ scopeKey, params, task, view, page, onPage, re
           {data.rows.map(({ task: record }) => (
             <li key={record.id} data-task-id={record.id}>
               <div className="erp-document-summary-record-line">
-                <TaskEntry task={record} context={getWorkflowTaskSourceNo(task)} onOpenTask={onOpenTask} />
+                <TaskEntry task={record} onKeyDown={onKeyDown} context={getWorkflowTaskSourceNo(task)} onOpenTask={onOpenTask} />
                 <TaskStatus task={record} snapshot={data.snapshot_at} />
               </div>
               <div className="erp-document-summary-record-line">
@@ -220,6 +223,22 @@ export default function DocumentTaskPanel({
   const sectionState = previous?.sections || {}
   const { data, error, retry } = useDocumentPage({ scopeKey, params, view: 'groups', page, refreshKey, active })
   const maxPage = data ? Math.max(1, Math.ceil(data.total / params.limit)) : 1
+  const panel = useRef(null)
+  const openedTask = useRef(null)
+  const wasCovered = useRef(false)
+  useEffect(() => {
+    const returning = wasCovered.current && !coveredByDetail
+    wasCovered.current = coveredByDetail
+    if (!returning || !selectedKey) return
+    const taskID = openedTask.current
+    const frame = requestAnimationFrame(() => {
+      const target = panel.current?.querySelector(`.erp-document-summary-related [data-task-id="${taskID}"] [data-document-task-entry]`)
+      const source = panel.current?.querySelector('[aria-expanded="true"].erp-document-summary-entry')
+      const focusTarget = target || source
+      focusTarget?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [coveredByDetail, selectedKey])
   useEffect(() => {
     if (active && data && page > maxPage) onStateChange({ ...previous, key, page: maxPage, selectedKey: '', sections: {} })
   }, [active, data, key, maxPage, onStateChange, page, previous])
@@ -232,7 +251,8 @@ export default function DocumentTaskPanel({
     change({ page: next, selectedKey: '', sections: {} })
   }
   const openRelated = (task, button) => {
-    button.focus({ preventScroll: true })
+    if (selectedKey === workflowTaskDocumentKey(task)) return closeRelated()
+    button?.focus({ preventScroll: true })
     detailTrigger.current = button
     change({ selectedKey: workflowTaskDocumentKey(task), sections: {} })
   }
@@ -249,6 +269,11 @@ export default function DocumentTaskPanel({
     restoreRelatedFocus()
   }
   const selected = rows.find(({ task }) => workflowTaskDocumentKey(task) === selectedKey)?.task
+  const closeOnEscape = (event) => {
+    if (event.key !== 'Escape' || !selected || coveredByDetail) return
+    event.stopPropagation()
+    closeRelated()
+  }
   const relatedId = (task) => `${regionId}-document-${task.id}`
   const getRowKey = ({ task }) => workflowTaskDocumentKey(task) || `task-${task.id}`
   const related = (task) => {
@@ -259,7 +284,12 @@ export default function DocumentTaskPanel({
         {['pending', 'history'].map((view) => (
           <DocumentRelatedRecords
             key={view}
-            {...{ scopeKey, params, task, view, refreshKey, onOpenTask }}
+            {...{ scopeKey, params, task, view, refreshKey }}
+            onKeyDown={closeOnEscape}
+            onOpenTask={(record) => {
+              openedTask.current = record.id
+              onOpenTask(record)
+            }}
             page={sectionState[view] || 1}
             onPage={(next) => change({ sections: { ...sectionState, [view]: next } })}
           />
@@ -272,23 +302,31 @@ export default function DocumentTaskPanel({
     if (!source) return <span className="erp-document-summary-meta">独立事项</span>
     const no = getWorkflowTaskSourceNo(task)
     const title = no || formatWorkflowTaskSource(task)
+    const { imageItem, first, compactCountLabel } = getWorkflowTaskIdentityPresentation(task, params.keyword)
     const sourceAction = (
       <Button
         type="link"
         size="small"
         className="erp-document-summary-entry"
         aria-label={`${title} 关联事项`}
-        aria-haspopup="dialog"
-        icon={<RightOutlined aria-hidden="true" />}
+        aria-expanded={selectedKey === source}
+        onKeyDown={closeOnEscape}
+        aria-controls={selectedKey === source ? relatedId(task) : undefined}
+        data-task-entry
+        icon={<RightOutlined rotate={selectedKey === source ? 90 : 0} aria-hidden="true" />}
         onClick={(event) => openRelated(task, event.currentTarget)}
       >
         <span><SearchMatch>{title}</SearchMatch></span>
       </Button>
     )
     return (
-      <div className="erp-document-summary-source">
-        <TaskCopyField value={no} label={`单号 ${no}`}>{sourceAction}</TaskCopyField>
-        <span className="erp-document-summary-meta">{getWorkflowTaskSourceTypeLabel(task.source_type)} · {count} 项匹配</span>
+      <div className="erp-document-summary-identity">
+        {imageItem ? <ProductAttachmentThumbnail item={imageItem} /> : null}
+        <div className="erp-document-summary-source">
+          {first && <strong><SearchMatch>{first.name || first.code}</SearchMatch> {compactCountLabel}</strong>}
+          <TaskCopyField value={no} label={`单号 ${no}`}>{sourceAction}</TaskCopyField>
+          <span className="erp-document-summary-meta">{getWorkflowTaskSourceTypeLabel(task.source_type)} · {count} 项匹配</span>
+        </div>
       </div>
     )
   }
@@ -313,7 +351,19 @@ export default function DocumentTaskPanel({
           tableLayout="fixed"
           rowKey={getRowKey}
           dataSource={rows}
-          onRow={({ task }) => ({ 'data-task-id': task.id })}
+          expandable={{
+            showExpandColumn: false,
+            expandedRowKeys: selected ? [selectedKey] : [],
+            expandedRowRender: ({ task }) => related(task),
+          }}
+          onRow={({ task }) => ({
+            'data-task-id': task.id,
+            'data-selected': workflowTaskDocumentKey(task) === selectedKey && Boolean(selected) || undefined,
+            onClick: (event) => openWorkflowTaskRow(event, () => {
+              if (workflowTaskDocumentKey(task)) openRelated(task, event.currentTarget.querySelector('.erp-document-summary-entry'))
+              else onOpenTask(task)
+            }),
+          })}
           columns={[
             { title: '来源单据', key: 'source', width: '24%', render: (_, row) => sourceCell(row) },
             { title: '当前关注事项', key: 'task', width: '40%', render: (_, { task }) => taskCell(task) },
@@ -321,19 +371,6 @@ export default function DocumentTaskPanel({
             { title: '任务时间', key: 'time', render: (_, { task }) => <TaskRecord task={task} snapshot={data.snapshot_at} /> },
           ]}
         />
-        <AppPanel
-          sidePanel={{ purpose: 'document-tasks' }}
-          title="单据关联事项"
-          width={760}
-          open={Boolean(selected) && !coveredByDetail}
-          onClose={closeRelated}
-          destroyOnHidden={!coveredByDetail}
-          afterOpenChange={(open) => {
-            if (!open && !coveredByDetail) restoreRelatedFocus()
-          }}
-        >
-          {selected ? related(selected) : null}
-        </AppPanel>
         <div className="erp-document-summary-pagination">
           <DocumentPagination group page={page} limit={params.limit} total={data.total} onChange={turnPage} label="单据汇总分页" pageSizeOptions={pageSizeOptions} />
         </div>
@@ -342,7 +379,11 @@ export default function DocumentTaskPanel({
   }
   return (
     <SearchMatchContext.Provider value={params.keyword || ''}>
-      <section className="erp-document-summary" aria-label="按单据汇总的任务列表">
+      <section
+        className="erp-document-summary"
+        ref={panel}
+        aria-label="按单据汇总的任务列表"
+      >
         {content}
       </section>
     </SearchMatchContext.Provider>

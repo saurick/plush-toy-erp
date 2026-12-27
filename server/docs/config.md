@@ -11,20 +11,26 @@
 | `trace` | Jaeger 链路观测 |
 | `data` | 数据库、鉴权和部署所需的业务依赖 |
 
-本文档对应：
+<a id="config-loading"></a>
 
-- `server/internal/conf/conf.proto`
-- `server/configs/dev/config.yaml`
-- `server/configs/prod/config.yaml`
+## 文件与覆盖顺序
 
-## 顶层结构
+[字段定义](../internal/conf/conf.proto)由服务、数据库地址工具、管理员恢复与造数命令共用。调整后在仓库根执行 `make -C server config`，核对生成代码与两套配置。
 
-当前配置分为 4 组：
+| 使用场景 | 读取顺序及边界 |
+| --- | --- |
+| 服务启动 | `-conf` 可指定文件或目录。目录只取其中的 `config.yaml`。未指定时查找[开发配置](../configs/dev/config.yaml)。先读取基础文件，再读取同名 `.local.yaml`，最后应用受支持的环境变量。配置只在启动时加载。 |
+| 数据库工具 | 显式命令环境的 `POSTGRES_DSN` 优先，否则读取同一组 YAML。覆盖文件的空 DSN 沿用基础连接，其他字段按显式值覆盖，包括 `false`、`0` 和空字符串。目标身份和角色仍由各命令核验。 |
+| 本地启动 | [开发样例](../.env.example)只作填写参考。保护好 `server/.env`，权限设为 `0600`。终端和迁移恢复共用白名单，非空命令环境优先于文件，未指定客户时使用项目默认。端口由[端口清单](../../config/dev-ports.env)和完整本机覆盖决定。 |
+| 生产服务 | 镜像只复制[生产配置](../configs/prod/config.yaml)。真实凭据由受控部署环境提供。[部署预检](../../scripts/deploy/README.md#production-env-contract)核对配置、目标和镜像。 |
 
-- `server`
-- `log`
-- `trace`
-- `data`
+启动、恢复和回滚都以当前登记的 HTTP 端口为准。恢复旧制品时，停止监听、启动进程和就绪检查使用同一个已核对的端口。检查地址与端口不一致时，保留原进程，核实端口配置并重新启动前端。
+
+每个文件只允许一份 YAML 映射。未知字段、重复键、空值 `null`、多文档和错误类型均阻断加载。布尔值和数值使用原生类型，时长使用 Protobuf 秒格式（如 `45s`）。日期形态、纯数字或带特殊字符的口令请加引号。字符串按原文读取，环境变量通过受支持的覆盖入口注入。报错只给出来源、可定位的行号和字段类型信息，不回显输入内容。
+
+本地配置缺失时可先参照 [YAML 覆盖样例](../configs/dev/config.local.example.yaml) 和 [附件与登录样例](../.env.example)。若私有配置含已停用的键，按报错位置和字段定义核实后清理，再重启。不要直接替换已有凭据文件。
+
+`server/.env` 不会被 Make 解析或整体导出。`make -C server reset_local_admin_password` 只从该文件选取 `APP_ADMIN_USERNAME`、`APP_ADMIN_PASSWORD`，`make -C server seed_role_demo_admins` 只选取 `ERP_ROLE_DEMO_PASSWORD`。数据库连接、迁移确认和制品版本不从该文件读取。`db_create` 使用显式 `DB_URL`。迁移仅在同一命令显式设置 `USE_ENV_DB_URL=1` 和 `DB_URL` 时改用该地址。
 
 ## `server`
 
@@ -86,15 +92,6 @@
 - `data.postgres.debug` 只控制 Ent SQL debug 日志；SQL trace 独立接入 `otelsql`，当前不写入 SQL text、语句模板、bind args 或 SQL 参数值。
 - 本地开发默认 DSN 已收口到共享 PG `192.168.0.133:5432/plush_erp`。
 - 若你在数据库客户端里使用的是 `zos_test_user` 等其他账号，应该通过 `server/configs/dev/config.local.yaml` 或环境变量覆盖用户名和密码，而不是改公共仓库默认值。
-
-## `data.etcd`
-
-- `data.etcd.hosts`
-
-说明：
-
-- 当前配置骨架里保留了这一组字段，方便后续继续扩展。
-- 但当前默认代码路径并未真正初始化 etcd 客户端，所以它只是扩展位，不是现阶段必填运行依赖。
 
 ## `data.auth`
 
@@ -158,13 +155,15 @@ CSP 当前保留 `script-src 'unsafe-inline'` 和 `style-src 'unsafe-inline'`，
 
 三个模拟数据命令 `seed-core-demo-data`、`seed-role-demo-admins`、`seed-trial-sim-masterdata` 共用 [`internal/commandconfig`](../internal/commandconfig/postgres.go) 读取连接：`POSTGRES_DSN` 优先，其次读取指定配置与同目录的 `.local` 覆盖；直接指定 `.local` 文件时只读取该文件。
 
-无效覆盖配置会报错，避免连接到非预期目标。各命令继续在读取前检查用途、读取后通过 `devdbguard` 核对目标身份。
+基础配置与本地覆盖合并时，空白 DSN 保留基础连接。直接指定的文件没有有效连接且未提供环境覆盖时，命令拒绝执行。覆盖文件格式错误或不可读时停止，不降级使用基础配置。各命令继续在读取前检查用途、读取后通过 `devdbguard` 核对目标身份。
 
 角色演示账号不属于 `data.auth` 配置，不写入 `conf.proto`，也不进入 `server/configs/dev|prod/config.yaml`。需要切换角色或同时登录多个岗位做开发 / 验收时，应显式执行：
 
 ```bash
 bash scripts/seed-role-demo-admins.sh
 ```
+
+直接执行上述脚本时，密码取自命令参数、进程环境或受限开发默认值，不读取 `server/.env`。需要使用文件中的 `ERP_ROLE_DEMO_PASSWORD` 时，在仓库根目录使用 `make -C server seed_role_demo_admins`。
 
 该脚本可生成 `demo_boss`、`demo_sales`、`demo_purchase`、`demo_production`、`demo_warehouse`、`demo_quality`、`demo_finance`、`demo_pmc`、`demo_engineering` 和 `demo_admin`，每个账号只绑定对应内置角色，权限仍来自 `roles -> role_permissions` 真源。
 
@@ -177,7 +176,7 @@ bash scripts/seed-role-demo-admins.sh
 安全边界：
 
 - 生产默认不应生成角色演示账号；脚本默认拒绝 `configs/prod` 或 `APP_ENV / ERP_ENV / GO_ENV=prod|production`。
-- 显式传入的覆盖密码只通过 `ERP_ROLE_DEMO_PASSWORD` 或命令参数临时提供，脚本不会把覆盖值写入配置文件。公开测试值即使显式传入也只能用于登记的 `192.168.0.133:5432/plush_erp` / `plush_erp_*_dev` 本地开发库；使用 `--allow-prod` 时必须提供非默认密码。
+- 模拟账号覆盖密码取自 `ERP_ROLE_DEMO_PASSWORD` 或命令参数。脚本不会把覆盖值写入配置文件。公开测试值即使显式传入也只能用于登记的 `192.168.0.133:5432/plush_erp` / `plush_erp_*_dev` 本地开发库；使用 `--allow-prod` 时必须提供非默认密码。
 - 已有演示账号重跑时默认不重置密码，只恢复 `disabled=false`、`is_super_admin=false` 和单一角色绑定；如需重置必须显式加 `--reset-password`。
 
 ## debug seed / cleanup 环境变量
@@ -194,7 +193,7 @@ bash scripts/seed-role-demo-admins.sh
 
 ## PDF 运行环境变量
 
-在线 PDF 使用后端 `/templates/render-pdf` 和 Headless Chromium。生产镜像已内置 Debian `chromium` 与 `fonts-noto-cjk`；Chromium 精确固定为已在目标宿主验证的 `150.0.7871.100-1~deb12u1`，构建时校验包版本，升级必须显式修改 pin 并重跑目标 PDF smoke。Compose 默认设置：
+在线 PDF 使用后端 `/templates/render-pdf` 和 Headless Chromium。生产镜像内置 Debian `chromium`，中文字体随前端静态资源交付；Chromium 精确版本取 [Dockerfile](../Dockerfile) 的 `CHROMIUM_VERSION`，构建时校验包版本，升级必须重跑目标 PDF smoke。下表列出 Compose 默认设置。
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -231,7 +230,7 @@ bash scripts/seed-role-demo-admins.sh
 
 - 本地开发：
   - `log.debug=true`
-  - `data.postgres.debug=true`
+  - `data.postgres.debug=false`，仅在需要排查时临时开启
   - `trace.jaeger.ratio=1`
 - 生产环境：
   - `log.debug=false`

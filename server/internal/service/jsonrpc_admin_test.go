@@ -20,6 +20,7 @@ import (
 )
 
 type memAdminManageRepoForData struct {
+	loginSessions          []biz.AdminLoginSession
 	admins                 map[int]*biz.AdminUser
 	rolePerms              map[string][]string
 	roleScopes             map[string][]biz.RoleDataScope

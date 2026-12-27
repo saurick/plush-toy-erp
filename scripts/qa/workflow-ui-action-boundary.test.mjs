@@ -602,7 +602,7 @@ test("mobile task actions explain backend access before submitting actions", () 
   );
   assert.match(
     source,
-    /verifyWorkflowTaskActionAccessBeforeSubmit\(\{[\s\S]*task,[\s\S]*actionKey: actionMode,[\s\S]*reason: actionReason,[\s\S]*onWarning: message\.warning,[\s\S]*onError: message\.error,[\s\S]*\}\)/u,
+    /verifyWorkflowTaskActionAccessBeforeSubmit\(\{[\s\S]*task,[\s\S]*actionKey: actionMode,[\s\S]*reason: actionReason,[\s\S]*onWarning: warnIfCurrent,[\s\S]*onError: errorIfCurrent,[\s\S]*\}\)/u,
   );
   assert(
     !source.includes("explainWorkflowActionAccess"),
@@ -615,7 +615,7 @@ test("mobile task actions explain backend access before submitting actions", () 
   );
   assert.match(
     source,
-    /verifyNewWorkflowTaskMutationAttempt\(\{[\s\S]*verify:[\s\S]*verifyWorkflowTaskActionAccessBeforeSubmit\(\{[\s\S]*task,[\s\S]*actionKey: operation,[\s\S]*reason,[\s\S]*onWarning: message\.warning,[\s\S]*onError: message\.error,[\s\S]*\}\)/u,
+    /verifyNewWorkflowTaskMutationAttempt\(\{[\s\S]*verify:[\s\S]*verifyWorkflowTaskActionAccessBeforeSubmit\(\{[\s\S]*task,[\s\S]*actionKey: operation,[\s\S]*reason,[\s\S]*onWarning: warnIfCurrent,[\s\S]*onError: errorIfCurrent,[\s\S]*\}\)/u,
   );
   assert.match(
     source,
@@ -798,12 +798,10 @@ test("desktop workflow task actions explain backend access before submitting act
 });
 
 test("workflow task post-success refresh failures stay separate from mutation results", () => {
+  const mobile = readFileSync(path.join(erpSourceRoot, "mobile/hooks/useMobileRoleTaskActions.js"), "utf8");
+  assert.equal(mobile.match(/refreshAfterSuccess\(confirmedTask\)/gu)?.length, 2);
+  assert.match(mobile, /const refreshAfterSuccess = async[\s\S]*?try \{[\s\S]*?await currentView\.current\.loadTasks\([\s\S]*?canonicalTask: confirmedTask[\s\S]*?refreshList: true[\s\S]*?catch \{\s*warnIfCurrent\('操作已成功但列表刷新失败，请手动刷新'\)/u);
   const expectations = [
-    {
-      relativePath: "web/src/erp/mobile/hooks/useMobileRoleTaskActions.js",
-      refreshCall: "loadTasks({ canonicalTask: confirmedTask })",
-      expectedCount: 2,
-    },
     {
       relativePath: "web/src/erp/pages/DashboardPage.jsx",
       refreshCall: "reloadTaskData()",

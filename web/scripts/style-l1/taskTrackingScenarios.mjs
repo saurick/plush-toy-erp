@@ -14,14 +14,14 @@ export async function assertTrackingNavigation(page, assert, drawer) {
     const box = element.getBoundingClientRect()
     const back = element.querySelector('.app-panel-header button').getBoundingClientRect()
     const title = element.querySelector('.app-panel-title').getBoundingClientRect()
-    const footer = element.querySelector('.app-panel-footer')
+    const footer = element.querySelector('.tracking-reading__actions') || element.querySelector('.erp-workflow-tracking-current')
     return {
       backOffset: back.left - box.left,
       backWidth: back.width,
       backHeight: back.height,
       centeredTitle: Math.abs(title.left + title.width / 2 - box.left - box.width / 2) < 1,
       footerOverflow: footer.scrollWidth - footer.clientWidth,
-      buttonHeights: [...footer.querySelectorAll('button')].map((button) => button.getBoundingClientRect().height),
+      buttonHeights: [...footer.querySelectorAll('.erp-workflow-tracking-open-task')].map((button) => button.getBoundingClientRect().height),
     }
   })
   assert.ok(geometry.backOffset >= 0 && geometry.backOffset <= 16, JSON.stringify(geometry))
@@ -76,7 +76,11 @@ export function createTaskTrackingScenarios({ assert, path, outputDir, assertNoH
   const scenarios = [{ themeMode: 'light', images: true }, { themeMode: 'dark', images: true }, { themeMode: 'light', images: false }].map(({ themeMode, images }) => {
     const { summary, detail, now } = trackingData()
     detail.current_task_access[0].can_handle = !readonly
-    const records = Array.from({ length: 161 }, (_, index) => index === 20 ? summary : { ...summary, kind: 'task', id: 1000 + index, process_key: '', title: `任务分页记录 ${index + 1}`, source_no: `FOLLOW-TRACK-${index + 1}`, display_context: null, initiator_role_key: index === 0 ? '' : index === 1 ? 'admin' : 'sales', status: 'done', current_tasks: [] })
+    const tasks = Array.from({ length: 161 }, (_, index) => ({ ...summary, kind: 'task', id: 1000 + index, process_key: '', title: `任务分页记录 ${index + 1}`, source_no: `FOLLOW-TRACK-${index + 1}`, display_context: null, initiator_role_key: index === 0 ? '' : index === 1 ? 'admin' : 'sales', status: 'done', current_tasks: [] }))
+    const flows = Array.from({ length: 20 }, (_, index) => index === 0 ? summary : ({
+      ...summary, id: index + 10, source_id: index + 1, source_no: `FLOW-HISTORY-${index + 1}`, display_context: null,
+      status: 'completed', completed_at: now + 180, resolution_kind: 'succeeded', current_tasks: [],
+    }))
     let failFirst = true
     let failPage = true
     let failTask = true
@@ -144,6 +148,10 @@ approval_form: null,
         await page.route('**/rpc/workflow', async (route) => {
           const body = route.request().postDataJSON()
           if (body.method === 'list_exceptions') {
+            if (body.params?.tracking_kind === 'task') {
+              const data = { items: [], tasks: [], orders: [], total: 0, view_total: 0, open: 0, closed: 0, pending_plan: 0, executing: 0, pending_tasks: 0, affected_orders: 0 }
+              return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data } } })
+            }
             const scoped = body.params?.tracking_kind === 'process' && body.params?.tracking_id === 10
             const task = { id: 301, task_name: '工程资料', task_status_key: 'ready', owner_role_key: 'engineering', discovery: { assignee_name: '', path: '订单履约 / 工程资料' } }
             const data = { items: [{ key: 'quality:10', number: scoped ? 'EX-TRACK-010' : 'EX-UNRELATED', state: 'open', reason: '确认样与工艺说明不一致', batch_no: 'WIP-TRACK-010', occurred_at: '2026-10-13T08:00:00Z', tasks: [task], task_ids: [301], orders: [{ id: 1, number: 'SO-TRACK-001' }], quality_photo_sources: [] }], tasks: [], orders: [], total: 1, view_total: 1, open: 1, closed: 0, pending_plan: 1, executing: 0, pending_tasks: 1, affected_orders: 1 }
@@ -158,8 +166,8 @@ approval_form: null,
           calls.push({ method: body.method, params })
           let data
           if (body.method === 'get_tracking') {
-            const selected = records.find((entry) => entry.kind === params.kind && entry.id === params.id)
-            data = { tracking: params.kind === 'task'
+            const selected = [...tasks, ...flows].find((entry) => entry.kind === params.kind && entry.id === params.id)
+            data = { tracking: params.kind === 'task' || params.id !== summary.id
               ? { summary: selected, nodes: [], tasks: [], current_task_access: [], events: [], events_truncated: false, next_event_id: 0 }
               : params.before_event_id ? { ...detail, events: [{ id: 2, task_id: 300, event_type: 'created', actor_role_key: 'sales', actor_display_name: '业务小李', from_status_key: null, to_status_key: 'ready', reason: null, created_at: now }], events_truncated: false, next_event_id: 0 } : detail }
           } else if (failFirst || (params.offset === 20 && failPage)) {
@@ -167,7 +175,8 @@ approval_form: null,
             if (params.offset === 20) failPage = false
             return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 500, message: '读取暂不可用', data: {} } } })
           } else {
-            const facets = params.keyword ? [] : records
+            assert.ok(['task', 'flow'].includes(params.record_type))
+            const facets = params.keyword ? [] : params.record_type === 'task' ? tasks : flows
             const status_counts = { active: facets.filter((row) => !['completed', 'done', 'rejected', 'withdrawn'].includes(row.status)).length, completed: facets.filter((row) => ['completed', 'done', 'rejected', 'withdrawn'].includes(row.status)).length }
             const filtered = facets.filter((row) => !params.status || (['completed', 'done', 'rejected', 'withdrawn'].includes(row.status) ? 'completed' : 'active') === params.status)
             const limit = params.limit ?? 20
@@ -179,21 +188,35 @@ approval_form: null,
       },
       verify: async (page) => {
         const scopeSelector = '.erp-task-management-scope .erp-sliding-tab-list'
+        for (const [name, purpose] of [['任务管理', '任务查询'], ['工作跟踪', '流程追溯']]) {
+          const entry = page.getByRole('menuitem', { name, exact: true })
+          assert.ok((await entry.getAttribute('title')).includes(purpose))
+          assert.ok((await entry.getAttribute('aria-description')).includes(purpose))
+        }
         const scopeIndex = async (label) => (await page.locator(`${scopeSelector} [role="tab"]`).allTextContents()).findIndex((text) => text.trim() === label)
         await page.locator(scopeSelector).getByRole('tab', { name: '待我处理', exact: true }).click()
         await verifyMobileNavigationMotion(page, assert, scopeSelector, await scopeIndex('任务查询'))
         assert.equal(await page.getByRole('button', { name: '查流程与异常', exact: true }).count(), 0)
-        await page.goto(new URL('/erp/task-board?tracking=visible', page.url()).href)
+        const onlyIndependent = page.getByRole('button', { name: '仅看独立任务', exact: true })
+        await onlyIndependent.click()
+        await page.getByRole('tab', { name: '任务查询', selected: true }).waitFor()
+        assert.equal(await page.getByRole('tablist', { name: '跟踪内容' }).count(), 0)
+        await page.getByRole('button', { name: '仅看独立任务', pressed: true }).waitFor()
         await page.getByText('任务进度加载失败', { exact: true }).waitFor()
         await page.getByRole('button', { name: '重新读取', exact: true }).click()
         const panel = page.locator('.erp-workflow-tracking-panel')
-        const list = panel.getByRole('region', { name: '流程记录', exact: true })
+        const list = panel.locator('.erp-workflow-tracking-list')
         const pane = panel.getByRole('region', { name: '流程详情', exact: true })
         const rows = list.locator('.erp-workflow-tracking-entry')
         const pager = panel.getByRole('navigation', { name: '流转记录分页' })
         await pane.getByRole('heading', { name: '任务分页记录 1', exact: true }).waitFor()
+        await pane.getByText('任务追溯', { exact: true }).waitFor()
+        assert.equal(await list.getAttribute('aria-label'), '任务记录')
+        await pane.getByText('本任务暂无可见异常', { exact: true }).waitFor()
+        assert.equal(await pane.getByText('本流程暂无可见异常').count(), 0)
+        assert.equal(await list.locator('[data-tracking-entry^="process:"]').count(), 0)
         assert.equal(await list.locator('.erp-workflow-initiator').count(), 0, '发起人位于右侧详情')
-        assert.equal(await page.getByRole('dialog', { name: '流程跟踪', exact: true }).count(), 0)
+        assert.equal(await page.getByRole('dialog', { name: '流程追溯', exact: true }).count(), 0)
         const splitBoxes = await panel.evaluate((element) => {
           const listBox = element.querySelector('.erp-workflow-tracking-list').getBoundingClientRect()
           const paneBox = element.querySelector('.erp-workflow-tracking-pane').getBoundingClientRect()
@@ -209,18 +232,7 @@ approval_form: null,
         await panel.getByText('任务进度加载失败', { exact: true }).waitFor()
         assert.equal(await panel.getByText('任务分页记录 1', { exact: true }).count(), 0, 'failed page must not be presented as earlier rows')
         await panel.getByRole('button', { name: '重新读取', exact: true }).click()
-        await list.getByText('SO-TRACK-001', { exact: true }).waitFor()
-        assert.match(await list.innerText(), /岗位：工程 · 待处理/s)
-        const roleLabel = list.locator('.erp-workflow-responsibilities__role').first()
-        assert.equal(await roleLabel.textContent(), '岗位：工程')
-        const roleStyle = await roleLabel.evaluate((element) => {
-          const style = getComputedStyle(element)
-          return { weight: Number(style.fontWeight), background: style.backgroundColor, border: style.borderTopWidth, interactive: Boolean(element.closest('button, a, [role="button"]')) }
-        })
-        assert.ok(roleStyle.weight >= 600, JSON.stringify(roleStyle))
-        assert.notEqual(roleStyle.background, 'rgba(0, 0, 0, 0)')
-        assert.equal(roleStyle.border, '1px')
-        assert.equal(roleStyle.interactive, false)
+        await list.getByText('任务分页记录 21', { exact: true }).waitFor()
         assert.match(await pager.innerText(), /第 21-40 条 \/ 共 161 条/)
         assert.equal(new URL(page.url()).searchParams.get('track_page_visible'), '2')
         const firstRowBox = await rows.first().boundingBox()
@@ -232,12 +244,14 @@ approval_form: null,
         await pager.locator('.ant-pagination-prev button').click()
         await list.getByText('任务分页记录 141', { exact: true }).waitFor()
         await pager.locator('.ant-select-selector').click()
+        await page.locator('.ant-select-dropdown:visible').getByText('100 条/页', { exact: true }).waitFor()
+        await waitForFiniteAnimations(page, { selector: '.ant-select-dropdown' })
         const pageSizeOptions = await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').evaluateAll((options) => options.map((option) => ({
           height: option.getBoundingClientRect().height,
           lineHeight: Number.parseFloat(getComputedStyle(option).lineHeight),
           overflow: option.scrollWidth - option.clientWidth,
         })))
-        assert(pageSizeOptions.length > 0 && pageSizeOptions.every((option) => option.height <= option.lineHeight + 1 && option.overflow <= 1), '每页条数选项应完整显示在一行内')
+        assert(pageSizeOptions.length > 0 && pageSizeOptions.every((option) => option.height <= option.lineHeight + 1 && option.overflow <= 1), `每页条数选项应完整显示在一行内 ${JSON.stringify(pageSizeOptions)}`)
         await page.locator('.ant-select-dropdown:visible').getByText('100 条/页', { exact: true }).click()
         await list.getByText('任务分页记录 1', { exact: true }).waitFor()
         assert.equal(await rows.count(), 100)
@@ -247,14 +261,38 @@ approval_form: null,
         await page.locator('.ant-select-dropdown:visible').getByText('20 条/页', { exact: true }).click()
         await page.waitForFunction(() => document.querySelectorAll('.erp-workflow-tracking-panel .erp-workflow-tracking-entry').length === 20)
         await pager.locator('.ant-pagination-item-2').click()
+        await list.getByText('任务分页记录 21', { exact: true }).waitFor()
+        const tabs = page.getByRole('tablist', { name: '跟踪内容' })
+        const taskURL = page.url()
+        await page.getByRole('menuitem', { name: '工作跟踪', exact: true }).click()
+        await tabs.getByRole('tab', { name: '流程追溯', selected: true }).waitFor()
+        assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['流程追溯', '异常跟踪'])
+        assert.equal(await onlyIndependent.count(), 0)
+        const selectedMenu = page.locator('.erp-admin-sider .ant-menu-item-selected')
+        assert.match(await selectedMenu.innerText(), /工作跟踪/u)
         await list.getByText('SO-TRACK-001', { exact: true }).waitFor()
+        assert.equal(await list.getAttribute('aria-label'), '流程记录')
+        assert.equal(await list.locator('[data-tracking-entry^="task:"]').count(), 0)
+        assert.match(await pager.innerText(), /第 1-20 条 \/ 共 20 条/)
+        assert.match(await list.innerText(), /岗位：工程 · 待处理/s)
+        const roleLabel = list.locator('.erp-workflow-responsibilities__role').first()
+        assert.equal(await roleLabel.textContent(), '岗位：工程')
+        const roleStyle = await roleLabel.evaluate((element) => {
+          const style = getComputedStyle(element)
+          return { weight: Number(style.fontWeight), background: style.backgroundColor, border: style.borderTopWidth, interactive: Boolean(element.closest('button, a, [role="button"]')) }
+        })
+        assert.ok(roleStyle.weight >= 600, JSON.stringify(roleStyle))
+        assert.notEqual(roleStyle.background, 'rgba(0, 0, 0, 0)')
+        assert.equal(roleStyle.border, '1px')
+        assert.equal(roleStyle.interactive, false)
         const row = rows.filter({ hasText: 'SO-TRACK-001' })
         const sourceHeading = row.locator('.erp-workflow-tracking-document')
         assert.match(await sourceHeading.innerText(), /销售订单 · SO-TRACK-001/u)
         assert.equal(await sourceHeading.locator('a, .ant-btn-link').count(), 0)
         assert.match(await row.innerText(), /共 2 款产品/)
         assert.doesNotMatch(await row.innerText(), /内部款号 RABBIT-STYLE/)
-        assert.equal(await row.locator('img, .erp-product-gallery').count(), 0)
+        assert.equal(await row.locator('.erp-product-gallery').count(), 0)
+        if (!images) assert.equal(await row.locator('img').count(), 0)
         const progress = row.locator('.erp-workflow-tracking-progress')
         assert.match(await progress.innerText(), /工程资料.*岗位：工程 · 待处理/s)
         assert.equal((await row.innerText()).match(/待处理/gu)?.length, 1)
@@ -294,9 +332,9 @@ approval_form: null,
         assert.equal(await drawer.isVisible(), false, 'selecting row text must not open the drawer')
         await page.evaluate(() => window.getSelection().removeAllRanges())
         assert.equal(new URL(page.url()).searchParams.has('track_id'), false, '选择文字不会选中流程')
-        const another = rows.filter({ hasText: '任务分页记录 22' }).getByRole('button', { name: /流程跟踪：/u })
+        const another = list.getByRole('button', { name: '流程跟踪：FLOW-HISTORY-2 · 销售订单受理', exact: true })
         await another.click()
-        await pane.getByRole('heading', { name: '任务分页记录 22', exact: true }).waitFor()
+        await pane.getByText('FLOW-HISTORY-2', { exact: true }).waitFor()
         assert.equal(await another.getAttribute('aria-current'), 'true')
         await progress.click()
         const current = pane.getByRole('group', { name: '当前进度', exact: true })
@@ -348,9 +386,9 @@ approval_form: null,
         await pane.getByText('任务状态 · 待处理 → 已完成', { exact: true }).first().waitFor()
         assert.equal(await pane.getByText('流程结束', { exact: true }).count(), 0)
         assert.equal(await pane.locator('[aria-current="step"]').count(), 1)
-        assert.equal(await current.getByRole('button').count(), 0)
-        const entryAction = pane.getByRole('button', { name: '去处理工程资料', exact: true })
-        const beforeScroll = await entryAction.boundingBox()
+        assert.equal(await current.getByRole('button').count(), 0, '当前进度内不堆叠任务跳转')
+        const entryAction = pane.getByRole('button', { name: '去处理 · 工程资料', exact: true })
+        assert.equal(await pane.locator('.tracking-reading__actions .erp-workflow-tracking-open-task').count(), 1)
         const paneBody = pane.locator('.erp-workflow-tracking-pane-body')
         const listBody = list.locator('.erp-workflow-tracking-list-body')
         await listBody.evaluate((element) => { element.scrollTop = 160 })
@@ -358,10 +396,10 @@ approval_form: null,
         assert.ok(listPosition > 0)
         await paneBody.evaluate((element) => { element.scrollTop = element.scrollHeight })
         assert.equal(await listBody.evaluate((element) => element.scrollTop), listPosition, '右栏滚动不移动清单')
-        assert.deepEqual(await entryAction.boundingBox(), beforeScroll, 'task entry remains fixed while progress scrolls')
+        await entryAction.scrollIntoViewIfNeeded()
         await entryAction.click()
         await pane.getByRole('alert').waitFor()
-        assert.equal(await pane.locator('.erp-workflow-tracking-pane-footer [role="alert"]').count(), 1)
+        assert.equal(await pane.locator('.erp-workflow-tracking-summary [role="alert"]').count(), 1)
         await entryAction.click()
         const handling = page.locator('.erp-task-action-drawer')
         await handling.locator('.app-panel-header').getByRole('button', { name: '返回流程', exact: true }).waitFor()
@@ -385,7 +423,10 @@ approval_form: null,
         assert.equal(await listBody.evaluate((element) => element.scrollTop), listPosition, '从任务返回保留清单滚动位置')
         await pane.getByRole('button', { name: '加载更早记录', exact: true }).click()
         await pane.locator('.ant-timeline').getByText(/业务小李.*业务.*2026/).waitFor()
-        assert.deepEqual(await pane.locator('.erp-workflow-tracking-event .erp-business-state-text').evaluateAll((items) => items.map((item) => item.dataset.businessTone)), ['success', 'info'])
+        const sortHistory = pane.getByRole('button', { name: '最近在前', exact: true })
+        await sortHistory.click()
+        await pane.getByRole('button', { name: '最早在前', exact: true }).waitFor()
+        assert.deepEqual(await pane.locator('.erp-workflow-tracking-event .erp-business-state-text').evaluateAll((items) => items.map((item) => item.dataset.businessTone)), ['info', 'success'])
         assert.equal(await pane.locator('.ant-timeline .erp-business-event-mark svg').count(), 2)
         await waitForFiniteAnimations(page)
         if (images) await page.screenshot({ path: path.resolve(outputDir, `erp-task-tracking-${themeMode}-detail-4k.png`) })
@@ -397,7 +438,7 @@ approval_form: null,
           await assertTrackingNavigation(page, assert, drawer)
           const geometry = await drawer.evaluate((element) => {
             const body = element.querySelector('.app-panel-body')
-            const footer = element.querySelector('.app-panel-footer').getBoundingClientRect()
+            const footer = element.querySelector('.app-panel-body').getBoundingClientRect()
             return { width: element.getBoundingClientRect().width, bodyWidth: body.clientWidth, bodyScrollWidth: body.scrollWidth, footerBottom: footer.bottom, viewportHeight: innerHeight }
           })
           assert.ok(geometry.width <= width, JSON.stringify(geometry))
@@ -420,14 +461,22 @@ approval_form: null,
         assert.equal(await title.evaluate((element) => element === document.activeElement), true)
         await page.setViewportSize({ width: 1920, height: 1080 })
         await pane.getByRole('group', { name: '当前进度', exact: true }).waitFor()
+        assert.equal(new URL(page.url()).searchParams.has('track_page_visible'), false)
+        await page.reload()
+        await tabs.getByRole('tab', { name: '流程追溯', selected: true }).waitFor()
+        await page.goto(taskURL)
+        await page.getByRole('tab', { name: '任务查询', selected: true }).waitFor()
+        await page.getByRole('button', { name: '仅看独立任务', pressed: true }).waitFor()
+        await list.getByText('任务分页记录 21', { exact: true }).waitFor()
+        assert.equal(new URL(page.url()).searchParams.has('track_kind'), false)
+        assert.equal(new URL(page.url()).searchParams.get('track_page_visible'), '2')
         const chooseScope = async (label) => {
-          const scope = label === '我参与的' ? 'participated' : label === '相关流程' ? 'visible' : 'started'
+          const scope = label === '我参与的' ? 'participated' : label === '全部相关' ? 'visible' : 'started'
           await Promise.all([
             page.waitForRequest((request) => request.url().endsWith('/rpc/workflow') && request.method() === 'POST' && request.postDataJSON().method === 'list_tracking' && request.postDataJSON().params.scope === scope),
             (async () => {
-              await page.locator('.erp-task-tracking-toolbar')
-                .getByRole('group', { name: '跟踪范围', exact: true })
-                .getByRole('button', { name: label, exact: true }).click()
+              await page.locator('.erp-workflow-tracking-controls [aria-label="跟踪范围"]').getByText(label, { exact: true }).click()
+              await page.waitForURL((url) => url.searchParams.get('tracking') === scope)
               assert.equal(new URL(page.url()).searchParams.get('tracking'), scope, '跟踪范围应立即更新 URL')
             })(),
           ])
@@ -439,8 +488,8 @@ approval_form: null,
         await search.fill('不存在的单号')
         await search.press('Enter')
         await page.getByText('当前筛选下没有匹配记录', { exact: true }).waitFor()
-        await chooseScope('相关流程')
-        await list.getByText('SO-TRACK-001', { exact: true }).waitFor()
+        await chooseScope('全部相关')
+        await list.getByText('任务分页记录 21', { exact: true }).waitFor()
         assert.equal(await search.inputValue(), '')
         assert.equal(new URL(page.url()).searchParams.get('track_page_visible'), '2')
         assert.match(await pager.innerText(), /第 21-40 条 \/ 共 161 条/)
@@ -451,6 +500,15 @@ approval_form: null,
         assert(calls.every((call) => !('actor_id' in call.params)))
         if (images) await page.screenshot({ path: path.resolve(outputDir, `erp-task-tracking-${themeMode}-list-4k.png`) })
         if (!images) assert.equal(imageReads.length, 0)
+        await onlyIndependent.click()
+        await page.getByRole('button', { name: '仅看独立任务', pressed: false }).waitFor()
+        assert.equal(new URL(page.url()).searchParams.has('tracking'), false)
+        assert.equal(await panel.count(), 0)
+        await page.goto(new URL('/erp/task-board?tracking=visible&track_kind=task&track_id=1007', page.url()).href)
+        await pane.getByRole('heading', { name: '任务分页记录 8', exact: true }).waitFor()
+        await page.getByRole('tab', { name: '任务查询', selected: true }).waitFor()
+        assert.match(await selectedMenu.innerText(), /任务管理/u)
+        assert.equal(await tabs.count(), 0)
         await page.goto(new URL('/erp/task-board?task_id=301', page.url()).href)
         const flow = handling.getByRole('region', { name: '流程详情', exact: true })
         await flow.getByRole('list', { name: '本次流程步骤' }).waitFor()
@@ -497,61 +555,63 @@ approval_form: null,
       verify: async (page) => {
         const narrow = mode === 'multiple-narrow'
         const drawer = narrow
-          ? page.getByRole('dialog', { name: '流程跟踪', exact: true })
+          ? page.getByRole('dialog', { name: '流程追溯', exact: true })
           : page.getByRole('region', { name: '流程详情', exact: true })
         await drawer.getByRole('region', { name: '流程概况', exact: true }).getByRole('group', { name: '当前进度', exact: true }).waitFor()
         if (narrow) await assertTrackingNavigation(page, assert, drawer)
-        const footer = drawer.locator(narrow ? '.app-panel-footer' : '.erp-workflow-tracking-pane-footer')
-        assert.equal(await drawer.locator('.app-panel-header').getByRole('button', { name: /刷新进度/ }).count(), 0, 'refresh must not return to the drawer header')
-        assert.equal(await footer.getByRole('button', { name: /刷新进度/ }).count(), 1, 'refresh shares the fixed footer with task entry actions')
-        const action = footer.locator('.erp-workflow-tracking-open-task')
-        assert.equal(await drawer.getByRole('region', { name: '流程概况', exact: true }).getByRole('group', { name: '当前进度', exact: true }).getByRole('button').count(), 0)
+        else await drawer.getByText('流程追溯', { exact: true }).waitFor()
+        const current = drawer.getByRole('group', { name: '当前进度', exact: true })
+        assert.equal(await drawer.getByRole('button', { name: /刷新进度/ }).count(), 0)
+        const entries = drawer.locator('.tracking-reading__actions .erp-workflow-tracking-open-task')
+        const action = entries.filter({ hasText: '去处理' })
+        assert.equal(await entries.count(), multiple ? 1 : 0)
+        assert.equal(await drawer.getByRole('button', { name: /^查看任务|同单事项/u }).count(), 0)
         assert.deepEqual(taskReads, [])
         if (mode === 'summary-only') {
           assert.equal(await action.count(), 0, 'tracking-only reader has no task entry')
           assert.match(await drawer.innerText(), /岗位：工程.*待处理/s)
         } else if (multiple) {
           const risk = drawer.locator('.erp-workflow-tracking-current-step').first()
-          assert.match(await risk.innerText(), /核对毛绒产品.*受阻原因.*缺少客户确认的样品规格.*下一步.*解决受阻事项/su)
-          assert.equal(await action.isDisabled(), true, 'parallel tasks need an explicit choice')
-          const select = footer.locator('.ant-select[aria-label="选择当前任务"]')
-          await select.click()
-          const options = page.locator('.ant-select-dropdown:visible .ant-select-item-option')
-          await options.first().waitFor()
-          assert.equal(await options.count(), 2, 'unreadable tasks are excluded from choices')
-          await options.nth(1).click()
-          assert.match(await action.innerText(), /^查看核对毛绒产品/)
-          const geometry = await footer.evaluate((element) => {
-            const action = element.querySelector('.erp-workflow-tracking-open-task')
-            const refresh = element.querySelector('button')
-            const a = action.getBoundingClientRect()
-            const b = refresh.getBoundingClientRect()
-            const f = element.getBoundingClientRect()
-            return { width: element.clientWidth, scrollWidth: element.scrollWidth, footerBottom: f.bottom, viewport: innerHeight, actionTop: a.top, actionBottom: a.bottom, actionLeft: a.left, refreshRight: b.right }
-          })
-          assert.ok(geometry.scrollWidth <= geometry.width && geometry.footerBottom <= geometry.viewport && geometry.actionLeft >= geometry.refreshRight && geometry.actionBottom <= geometry.footerBottom, JSON.stringify(geometry))
-          await drawer.locator(narrow ? '.app-panel-body' : '.erp-workflow-tracking-pane-body').evaluate((element) => { element.scrollTop = element.scrollHeight })
-          assert.equal((await action.boundingBox()).y, geometry.actionTop, 'long selected action stays fixed')
-          await waitForFiniteAnimations(page)
+          assert.match(await risk.innerText(), /核对毛绒产品.*受阻原因.*缺少客户确认的样品规格/su)
+          assert.doesNotMatch(await risk.innerText(), /解决受阻事项后继续办理/u)
+          assert.equal(await risk.getByRole('button').count(), 0)
+          assert.equal(await current.getByRole('button', { name: /订单审批/u }).count(), 0)
+          assert.equal(await current.getByRole('combobox').count(), 0)
+          const geometry = await current.evaluate((element) => ({
+            width: element.clientWidth, scrollWidth: element.scrollWidth,
+            controls: Array.from(element.querySelectorAll('button'), (button) => {
+              const box = button.getBoundingClientRect()
+              const step = button.closest('.erp-workflow-tracking-current-step').getBoundingClientRect()
+              return box.left >= step.left && box.right <= step.right && box.top >= step.top && box.bottom <= step.bottom
+            }),
+          }))
+          assert.ok(geometry.scrollWidth <= geometry.width + 1 && geometry.controls.every(Boolean), JSON.stringify(geometry))
           await page.screenshot({ path: path.resolve(outputDir, `erp-task-tracking-access-${mode}-selected.png`) })
-          await select.click()
-          await page.locator('.ant-select-dropdown:visible .ant-select-item-option').first().click()
-          assert.equal(await action.innerText(), '去处理工程资料')
+          assert.equal(await action.innerText(), '去处理')
         } else {
-          assert.equal(await action.innerText(), '查看任务')
+          const url = page.url()
+          await drawer.getByRole('tab', { name: '单据资料' }).click()
+          await drawer.getByRole('alert').waitFor()
+          assert.deepEqual(taskReads, [301])
+          await drawer.getByRole('button', { name: '重新读取任务' }).click()
+          await drawer.getByRole('region', { name: '任务办理资料' }).waitFor()
+          assert.deepEqual(taskReads.slice(0, 2), [301, 301])
+          assert.equal(page.url(), url)
+          assert.equal(await page.locator('.erp-task-action-drawer:visible').count(), 0)
+          assert.equal(await drawer.locator('.tracking-reading__actions button').count(), 0)
+          await drawer.getByRole('tab', { name: '流程追溯', exact: true }).click()
         }
-        if (mode !== 'summary-only') {
+        if (multiple) {
           await action.click()
-          await footer.getByRole('alert').waitFor()
+          await drawer.locator('.erp-workflow-tracking-summary').getByRole('alert').waitFor()
           assert.deepEqual(taskReads, [301], 'entry failure only reads the selected task')
           await action.click()
           await page.locator('.erp-task-action-drawer').getByRole('button', { name: '返回流程', exact: true }).waitFor()
-          if (mode === 'read-only') assert.equal(await page.locator('.erp-task-action-drawer .app-panel-footer .ant-btn-primary').count(), 0, 'read-only entry does not expose a handling action')
           assert.deepEqual(taskReads.slice(0, 2), [301, 301], 'entry retries the same task')
           assert.ok(taskReads.every((taskID) => taskID === 301), 'the source workspace may reread the selected task without reading other choices')
           await page.locator('.erp-task-action-drawer').getByRole('button', { name: '返回流程', exact: true }).click()
           await drawer.getByRole('region', { name: '流程概况', exact: true }).getByRole('group', { name: '当前进度', exact: true }).waitFor()
-          if (multiple) await footer.locator('.erp-workflow-tracking-open-task:disabled').waitFor()
+          assert.equal(await action.isEnabled(), true)
         }
         await waitForFiniteAnimations(page)
         if (!multiple) await page.screenshot({ path: path.resolve(outputDir, `erp-task-tracking-access-${mode}-4k.png`) })

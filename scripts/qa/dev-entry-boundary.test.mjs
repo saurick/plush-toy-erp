@@ -435,11 +435,9 @@ test("dev entry boundary: make dev_restart 先预检再停服并且不自动执�
   const preflight = read("scripts/local-runtime-preflight.mjs");
   assert.doesNotMatch(preflight, /migrate\s+apply/u);
   assert.match(preflight, /\[\s*["']migrate["'],\s*["']status["']/u);
-  assert.match(
-    makefile,
-    /dev_restart:\s+export ERP_CUSTOMER_KEY \?= yoyoosun/u,
-  );
-  assert.match(makefile, /run:\s+export ERP_CUSTOMER_KEY \?= yoyoosun/u);
+  assert.doesNotMatch(makefile, /^(?:run|dev_restart|dev_rebuild):\s+export ERP_CUSTOMER_KEY/mu);
+  assert.match(makefile, /^run_yoyoosun: export ERP_CUSTOMER_KEY := yoyoosun$/mu);
+  assert.match(makefile, /^dev_restart_yoyoosun: export ERP_CUSTOMER_KEY := yoyoosun$/mu);
   assert.match(
     makefile,
     /run:\s+export ERP_ALLOW_LOCAL_TEST_CUSTOMER_CONFIG := 1/u,

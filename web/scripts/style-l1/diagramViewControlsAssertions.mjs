@@ -50,7 +50,15 @@ export async function assertCompleteDiagramTools(page, name) {
       const expectedExport = bar.closest('.erp-chain-design__canvas-actions') ? 'options' : 'svg'
       const expectedFullscreen = bar.dataset.fullscreen === 'true' ? 'close' : 'open'
       const host = bar.closest('.erp-markdown-mermaid, .erp-dev-relations-plot, .erp-integration-diagram, .erp-scene__drawing, .erp-dev-visualization__figure')
-      const hasLegend = expectedExport === 'options' || host?.querySelector('[data-diagram-legend-target]')
+      const targets = host?.querySelectorAll('[data-diagram-legend-target]')
+      const hasLegend = expectedExport === 'options' || targets?.length
+      if (targets?.length) {
+        const toggle = bar.querySelector('[data-diagram-legend-action]')
+        if (targets.length !== 1 || !targets[0].id || toggle?.getAttribute('aria-controls') !== targets[0].id ||
+            (toggle.getAttribute('aria-pressed') === 'true') !== visible(targets[0])) {
+          failures.push({ label: bar.ariaLabel, error: '图例开关必须对应本图唯一图例及其可见状态' })
+        }
+      }
       const expected = ['notation', 'toggle', 'fit-all', 'fit', 'zoom-out', 'percent', 'zoom-in', 'reset', ...(hasLegend ? ['legend'] : []), expectedExport, expectedFullscreen]
       if (actual.join() !== expected.join()) failures.push({ label: bar.ariaLabel, actual, expected })
     }

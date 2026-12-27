@@ -139,6 +139,8 @@ type ProductionWIPBatch struct {
 	OriginReworkFactID         *int
 	OriginExceptionDecisionID  *int
 	FinishedGoodsReceiptID     *int
+	ReceiptScopeLimited        bool             `json:"-"`
+	ReceiptRemainingQuantity   *decimal.Decimal `json:"-"`
 	BatchNo                    string
 	FlowType                   string
 	ExecutionMode              *string

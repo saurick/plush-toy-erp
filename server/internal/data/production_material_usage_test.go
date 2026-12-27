@@ -80,6 +80,18 @@ func (f productionMaterialUsageFixture) assertUsage(t *testing.T, issued int64) 
 	if err != nil || !aggregate.MaterialRequirements[0].IssuedQuantity.Equal(decimal.NewFromInt(issued)) {
 		t.Fatalf("order usage disagrees: %v", err)
 	}
+	detail, err := biz.NewBusinessProgressUsecase(NewBusinessProgressRepo(f.data)).Detail(context.Background(), biz.BusinessProgressQuery{
+		View: "production", ID: f.order.Order.ID, Access: biz.BusinessProgressAccess{Production: true},
+	})
+	if err != nil || len(detail.Sections.Materials) != 1 {
+		t.Fatalf("material progress: %+v err=%v", detail, err)
+	}
+	row := detail.Sections.Materials[0]
+	short := decimal.NewFromInt(issued).LessThan(rows[0].PlannedQuantity)
+	if row.IssuedQuantity != decimal.NewFromInt(issued).String() || (row.Status == "PENDING") != short ||
+		(detail.Row.MaterialPending == 1) != short || row.MaterialReplaced || row.Quantity != row.OriginalQuantity {
+		t.Fatalf("posted usage %d disagrees with progress: %+v", issued, row)
+	}
 }
 
 func TestProductionMaterialUsageRejectsCrossChainDuplicateAndReleasesOnReversal(t *testing.T) {

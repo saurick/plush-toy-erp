@@ -1,6 +1,6 @@
 import { Graph } from 'dagre-d3-es/src/graphlib/index.js'
 import { layout } from 'dagre-d3-es/src/dagre/index.js'
-import { separatedWires } from '../../common/components/diagram/wireGeometry.mjs'
+import { continuationBoxes, routeWires } from '../../common/components/diagram/wireRouting.mjs'
 import { alignedTrack, positionWireLabels, routeAroundCards } from '../../common/components/diagram/diagramRouting.mjs'
 import { projectGraphEdgeKey } from './devProjectGraph.mjs'
 
@@ -160,6 +160,16 @@ function roundedPolyline(points) {
   return `${path} L ${point(...points.at(-1))}`
 }
 
+function border(a, b) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const scale = Math.min(
+    a.width / 2 / Math.abs(dx),
+    a.height / 2 / Math.abs(dy)
+  )
+  return { x: a.x + dx * scale, y: a.y + dy * scale }
+}
+
 function associationLayout(graph, width, vertical) {
   const height = vertical ? 370 : 270
   const positions = vertical
@@ -189,15 +199,6 @@ function associationLayout(graph, width, vertical) {
     right: x + width / 2 - 0.1,
     bottom: y + height / 2 - 0.1,
   }))
-  const border = (a, b) => {
-    const dx = b.x - a.x
-    const dy = b.y - a.y
-    const scale = Math.min(
-      a.width / 2 / Math.abs(dx),
-      a.height / 2 / Math.abs(dy)
-    )
-    return { x: a.x + dx * scale, y: a.y + dy * scale }
-  }
   const edges = Object.fromEntries(
     graph.edges.map((edge) => {
       const a = nodes[edge.from]
@@ -269,12 +270,13 @@ function alignRankPorts(points, direction, source, target, nodes) {
 }
 
 function directedLayout(graph, direction, narrow) {
-  const hasLabels = graph.edges.some((edge) => edge.label)
+  const reference = graph.referenceEdge
+  const hasLabels = reference || graph.edges.some((edge) => edge.label)
   const compactRanks = narrow && !(direction === 'TB' && hasLabels)
   const network = new Graph()
     .setGraph({
       rankdir: direction,
-      nodesep: graph.flowDiagram ? 34 : narrow ? 18 : 32,
+      nodesep: reference ? (direction === 'TB' ? reference.label.length * 12 + 36 : 46) : graph.flowDiagram ? 34 : narrow ? 18 : 32,
       // In a narrow vertical fork the label must fit before the first bend.
       ranksep: graph.referenceEdge ? (direction === 'TB' ? 80 : 112) : graph.flowDiagram ? 44 : compactRanks ? 30 : 42,
       edgesep: graph.flowDiagram ? 22 : 14,
@@ -291,9 +293,23 @@ function directedLayout(graph, direction, narrow) {
       height: narrow ? 48 : 46,
     })
   }
-  // The reference uses a spare lane so enabling it cannot shift the parent-child layout.
-  for (const edge of graph.edges) {
-    if (graph.referenceEdge === edge) continue
+  // 让有跨目录引用的两个叶节点相邻，只调整排版顺序，不改变目录或键盘顺序。
+  // 即使尚未勾选引用，也为这两个接点和标签留出相同空间。
+  const hierarchy = graph.edges.filter((edge) => edge !== reference)
+  if (reference) {
+    const ends = hierarchy.filter((edge) => edge.to === reference.from || edge.to === reference.to)
+    if (ends.length === 2) {
+      for (const [i, end] of ends.entries()) {
+        const siblings = hierarchy.filter((edge) => edge.from === end.from)
+        const near = i ? siblings[0] : siblings.at(-1)
+        const a = hierarchy.indexOf(end)
+        const b = hierarchy.indexOf(near)
+        hierarchy[a] = near
+        hierarchy[b] = end
+      }
+    }
+  }
+  for (const edge of hierarchy) {
     const { from, to, label } = edge
     network.setEdge(from, to, {
       width: label ? label.length * 12 + (graph.flowDiagram ? 14 : 7) : 0,
@@ -320,22 +336,13 @@ function directedLayout(graph, direction, narrow) {
       ]
     })
   )
-  const reference = graph.referenceEdge
-  if (!reference) return { width, height, nodes, edges }
-  const from = nodes[reference.from]
-  const to = nodes[reference.to]
-  const key = projectGraphEdgeKey(reference)
-  // Route the optional reference between ranks, keeping the visible footprint
-  // unchanged. The entry and exit use separate ports from the parent links.
-  const vertical = direction === 'TB'
-  const near = (node) => vertical ? node.y - node.height / 2 : node.x - node.width / 2
-  const lane = Math.min(near(from), near(to)) - (vertical ? 24 : 46)
-  const start = vertical ? from.x + 20 : from.y + 14
-  const end = vertical ? to.x + 20 : to.y + 14
-  const orient = (a, b) => vertical ? [a, b] : [b, a]
-  edges[key] = {
-    path: roundedPolyline([orient(start, near(from)), orient(start, lane), orient(end, lane), orient(end, near(to))]),
-    label: orient((start + end) / 2, lane),
+  if (reference) {
+    const from = nodes[reference.from]
+    const to = nodes[reference.to]
+    edges[projectGraphEdgeKey(reference)] = {
+      path: polyline([border(from, to), border(to, from)].map(({ x, y }) => [x, y])),
+      label: [(from.x + to.x) / 2, (from.y + to.y) / 2],
+    }
   }
   return { width, height, nodes, edges }
 }
@@ -352,6 +359,8 @@ export function layoutProjectGraph(graph, exampleKey, viewportWidth, requestedDi
     const { path, label, labelWidth } = result.edges[key]
     return {
       key,
+      from: edge.from,
+      to: edge.to,
       d: path,
       preferred: label,
       priority: graph.referenceEdge && key === projectGraphEdgeKey(graph.referenceEdge) ? 2 : 0,
@@ -360,11 +369,13 @@ export function layoutProjectGraph(graph, exampleKey, viewportWidth, requestedDi
       height: 22,
     }
   })
-  separatedWires(items).forEach((d, index) => {
-    const item = items[index]
-    if (d !== item.d) result.edges[item.key].paintD = d
-  })
-  for (const [key, caption] of positionWireLabels(items, cards, result.width, result.height)) {
+  const planned = routeWires(items, cards, { width: result.width, height: result.height, nodeKeys: Object.keys(result.nodes) })
+  for (const { key, d, continuation } of planned) {
+    result.edges[key].path = d
+    if (continuation) result.edges[key].continuation = continuation
+  }
+  const obstacles = [...cards, ...continuationBoxes(planned)]
+  for (const [key, caption] of positionWireLabels(planned, obstacles, result.width, result.height)) {
     Object.assign(result.edges[key], caption)
   }
   return result

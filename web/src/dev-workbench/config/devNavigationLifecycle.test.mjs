@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { createElement as h } from 'react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
 import * as routes from './devRoutes.mjs'
 import { DEV_PAGE_TITLE_BY_ROUTE } from './devRoutes.mjs'
 import { createDevLazyRoute, loadDevRouteModule } from './devRouteModules.mjs'
@@ -82,6 +85,24 @@ test('dev navigation shows the latest route intent while a lazy route is pending
     devPageNavSource,
     /if \(isPlainRouteClick\(event\) && sameRoute && onViewChange\?\.\(view, active\)\) \{[\s\S]*?return[\s\S]*?workspace\.selectTool\(event,/u
   )
+})
+
+test('诊断记录回点执行记录，保留报告来源和原记录查询', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { DevWorkspaceNavigation, DevPageHeaderNavigation } = await import('../components/DevPageNav.jsx')
+  let current
+  function Navigation() {
+    current = useLocation()
+    return h(DevWorkspaceNavigation, null, h(DevPageHeaderNavigation))
+  }
+  const state = { reportReturn: '/__dev/testing?view=pressure', recordsReturn: '?view=archive&section=batches&batch=sample' }
+  const initialEntries = [{ pathname: '/__dev/quality-gates', search: '?view=run', state }]
+  await ui.render(h(MemoryRouter, { initialEntries }, h(Navigation)))
+  const archive = ui.container.querySelector('[role="tab"][aria-selected="true"]')
+  assert.equal(archive.textContent, '执行记录')
+  await ui.act(() => archive.click())
+  assert.equal(current.pathname + current.search, '/__dev/testing?view=archive&section=batches')
+  assert.deepEqual(current.state, state)
 })
 
 test('dev navigation ignores active re-clicks and preserves modified-link behavior', () => {

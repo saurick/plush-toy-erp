@@ -119,18 +119,43 @@ func testProductionFinishedGoodsPartialPackingAndShipment(t *testing.T, f produc
 	if _, err := transfer(first.ID, 7, "packing-over-source"); !errors.Is(err, biz.ErrProductionWIPQuantityExceeded) {
 		t.Fatalf("receipt over-allocation: %v", err)
 	}
-	flow, err := transfer(first.ID, 3, "packing-first-half")
+	// 同一命令在撤权后不能读回原回执。恢复权限后可以重放，但不能重复建批。
+	allowed := biz.WithWarehouseDataScope(ctx, biz.WarehouseDataScope{Mode: biz.DataScopeModeAssigned, WarehouseIDs: []int{warehouse.ID}})
+	other := biz.WithWarehouseDataScope(ctx, biz.WarehouseDataScope{Mode: biz.DataScopeModeAssigned, WarehouseIDs: []int{warehouse.ID + 1}})
+	none := biz.WithWarehouseDataScope(ctx, biz.WarehouseDataScope{Mode: biz.DataScopeModeNone})
+	guard := func(scope context.Context, action *biz.ProductionWIPAction) {
+		t.Helper()
+		before := f.client.ProductionWIPEvent.Query().CountX(ctx)
+		if result, err := f.uc.ApplyProductionWIPAction(scope, action); !errors.Is(err, biz.ErrDataScopeForbidden) || result != nil {
+			t.Fatalf("warehouse scope allowed %s: %v", action.Action, err)
+		}
+		if f.client.ProductionWIPEvent.Query().CountX(ctx) != before {
+			t.Fatal("scope denial wrote an event")
+		}
+	}
+	move := &biz.ProductionWIPAction{Action: biz.ProductionWIPActionTransferToNextOperation, ProductionOrderID: flow.ProductionOrderID, BatchID: handwork.ID, TargetOperationID: packOperation.ID, FinishedGoodsReceiptID: first.ID, ExpectedVersion: f.client.ProductionWIPBatch.GetX(ctx, handwork.ID).Version, ActorID: f.actorID, IdempotencyKey: "packing-first-half", Quantity: decimal.NewFromInt(3)}
+	guard(other, move)
+	flow, err := f.uc.ApplyProductionWIPAction(allowed, move)
 	if err != nil {
 		t.Fatal(err)
+	}
+	guard(other, move)
+	guard(none, move)
+	replay, err := f.uc.ApplyProductionWIPAction(allowed, move)
+	if err != nil || len(replay.Batches) != len(flow.Batches) {
+		t.Fatalf("restored receipt: %v", err)
 	}
 	batch := productionWIPBatchForOperation(t, flow, packOperation.ID)
 	if batch.FinishedGoodsReceiptID == nil || *batch.FinishedGoodsReceiptID != first.ID {
 		t.Fatal("packing lost exact receipt")
 	}
 	cancelReason := "重新安排查货包装"
-	if _, err = f.uc.ApplyProductionWIPAction(ctx, &biz.ProductionWIPAction{Action: biz.ProductionWIPActionCancelBatch, ProductionOrderID: flow.ProductionOrderID, BatchID: batch.ID, ExpectedVersion: batch.Version, ActorID: f.actorID, IdempotencyKey: "partial-cancel", Reason: &cancelReason}); err != nil {
+	cancel := &biz.ProductionWIPAction{Action: biz.ProductionWIPActionCancelBatch, ProductionOrderID: flow.ProductionOrderID, BatchID: batch.ID, ExpectedVersion: batch.Version, ActorID: f.actorID, IdempotencyKey: "partial-cancel", Reason: &cancelReason}
+	guard(other, cancel)
+	if _, err = f.uc.ApplyProductionWIPAction(allowed, cancel); err != nil {
 		t.Fatal(err)
 	}
+	guard(none, cancel)
 	cancelledID, cancelledNo := batch.ID, batch.BatchNo
 	flow, err = transfer(first.ID, 3, "packing-reallocate-cancelled")
 	if err != nil {
@@ -151,8 +176,13 @@ func testProductionFinishedGoodsPartialPackingAndShipment(t *testing.T, f produc
 		if action == biz.ProductionWIPActionAssignExecution {
 			input.ExecutionMode = biz.ProductionWIPExecutionInHouse
 		}
-		if _, err = f.uc.ApplyProductionWIPAction(ctx, input); err != nil {
+		guard(other, input)
+		if _, err = f.uc.ApplyProductionWIPAction(allowed, input); err != nil {
 			t.Fatal(err)
+		}
+		guard(none, input)
+		if _, err = f.uc.ApplyProductionWIPAction(allowed, input); err != nil {
+			t.Fatalf("allowed retry %s: %v", action, err)
 		}
 	}
 	readiness(first, "3")
@@ -211,6 +241,59 @@ func testProductionFinishedGoodsPartialPackingAndShipment(t *testing.T, f produc
 	if _, err = inv.ApplyInventoryTxnAndUpdateBalance(ctx, &biz.InventoryTxnCreate{SubjectType: first.SubjectType, SubjectID: first.SubjectID, ProductSkuID: first.ProductSkuID, WarehouseID: first.WarehouseID, LotID: first.LotID, UnitID: first.UnitID, Quantity: decimal.NewFromInt(1), Direction: -1, TxnType: biz.InventoryTxnTransferOut, SourceType: "TEST_TRANSFER", IdempotencyKey: "unpacked-transfer"}); !errors.Is(err, biz.ErrShipmentPackingPending) {
 		t.Fatalf("generic stock transfer bypassed packing: %v", err)
 	}
+
+	// 两张收仓单合计占满手工批 10 件。拆分再取消只能释放对应收仓单的子批数量。
+	if _, err = transfer(first.ID, 3, "pack-first-rest"); err != nil {
+		t.Fatal(err)
+	}
+	flow, err = transfer(second.ID, 4, "pack-second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parent *biz.ProductionWIPBatch
+	for _, row := range flow.Batches {
+		if row.FinishedGoodsReceiptID != nil && *row.FinishedGoodsReceiptID == second.ID {
+			parent = row
+		}
+	}
+	if parent == nil {
+		t.Fatal("missing second packaging batch")
+	}
+	split := &biz.ProductionWIPAction{Action: biz.ProductionWIPActionSplitBatch,
+		ProductionOrderID: flow.ProductionOrderID, BatchID: parent.ID, ExpectedVersion: parent.Version,
+		ActorID: f.actorID, IdempotencyKey: "split-pack", Splits: []biz.ProductionWIPSplit{{Quantity: decimal.NewFromInt(1)}, {Quantity: decimal.NewFromInt(3)}},
+	}
+	guard(other, split)
+	flow, err = f.uc.ApplyProductionWIPAction(allowed, split)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard(none, split)
+	for _, child := range flow.Batches {
+		if child.SourceBatchID == nil || *child.SourceBatchID != parent.ID || !child.Quantity.Equal(decimal.NewFromInt(3)) {
+			continue
+		}
+		_, err = f.uc.CancelProductionWIPBatch(ctx, &biz.ProductionWIPAction{
+			ProductionOrderID: flow.ProductionOrderID, BatchID: child.ID, ExpectedVersion: child.Version,
+			ActorID: f.actorID, IdempotencyKey: "cancel-pack-child", Reason: &cancelReason,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = transfer(first.ID, 1, "pack-wrong-receipt"); !errors.Is(err, biz.ErrProductionWIPQuantityExceeded) {
+		t.Fatalf("wrong receipt: %v", err)
+	}
+	if _, err = transfer(second.ID, 4, "pack-too-many"); !errors.Is(err, biz.ErrProductionWIPQuantityExceeded) {
+		t.Fatalf("over capacity: %v", err)
+	}
+	if _, err = transfer(second.ID, 3, "pack-again"); err != nil {
+		t.Fatalf("reassign cancelled child: %v", err)
+	}
+	if _, err = transfer(second.ID, 1, "pack-extra"); !errors.Is(err, biz.ErrProductionWIPQuantityExceeded) {
+		t.Fatalf("double allocation: %v", err)
+	}
+	readiness(second, "4")
 }
 
 func TestProductionOrderPostgresPackingAllocationSerializesReceiptCapacity(t *testing.T) {
@@ -288,9 +371,127 @@ func TestProductionFinishedGoodsHistoricalPackagingOccupiesHandworkCapacity(t *t
 	if _, err = facts.CreateProductionCompletionFromOrder(ctx, input); !errors.Is(err, biz.ErrProductionWIPQuantityExceeded) {
 		t.Fatalf("historical stock duplicated: %v", err)
 	}
+	restricted, err := f.uc.GetProductionWIP(biz.WithWarehouseDataScope(ctx, biz.WarehouseDataScope{Mode: biz.DataScopeModeNone}), flow.ProductionOrderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := productionWIPBatchByID(t, restricted, handwork.ID).ReceiptRemainingQuantity
+	if left == nil || !left.Equal(decimal.NewFromInt(4)) || !productionWIPBatchByID(t, restricted, legacy.ID).ReceiptScopeLimited {
+		t.Fatal("legacy packing must be read only and reserve handwork quantity")
+	}
 	input.Quantity = decimal.NewFromInt(4)
 	if _, err = facts.CreateProductionCompletionFromOrder(ctx, input); err != nil {
 		t.Fatal(err)
 	}
 	assertFulfillmentTask(t, ctx, f.client, "production_completion", handwork.ID, "done", biz.WarehouseRoleKey)
+}
+
+func TestProductionWIPReceiptScope(t *testing.T) {
+	f := openProductionOrderRepoTest(t, "receipt_scope")
+	createProductionWIPRouteProcesses(t, context.Background(), f.client)
+	testProductionWIPReceiptScope(t, f)
+}
+
+func TestProductionOrderPostgresWIPReceiptScope(t *testing.T) {
+	pg := openProductionOrderPGFixture(t)
+	ensureProductionWIPRouteProcessesForPostgresRace(t, context.Background(), pg.client, pg.suffix)
+	testProductionWIPReceiptScope(t, productionOrderTestFixture{uc: pg.uc, data: pg.data, client: pg.client, actorID: pg.actorID, unitID: pg.unitID, materialID: pg.materialID, productID: pg.productID, skuID: pg.skuID, salesItemID: pg.salesItemID, bomID: *pg.item.BOMHeaderID})
+}
+
+func testProductionWIPReceiptScope(t *testing.T, f productionOrderTestFixture) {
+	t.Helper()
+	ctx := context.Background()
+	suffix := postgresTestSuffix()
+	flow := releaseProductionWIPRoute(t, ctx, f, "MO-SCOPE-"+suffix, 10, false)
+	flow, handwork := acceptProductionHandworkBatchForReworkTest(t, ctx, f.client, f.uc, f.actorID, flow, "receipt-scope-"+suffix)
+	operation := productionWIPOperationForCode(t, flow, biz.ProductionWIPOperationPackaging)
+	facts := biz.NewOperationalFactUsecase(NewOperationalFactRepo(f.data, log.NewStdLogger(io.Discard)))
+	receipt := func(key string) *biz.ProductionFact {
+		t.Helper()
+		warehouse := createTestProductWarehouse(t, ctx, f.client, "WH-"+key+suffix)
+		no := "RECEIPT-" + key + suffix
+		draft, err := facts.CreateProductionCompletionFromOrder(ctx, &biz.ProductionCompletionFromOrderCreate{
+			FactNo: no, ProductionOrderID: flow.ProductionOrderID, ProductionOrderItemID: handwork.ProductionOrderItemID,
+			ProductionWIPBatchID: handwork.ID, WarehouseID: warehouse.ID, NewLotNo: &no, Quantity: decimal.NewFromInt(5), IdempotencyKey: no,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := facts.PostProductionFact(ctx, operationalFactStatusMutation(draft.ID, draft.Version, f.actorID, ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	a, b := receipt("A"), receipt("B")
+	scope := func(ids ...int) context.Context {
+		return biz.WithWarehouseDataScope(ctx, biz.WarehouseDataScope{Mode: biz.DataScopeModeAssigned, WarehouseIDs: ids})
+	}
+	onlyA, onlyB := scope(a.WarehouseID), scope(b.WarehouseID)
+	assertOnly := func(want int, value *biz.ProductionWIPAggregate, err error) {
+		t.Helper()
+		if err != nil || len(value.FinishedGoodsReceipts) != 1 || value.FinishedGoodsReceipts[0].ID != want {
+			t.Fatalf("expected only receipt %d, err=%v", want, err)
+		}
+		hand := productionWIPBatchByID(t, value, handwork.ID)
+		if !hand.ReceiptScopeLimited || hand.ReceiptRemainingQuantity == nil || !hand.ReceiptRemainingQuantity.IsZero() {
+			t.Fatal("hidden warehouse freed handwork capacity")
+		}
+		for _, batch := range value.Batches {
+			if batch.ProductionOrderOperationID == operation.ID && batch.FinishedGoodsReceiptID == nil && !batch.ReceiptScopeLimited {
+				t.Fatal("unbound packaging offered to scoped user")
+			}
+			if batch.FinishedGoodsReceiptID != nil && *batch.FinishedGoodsReceiptID != want {
+				t.Fatal("hidden receipt reference in batch")
+			}
+		}
+	}
+	move := func(key string, id int) *biz.ProductionWIPAction {
+		return &biz.ProductionWIPAction{Action: biz.ProductionWIPActionTransferToNextOperation, ProductionOrderID: flow.ProductionOrderID, BatchID: handwork.ID, TargetOperationID: operation.ID, FinishedGoodsReceiptID: id, ExpectedVersion: f.client.ProductionWIPBatch.GetX(ctx, handwork.ID).Version, ActorID: f.actorID, IdempotencyKey: "move-" + key + suffix, Quantity: decimal.NewFromInt(5)}
+	}
+	first, err := f.uc.ApplyProductionWIPAction(onlyB, move("B", b.ID))
+	assertOnly(b.ID, first, err)
+	parent := productionWIPBatchForOperation(t, first, operation.ID)
+	split := &biz.ProductionWIPAction{Action: biz.ProductionWIPActionSplitBatch, ProductionOrderID: flow.ProductionOrderID, BatchID: parent.ID, ExpectedVersion: parent.Version, ActorID: f.actorID, IdempotencyKey: "split-" + suffix, Splits: []biz.ProductionWIPSplit{{Quantity: decimal.NewFromInt(2)}, {Quantity: decimal.NewFromInt(3)}}}
+	children, err := f.uc.ApplyProductionWIPAction(onlyB, split)
+	assertOnly(b.ID, children, err)
+	var child *biz.ProductionWIPBatch
+	for _, row := range children.Batches {
+		if row.SourceBatchID != nil && *row.SourceBatchID == parent.ID {
+			child = row
+		}
+	}
+	if child == nil {
+		t.Fatal("missing split child")
+	}
+	cancelReason := "调整包装"
+	cancel := &biz.ProductionWIPAction{Action: biz.ProductionWIPActionCancelBatch, ProductionOrderID: flow.ProductionOrderID, BatchID: child.ID, ExpectedVersion: child.Version, ActorID: f.actorID, IdempotencyKey: "cancel-" + suffix, Reason: &cancelReason}
+	current, err := f.uc.ApplyProductionWIPAction(onlyB, cancel)
+	assertOnly(b.ID, current, err)
+	cmd := move("A", a.ID)
+	current, err = f.uc.ApplyProductionWIPAction(onlyA, cmd)
+	assertOnly(a.ID, current, err)
+	count := f.client.ProductionWIPEvent.Query().CountX(ctx)
+	for _, action := range []*biz.ProductionWIPAction{split, cancel} {
+		if value, err := f.uc.ApplyProductionWIPAction(onlyA, action); !errors.Is(err, biz.ErrDataScopeForbidden) || value != nil {
+			t.Fatalf("other warehouse replay: %v", err)
+		}
+	}
+	current, err = f.uc.GetProductionWIP(onlyA, flow.ProductionOrderID)
+	assertOnly(a.ID, current, err)
+	current, err = f.uc.ApplyProductionWIPAction(onlyA, cmd)
+	assertOnly(a.ID, current, err)
+	current, err = f.uc.ApplyProductionWIPAction(scope(a.WarehouseID, b.WarehouseID), cmd)
+	if err != nil || len(current.FinishedGoodsReceipts) != 2 {
+		t.Fatalf("receipt snapshot overwritten: %v", err)
+	}
+	current, err = f.uc.ApplyProductionWIPAction(onlyB, cancel)
+	assertOnly(b.ID, current, err)
+	if f.client.ProductionWIPEvent.Query().CountX(ctx) != count {
+		t.Fatal("replay wrote an event")
+	}
+	current, err = f.uc.GetProductionWIP(scope(), flow.ProductionOrderID)
+	if err != nil || len(current.FinishedGoodsReceipts) != 0 {
+		t.Fatalf("no warehouses: %v", err)
+	}
 }

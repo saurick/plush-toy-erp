@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { copyPressureBuildSource, pressureBuildSourceFingerprint, pressureLifecyclePlan, pressureNetworkConfig, runPressureLifecycle, updatePressureProgress } from "./pressure-isolated-lifecycle.mjs";
+import { createPressureWorkspace, copyPressureBuildSource, pressureBuildSourceFingerprint, pressureLifecyclePlan, pressureNetworkConfig, runPressureLifecycle, updatePressureProgress } from "./pressure-isolated-lifecycle.mjs";
 
 test("lifecycle defaults to a read-only plan without credentials or resource creation", () => {
   const stdout = execFileSync(process.execPath, ["scripts/qa/pressure-isolated-lifecycle.mjs"], { encoding: "utf8" });
@@ -99,4 +99,41 @@ test("an explicit fixture subnet is limited to a small aligned private network",
   assert.ok(pressureNetworkConfig("10.254.241.0/28").includes("        - subnet: 10.254.241.0/28"));
   for (const value of ["0.0.0.0/0", "10.0.0.0/8", "10.0.0.1/28", "10.999.0.0/28", "8.8.8.0/28", "10.0.0.0/28\nsecret: value"])
     assert.throws(() => pressureNetworkConfig(value));
+});
+
+test("pressure cleanup keeps failure diagnostics, removes owned inputs and rejects replacement", t => {
+  for (const passed of [true, false]) {
+    const workspace = createPressureWorkspace(), { directory } = workspace;
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    mkdirSync(path.join(directory, "source/server"), { recursive: true });
+    for (const name of ["source/server/main.go", "backend", "fixture.env", "config.yaml", "compose.yml", "failure.log"])
+      writeFileSync(path.join(directory, name), "fixture");
+    workspace.dispose(passed);
+    for (const name of ["source", "backend", "fixture.env", "config.yaml", "compose.yml"])
+      assert.equal(existsSync(path.join(directory, name)), false);
+    assert.equal(existsSync(path.join(directory, "failure.log")), !passed);
+    assert.equal(existsSync(directory), !passed);
+  }
+  const workspace = createPressureWorkspace(), { directory } = workspace;
+  const original = directory + "-owned";
+  t.after(() => { for (const dir of [directory, original]) rmSync(dir, { recursive: true, force: true }); });
+  renameSync(directory, original);
+  mkdirSync(directory);
+  assert.throws(() => workspace.dispose(true), /ownership/u);
+  assert.ok(existsSync(directory));
+});
+
+test("cancellation and a failing progress sink cannot skip teardown or the terminal receipt", async t => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "plush-pressure-cancel-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const out = path.join(directory, "receipt.json");
+  const report = await runPressureLifecycle({
+    out, signal: AbortSignal.abort(),
+    onProgress() { throw new Error("fixture progress unavailable"); },
+  });
+  assert.equal(report.passed, false);
+  assert.equal(report.progressUnavailable, true);
+  assert.equal(report.cleanup.passed, true);
+  assert.equal(report.evidenceDirectory, undefined);
+  assert.equal(JSON.parse(readFileSync(out, "utf8")).cleanup.passed, true);
 });

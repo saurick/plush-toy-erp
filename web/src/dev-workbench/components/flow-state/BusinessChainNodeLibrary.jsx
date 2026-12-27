@@ -294,7 +294,7 @@ export default function BusinessChainNodeLibrary({
           )
         })}
         {entries.length > limit && <Button onClick={() => setLimit((value) => value + 60)}>显示更多（剩余 {entries.length - limit} 项）</Button>}
-        {needsQuery && <AppEmpty variant="compact" description="输入关键词或选择筛选条件查找。完整目录请看「标准节点库」。" />}
+        {needsQuery && <AppEmpty variant="compact" description="输入关键词或选择筛选条件查找。完整目录请看「建模目录」。" />}
         {!needsQuery && !entries.length && !matchingChains.length && (
           <AppEmpty variant="compact" description="没有匹配节点。">
             <Button

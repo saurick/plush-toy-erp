@@ -1,12 +1,27 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Button, Space, Tag } from 'antd'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
-import DiagramNodeIcon from '@/common/components/diagram/DiagramNodeIcon.jsx'
+import DiagramTypeLegend from '@/common/components/diagram/DiagramTypeLegend.jsx'
 import FilterSelect from '@/common/components/select/FilterSelect'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { WorkbenchEmpty, WorkbenchFacts } from './WorkbenchPattern.jsx'
 import { groupPermissionModuleSelectOptions } from '../config/devCatalogSelectOptions.mjs'
 import { PERMISSION_RELATIONSHIP_ALL_MODULES } from '../config/devPermissionRelationshipGraph.mjs'
+
+function PermissionLegend({ nodes }) {
+  const types = [...new Set(nodes.map((node) => node.type).filter(Boolean))]
+  const tones = new Set(nodes.map((node) => node.tone))
+  return (
+    <div aria-label="权限关系图例">
+      <DiagramTypeLegend types={types} />
+      <Space wrap size={[6, 6]}>
+        {tones.has('diagramSuccess') && <Tag color="green">有可用权限或可进入</Tag>}
+        {tones.has('diagramWarning') && <Tag color="orange">受限或缺少条件</Tag>}
+        {tones.has('diagramMuted') && <Tag>停用或不可用</Tag>}
+      </Space>
+    </div>
+  )
+}
 
 function PermissionModuleSelect({ value, options, onChange }) {
   const selectRef = useRef(null)
@@ -105,14 +120,6 @@ export default function DevPermissionRelationshipGraph({
     <div className="erp-permission-relationship__tab-panel">
       <div className="erp-permission-relationship__tab-toolbar">
         <PermissionModuleSelect value={moduleKey} options={selectOptions} onChange={onChangeModule} />
-        <Space wrap size={[6, 6]} aria-label="权限关系图例">
-          <Tag icon={<DiagramNodeIcon type="account" />}>账号</Tag>
-          <Tag icon={<DiagramNodeIcon type="role" />}>岗位</Tag>
-          <Tag color="green">最终可用</Tag>
-          <Tag color="orange">岗位已选但受限</Tag>
-          <Tag icon={<DiagramNodeIcon type="scope" />}>数据范围</Tag>
-          <Tag icon={<DiagramNodeIcon type="task" />}>审批责任</Tag>
-        </Space>
       </div>
       <section
         className="erp-permission-relationship__graph"
@@ -139,6 +146,7 @@ export default function DevPermissionRelationshipGraph({
               notation="dependency"
               responsive
               graph={model}
+              nodeLegend={model.edges.length ? <PermissionLegend nodes={model.nodes} /> : null}
               label="权限生效关系图"
               interactiveNodes={model.nodes}
               interactiveEdges={model.edges}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { BUSINESS_DOMAINS } from '../../../../scripts/qa/test-coverage-report.mjs'
 
 import {
   DEV_TESTING_COVERAGE_API_PATH,
@@ -13,6 +14,7 @@ import {
   getDevTestingEnvironment,
   resolveDevTestingView,
   buildDevTestingCoverageSectionSummaries,
+  coverageDomainLabel,
   formatDevTestingCoverageMetric,
   getDevTestingCoverageStatusMeta,
   isDevTestingEnabled,
@@ -20,6 +22,17 @@ import {
   normalizeDevTestingCoverageSnapshot,
   parseDevTestingCoverageSection,
 } from './devTesting.mjs'
+
+test('业务域保留报告原名，未登记的业务域直接展示原文', () => {
+  const labels = BUSINESS_DOMAINS.map(coverageDomainLabel)
+  assert.deepEqual(labels, [
+    '主数据 · MasterData', '来源单据 · Source Documents', '库存事实 · Fact / Inventory',
+    '采购事实 · Fact / Purchase', '质检事实 · Fact / Quality', '生产事实 · Fact / Production',
+    '委外事实 · Fact / Outsourcing', '出货事实 · Fact / Shipment', '财务事实 · Fact / Finance',
+    '协同工作流 · Workflow', '权限与接口 · RBAC / API', '前端 · Frontend', '打印 · Print', '导入 · Import',
+  ])
+  assert.equal(coverageDomainLabel({ key: 'custom', label: 'Custom Domain' }), 'Custom Domain')
+})
 
 test('devTesting: 只通过开发态独立路径暴露', () => {
   assert.equal(DEV_TESTING_ROUTE, '/__dev/testing')
@@ -436,8 +449,10 @@ test('devTesting: 只读核对保留报告和 Git 接线', () => {
   assert.match(testingPageSource, /buildDevTestingCoverageSectionSummaries\(loading \? null : report\)/u)
   assert.match(testingPageSource, /DEV_TESTING_GIT_CLOSEOUT_STAGES\.map/u)
   assert.doesNotMatch(testingPageSource, /复制准备命令|复制核对命令|prepare-push\.sh/u)
-  assert.match(testingPageSource, /client\.read\(runningId, \{ signal \}\)/u)
-  assert.doesNotMatch(testingPageSource, /client\.start\(|startTestingAction|generateTestingPlan|VerificationRoundWorkspace/u)
+  const coverageSource = readFileSync(new URL('../hooks/useCoverageReports.mjs', import.meta.url), 'utf8')
+  assert.match(testingPageSource, /useCoverageReports\(/u)
+  assert.match(coverageSource, /client\.read\(runningId, \{ signal \}\)/u)
+  assert.doesNotMatch(`${testingPageSource}\n${coverageSource}`, /client\.start\(|startTestingAction|generateTestingPlan|VerificationRoundWorkspace/u)
 })
 
 test('coverage section URL parsing rejects unknown and repeated values', () => {

@@ -10,12 +10,16 @@ const styleIndex = readFileSync(new URL('./index.css', import.meta.url), 'utf8')
 
 test('quality gates styles: stay page-scoped and imported after shared navigation', () => {
   assert.match(styleIndex, /@import '.\/dev-quality-gates\.css';/u)
-  assert.match(css, /\.erp-dev-quality-tabs\.erp-dev-task-nav/u)
+  assert.doesNotMatch(css, /\.erp-dev-quality-tabs/u)
   assert.doesNotMatch(css, /^\.erp-dev-task-nav\s*\{/mu)
 })
 
 test('quality gates styles: keep compact tabs and table-local overflow', () => {
-  assert.match(css, /grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/u)
+  for (const file of ['DevCiNavigation', 'DevEvidenceNavigation', 'quality-gates/QualityGateRulesView']) {
+    const source = readFileSync(new URL(`../components/${file}.jsx`, import.meta.url), 'utf8')
+    const tabs = source.match(/<DevTaskNav\b[^>]*>/gu)
+    assert.ok(tabs?.length && tabs.every((tab) => /\bboxed\b/u.test(tab)), file)
+  }
   assert.match(
     css,
     /\.erp-dev-quality-governance-view \.ant-table-wrapper[\s\S]*?overflow-x:\s*auto/u

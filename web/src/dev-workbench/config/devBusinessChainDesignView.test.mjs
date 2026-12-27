@@ -1,5 +1,6 @@
-import test from 'node:test'
 import assert from 'node:assert/strict'
+import test from 'node:test'
+import { wireConflicts, wireSegments } from '../../common/components/diagram/wireGeometry.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import {
   buildBusinessChainDesignLibrary,
@@ -35,14 +36,6 @@ function segmentsCross(a, b) {
   const [horizontal, vertical] = a.horizontal ? [a, b] : [b, a]
   return between(vertical.start.x, horizontal.start.x, horizontal.end.x) &&
     between(horizontal.start.y, vertical.start.y, vertical.end.y)
-}
-
-function fixtureRoutes(entries, direction = 'LR') {
-  return routeBusinessChainEdges({
-    nodes: [],
-    edges: entries.map(([key, , kind = 'known']) => ({ key, kind })),
-    routePoints: new Map(entries.map(([key, points]) => [key, points.map(([x, y]) => ({ x, y }))])),
-  }, direction)
 }
 
 function assertRouteClearsCards(points, nodes, message) {
@@ -106,9 +99,9 @@ test('业务步骤和节点明细保留所有登记出口与终点，合并销�
   const expected = catalog.processDefinitions.flatMap((definition) => definition.edges.filter((edge) => edge.branchPolicy)
     .flatMap((edge) => ['mainline', 'all'].map((mode) => `${mode}:${definition.key}:${edge.key}`)))
   assert.deepEqual(seen, new Set(expected))
-  assert.equal(businessChainNodeOutline('record', true), 'double')
-  assert.equal(businessChainNodeOutline('result', true), 'capsule')
-  assert.equal(businessChainNodeOutline('result', false), 'rectangular')
+  assert.equal(businessChainNodeOutline('record', true), 'object')
+  assert.equal(businessChainNodeOutline('result', true), 'end')
+  assert.equal(businessChainNodeOutline('result', false), 'object')
 })
 
 test('11 条主线只归并草稿已有路径，完整保留分支、异常和内部反馈，不写草稿或规则', () => {
@@ -468,55 +461,38 @@ test('财务全量关系的泳道把长平行线拉开并保留独立出口', ()
   }
 })
 
-test('交叉只断一侧，按关系与长度保留优先线，接近箭头时换边', () => {
-  const short = ['short', [[0, 60], [100, 60]]]
-  const long = ['long', [[50, 0], [50, 140]]]
+test('人工坐标保留卡片和登记关系，直段、转角和圆弧的交叉必须重排', () => {
+  const nodes = [
+    { id: 'left', x: 0, y: 176 }, { id: 'right', x: 576, y: 176 },
+    { id: 'top', x: 288, y: 0 }, { id: 'bottom', x: 288, y: 352 },
+  ]
+  const edges = [{ key: 'main', from: 'left', to: 'right' }, { key: 'cross', from: 'top', to: 'bottom' }]
+  const cardBorder = (p, key, direction) => {
+    const { x, y } = orientBusinessChainPoint(nodes.find((node) => node.id === key), direction)
+    assert(p.x >= x && p.x <= x + 176 && p.y >= y && p.y <= y + 88)
+    assert(p.x === x || p.x === x + 176 || p.y === y || p.y === y + 88)
+  }
   for (const direction of ['LR', 'TB']) {
-    const [main, branch] = fixtureRoutes([short, long], direction)
-    assert.equal(main.paintD, undefined)
-    assert.equal(branch.paintD.match(/\bM /gu).length, 2)
-    assert.equal(branch.d.match(/\bM /gu).length, 1)
-    assert.equal(branch.paintD.split(/ [HVQ] /u).at(-1), branch.d.split(/ [HVQ] /u).at(-1))
+    for (const bend of [null, 373, 376]) {
+      const routePoints = new Map([
+        ['main', [{ x: 176, y: 220 }, { x: 576, y: 220 }]],
+        ['cross', [{ x: 376, y: 88 }, ...(bend ? [{ x: 376, y: 220 }, { x: bend + 64, y: 220 }] : []),
+          { x: bend ? bend + 64 : 376, y: 352 }]],
+      ])
+      const graph = { nodes, edges, routePoints }
+      const original = structuredClone(graph)
+      const routes = routeBusinessChainEdges(graph, direction)
+      assert.deepEqual(graph, original)
+      assert.deepEqual(routes.map((r) => r.key), ['main', 'cross'])
+      assert.deepEqual(wireConflicts(routes.map(({ d }) => wireSegments(d))), [])
+      for (const route of routes) {
+        assert.equal(route.paintD, undefined)
+        cardBorder(route.segments[0].start, route.from, direction)
+        cardBorder(route.segments.at(-1).end, route.to, direction)
+        assert.equal(route.d.split('M').length, route.continuation ? 3 : 2)
+      }
+    }
   }
-  const [lower, higher] = fixtureRoutes([[...short, 'exception'], long])
-  assert(lower.paintD)
-  assert.equal(higher.paintD, undefined)
-
-  const [horizontal, vertical] = fixtureRoutes([
-    ['long', [[0, 60], [306, 60]]],
-    ['short', [[300, 0], [300, 120]]],
-  ])
-  assert.equal(horizontal.paintD, undefined, '最后六单位需要留给箭头')
-  assert(vertical.paintD, '短线有足够空间时可换边')
-})
-
-test('同一点有多条线时保持同一方向连续，端点接触和共线不留断口', () => {
-  const main = ['a', [[0, 50], [100, 50]]]
-  const cross = ['b', [[50, 0], [50, 100]]]
-  const parallel = ['c', [[20, 50], [80, 50]]]
-  const triple = fixtureRoutes([main, cross, parallel])
-  assert.deepEqual(triple.filter(({ paintD }) => paintD).map(({ key }) => key), ['b'])
-  const [first, second] = fixtureRoutes([cross, main])
-  assert(first.paintD, '等长按关系键保持稳定')
-  assert.equal(second.paintD, undefined)
-  const corner = ['end', [[100, 50], [100, 100]]]
-  assert(fixtureRoutes([main, parallel, corner]).every(({ paintD }) => !paintD))
-})
-
-test('圆角相交保留一侧完整原线，另一侧的断口保持原曲线和终点', () => {
-  const bend = ['a', [[0, 40], [40, 40], [40, 0]]]
-  for (const x of [34, 37]) {
-    const [upper, lower] = fixtureRoutes([bend, ['b', [[x, 0], [x, 100]]]])
-    assert.equal(upper.paintD, undefined)
-    assert.equal(upper.d, 'M 0 40 H 34 Q 40 40 40 34 V 0')
-    assert.equal(lower.paintD.match(/\bM /gu).length, 2)
-    assert(lower.paintD.endsWith(' V 100'))
-  }
-  const [upper, lower] = fixtureRoutes([bend, ['b', [[34, 0], [34, 43], [100, 43]]]])
-  assert.equal(upper.paintD, undefined)
-  assert.equal(lower.d, 'M 34 0 V 37 Q 34 43 40 43 H 100')
-  assert.equal(lower.paintD.match(/\bM /gu).length, 2)
-  assert(lower.paintD.endsWith(' 43 40 43 H 100'))
 })
 
 test('库存阶段的相邻回接保留两端方向，接续符成对且不借助交叉断口', () => {

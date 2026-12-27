@@ -11,7 +11,8 @@ export default function useWorkflowTaskFlowView(task, profile, { step = 'context
   const [opened, setOpened] = useState(null)
   const [informationHost, setInformationHost] = useState(null)
   const source = useRef(null)
-  const page = scope && (openInHistory ?? (opened?.scope === scope && opened.page))
+  const current = opened?.scope === scope ? opened : null
+  const page = scope && (openInHistory ?? current?.page)
   const active = page === 'task-data'
   const target = informationHost
 
@@ -21,6 +22,7 @@ export default function useWorkflowTaskFlowView(task, profile, { step = 'context
       source.current = null
       setOpened(null)
     } else if (active) {
+      // 只有手机独立资料页需要保存来源并把焦点移到页首。
       if (!target) return
       const scroller = origin?.scroller || target.closest('.app-panel-body, .mobile-role-tasks-page__detail-main')
       if (scroller) scroller.scrollTop = 0
@@ -37,14 +39,18 @@ export default function useWorkflowTaskFlowView(task, profile, { step = 'context
     const scroller = trigger.closest('.app-panel-body, .mobile-role-tasks-page__detail-main')
     source.current = { scope, trigger, scroller, scrollTop: scroller?.scrollTop || 0 }
     if (onOpen) onOpen(page)
-    else setOpened({ scope, page })
+    else setOpened({ scope, page, reading: current?.reading })
   }
+
+  const selectTab = (reading) => setOpened({ scope, reading })
 
   return {
     active,
-    showData: active,
+    showData: active || current?.reading === 'data',
     setInformationHost,
+    reading: current?.reading || 'history',
+    selectTab,
     openData,
-    close: onClose || (() => setOpened(null)),
+    close: onClose || (() => setOpened({ scope, reading: current?.reading })),
   }
 }

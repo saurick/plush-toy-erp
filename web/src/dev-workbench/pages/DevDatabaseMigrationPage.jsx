@@ -93,6 +93,7 @@ function LocalDatabaseMigrationPage() {
 
   const migrationTabs = (
     <DevTaskNav
+      boxed={!recoveryActive}
       compact
       wrap
       idPrefix="dev-migration"
@@ -236,14 +237,14 @@ function LocalDatabaseMigrationPage() {
           toolState={toolState}
           tools={tools}
         />
-        <MigrationHistoryPanel
+        {(!loadError || summary) && <MigrationHistoryPanel
           onOpen={setOperationDetail}
           activeView={activeView}
           columns={columns}
           initialLoading={initialLoading}
           operations={operations}
-        />
-        {detailUnavailable ? <Alert type="warning" showIcon message="这条操作记录暂不可读" /> : null}
+        />}
+        {detailUnavailable ? <Alert type="warning" showIcon message="这条操作记录暂不可读" description="请刷新状态，重新核对这条记录。" /> : null}
       </main>
 
       <MigrationConfirmation

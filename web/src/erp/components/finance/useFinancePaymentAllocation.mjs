@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Form } from 'antd'
+import { createLatestRequestCoordinator } from '../../hooks/useLatestRequestCoordinator.js'
 import useWorkflowTaskBusinessResult from '../../hooks/useWorkflowTaskBusinessResult.js'
 import { financePaymentActionPresentation } from '../../utils/businessFactActionPresentation.mjs'
 
@@ -36,7 +37,6 @@ export default function useFinancePaymentAllocation({
   currentPayment,
   setFinanceFacts,
   setLoading,
-  setReferenceLoading,
   attemptsRef,
   rememberPayment,
   recoverPayment,
@@ -45,7 +45,47 @@ export default function useFinancePaymentAllocation({
 }) {
   const reportBusinessResult = useWorkflowTaskBusinessResult()
   const showProcessSubmissionReceipt = useProcessSubmissionReceipt()
-  const [allocationOpen, setAllocationOpen] = useState(false)
+  const [requests] = useState(createLatestRequestCoordinator)
+  const [allocation, setAllocation] = useState(null)
+  const [allocationLoading, setAllocationLoading] = useState(false)
+
+  // 选单可以中断候选读取。已发出的资金操作仍须在原客户页面按最新筛选核对列表。
+  const page = useRef(null)
+  useLayoutEffect(() => {
+    page.current = {}
+    return () => { page.current = null }
+  }, [customerKey])
+  useLayoutEffect(() => {
+    page.current.reload = loadReferences
+  }, [customerKey, loadReferences])
+
+  useLayoutEffect(() => {
+    page.current.paymentID = currentPayment?.id
+  }, [customerKey, currentPayment?.id])
+
+  const selectedVersion = useRef(currentPayment?.version)
+  // 切单、切客户或离开页面时，旧请求和已打开的表单一起失效。
+  useLayoutEffect(() => {
+    setAllocation(null)
+    setAllocationLoading(false)
+    return () => requests.abortAll()
+  }, [requests, customerKey, currentPayment?.id])
+
+  useLayoutEffect(() => {
+    if (selectedVersion.current === currentPayment?.version) return
+    selectedVersion.current = currentPayment?.version
+    // 同一单据的抵扣回执丢失后，读回可能升版。这里只保留原意图的幂等重试。
+    if (allocation?.isCurrent() && attemptsRef.current.peek(`finance-allocation:${currentPayment?.id}`)) return
+    requests.abortAll()
+    setAllocation(null)
+    setAllocationLoading(false)
+  }, [requests, allocation, attemptsRef, currentPayment?.id, currentPayment?.version])
+
+  const closeAllocation = () => {
+    requests.abortAll()
+    setAllocation(null)
+    setAllocationLoading(false)
+  }
 
   const [allocationForm] = Form.useForm()
 
@@ -100,22 +140,26 @@ export default function useFinancePaymentAllocation({
 
   const openAllocation = async () => {
     if (!currentPayment) return
-    setReferenceLoading(true)
+    const request = requests.begin('allocation')
+    setAllocationLoading(true)
     try {
-      const rows = await listFinancePaymentAllocationCandidates({
-        id: currentPayment.id,
-      })
+      const rows = await listFinancePaymentAllocationCandidates(
+        { id: currentPayment.id },
+        { signal: request.signal }
+      )
+      if (!request.isCurrent()) return
       setFinanceFacts(rows)
-      setAllocationOpen(true)
+      setAllocation(request)
     } catch (error) {
-      showPageLoadError(error, '加载可抵扣的应收应付')
+      if (request.isCurrent()) showPageLoadError(error, '加载可抵扣的应收应付')
     } finally {
-      setReferenceLoading(false)
+      if (request.isCurrent()) setAllocationLoading(false)
     }
   }
 
   const initializeAllocationForm = (visible) => {
     if (!visible) return
+    if (!allocation?.isCurrent()) return
     allocationForm.resetFields()
     const pending = attemptsRef.current.peek(
       `finance-allocation:${currentPayment?.id}`
@@ -143,6 +187,9 @@ export default function useFinancePaymentAllocation({
   }
 
   const postPayment = async (cashOnly = false) => {
+    if (!currentPayment || (!cashOnly && !allocation?.isCurrent())) return
+    const submittedFrom = page.current
+    const request = cashOnly ? requests.begin('allocation') : allocation
     const presentation = financePaymentActionPresentation(currentPayment, 'post', { cashOnly })
     const existingCash = currentPayment?.status === FinancePaymentStatus.POSTED
     let values
@@ -153,6 +200,7 @@ export default function useFinancePaymentAllocation({
     } catch {
       return
     }
+    if (!request.isCurrent()) return
     const allocations = (values.allocations || [])
       .filter((item) => String(item.amount || '').trim())
       .map((item) => ({
@@ -215,6 +263,19 @@ export default function useFinancePaymentAllocation({
       )
       return
     }
+    let sent = false
+    const refreshResult = async (confirmed, notice) => {
+      if (submittedFrom !== page.current) return
+      await submittedFrom.reload()
+      if (submittedFrom !== page.current) return
+      if (notice && submittedFrom.paymentID === currentPayment.id) {
+        message.success(notice)
+        return
+      }
+      const label = currentPayment.payment_no || '上一笔收付款'
+      if (confirmed) message.success(`${label} 的办理结果已确认，请核对最新记录`)
+      else message.warning(`${label} 的办理结果尚未确认，请先重读原单再操作`)
+    }
     setLoading(true)
     try {
       if (existingCash) {
@@ -223,13 +284,15 @@ export default function useFinancePaymentAllocation({
           pendingAttempt ||
           attemptsRef.current.prepare(scope, allocationPayload)
         try {
+          sent = true
           const payment = await allocateFinancePayment(attempt.params)
           attemptsRef.current.settle(scope, attempt, null)
+          if (!request.isCurrent()) return await refreshResult(true)
           rememberPayment(payment)
-          setAllocationOpen(false)
-          reportBusinessResult('已抵扣应收应付，剩余款项继续保留', payment)
-          await loadReferences()
-          message.success('已抵扣应收应付，剩余款项继续保留')
+          closeAllocation()
+          const notice = pendingAttempt ? '原抵扣请求已确认，请核对当前抵扣明细和余额' : '已抵扣应收应付，剩余款项继续保留'
+          reportBusinessResult(notice, payment)
+          await refreshResult(true, notice)
         } catch (error) {
           attemptsRef.current.settle(scope, attempt, error)
           throw error
@@ -240,10 +303,12 @@ export default function useFinancePaymentAllocation({
         ...(customerKey ? { customer_key: customerKey } : {}),
         finance_payment_id: currentPayment.id,
       })
+      if (!request.isCurrent()) return
       const node = findExceptionProcessActiveNode(
         processData,
         'post_finance_payment'
       )
+      sent = true
       const execution = await executeFinancePaymentPost({
         ...(customerKey ? { customer_key: customerKey } : {}),
         process_instance_id: processData.process_context.process_instance.id,
@@ -255,43 +320,36 @@ export default function useFinancePaymentAllocation({
         ...(cashOnly ? { cash_only: true } : {}),
       })
       const payment = execution.source_readback
+      if (!request.isCurrent()) return await refreshResult(true)
       rememberPayment(payment)
-      setAllocationOpen(false)
+      closeAllocation()
       reportBusinessResult(presentation.success, payment)
-      await loadReferences()
-      message.success(
-        presentation.success
-      )
+      await refreshResult(true, presentation.success)
     } catch (error) {
-      if (!existingCash && isSourceBusinessActionResultUnknown(error)) {
+      if (submittedFrom !== page.current || (!sent && !request.isCurrent())) return
+      if (sent && !existingCash && isSourceBusinessActionResultUnknown(error)) {
         try {
           const processData = await getFinancePaymentApprovalProcess({
             ...(customerKey ? { customer_key: customerKey } : {}),
             finance_payment_id: currentPayment.id,
           })
           const payment = processData.source_readback
+          const confirmed = financePaymentPostMatchesIntent(payment, currentPayment, allocations)
+          if (!request.isCurrent()) return await refreshResult(confirmed)
           rememberPayment(payment)
-          if (
-            financePaymentPostMatchesIntent(
-              payment,
-              currentPayment,
-              allocations
-            )
-          ) {
-            setAllocationOpen(false)
+          if (confirmed) {
+            closeAllocation()
             reportBusinessResult(`已重新读取并确认：${presentation.success}`, payment)
-            await loadReferences()
-            message.success(
-              `已重新读取并确认：${presentation.success}`
-            )
+            await refreshResult(true, `已重新读取并确认：${presentation.success}`)
             return
           }
         } catch {
-          await recoverPayment(currentPayment.id, true)
+          if (request.isCurrent()) await recoverPayment(currentPayment.id, true, request)
         }
       } else {
-        await recoverPayment(currentPayment.id, true)
+        if (request.isCurrent()) await recoverPayment(currentPayment.id, true, request)
       }
+      if (!request.isCurrent()) return await refreshResult(false)
       message.error(
         getActionErrorMessage(
           error,
@@ -306,8 +364,9 @@ export default function useFinancePaymentAllocation({
   }
 
   return {
-    allocationOpen,
-    setAllocationOpen,
+    allocationOpen: Boolean(allocation?.isCurrent()),
+    allocationLoading,
+    closeAllocation,
     allocationForm,
     ensurePaymentApprovalProcess,
     openAllocation,

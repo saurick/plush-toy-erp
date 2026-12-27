@@ -28,6 +28,7 @@ import {
 import {
   canListEngineeringMaterial,
   ENGINEERING_MATERIAL_STATUS,
+  engineeringMaterialStatusLabel,
   getEngineeringMaterialPermissions,
 } from '../../utils/engineeringMaterialTask.mjs'
 import {
@@ -74,7 +75,7 @@ function MaterialSummaryProductCell({ record }) {
 const statusTag = (record) => (
   <span>
     <BusinessStatusTag color={statusTagColor('engineering_material_request', record.status)}>
-      {ENGINEERING_MATERIAL_STATUS[record.status] || '状态待确认'}
+      {engineeringMaterialStatusLabel(record.status)}
     </BusinessStatusTag>
     {record.order_status !== SalesOrderStatus.ACTIVE ? <Tag>订单已结束</Tag> : null}
   </span>
@@ -100,6 +101,14 @@ export default function EngineeringMaterialSummaryPanel({
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
   const [selected, setSelected] = useState(null)
+  const requestID = Number(params.get('materials.request'))
+  const orderID = Number(params.get('materials.order'))
+  const linked = Number.isSafeInteger(requestID) && requestID > 0 && Number.isSafeInteger(orderID) && orderID > 0
+  const current = linked ? { sales_order_id: orderID, id: requestID } : selected
+  const closeRequest = () => {
+    setSelected(null)
+    if (linked) setParams(updateSummarySearch(params, 'materials', { order: '', request: '', page: params.get('materials.page') }), { replace: true })
+  }
   const canRead = canListEngineeringMaterial(adminProfile)
 
   useEffect(() => {
@@ -200,14 +209,14 @@ export default function EngineeringMaterialSummaryPanel({
 
   const accessError = !canRead ? '当前账号未开放材料汇总查看权限' : error
   const modal =
-    canRead && selected ? (
+    canRead && current ? (
       <EngineeringMaterialRequestModal
-        key={selected.id}
-        orderID={selected.sales_order_id}
-        requestID={selected.id}
+        key={current.id}
+        orderID={current.sales_order_id}
+        requestID={current.id}
         readOnly
         permissions={getEngineeringMaterialPermissions(adminProfile)}
-        onCancel={() => setSelected(null)}
+        onCancel={closeRequest}
       />
     ) : null
 

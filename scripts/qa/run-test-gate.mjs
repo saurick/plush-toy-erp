@@ -56,13 +56,12 @@ export function formatIncompleteSummary(kind, result, output = "") {
     return `tests=${result.tests ?? "missing"} pass=${result.pass ?? "missing"} fail=${result.fail ?? "missing"} cancelled=${result.cancelled ?? "missing"} skipped=${result.skipped ?? "missing"} todo=${result.todo ?? "missing"}${failures}`;
   }
   if (kind === "go") {
-    const failedTests = (result.failedTests || [])
-      .slice(0, 20)
-      .map((name) => String(name).slice(0, 512));
-    const failures = failedTests.length
-      ? ` failedTests=${JSON.stringify(failedTests)}`
-      : "";
-    return `run=${result.run} pass=${result.pass} fail=${result.fail} skip=${result.skip} excluded=${result.excluded ?? 0} unresolved=${result.unresolvedTests.length}${failures}${result.missingBusinessTests?.length ? ` missingBusinessTests=${JSON.stringify(result.missingBusinessTests)}` : ''}`;
+    const details = ["failedTests", "failedPackages", "unresolvedTests", "skippedTests"]
+      .filter((key) => result[key]?.length)
+      .map((key) => ` ${key}=${JSON.stringify(result[key].slice(0, 20).map((name) => String(name).slice(0, 512)))}`)
+      .join("");
+    const missing = result.missingBusinessTests?.length ? ` missingBusinessTests=${JSON.stringify(result.missingBusinessTests)}` : "";
+    return `run=${result.run} pass=${result.pass} fail=${result.fail} skip=${result.skip} excluded=${result.excluded ?? 0} unresolved=${result.unresolvedTests.length}${details}${missing}`;
   }
   throw new Error(`unsupported test kind: ${kind}`);
 }
@@ -250,6 +249,17 @@ async function main() {
     businessRules: options.businessRules,
   });
   if (!outcome.ok) {
+    const result = outcome.result;
+    if (options.kind === "go" && result) {
+      const problems = [
+        result.failedPackages?.length && `${result.failedPackages.length} 个包构建或执行失败`,
+        result.fail && `${result.fail} 个用例失败`,
+        result.unresolvedTests.length && `${result.unresolvedTests.length} 个用例没有结束记录`,
+        result.skip && `${result.skip} 个用例意外跳过`,
+        result.missingBusinessTests?.length && `${result.missingBusinessTests.length} 项业务验证缺少通过证据`,
+      ].filter(Boolean);
+      if (problems.length) console.error(`Go 检查未通过，${problems.join("，")}。请先核对下方包名和用例的执行记录。`);
+    }
     const summary = outcome.result
       ? ` ${formatIncompleteSummary(options.kind, outcome.result, child.stdout)}`
       : "";

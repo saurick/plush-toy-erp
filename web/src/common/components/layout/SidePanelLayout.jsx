@@ -43,6 +43,9 @@ export default function SidePanelLayout({ children, storageKey, compactHeader, d
   // 展开与收起会切换滚动容器。恢复原行的可见性，不抢走其他工作区的焦点。
   useLayoutEffect(() => {
     const restore = () => {
+      // 用户点页签离开当前详情时，滚动位置由新视图接管，不能再滚回原记录。
+      const focus = document.activeElement
+      if (!active && documentFlow && source.current?.contains(focus) && focus?.closest('[role="tab"][aria-selected="true"]')) return
       const node = findOrigin(source.current, origin.current)
       if (!node?.getClientRects().length) return
       // 单栏查阅时来源暂时退出文档流，浏览器会把页面滚动量压到零。
@@ -63,7 +66,7 @@ export default function SidePanelLayout({ children, storageKey, compactHeader, d
       }
     })
     return () => cancelAnimationFrame(frame)
-  }, [active, target])
+  }, [active, documentFlow, target])
   const context = useMemo(() => ({
     register, update, target, selected: current?.key,
   }), [register, update, target, current?.key])

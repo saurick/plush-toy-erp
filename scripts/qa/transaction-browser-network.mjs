@@ -27,20 +27,40 @@ export function createRPCNetworkTracker({ onFailure = () => {}, onComplete = () 
       evidence.rpcID === String(call.id ?? '') && evidence.domain === record.domain && evidence.method === call.method &&
       Number.isFinite(evidence.bootstrapAt) && record.timing().startTime >= evidence.bootstrapAt;
   };
+  const undoRetirement = record => {
+    if (!record?.documentRetired) return;
+    counts.navigationAborted--;
+    cancellations.splice(cancellations.indexOf(record.documentRetired), 1);
+    delete record.documentRetired;
+  };
+  const recheckRetirement = record => {
+    if (!record.documentRetired) return;
+    if (classifyDisposedDocumentRead(record, frameLoaders.get(record.frameId))) {
+      record.documentRetired.responseStatus = record.response?.status;
+      return;
+    }
+    // 迟到的 HTTP 错误或失效的离页证据必须恢复在途检查，等待真实终态。
+    undoRetirement(record);
+    pending.add(record);
+  };
   const applyEvidence = (record, evidence) => {
     if (evidence.type === 'scope-release') record.scopeRelease = evidence;
     if (evidence.type === 'document-release') record.documentRelease = evidence;
+    recheckRetirement(record);
   };
   const observedRelease = evidence => {
+    const candidates = [...byID.values(), ...[...unclassifiedCancellations.values()].map(value => value.record)];
     if (evidence.type === 'document-destroyed') {
       destroyedDocuments.set(`${evidence.frameId}/${evidence.loaderId}`, evidence);
       if (destroyedDocuments.size > 128) destroyedDocuments.delete(destroyedDocuments.keys().next().value);
-      for (const record of byID.values()) {
-        if (record.frameId === evidence.frameId && record.loaderId === evidence.loaderId) record.documentDestroyed = evidence;
+      for (const record of candidates) {
+        if (record.frameId !== evidence.frameId || record.loaderId !== evidence.loaderId) continue;
+        record.documentDestroyed = evidence;
+        recheckRetirement(record);
       }
       return;
     }
-    const records = [...byID.values(), ...[...unclassifiedCancellations.values()].map(value => value.record)].filter(record => matches(record, evidence));
+    const records = candidates.filter(record => matches(record, evidence));
     if (records.length === 1) applyEvidence(records[0], evidence);
     else {
       unmatchedProvenance.push(evidence);
@@ -50,11 +70,7 @@ export function createRPCNetworkTracker({ onFailure = () => {}, onComplete = () 
   const terminal = ({ requestId }) => {
     const record = byID.get(requestId);
     if (record) pending.delete(record);
-    if (record?.documentRetired) {
-      counts.navigationAborted--;
-      cancellations.splice(cancellations.indexOf(record.documentRetired), 1);
-      delete record.documentRetired;
-    }
+    undoRetirement(record);
     byID.delete(requestId);
     return record;
   };
@@ -86,7 +102,9 @@ export function createRPCNetworkTracker({ onFailure = () => {}, onComplete = () 
   };
   const responded = ({ requestId, response }) => {
     const request = byID.get(requestId) || unclassifiedCancellations.get(requestId)?.record;
-    if (request) request.response = response;
+    if (!request) return;
+    request.response = response;
+    recheckRetirement(request);
   };
   const finished = (event) => {
     const request = terminal(event);

@@ -71,7 +71,7 @@ export function createProductChangeDraftScenario() {
 
       const dialog = page.locator('[data-business-form-page]')
       const modify = page.getByRole('button', { name: '修正记录', exact: true })
-      const target = page.getByRole('button', { name: title, exact: true })
+      const target = page.getByRole('row').filter({ has: page.getByRole('cell', { name: title, exact: true }) })
       const filters = page.getByRole('button', { name: /^筛选(?:，|$)/u })
       const showFilters = async () => { if (!(await dateTrigger.isVisible())) await filters.click() }
       const resume = page.getByRole('button', { name: /^继续修正记录/u })
@@ -103,12 +103,22 @@ export function createProductChangeDraftScenario() {
       await expect(page.locator('.erp-dev-page-header').getByRole('tablist')).toHaveCount(0)
       await expect(target).toBeVisible()
       assert(reads > 0, '进入即读取变更记录')
+      const distribution = page.getByRole('region', { name: '变更模块与类型分布条' })
+      for (const name of [/^采购 2 · 100%/u, /^规则变更 2 · 100%/u]) {
+        const bucket = distribution.getByRole('button', { name })
+        await expect(bucket.locator('svg rect').last()).toHaveAttribute('width', '100%')
+        await bucket.click()
+        await expect(bucket).toHaveAttribute('aria-pressed', 'true')
+        await bucket.click()
+        await expect(bucket).toHaveAttribute('aria-pressed', 'false')
+      }
 
       const dateTrigger = page.getByRole('button', { name: /^更新日期：/u })
-      const oldRecord = page.getByRole('button', { name: older.title, exact: true })
+      const oldRecord = page.getByRole('row').filter({ has: page.getByRole('cell', { name: older.title, exact: true }) })
       const detail = page.getByRole('region', { name: '变更详情' })
-      await oldRecord.locator('xpath=ancestor::tr').getByRole('cell').nth(1).click()
+      await oldRecord.getByRole('cell').nth(1).click()
       await expect(detail).toContainText(older.summary)
+      await expect(detail.getByRole('tablist', { name: '记录查阅方式' })).toHaveClass(/erp-navigation-tabs--boxed/u)
       await page.setViewportSize({ width: 1440, height: 630 })
       await expect(modify).toBeInViewport({ ratio: 1 })
       await page.setViewportSize({ width: 1440, height: 900 })
@@ -123,7 +133,7 @@ export function createProductChangeDraftScenario() {
       await page.keyboard.press('Escape')
       await expect(page.getByRole('region', { name: '变更详情' })).toHaveCount(0)
       await page.getByRole('columnheader', { name: '最近更新' }).click()
-      await oldRecord.locator('xpath=ancestor::tr').press('Enter')
+      await oldRecord.press('Enter')
       await expect(page.getByRole('button', { name: '上一条', exact: true })).toBeDisabled()
       await page.getByRole('button', { name: '下一条', exact: true }).click()
       await expect(detail).toContainText(record.summary)

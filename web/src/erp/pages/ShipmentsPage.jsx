@@ -34,9 +34,11 @@ import {
 } from '../utils/sourceBusinessAction.mjs'
 import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
+import useCreatedDocumentNotice from '../components/business-list/useCreatedDocumentNotice.jsx'
 import { useProcessSubmissionReceipt } from '../components/workflow/ProcessSubmissionReceipt.jsx'
 import ProcessSubmissionRoute from '../components/workflow/ProcessSubmissionRoute.jsx'
-import { shipmentApprovalPath } from '../utils/shipmentApproval.mjs'
+import WorkflowSourceProgressButton from '../components/workflow/WorkflowSourceProgressButton.jsx'
+import { shipmentApprovalSource } from '../utils/shipmentApproval.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import {
   ShipmentStatus,
@@ -462,6 +464,7 @@ export default function ShipmentsPage() {
   const canOpenQualityInspections =
     canViewQualityInspections &&
     canOpenRelatedPath(BUSINESS_ROUTE_PATHS.qualityInspections)
+  const [inspectionNotice, showInspection] = useCreatedDocumentNotice(selectedRow?.id, canOpenQualityInspections)
   const hasRelatedCapability =
     canOpenSalesOrders ||
     canOpenInventory ||
@@ -1177,9 +1180,11 @@ export default function ShipmentsPage() {
         throw error
       }
       setQualitySourceContext(null)
-      message.success('已生成客户出货验货草稿')
-      navigate(
-        relatedDocumentRoute(
+      showInspection({
+        message: '已生成客户出货验货草稿',
+        number: result.inspection_no,
+        label: '打开检验草稿',
+        to: relatedDocumentRoute(
           BUSINESS_ROUTE_PATHS.qualityInspections,
           { quality_inspection_id: result.id },
           {
@@ -1187,8 +1192,8 @@ export default function ShipmentsPage() {
             source: 'shipment',
             fields: ['inspection_no'],
           }
-        )
-      )
+        ),
+      })
     } catch (error) {
       if (isSourceBusinessActionResultUnknown(error)) {
         message.warning(
@@ -1459,6 +1464,7 @@ export default function ShipmentsPage() {
   return (
     <ReferenceRecordsProvider component={BusinessPageLayout} adminProfile={adminProfile} handlers={{ customers: mergeCustomers, sales_orders: mergeSalesOrders, products: mergeProducts, product_skus: mergeProductSKUs, inventory_lots: mergeInventoryLots }} inWorkspace className="erp-shipments-page">
       <PageHeaderCard compact helpKey="shipments" title={getBusinessDocumentTitle('shipment')} />
+      {inspectionNotice}
 
       <BusinessOperationPanel
         inWorkspace
@@ -1728,18 +1734,15 @@ export default function ShipmentsPage() {
             </BusinessActionTooltip>
           ) : null}
           {hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ) ? (
-            <BusinessActionTooltip disabled={!selectedRow || saving} disabledReason={selectedRow ? '当前操作完成后可查看审批' : '请先选择一张出货单'}>
-              <Button
-                icon={recordActionIcons.approve}
-                size="small"
-                data-business-action-key="shipment-approval"
-                data-business-action-role="related"
-                disabled={!selectedRow || saving}
-                onClick={() => navigate(shipmentApprovalPath(selectedRow))}
-              >
-                查看审批
-              </Button>
-            </BusinessActionTooltip>
+            <WorkflowSourceProgressButton
+              {...shipmentApprovalSource(selectedRow)}
+              profile={adminProfile}
+              disabled={!selectedRow || saving}
+              disabledReason={selectedRow ? '当前操作完成后可查看审批' : '请先选择一张出货单'}
+              actionKey="shipment-approval"
+            >
+              查看审批
+            </WorkflowSourceProgressButton>
           ) : null}
           {shipmentActionAvailability.ship.visible ? (
             <BusinessActionTooltip
@@ -1882,7 +1885,6 @@ export default function ShipmentsPage() {
       <ShipmentEditor
         taskFocused={Boolean(taskBusiness && !taskSource)}
         onSubmitApproval={taskBusiness && !taskBusiness.readOnly && !taskSource && isEditModal && shipmentActionAvailability.release.visible && !shipmentActionAvailability.release.disabled ? () => submitShipmentModal({ submitForApproval: true }) : null}
-        canReadApproval={hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ)}
         canCreate={canCreate}
         canUpdate={canUpdate}
         canImportSalesOrderSource={canImportSalesOrderSource}

@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Flex, Typography } from 'antd'
+import { ArrowLeftOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
@@ -8,13 +9,10 @@ import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { preferredDiagramDirection } from '@/common/components/diagram/mermaidViewport.mjs'
 import SearchInput from '@/common/components/SearchInput.jsx'
-import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
 import FilterChip from '@/common/components/navigation/FilterChip.jsx'
 import DevPageHeader from '../DevPageHeader.jsx'
-import {
-  WorkbenchSection,
-  WorkbenchToolbar,
-} from '../WorkbenchPattern.jsx'
+import { WorkbenchSection } from '../WorkbenchPattern.jsx'
+import { BusinessMapToolbar } from './BusinessMapViewSwitch.jsx'
 import {
   businessChainMapState,
   businessChainMapScope,
@@ -25,7 +23,6 @@ import {
   CHAIN_READING_LAYERS, DEFAULT_BUSINESS_CHAIN_LAYOUT, MIN_READABLE_BUSINESS_CHAIN_SCALE,
   businessChainHandoffView, businessChainReadingFit,
 } from '../../config/devBusinessChainReading.mjs'
-import { businessChainActionId } from '../../config/devBusinessChainDesign.mjs'
 import { useBusinessChainReading } from './useBusinessChainReading.mjs'
 import BusinessChainDesignExport from './BusinessChainDesignExport.jsx'
 import useBusinessChainDesignFullscreen from './useBusinessChainDesignFullscreen.mjs'
@@ -45,12 +42,13 @@ const initialFilters = () => ({ view: 'all', search: '', domain: '', type: '', r
 
 export default function BusinessChainDesigner({
   catalog, library, composition, entry, onEntryApplied, initialRange,
-  onOpenPurchaseReadback, returnToSource, renderReadingViewSwitch, nodeDirectory,
+  returnToSource, renderReadingViewSwitch, nodeDirectory,
 }) {
   const navigate = useNavigate()
   const [actionChain, setActionChain] = useState(null)
   const [actionKey, setActionKey] = useState(null)
   const [actionSearch, setActionSearch] = useState('')
+  const actionTrigger = useRef(null)
   const libraryId = useId()
   const { fullscreen, toggleFullscreen, workspaceRef, buttonRef } =
     useBusinessChainDesignFullscreen()
@@ -73,10 +71,6 @@ export default function BusinessChainDesigner({
   const [handoffsOpen, setHandoffsOpen] = useState(false)
   const [handoffKey, setHandoffKey] = useState(null)
   const handoff = handoffsOpen && library.overview.relations.find(({ key }) => key === handoffKey)
-  const selectHandoffChain = (chainKey) => {
-    setSelection({ chainKey })
-    setHandoffsOpen(false)
-  }
   const handoffsTrigger = useRef(null)
   const appliedEntry = useRef(null)
   const { mode: viewMode = 'mainline' } = draft.presentation || {}
@@ -159,6 +153,7 @@ export default function BusinessChainDesigner({
     actionChain,
     actionKey,
     actionSearch,
+    actionScroll: actionChain ? window.scrollY : 0,
     libraryVisible,
     overviewView,
     overviewNeighbors,
@@ -181,6 +176,15 @@ export default function BusinessChainDesigner({
       if (libraryList.current) libraryList.current.scrollTop = frame?.scrollTop ?? 0
     })
   }, [])
+  useLayoutEffect(() => {
+    if (!modeRestore?.actionChain) return undefined
+    // 定位后可能进入全屏。等画布退出全屏并释放滚动锁，再恢复动作行。
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top: modeRestore.actionScroll, behavior: 'instant' })
+      workspaceRef.current?.querySelector('.erp-chain-actions tr[aria-selected="true"]')?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [modeRestore, workspaceRef])
   useEffect(() => {
     if (!entry) {
       appliedEntry.current = null
@@ -198,6 +202,7 @@ export default function BusinessChainDesigner({
   const rememberMap = useDevReadingHistory(
     () => ({ ...captureContext(), draft, view: camera.getView() }),
     (frame) => {
+      if (frame.actionChain && fullscreen) toggleFullscreen()
       change(frame.draft)
       restoreContext(frame)
       if (frame.opener && (frame.draft.presentation?.mode === 'overview' || frame.opener.sectionKey)) {
@@ -253,6 +258,26 @@ export default function BusinessChainDesigner({
   const showingOverview = map.chainKey === 'all' && map.scope === 'whole' && viewMode === 'overview'
   const contractChain = catalog.businessChains.find(({ key }) => key === map.chainKey)
   const showActions = Boolean(contractChain && actionChain === map.chainKey && !fullscreen)
+  const openActions = () => {
+    const node = library.byId.get(selection?.nodeId)
+    const step = contractChain.steps.find((entry) => entry.key === selection?.actionKey) ||
+      contractChain.steps.find((entry) => node?.steps?.some(({ key }) => key === entry.key))
+    if (step) {
+      setActionKey(step.key)
+      setActionSearch('')
+    }
+    setActionChain(contractChain.key)
+  }
+  const returnToMap = () => {
+    setActionChain(null)
+    requestAnimationFrame(() => actionTrigger.current?.focus())
+  }
+  const handleActionKeyDown = (event) => {
+    if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+    event.preventDefault()
+    event.stopPropagation()
+    returnToMap()
+  }
   const overviewTools = showingOverview ? (
     <Flex className="erp-flow-explorer__graph-layers" role="group" aria-label="业务地图关系" wrap gap={4}>
       {[
@@ -317,13 +342,16 @@ export default function BusinessChainDesigner({
         <DiagramViewer
           renderer={BusinessChainDesignCanvas}
           diagramKind="editor"
-          notation="dependency"
+          notation={CHAIN_DISPLAY_OPTIONS[viewMode].notation}
           libraryVisible={showLibrary}
           setLayout={setLayout}
           resultTriggerId={resultTriggerId}
           fullscreen={fullscreen}
           toggleFullscreen={toggleFullscreen}
           fullscreenButtonRef={buttonRef}
+          actionReview={contractChain && !fullscreen && (
+            <ToolbarButton ref={actionTrigger} onClick={openActions}>动作核对</ToolbarButton>
+          )}
           exportAction={{
             label: '导出当前范围',
             opensDialog: true,
@@ -356,7 +384,6 @@ export default function BusinessChainDesigner({
           onNavigate={navigateReading}
           onBack={selection?.nodeId && selection.anchorId ? () => navigate(-1) : undefined}
           onNavigateChain={navigateChain}
-          onOpenPurchaseReadback={onOpenPurchaseReadback}
           layers={allLayers}
           layout={layout}
           direction={direction}
@@ -368,7 +395,7 @@ export default function BusinessChainDesigner({
         {resultsPanel}
       </SplitLayout>
       {contractChain && (
-        <div hidden={!showActions} className="erp-chain-actions-host">
+        <div hidden={!showActions} className="erp-chain-actions-host" onKeyDown={handleActionKeyDown}>
           {actionChain === map.chainKey && (
             <BusinessChainActions
               key={contractChain.key}
@@ -377,11 +404,6 @@ export default function BusinessChainDesigner({
               selected={actionKey}
               setSelected={setActionKey}
               search={actionSearch}
-              onLocate={(step) => {
-                const nodeId = businessChainActionId(step.key)
-                const next = applyDevFlowExplorerEntry(draft, library, { chainKey: contractChain.key, nodeId })
-                navigateReading(next, { nodeId: next.map.focusId, actionKey: step.key }, 'chain')
-              }}
             />
           )}
         </div>
@@ -389,18 +411,19 @@ export default function BusinessChainDesigner({
       {showingOverview ? (
         <AppPanel
           title="跨链关系精确清单"
-          extra={handoff && (
-            <WorkbenchToolbar>
-              <ToolbarButton onClick={() => selectHandoffChain(handoff.fromChainKey)}>查看来源链路</ToolbarButton>
-              <ToolbarButton onClick={() => selectHandoffChain(handoff.toChainKey)}>查看目标链路</ToolbarButton>
-            </WorkbenchToolbar>
-          )}
           open={handoffsOpen}
           width="min(880px, 100vw)"
           destroyOnHidden
           onClose={() => setHandoffsOpen(false)}
           afterOpenChange={(open) => { if (!open) handoffsTrigger.current?.focus({ preventScroll: true }) }}
         >
+          {handoff && (
+            <section aria-live="polite">
+              {[handoff.fromChainKey, handoff.toChainKey].map((key) => library.chainDefinitions.get(key)).map((c) => (
+                <p key={c.key}><strong>{c.label}</strong> · {c.summary}</p>
+              ))}
+            </section>
+          )}
           <div className="erp-dev-tool-table-wrap">
             <table className="erp-dev-tool-table" data-table-lines="appearance" aria-label="跨链关系精确清单">
               <thead><tr><th scope="col">来源链路</th><th scope="col">关系与条件</th><th scope="col">目标链路</th></tr></thead>
@@ -460,40 +483,21 @@ export default function BusinessChainDesigner({
         {returnToSource}
       </DevPageHeader>
       {!nodeDirectory && (
-        <WorkbenchToolbar
+        <BusinessMapToolbar
           surface
           className="erp-flow-explorer__toolbar"
           role="group"
           aria-label="链路探索工具"
         >
           {scopeField}
-          {contractChain && !fullscreen && (
-            <SlidingSegmented
-              aria-label="链路查看方式"
-              hierarchy="secondary"
-              options={[{ label: '流程图', value: 'map' }, { label: '动作清单', value: 'actions' }]}
-              value={showActions ? 'actions' : 'map'}
-              onChange={(value) => {
-                if (value === 'actions' && selection?.nodeId) {
-                  const node = library.byId.get(selection.nodeId)
-                  const step = contractChain.steps.find((entry) => entry.key === selection.actionKey) ||
-                    contractChain.steps.find((entry) => node?.steps?.some(({ key }) => key === entry.key))
-                  if (step) {
-                    setActionKey(step.key)
-                    setActionSearch('')
-                  }
-                }
-                setActionChain(value === 'actions' ? map.chainKey : null)
-              }}
-            />
-          )}
           {showActions ? (
-            <div className="erp-chain-design__search-tools">
-              <SearchInput key={contractChain.key} aria-label="搜索本链动作" placeholder="动作、岗位、条件或结果" value={actionSearch} onSearch={setActionSearch} allowClear />
+            <div className="erp-chain-design__search-tools" onKeyDown={handleActionKeyDown}>
+              <ToolbarButton icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={returnToMap}>返回流程图</ToolbarButton>
+              <SearchInput key={contractChain.key} aria-label="搜索本链动作" placeholder="动作、岗位、条件或结果" value={actionSearch} onSearch={setActionSearch} allowClear autoFocus />
             </div>
           ) : search}
           {overviewTools}
-        </WorkbenchToolbar>
+        </BusinessMapToolbar>
       )}
       {nodeDirectory || renderDiagram(resultsPanel)}
       {nodeDirectory ? null : (

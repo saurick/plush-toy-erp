@@ -73,6 +73,7 @@ export function buildResponsibilityGraph(view, roleLabel = getRoleDisplayName) {
     data: { 'duty-action': row.key, 'duty-role': role },
   })))
   const graph = buildBusinessFlowMermaid({
+    notation: 'association',
     mainLabel: '岗位职责',
     direction: 'LR',
     nodes: [...nodes, ...actions],

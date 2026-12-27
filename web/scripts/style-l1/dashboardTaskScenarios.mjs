@@ -2676,8 +2676,7 @@ payload: {},
           timeout: 10_000,
         })
         await mobileAssignmentDrawer.getByRole('tab', { name: /任务办理/ }).click()
-        await mobileAssignmentDrawer.getByRole('button', { name: '更多', exact: true }).click()
-        await page.getByRole('menuitem', { name: '转交任务', exact: true }).click()
+        await mobileAssignmentDrawer.getByRole('button', { name: '转交任务', exact: true }).click()
         const transfer = page.getByRole('dialog', { name: '转交任务', exact: true })
         await transfer
           .getByRole('combobox', { name: '转交去向' })

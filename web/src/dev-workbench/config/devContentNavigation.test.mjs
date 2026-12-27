@@ -33,10 +33,8 @@ const contextualTargets = new Map([
   ['components/DevTestingProcessMap.jsx', ['link.to']],
   ['components/DevTestingBusinessChains.jsx', ["chainStepAuditURL(chain, '', batch)"]],
   ['components/DevProductCoreDecisionDiff.jsx', ['value']],
-  ['components/DevPageHeader.jsx', ['action.route + action.search']],
   ['components/DevExecutionRecords.jsx', ['selected.to', /^`\$\{archive\}&section=directory`$/u]],
   ['components/flow-state/FlowRuleTables.jsx', ['chainRuleTestingURL(id)', /^`\$\{location\.pathname\}\$\{location\.search\}\$\{location\.hash\}`$/u]],
-  ['components/DevBusinessHandoffs.jsx', ['devFlowExplorerChainURL(key, node)', 'devFlowExplorerChainURL(chain.key)', /^`\?\$\{peer\}`$/u]],
   ['components/DevCheckOverview.jsx', ['item.to']],
   ['components/DevQualityCoverageMap.jsx', [
     'chainStepAuditURL(chain.key, step.key, audit.batch)',
@@ -50,19 +48,13 @@ const contextualTargets = new Map([
   ]],
   ['components/DevProjectRelationships.jsx', ['route']],
   ['components/DevRelationshipReading.jsx', ['source.route ?? buildDevDocsLocation(source)']],
-  ['components/DevSharedComponentGuide.jsx', [
-    'path',
-    /^`\$\{path\}&controlSection=usage`$/u,
-    /^`\$\{path\}&controlSection=usage&example=\$\{value\}`$/u,
-  ]],
+  ['components/DevSharedComponentGuide.jsx', ['path']],
   ['components/DevTestingOverview.jsx', ['to']],
   ['components/DevTestingStrategyGuide.jsx', ['buildDevDocsLocation({ path: DEV_TESTING_STRATEGY_SOURCE_PATH, headingId: anchor })']],
   ['components/DevUIDesignChapter.jsx', ['counterpart.to', 'sourceLocation(questionRule)', 'sourceLocation(chapter)']],
   ['components/DevUIDesignDocument.jsx', ['sourceLocation(rule, hash)', 'target.href']],
   ['components/DevProjectSkillsRules.jsx', ['to', 'flow', 'projectRuleSkillLocation(row, target.id)',
     /^`\$\{DEV_DATABASE_MIGRATION_ROUTE\}\?view=history&operation=\$\{record\.id\}`$/u]],
-  ['components/flow-state/BusinessMapVersions.jsx', ['configurationURL', 'DEV_VERSION_CENTER_ROUTE', 'DEV_PRODUCT_CORE_ROUTE']],
-  ['components/flow-state/PurchaseChainReceiptReadback.jsx', ['to']],
   ['components/DevUIInputExamples.jsx', ['/__dev/ui-design?page=controls&control=source-picker&controlSection=usage']],
   ['components/DevUIPageLayoutGuide.jsx', ['area.example', 'area.rule']],
   ['components/WorkbenchPattern.jsx', ['item.to']],
@@ -81,13 +73,6 @@ const contextualTargets = new Map([
     /^scoped\(`\$\{DEV_TESTING_ROUTE\}\?view=server&section=targets`\)$/u,
     'scoped(DEV_DRILL_RECOVERY_ROUTE)',
   ]],
-  ['components/DevReceiptConsistency.jsx', [
-    'receiptDecisionURL',
-    'receiptStateURL',
-    /^`\$\{DEV_INTEGRATION_ROUTE\}\?view=architecture&architecture=lineage&chain=purchase_to_inventory`$/u,
-    /^`\$\{DEV_TESTING_ROUTE\}\?view=coverage&coverage=rules&rule=purchase-inbound`$/u,
-    /^`\$\{DEV_QUALITY_GATES_ROUTE\}\?view=checks`$/u,
-  ]],
   ['components/flow-state/BusinessChainLegend.jsx', [
     /^`\$\{DEV_TASK_HANDLING_ROUTE\}\?view=flow`$/u,
     'decisionURL',
@@ -95,7 +80,6 @@ const contextualTargets = new Map([
     /^`\$\{DEV_INTEGRATION_ROUTE\}\?view=architecture&architecture=sequence&chain=purchase_to_inventory`$/u,
     /^`\$\{DEV_INTEGRATION_ROUTE\}\?view=architecture&architecture=entities&chain=purchase_to_inventory`$/u,
   ]],
-  ['components/flow-state/BusinessScenarioMap.jsx', ['fulfillmentTarget(stage, selected)']],
   ['components/flow-state/DecisionRulesView.jsx', ['link.to', 'receiptFlowURL', /^`\$\{guideURL\}&topic=dmn`$/u]],
   ['components/flow-state/ModelingGuide.jsx', ['current.destination']],
   ['components/flow-state/TaskFlowView.jsx', ['approvalDefinitionURL(definition, node)', 'stateRuleURL(flow.key)', 'receiptDecisionURL']],
@@ -106,48 +90,43 @@ const contextualTargets = new Map([
 // 允许删除入口；新增目的地、从对象定位退回通用页面或重复入口时重新核对交互。
 const readingTargets = new Map([
   // 证据限定到当前链路、批次、步骤、提交或目标环境。
-  ['components/DevChainScenarioMatrix.jsx', ['chainStepAuditURL', 'chainScenarioStepAuditLink']],
   ['components/DevDeploymentTopology.jsx', ['DEV_TESTING_ROUTE']],
   ['components/DevProductCoreRelations.jsx', ['devFlowExplorerChainURL']],
   ['components/DevProductCoreTrace.jsx', ['historyUrl']],
   ['components/DevTestingSourceCases.jsx', ['DEV_TESTING_ROUTE', 'to']],
-  ['components/flow-state/PurchaseFlowReceipt.jsx', ['chainStepAuditURL']],
   ['pages/delivery/version/buildVersionWorkspace.jsx', ['DEV_DRILL_RECOVERY_ROUTE', 'DEV_TESTING_ROUTE']],
   // 业务对象有明确的引用、验证或配置目标。场景主视图统一从页头进入。
   ['components/DevProductChangeImpact.jsx', ['to']],
-  ['components/flow-state/FinanceRelationshipsView.jsx', ['DEV_BUSINESS_RULES_ROUTE']],
-  ['components/flow-state/TaskFulfillmentGuide.jsx', ['devFlowExplorerChainURL']],
   ['pages/DevFlowStateObservatoryPage.jsx', ['DEV_BUSINESS_RULES_ROUTE']],
-  ['pages/DevPermissionRelationshipsPage.jsx', ['to']],
   ['pages/customer-config/CustomerConfigRelations.jsx', ['DEV_PERMISSION_RELATIONSHIPS_ROUTE']],
   // 目录、文档、图中选定对象及查阅组件内部的转发。
   ['components/DevReadingNavigation.jsx', ['href', 'to']],
-  ['components/DevIntegrationArchitecture.jsx', ['INTEGRATION_FULL_ARCHITECTURE']],
-  ['components/DevIntegrationDiagram.jsx', ['documentHref', 'methodHref', 'devFlowExplorerChainURL']],
-  ['components/DevIntegrationGuide.jsx', ['guideHome', 'guideDocument']],
+  ['components/DevProjectGraphView.jsx', ['to']],
+  ['components/DevIntegrationDiagram.jsx', ['documentHref', 'methodHref']],
   ['components/DevIntegrationOperationLinks.jsx', ['to']],
-  ['components/DevIntegrationSystemArchitecture.jsx', ['to', 'DEV_INTEGRATION_ROUTE', 'source.route', 'integrationSystemHref']],
   ['components/DevVisualizationDirectory.jsx', ['entry.links[0].to']],
-  ['components/DevVisualizationSpecification.jsx', ['href', 'entry.links[0].to', 'resolveVisualizationReference']],
-  ['pages/DevIntegrationPage.jsx', ['DEV_INTEGRATION_ROUTE']],
 ])
 
 // 页面内查询、书签和回退不跨任务。其余命令式导航只能由对应的路由、目录和办理入口发起。
 const transitions = new Map([
+  ['components/DevBusinessRulesPanel.jsx', ['target.route']],
+  ['components/DevPageNav.jsx', ['tab.route']],
   ['components/DevEvidenceNavigation.jsx', ['archive.route', 'destination.route + destination.search']],
   ['components/DevExecutionRecords.jsx', ['returnTo']],
-  ['components/DevIntegrationRelationships.jsx', ['href']],
   ['components/DevReadingNavigation.jsx', ['to', 'pathname', 'previous.pathname']],
   ['components/DevUIDesignDocument.jsx', ['to']],
   ['components/DevWorkspaceDocumentNav.jsx', ['readingPositions.current.get(key) || key']],
-  ['components/flow-state/BusinessMapViewSwitch.jsx', ['pathname']],
+  ['components/flow-state/BusinessMapViewSwitch.jsx', ['modelReadingTarget']],
+  ['pages/modeling/FlowTools.jsx', ['workspaceURL']],
+  ['pages/modeling/Composition.jsx', ['workspaceURL']],
+  ['pages/modeling/ModelExercises.jsx', ['workspaceURL']],
+  ['pages/modeling/ProcessReview.jsx', ['workspaceURL']],
   ['components/useDevDocumentReading.js', ['to', 'from.to', 'from.index - index']],
   ['components/useDevReadingHistory.js', ['pathname']],
   ['erp-preview/entry.jsx', ['next']],
   ['pages/DevCustomerConfigPage.jsx', ['REVIEW_TASK', 'task']],
   ['pages/DevDocsPage.jsx', ['buildDevDocsLocation', 'to']],
   ['pages/DevFlowStateObservatoryPage.jsx', ['viewRoute', 'previous.pathname', 'nextPathname', 'DEV_STATUS_FLOWS_ROUTE', 'devFlowExplorerLibraryURL']],
-  ['pages/DevIntegrationPage.jsx', ['href']],
   ['pages/DevQualityGatesPage.jsx', ['/__dev/testing?view=closeout']],
   ['pages/DevTestingPage.jsx', ['to', 'pathname', 'DEV_QUALITY_GATES_ROUTE']],
   ['pages/customer-config/CustomerConfigImpact.jsx', ['REVIEW_TASK', 'RELEASE_TASK']],
@@ -177,14 +156,21 @@ const rawTargets = new Map([
   ['components/DevRuntimeRecoveryBoundary.jsx', ['DEV_DATABASE_MIGRATION_RECOVERY_ROUTE']],
   ['components/DevVerificationEvidence.jsx', ['operation.gitlabRecord.evidenceUrl']],
   ['components/flow-state/BpmnLegend.jsx', ['https://www.iso.org/standard/62652.html']],
-  ['components/flow-state/ProductionMaterialReadback.jsx', ['path', 'erpExplorer', 'getLoginPath']],
-  ['components/flow-state/PurchaseChainReceiptReadback.jsx', ['erpReceipts', 'erpExplorer', 'getLoginPath', 'erpLink']],
   ['pages/DevFlowStateObservatoryPage.jsx', ['erpURL']],
   ['pages/customer-config/CustomerChainReview.jsx', ['erpConfigurationPath']],
 ])
 
-const readingComponents = new Set(['DevReadingLink', 'ArchitectureReadingLink', 'DevRouteAction'])
-const replacedShortcuts = /^(?:查看标准节点与连线|查看完整链路图|节点与连线|带入组合|查看履约工序|查看整体质量门禁|查看网络架构与故障推演|查看验证结果|采购表关系|逐链验收矩阵)$/u
+const readingComponents = new Set(['DevReadingLink', 'DevRouteAction'])
+const replacedShortcuts = /^(?:核对同一张收货单|核对生产单与工序|核对齐套与采购入库|查看标准节点与连线|查看完整链路图|节点与连线|带入组合|查看履约工序|查看整体质量门禁|查看网络架构与故障推演|查看验证结果|采购表关系|逐链验收矩阵)$/u
+
+// 跨组件回调无法在单一 JSX 节点上解析。只约束已经确认有同级页签的工作区。
+const peerShortcuts = new Map([
+  ['pages/customer-config/ReleasePanel.jsx', /^回查配置与差异$/u],
+  ['components/flow-state/TaskHandlingMatrix.jsx', /^(?:通用办理规则|筛选全部办理合同(?:（[^）]*）)?|返回任务清单|查看任务流)$/u],
+  ['components/flow-state/TaskHandlingFilters.jsx', /^通用办理规则$/u],
+  ['components/DevUIStateExamples.jsx', /^(?:返回任务信息|前往办理|查看结果回执)$/u],
+  ['pages/DevFlowNodeDirectory.jsx', /^返回建模目录$/u],
+])
 
 const navigationCallbacks = /\b(?:onOpenView|onOpenTopics|onExploreChain|onExploreStage|onExploreNode|onOpenRecords|openRoleSettings|openChain|openDutyChain|onOpenRole|onOpenChain)\b/u
 const permissionCallbacks = /\b(?:openRoleSettings|openChain|openDutyChain|onOpenRole|onOpenChain)\b/u
@@ -332,7 +318,9 @@ function navigationViolations(files) {
         reject(node, `核对查阅入口的用途与目标 ${component} ${destinationSource}`)
       }
       const label = node.parent.children?.map((child) => child.type === 'JSXText' ? child.value.trim() : '').join('')
-      if ((destination || attributes.some((attr) => attr.name.name === 'onClick')) && replacedShortcuts.test(label)) {
+      const isTab = attributes.some((attr) => attr.name?.name === 'role' && attr.value?.value === 'tab')
+      const repeated = replacedShortcuts.test(label) || peerShortcuts.get(relative)?.test(label)
+      if (!isTab && repeated && (destination || attributes.some((attr) => attr.name?.name === 'onClick'))) {
         reject(node, `使用当前对象与原有页签，勿重复提供「${label}」`)
       }
       if (['a', 'Button', 'ToolbarButton'].includes(component) && destination && !target.startsWith('#') &&
@@ -380,8 +368,27 @@ test('封装链接、别名和直接改写地址都要检查，保留本地展�
     "globalThis.open('/__dev/testing')",
     "window.location.href = '/__dev/testing'",
     '<ToolbarButton onClick={show}>查看完整链路图</ToolbarButton>',
+    '<ToolbarButton onClick={lookup}>核对同一张收货单</ToolbarButton>',
   ]) assert.ok(inspect(source).length > 0, source)
   assert.deepEqual(inspect("const open = () => true; open(); navigate({ search: '?tab=flow' })"), [])
+  assert.deepEqual(inspect('<Button onClick={close}>返回任务清单</Button>'), [])
+  assert.deepEqual(inspect('<Button onClick={closeEditor}>返回列表</Button>'), [])
+})
+
+test('已提供同级页签的内容区不再放置互相切换的按钮，保留编辑和真实详情的返回', () => {
+  const tasks = 'components/flow-state/TaskHandlingMatrix.jsx'
+  for (const [relative, source] of [
+    ['pages/customer-config/ReleasePanel.jsx', '<ToolbarButton onClick={review}>回查配置与差异</ToolbarButton>'],
+    [tasks, '<ToolbarButton onClick={show}>通用办理规则</ToolbarButton>'],
+    [tasks, '<ToolbarButton onClick={browse}>筛选全部办理合同（{rows.length} 项）</ToolbarButton>'],
+    [tasks, '<ToolbarButton onClick={show}>查看任务流</ToolbarButton>'],
+    ['components/DevUIStateExamples.jsx', '<Button onClick={open}>返回任务信息</Button>'],
+    ['pages/DevFlowNodeDirectory.jsx', '<Button onClick={clear}>返回建模目录</Button>'],
+  ]) assert.ok(navigationViolations([{ relative, source }]).length > 0, source)
+  assert.deepEqual(navigationViolations([
+    { relative: tasks, source: '<button role="tab" onClick={show}>通用办理规则</button>' },
+    { relative: 'pages/Other.jsx', source: '<Button onClick={close}>返回任务清单</Button>' },
+  ]), [])
 })
 
 test('整页在主区打开，只有正文和可独立展示的单条回执进入查阅区', () => {

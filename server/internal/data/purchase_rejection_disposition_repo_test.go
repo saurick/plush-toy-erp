@@ -119,6 +119,9 @@ func testPurchaseRejectionDispositionAccumulatesAndCreatesReplacementReceipt(t *
 		t.Fatal(err)
 	}
 	inspection := receipt.QualityInspections[0]
+	iqcTask := assertFulfillmentTask(t, ctx, client, "receipt_quality", inspection.ID, "ready", biz.QualityRoleKey)
+	workflow := NewWorkflowRepo(data, log.NewStdLogger(io.Discard))
+	assertInspectionOrderLink(t, workflow, iqcTask.ID, "purchase", orderItem.PurchaseOrderID)
 	rejected, err := uc.RejectQualityInspection(ctx, approximateQualityInspectionDecision(inspection.ID, biz.QualityInspectionResultReject))
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +141,6 @@ func testPurchaseRejectionDispositionAccumulatesAndCreatesReplacementReceipt(t *
 		t.Fatal(err)
 	}
 	countTask := assertFulfillmentTask(t, ctx, client, "receipt_replacement", second.ID, "ready", biz.WarehouseRoleKey)
-	workflow := NewWorkflowRepo(data, log.NewStdLogger(io.Discard))
 	allRoles := &biz.WorkflowTaskVisibilityScope{StandaloneAllowAllOwnerRoles: true}
 	assertProjection := func(state string, scope *biz.WorkflowTaskVisibilityScope, taskIDs ...int) {
 		t.Helper()

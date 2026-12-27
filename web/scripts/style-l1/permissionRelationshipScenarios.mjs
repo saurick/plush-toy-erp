@@ -1,6 +1,7 @@
 import path from 'node:path'
 import fs from 'node:fs/promises'
 import { expect } from 'playwright/test'
+import { PermissionCode, PermissionLabel } from '../../src/common/consts/permissions.generated.mjs'
 import { DEV_PERMISSION_RELATIONSHIPS_API } from '../../src/dev-workbench/config/devPermissionRelationshipApi.mjs'
 import { TASK_HANDLING_ROWS } from '../../src/dev-workbench/config/devTaskHandling.mjs'
 import { getMobileRolePermissionKey } from '../../src/erp/utils/mobileRolePermissions.mjs'
@@ -84,6 +85,37 @@ export function permissionRelationshipFixture({ preview = false } = {}) {
       ])
     ),
   }
+}
+
+// 同一岗位的两个功能共同影响四页，最后一页仍受限。模拟快照和实页使用同一建图入口。
+export function financeSalesOrderSnapshot() {
+  const snapshot = permissionRelationshipFixture()
+  const keys = [PermissionCode.SALES_ORDER_READ, PermissionCode.SALES_ORDER_ITEM_READ]
+  const pages = [
+    ['sales-orders', '销售订单', '/erp/sales/project-orders/sales-orders'],
+    ['global-dashboard', '工作概览', '/erp/dashboard'],
+    ['shipments', '出货单', '/erp/warehouse/shipments'],
+    ['business-dashboard', '进度看板', '/erp/business-dashboard'],
+  ].map(([key, name, path]) => ({ key, name, path }))
+  const role = { ...roles[1], permissions: keys, data_scopes: [{ resource_type: 'warehouse', mode: 'ALL' }] }
+  snapshot.roles = [role]
+  snapshot.accounts = ['财务兼采购', '财务'].map((name, index) => ({
+    id: index + 1, display_name: name, username: `finance-${index + 1}`, roles: [role], account_status: 'active',
+  }))
+  snapshot.permissions = keys.map((permission_key) => ({
+    permission_key, name: PermissionLabel[permission_key], module: 'sales_order', module_name: '销售订单', usage: { pages },
+  }))
+  snapshot.access_by_role_key = {
+    finance: {
+      ...snapshot.access_by_role_key.finance,
+      permissions: keys.map((permission_key) => ({ permission_key, effective: true, rbac_granted: true })),
+      pages: pages.map(({ key, name, path }) => ({ key, label: name, path, rbac_granted: true, effective: key !== 'business-dashboard' })),
+    },
+  }
+  snapshot.approval_settings = { items: [{
+    label: '出货财务放行', enabled: true, configured: true, effective_role_keys: ['finance'], blocked_reasons: [],
+  }] }
+  return snapshot
 }
 
 export async function installPermissionRelationshipMock(page) {
@@ -723,13 +755,19 @@ export function createPermissionRelationshipScenarios({
         await graph
           .getByText('业务未授予“调试工具”模块权限', { exact: true })
           .waitFor()
+        await expect(page.getByLabel('权限关系图例')).toHaveCount(0)
         assert.equal(await graph.locator('.erp-markdown-mermaid__canvas > svg').count(), 0)
         await graph.getByRole('button', { name: '查看权限总览', exact: true }).click()
         await verifyPermissionModuleShortcuts(page)
-        const tabs = page.locator('.erp-permission-relationship__tabs > .ant-tabs-nav')
+        const tabs = page.getByRole('tablist', { name: '有效权限内容', exact: true })
+        await expect(tabs).toHaveClass(/erp-navigation-tabs--boxed/u)
         const originalTabs = await tabs.elementHandle()
         const tabBox = await tabs.boundingBox()
         await selectGraphModule(page, '销售管理')
+        const legend = graph.getByRole('complementary', { name: '画布图例' })
+        await expect(legend.getByLabel('权限关系图例')).toBeVisible()
+        await expect(legend.locator('[data-node-type-icon="task"]')).toHaveCount(0)
+        await expect(legend.locator('[data-node-type-icon="permission"]')).toBeVisible()
         await expect(graph).toContainText('查看销售订单')
         await selectGraphModule(page, '仓储')
         await graph.getByText(/功能：查看库存/u).waitFor()

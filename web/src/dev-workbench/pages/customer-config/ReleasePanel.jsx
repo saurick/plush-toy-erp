@@ -1,16 +1,17 @@
+import { createPortal } from 'react-dom'
 import { Alert, Button } from 'antd'
-import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { DevPageRefresh } from '../../components/DevPageHeader.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
 import DevStaticGuidance from '../../components/DevStaticGuidance.jsx'
-import { WorkbenchNotice, WorkbenchSection, WorkbenchSectionHeading, WorkbenchSurface } from '../../components/WorkbenchPattern.jsx'
+import { WorkbenchNotice, WorkbenchSection, WorkbenchSectionHeading } from '../../components/WorkbenchPattern.jsx'
 import { CustomerConfigPath } from './CustomerConfigPath.jsx'
 import { ReleaseApplySummary } from './ReleaseApplySummary.jsx'
 import { FormalGateItem } from './presentation.jsx'
 import { DEV_DELIVERY_TARGETS } from '../../config/devDelivery.mjs'
 
 export function ReleasePanel({
+  controlsHost,
   importSummary,
   releaseState,
   releaseBatchesState,
@@ -19,7 +20,6 @@ export function ReleasePanel({
   onDeploymentTargetChange,
   onReleaseBatchChange,
   onRetryRead,
-  onReviewConfig,
 }) {
   const batches = releaseBatchesState.batches || []
   const checkStatus = {
@@ -61,31 +61,33 @@ export function ReleasePanel({
         loading={releaseBatchesState.status === 'loading' || releaseState.status === 'loading'}
         onClick={onRetryRead}
       />
-      <WorkbenchSurface kind="operations">
-        <WorkbenchSectionHeading title="发布交接清单" tools={<ToolbarButton onClick={onReviewConfig}>回查配置与差异</ToolbarButton>} />
-        {batches.length > 0 ? (
-          <div className="erp-dev-customer-release-input">
-            <label htmlFor="customer-config-release-batch">发布证据批次</label>
-            <Select
-              id="customer-config-release-batch"
-              aria-label="选择发布证据批次"
-              value={releaseBatch || undefined}
-              placeholder="选择已登记批次"
-              loading={releaseBatchesState.status === 'loading'}
-              options={batches.map((value) => ({ value, label: value }))}
-              onChange={onReleaseBatchChange}
-            />
-            <Select
-              aria-label="选择发布目标"
-              label="发布目标"
-              value={deploymentTarget || null}
-              placeholder="选择已登记目标"
-              options={DEV_DELIVERY_TARGETS.map(({ key, shortLabel }) => ({ value: key, label: shortLabel }))}
-              onChange={(target) => onDeploymentTargetChange(target || '')}
-            />
-          </div>
-        ) : null}
-      </WorkbenchSurface>
+      {controlsHost && createPortal(
+        <>
+          <WorkbenchSectionHeading title="发布交接清单" />
+          {batches.length > 0 ? (
+            <div className="erp-dev-customer-release-input">
+              <label htmlFor="customer-config-release-batch">发布证据批次</label>
+              <Select
+                id="customer-config-release-batch"
+                aria-label="选择发布证据批次"
+                value={releaseBatch || undefined}
+                placeholder="选择已登记批次"
+                loading={releaseBatchesState.status === 'loading'}
+                options={batches.map((value) => ({ value, label: value }))}
+                onChange={onReleaseBatchChange}
+              />
+              <Select
+                aria-label="选择发布目标"
+                label="发布目标"
+                value={deploymentTarget || null}
+                placeholder="选择已登记目标"
+                options={DEV_DELIVERY_TARGETS.map(({ key, shortLabel }) => ({ value: key, label: shortLabel }))}
+                onChange={(target) => onDeploymentTargetChange(target || '')}
+              />
+            </div>
+          ) : null}
+        </>, controlsHost
+      )}
       <WorkbenchSection aria-label="发布交接清单">
         {releaseBatchesState.status === 'loading' ? <p role="status">正在读取发布证据批次</p> : null}
         {releaseBatchesState.status === 'error' ? (

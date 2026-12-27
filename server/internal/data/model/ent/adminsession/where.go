@@ -69,6 +69,11 @@ func AuthVersion(v int64) predicate.AdminSession {
 	return predicate.AdminSession(sql.FieldEQ(FieldAuthVersion, v))
 }
 
+// ClientLabel applies equality check predicate on the "client_label" field. It's identical to ClientLabelEQ.
+func ClientLabel(v string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldEQ(FieldClientLabel, v))
+}
+
 // IssuedAt applies equality check predicate on the "issued_at" field. It's identical to IssuedAtEQ.
 func IssuedAt(v time.Time) predicate.AdminSession {
 	return predicate.AdminSession(sql.FieldEQ(FieldIssuedAt, v))
@@ -242,6 +247,81 @@ func AuthVersionLT(v int64) predicate.AdminSession {
 // AuthVersionLTE applies the LTE predicate on the "auth_version" field.
 func AuthVersionLTE(v int64) predicate.AdminSession {
 	return predicate.AdminSession(sql.FieldLTE(FieldAuthVersion, v))
+}
+
+// ClientLabelEQ applies the EQ predicate on the "client_label" field.
+func ClientLabelEQ(v string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldEQ(FieldClientLabel, v))
+}
+
+// ClientLabelNEQ applies the NEQ predicate on the "client_label" field.
+func ClientLabelNEQ(v string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldNEQ(FieldClientLabel, v))
+}
+
+// ClientLabelIn applies the In predicate on the "client_label" field.
+func ClientLabelIn(vs ...string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldIn(FieldClientLabel, vs...))
+}
+
+// ClientLabelNotIn applies the NotIn predicate on the "client_label" field.
+func ClientLabelNotIn(vs ...string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldNotIn(FieldClientLabel, vs...))
+}
+
+// ClientLabelGT applies the GT predicate on the "client_label" field.
+func ClientLabelGT(v string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldGT(FieldClientLabel, v))
+}
+
+// ClientLabelGTE applies the GTE predicate on the "client_label" field.
+func ClientLabelGTE(v string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldGTE(FieldClientLabel, v))
+}
+
+// ClientLabelLT applies the LT predicate on the "client_label" field.
+func ClientLabelLT(v string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldLT(FieldClientLabel, v))
+}
+
+// ClientLabelLTE applies the LTE predicate on the "client_label" field.
+func ClientLabelLTE(v string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldLTE(FieldClientLabel, v))
+}
+
+// ClientLabelContains applies the Contains predicate on the "client_label" field.
+func ClientLabelContains(v string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldContains(FieldClientLabel, v))
+}
+
+// ClientLabelHasPrefix applies the HasPrefix predicate on the "client_label" field.
+func ClientLabelHasPrefix(v string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldHasPrefix(FieldClientLabel, v))
+}
+
+// ClientLabelHasSuffix applies the HasSuffix predicate on the "client_label" field.
+func ClientLabelHasSuffix(v string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldHasSuffix(FieldClientLabel, v))
+}
+
+// ClientLabelIsNil applies the IsNil predicate on the "client_label" field.
+func ClientLabelIsNil() predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldIsNull(FieldClientLabel))
+}
+
+// ClientLabelNotNil applies the NotNil predicate on the "client_label" field.
+func ClientLabelNotNil() predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldNotNull(FieldClientLabel))
+}
+
+// ClientLabelEqualFold applies the EqualFold predicate on the "client_label" field.
+func ClientLabelEqualFold(v string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldEqualFold(FieldClientLabel, v))
+}
+
+// ClientLabelContainsFold applies the ContainsFold predicate on the "client_label" field.
+func ClientLabelContainsFold(v string) predicate.AdminSession {
+	return predicate.AdminSession(sql.FieldContainsFold(FieldClientLabel, v))
 }
 
 // IssuedAtEQ applies the EQ predicate on the "issued_at" field.

@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,34 +13,11 @@ const EXCLUDED_DIRECTORIES = new Set([
   "output",
   "vendor",
 ]);
-const EXCLUDED_RELATIVE_DIRECTORIES = new Set(["web/build", "web/coverage"]);
-const TEST_FILE_PATTERN = /(?:\.test\.(?:[cm]?js|jsx|ts|tsx)|_test\.go)$/u;
-const JAVASCRIPT_SOURCE_FILE_PATTERN = /\.(?:[cm]?js|jsx|ts|tsx)$/u;
-const SOURCE_EXECUTION_RULES = Object.freeze([
-  Object.freeze({
-    key: "vm.runInContext",
-    pattern: /\bvm\.runInContext\s*\(/gu,
-  }),
-  Object.freeze({
-    key: "vm.runInNewContext",
-    pattern: /\bvm\.runInNewContext\s*\(/gu,
-  }),
-  Object.freeze({
-    key: "vm.runInThisContext",
-    pattern: /\bvm\.runInThisContext\s*\(/gu,
-  }),
-  Object.freeze({ key: "new vm.Script", pattern: /\bnew\s+vm\.Script\s*\(/gu }),
-  Object.freeze({ key: "new Function", pattern: /\bnew\s+Function\s*\(/gu }),
-  Object.freeze({
-    key: "SourceTextModule",
-    pattern: /\bSourceTextModule\s*\(/gu,
-  }),
-  Object.freeze({
-    key: "javascript-data-url",
-    pattern: /data:text\/javascript/giu,
-  }),
-]);
-const FILE_READING_PATTERN = /\b(?:readFileSync|readFile)\s*\(/u;
+const EXCLUDED_RELATIVE_DIRECTORIES = new Set(["web/build", "web/build-workbench", "web/coverage"]);
+const TEST_FILE_PATTERN = /(?:\.test\.(?:[cm]?js|jsx|[cm]?ts|tsx)|_test\.go)$/u;
+const JAVASCRIPT_SOURCE_FILE_PATTERN = /\.(?:[cm]?js|jsx|[cm]?ts|tsx)$/u;
+const READ_CANDIDATE = /\b(?:readFileSync|readFile|readContractSource)\b/u;
+const SOURCE_PATH = /\.(?:[cm]?[jt]sx?|css|less|scss|sass)(?:[?#].*)?$/iu;
 
 export const LARGE_TEST_REPORT_LINE_THRESHOLD = 800;
 
@@ -47,53 +25,24 @@ export const LARGE_TEST_REPORT_LINE_THRESHOLD = 800;
 // current maximum count, so an allowed file cannot silently add another
 // source-execution call. Any reduction must update the ledger in the same change.
 export const LEGACY_SOURCE_EXECUTION_FILES = Object.freeze({
-  "scripts/qa/customer-config-boundaries.mjs": Object.freeze({
-    reason:
-      "customer config validation evaluates a generated config module in an isolated sandbox",
-    exitCondition:
-      "replace generated module evaluation with a data-only parser or direct validator contract",
+  "scripts/qa/lib/customer-config-example.mjs": Object.freeze({
+    reason: "verify the deployed customer script against an isolated window",
+    exitCondition: "read the overlay as data when the browser contract becomes data-only",
     maxOccurrences: Object.freeze({ "vm.runInNewContext": 1 }),
   }),
-  "web/scripts/test/reactRuntime.mjs": Object.freeze({
-    reason:
-      "the shared React hook harness imports generated runtime modules through an isolated data URL",
-    exitCondition:
-      "replace the generated runtime module with a direct injectable React test adapter",
-    maxOccurrences: Object.freeze({ "javascript-data-url": 1 }),
-  }),
-  "web/src/erp/api/businessProgressApi.test.mjs": Object.freeze({
-    reason:
-      "the API contract uses an isolated source harness pending a direct transport seam",
-    exitCondition:
-      "bind the API to an injectable transport and import the production module directly",
-    maxOccurrences: Object.freeze({ "javascript-data-url": 1 }),
-  }),
-  "web/src/erp/components/orderWorkflowActionGuards.test.mjs": Object.freeze({
-    reason:
-      "the JSX-adjacent guard is evaluated without a component test runner",
-    exitCondition:
-      "move the guard to a directly importable module or cover it through the component runner",
+  "web/scripts/openDevBrowser.test.mjs": Object.freeze({
+    reason: "exercise the generated browser lookup script without opening a browser",
+    exitCondition: "replace the generated lookup script with a directly testable module",
     maxOccurrences: Object.freeze({ "vm.runInNewContext": 1 }),
   }),
-  "web/src/erp/hooks/useWorkflowTaskActionAccess.test.mjs": Object.freeze({
-    reason: "the hook policy is evaluated with a minimal React sandbox",
-    exitCondition: "exercise the hook through a direct injectable hook adapter",
+  "web/vite.shared.test.mjs": Object.freeze({
+    reason: "verify the socket address derived by the served Vite client",
+    exitCondition: "observe the HMR connection directly in the browser regression",
     maxOccurrences: Object.freeze({ "vm.runInNewContext": 1 }),
   }),
-  "web/src/erp/hooks/useWorkflowTaskAssignmentAccess.test.mjs": Object.freeze({
-    reason: "the hook policy is evaluated with a minimal React sandbox",
-    exitCondition: "exercise the hook through a direct injectable hook adapter",
-    maxOccurrences: Object.freeze({ "vm.runInNewContext": 1 }),
-  }),
-  "web/src/erp/mobile/hooks/useMobileNavigationCounts.test.mjs": Object.freeze({
-    reason: "the mobile hook contract uses a minimal React sandbox",
-    exitCondition: "exercise the hook through a direct injectable hook adapter",
-    maxOccurrences: Object.freeze({ "vm.runInContext": 1 }),
-  }),
-  "web/src/erp/mobile/hooks/useMobileRoleTaskActions.test.mjs": Object.freeze({
-    reason: "the mobile orchestration hook uses a focused module sandbox",
-    exitCondition:
-      "extract the orchestration seam into directly importable policy and adapter modules",
+  "web/src/erp/utils/printEditableCaret.test.mjs": Object.freeze({
+    reason: "exercise the self-contained inline print runtime outside its module",
+    exitCondition: "verify the embedded caret script in the printed document",
     maxOccurrences: Object.freeze({ "vm.runInNewContext": 1 }),
   }),
 });
@@ -131,13 +80,177 @@ function countLines(source) {
   return source.endsWith("\n") ? lines - 1 : lines;
 }
 
-export function sourceExecutionUsage(source) {
-  return Object.fromEntries(
-    SOURCE_EXECUTION_RULES.flatMap(({ key, pattern }) => {
-      const count = [...source.matchAll(pattern)].length;
-      return count > 0 ? [[key, count]] : [];
-    }),
-  );
+const requireFromWeb = createRequire(new URL("../../web/package.json", import.meta.url));
+const CANDIDATE = /\b(?:vm|runInContext|runInNewContext|runInThisContext|compileFunction|SourceTextModule|Function|eval)\b/u;
+const DATA_URL = /^data:(?:text|application)\/(?:java|ecma)script(?:[;,]|$)/iu;
+const VM_METHODS = new Map([
+  ["runInContext", "vm.runInContext"],
+  ["runInNewContext", "vm.runInNewContext"],
+  ["runInThisContext", "vm.runInThisContext"],
+  ["compileFunction", "vm.compileFunction"],
+  ["Script", "new vm.Script"],
+  ["SourceTextModule", "SourceTextModule"],
+]);
+
+const EXECUTION_KEYS = new Set(["Function", "eval", ...VM_METHODS.values()]);
+
+function stringPrefix(node) {
+  if (node?.type === "StringLiteral") return node.value;
+  if (node?.type === "TemplateLiteral") return node.quasis[0].value.cooked || "";
+  if (node?.type === "BinaryExpression" && node.operator === "+") {
+    const left = stringPrefix(node.left);
+    return left ? left + stringPrefix(node.right) : "";
+  }
+  return "";
+}
+
+function memberName(node) {
+  return node.computed ? stringPrefix(node.property) : node.property.name;
+}
+
+function moduleName(name) {
+  if (/^(?:node:)?fs(?:\/promises)?$/u.test(name)) return "fs";
+  if (/^(?:node:)?(?:url|path)$/u.test(name)) return "path";
+  if (/(?:^|\/)publicContractSource\.mjs$/u.test(name)) return "contract";
+  if (name === "vm" || name === "node:vm") return "vm";
+  if (name === "module" || name === "node:module") return "module";
+  return null;
+}
+
+function memberBinding(object, name) {
+  if (object === "fs" && name === "promises") return "fs";
+  if (object === "fs" && ["readFile", "readFileSync"].includes(name)) return "read-file";
+  if (object === "contract" && name === "readContractSource") return "read-contract";
+  if (object === "path" && ["join", "resolve"].includes(name)) return "join-path";
+  if (object === "path" && ["URL", "fileURLToPath", "pathToFileURL"].includes(name)) return "url-path";
+  if (object === "vm") return VM_METHODS.get(name);
+  if (object === "module" && name === "register") return "register";
+  if (object === "global" && ["eval", "Function"].includes(name)) return name;
+  return null;
+}
+
+// Identify execution at call sites. Imports, examples in strings, and comments
+// alone are not calls. The prefilter avoids parsing unrelated source files.
+function inspectSource(source, file, inspectReads) {
+  const counts = {};
+  const reads = [];
+  if (!CANDIDATE.test(source) && !/data:/iu.test(source) &&
+      !(inspectReads && READ_CANDIDATE.test(source))) return { counts, reads };
+  const { parse } = requireFromWeb("@babel/parser");
+  const tree = parse(source, {
+    sourceType: "unambiguous",
+    sourceFilename: file,
+    createImportExpressions: true,
+    plugins: [
+      ...(/\.[cm]?ts$/u.test(file) ? [] : ["jsx"]),
+      "typescript",
+      "importAttributes",
+    ],
+  });
+  const record = (key) => {
+    if (key) counts[key] = (counts[key] || 0) + 1;
+  };
+  function resolve(node, bindings) {
+    if (!node) return null;
+    if (node.type === "Identifier") return bindings.get(node.name);
+    if (node.type === "AwaitExpression") return resolve(node.argument, bindings);
+    if (node.type === "SequenceExpression") return resolve(node.expressions.at(-1), bindings);
+    if (["TSAsExpression", "TSTypeAssertion", "TSNonNullExpression", "TSSatisfiesExpression"].includes(node.type)) {
+      return resolve(node.expression, bindings);
+    }
+    if (node.type === "CallExpression" && node.callee.name === "require") {
+      return moduleName(stringPrefix(node.arguments[0]));
+    }
+    if (node.type === "ImportExpression") return moduleName(stringPrefix(node.source));
+    if (node.type === "MemberExpression" || node.type === "OptionalMemberExpression") {
+      return memberBinding(resolve(node.object, bindings), memberName(node));
+    }
+    if (node.type === "NewExpression" || node.type === "CallExpression") {
+      const callee = resolve(node.callee, bindings);
+      if (callee === "url-path") return resolve(node.arguments[0], bindings);
+      if (callee === "join-path") return resolve(node.arguments.at(-1), bindings);
+    }
+    if (DATA_URL.test(stringPrefix(node))) return "javascript-data-url";
+    if (inspectReads) {
+      const tail = node.type === "TemplateLiteral" ? node.quasis.at(-1).value.cooked : stringPrefix(node);
+      if (SOURCE_PATH.test(tail)) return "source-path";
+      if (node.type === "BinaryExpression" && node.operator === "+") return resolve(node.right, bindings);
+    }
+    return null;
+  }
+  function bind(pattern, value, bindings) {
+    if (pattern.type === "AssignmentPattern") return bind(pattern.left, value, bindings);
+    if (pattern.type === "Identifier") bindings.set(pattern.name, value);
+    if (pattern.type === "ObjectPattern") {
+      for (const property of pattern.properties) {
+        if (property.type !== "ObjectProperty") continue;
+        const name = property.key.name ?? property.key.value;
+        bind(property.value, memberBinding(value, name), bindings);
+      }
+    }
+  }
+  function visit(node, scope) {
+    if (!node?.type) return;
+    let bindings = scope;
+    if (node.type === "BlockStatement" || node.params) {
+      bindings = new Map(scope);
+      for (const param of node.params || []) bind(param, null, bindings);
+    }
+    if (node.type === "Program" || node.type === "BlockStatement") {
+      // Imports and function declarations bind throughout the enclosing scope.
+      for (const item of node.body) {
+        if (item.type === "FunctionDeclaration" && item.id) bindings.set(item.id.name, null);
+        if (item.type !== "ImportDeclaration") continue;
+        const origin = moduleName(item.source.value);
+        for (const spec of item.specifiers) {
+          const name = spec.imported?.name ?? spec.imported?.value;
+          const binding = name && name !== "default" ? memberBinding(origin, name) : origin;
+          bindings.set(spec.local.name, binding);
+        }
+      }
+    }
+    if (node.type === "VariableDeclarator") bind(node.id, resolve(node.init, bindings), bindings);
+    if (["NewExpression", "CallExpression", "OptionalCallExpression"].includes(node.type)) {
+      const key = resolve(node.callee, bindings);
+      if (key === "register") {
+        if (resolve(node.arguments[0], bindings) === "javascript-data-url") record("javascript-data-url");
+      } else if (inspectReads && (key === "read-file" || key === "read-contract")) {
+        reads.push({
+          line: node.loc.start.line,
+          source: key === "read-contract" || resolve(node.arguments[0], bindings) === "source-path",
+        });
+      } else if (EXECUTION_KEYS.has(key)) {
+        record(key === "Function" ? "new Function" : key);
+      }
+    }
+    if (["ImportExpression", "ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"].includes(node.type) &&
+        resolve(node.source, bindings) === "javascript-data-url") {
+      record("javascript-data-url");
+    }
+    for (const child of Object.values(node)) {
+      if (Array.isArray(child)) {
+        for (const item of child) visit(item, bindings);
+      } else if (child?.type) visit(child, bindings);
+    }
+    // 赋值右侧仍使用旧绑定。后续调用才使用新绑定，普通覆盖也能解除别名。
+    if (node.type === "AssignmentExpression" && node.operator === "=") {
+      bind(node.left, resolve(node.right, bindings), bindings);
+    }
+  }
+  const globals = new Map([
+    ["vm", "vm"], ["globalThis", "global"], ["Function", "Function"], ["eval", "eval"],
+    ["URL", "url-path"], ["readFile", "read-file"], ["readFileSync", "read-file"],
+    ["readContractSource", "read-contract"],
+  ]);
+  for (const [name, key] of VM_METHODS) {
+    if (name !== "Script") globals.set(name, key);
+  }
+  visit(tree.program, globals);
+  return { counts, reads };
+}
+
+export function sourceExecutionUsage(source, file = "snippet.mjs") {
+  return inspectSource(source, file, false).counts;
 }
 
 export function usesSourceExecutionHarness(source) {
@@ -145,37 +258,44 @@ export function usesSourceExecutionHarness(source) {
 }
 
 export function readsFiles(source) {
-  return FILE_READING_PATTERN.test(source);
+  return inspectSource(source, "snippet.mjs", true).reads.length > 0;
 }
 
 export function auditTestCode(
   root = REPO_ROOT,
   sourceExecutionAllowlist = LEGACY_SOURCE_EXECUTION_FILES,
 ) {
-  const entries = collectFiles(root, (name) =>
-    TEST_FILE_PATTERN.test(name),
-  ).map((absolutePath) => {
+  const entries = [];
+  const sourceExecutionEntries = [];
+  const apiSourceReads = [];
+  const files = collectFiles(root, (name) =>
+    TEST_FILE_PATTERN.test(name) || JAVASCRIPT_SOURCE_FILE_PATTERN.test(name),
+  );
+  for (const absolutePath of files) {
+    const file = path.relative(root, absolutePath).split(path.sep).join("/");
     const source = readFileSync(absolutePath, "utf8");
-    return {
-      path: path.relative(root, absolutePath).split(path.sep).join("/"),
-      lines: countLines(source),
-      readsFiles: readsFiles(source),
-    };
-  });
-  const sourceExecutionEntries = collectFiles(root, (name) =>
-    JAVASCRIPT_SOURCE_FILE_PATTERN.test(name),
-  )
-    .flatMap((absolutePath) => {
-      const rules = sourceExecutionUsage(readFileSync(absolutePath, "utf8"));
-      if (Object.keys(rules).length === 0) return [];
-      return [
-        {
-          path: path.relative(root, absolutePath).split(path.sep).join("/"),
-          rules,
-        },
-      ];
-    })
-    .sort((left, right) => left.path.localeCompare(right.path));
+    const test = TEST_FILE_PATTERN.test(file);
+    let readsFiles = false;
+    if (JAVASCRIPT_SOURCE_FILE_PATTERN.test(file)) {
+      let analysis;
+      try {
+        analysis = inspectSource(source, file, test);
+      } catch (error) {
+        throw new Error(`Cannot audit ${file}: ${error.message}`, { cause: error });
+      }
+      readsFiles = analysis.reads.length > 0;
+      if (file.startsWith("web/src/erp/api/")) {
+        for (const read of analysis.reads) {
+          if (read.source) apiSourceReads.push(`${file}:${read.line}`);
+        }
+      }
+      if (Object.keys(analysis.counts).length) {
+        sourceExecutionEntries.push({ path: file, rules: analysis.counts });
+      }
+    }
+    if (test) entries.push({ path: file, lines: countLines(source), readsFiles });
+  }
+  sourceExecutionEntries.sort((left, right) => left.path.localeCompare(right.path));
   const sourceExecutionFiles = sourceExecutionEntries.map(
     (entry) => entry.path,
   );
@@ -233,6 +353,7 @@ export function auditTestCode(
   }
 
   return {
+    apiSourceReads,
     totalFiles: entries.length,
     totalLines: entries.reduce((sum, entry) => sum + entry.lines, 0),
     fileReadingTests: entries
@@ -262,6 +383,9 @@ export function auditTestCode(
 
 export function assertSourceExecutionDebtDoesNotGrow(report) {
   const problems = [];
+  if (report.apiSourceReads?.length) {
+    problems.push(`ERP API tests must exercise the client instead of reading source: ${report.apiSourceReads.join(", ")}`);
+  }
   if (report.unexpectedSourceExecutionFiles.length > 0) {
     problems.push(
       `unexpected source-execution files: ${report.unexpectedSourceExecutionFiles.join(", ")}`,
@@ -294,6 +418,7 @@ export function assertSourceExecutionDebtDoesNotGrow(report) {
 
 export function summarizeTestCodeAudit(report) {
   return {
+    apiSourceReads: report.apiSourceReads,
     totalFiles: report.totalFiles,
     totalLines: report.totalLines,
     directFileReadingTestCount: report.fileReadingTests.length,

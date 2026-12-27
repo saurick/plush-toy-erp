@@ -136,16 +136,14 @@ export function createOutsourcingReturnProgressScenarios({ assert, assertNoHoriz
           return route.fallback()
         })
         if (stage) {
-          await page.route('**/rpc/production_order', (route) => {
-            const { id, method, params = {} } = route.request().postDataJSON()
-            if (method !== 'list_production_orders' || params.lifecycle_scope !== 'all') return route.fallback()
-            assert.equal(params.keyword || '', '')
-            assert.equal(params.status || '', '')
-            assert.equal(params.offset, 0)
-            return reply(route, id, stylePaginatedRpcData([
-              { id: 71, version: 2, item_count: 22, order_no: 'MO-STYLE-L1-20260713', status: 'RELEASED' },
-              { id: 72, version: 3, item_count: 1, order_no: 'MO-HISTORY-L1', status: 'CLOSED' },
-            ], 'production_orders', params))
+          let failFirst = true
+          await page.route('**/rpc/production_wip', async (route) => {
+            const { id, method, params } = route.request().postDataJSON()
+            assert.equal(method, 'get_production_wip')
+            assert.equal(params.production_order_id, 71)
+            if (!failFirst) return route.fallback()
+            failFirst = false
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 50000, message: '读取工序进度失败', data: null } } })
           })
         }
         await page.route('**/rpc/operational_fact', (route) => {
@@ -187,26 +185,19 @@ export function createOutsourcingReturnProgressScenarios({ assert, assertNoHoriz
         }
         await expect(dialog.getByRole('heading', { name: '回货进度', exact: true })).toBeVisible()
         if (stage) {
-          await progress.getByRole('button', { name: '查看生产订单', exact: true }).click()
-          await page.waitForURL((url) =>
-            url.pathname === '/erp/production/orders' &&
-            url.searchParams.get('production_order_id') === '71' &&
-            url.searchParams.get('wip_batch_id') === '91021')
-          await expect(page.getByText('已选择 MO-STYLE-L1-20260713', { exact: true })).toBeVisible()
-          const scopeNotice = page.getByRole('alert').filter({ hasText: '当前仅查看这张订单' })
-          await expect(scopeNotice).toBeVisible()
-          await expect(page.getByRole('dialog')).toHaveCount(0)
+          const url = page.url()
+          await expect(progress.getByRole('button', { name: '查看生产订单' })).toHaveCount(0)
+          await progress.getByRole('button', { name: /^重\s*试$/u }).click()
+          const batch = progress.getByRole('region', { name: '工序委外进度' })
+          await expect(batch).toContainText('MO-STYLE-L1-20260713')
+          await expect(batch).toContainText('WIP-STYLE-91021')
+          await expect(batch).not.toContainText('WIP-STYLE-91011')
+          await expect(batch).toContainText('待安排')
+          assert.equal(page.url(), url)
+          await expect(dialog).toBeVisible()
           await page.setViewportSize({ width: 780, height: 600 })
           await assertNoHorizontalOverflow(page)
-          await scopeNotice.getByRole('button', { name: '查看全部生产订单', exact: true }).click()
-          await page.waitForURL((url) =>
-            url.searchParams.get('scope') === 'all' &&
-            !url.searchParams.has('production_order_id') &&
-            !url.searchParams.has('wip_batch_id'))
-          await expect(page.getByText('MO-HISTORY-L1', { exact: true })).toBeVisible()
-          await expect(page.getByText('已选择 MO-STYLE-L1-20260713', { exact: true })).toHaveCount(0)
-          await expect(scopeNotice).toHaveCount(0)
-          await expect(page.getByRole('dialog')).toHaveCount(0)
+          await expect(page.getByRole('dialog')).toHaveCount(1)
           return
         }
         await expect(progress.getByRole('region', { name: '回货批次' })).toBeVisible()

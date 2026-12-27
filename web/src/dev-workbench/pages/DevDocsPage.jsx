@@ -7,7 +7,7 @@ import {
   PushpinOutlined,
   VerticalAlignTopOutlined,
 } from '@ant-design/icons'
-import { Button, Space, Spin, Tooltip, Typography } from 'antd'
+import { Button, Space, Spin, Tag, Tooltip, Typography } from 'antd'
 import { createPath, Link, useLocation, useNavigate } from 'react-router-dom'
 import currentMarkdownModules from 'virtual:plush-workbench-documents'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
@@ -18,6 +18,7 @@ import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import FilterSelect from '@/common/components/select/FilterSelect.jsx'
+import BusinessFilterPopover from '@/erp/components/business-list/BusinessFilterPopover.jsx'
 import { extractMarkdownHeadings } from '@/common/components/markdown'
 import { renderDevDocsScan } from '../components/DevDocsScan.jsx'
 import WorkbenchMarkdown from '../components/WorkbenchMarkdown.jsx'
@@ -44,11 +45,14 @@ import {
   applyDevDocsSourceState,
   buildDevDocsItems,
   buildDevDocsTree,
+  documentSyncOptions,
+  documentSyncSummary,
   filterDevDocsItems,
   getDevDocsDirectoryTrail,
   getDevDocsDisplayTitle,
   getDevDocsParentDirectory,
   getDefaultDevDocsPinnedPaths,
+  matchesDocumentSync,
   normalizeDevDocsPinnedPaths,
   normalizeDevDocsSelectedPath,
   resolveDevDocsDirectory,
@@ -67,13 +71,9 @@ import {
 const { Text } = Typography
 const API_CONTRACT_CHAPTER = { deepChapterId: DEV_DOCS_API_FIELDS_ID, deepSectionLevel: 4 }
 
-function compactFilterLabel(shortLabel, fullLabel) {
-  return <><span aria-hidden="true">{shortLabel}</span><span className="sr-only">{fullLabel}</span></>
-}
-
 const SEARCH_SCOPE_OPTIONS = Object.freeze([
-  { label: compactFilterLabel('全文', '全文搜索'), value: DEV_DOCS_SEARCH_SCOPE_ALL },
-  { label: compactFilterLabel('标题', '仅标题'), value: DEV_DOCS_SEARCH_SCOPE_TITLE },
+  { label: '全文搜索', value: DEV_DOCS_SEARCH_SCOPE_ALL },
+  { label: '仅标题', value: DEV_DOCS_SEARCH_SCOPE_TITLE },
 ])
 const DIRECTORY_VIEW_OPTIONS = Object.freeze([
   { label: '目录结构', value: 'structure' },
@@ -81,12 +81,33 @@ const DIRECTORY_VIEW_OPTIONS = Object.freeze([
 ])
 
 const LIBRARY_OPTIONS = Object.freeze([
-  { label: compactFilterLabel('核心', '核心文档'), value: 'core' },
-  { label: compactFilterLabel('全部', '全部资料'), value: 'all' },
+  { label: '核心文档', value: 'core' },
+  { label: '全部资料', value: 'all' },
 ])
 
 const docs = buildDevDocsItems(currentMarkdownModules)
 const activeDocuments = docs.filter(({ bookmarks }) => !bookmarks)
+const syncOptions = documentSyncOptions(activeDocuments)
+
+function documentSearch(search, doc) {
+  const params = new URLSearchParams(search)
+  if (!doc || !matchesDocumentSync(doc, params.get('sync'))) params.delete('sync')
+  return params
+}
+
+function DocumentLabel({ doc, compact = false }) {
+  const summary = documentSyncSummary(doc?.sync, doc?.path)
+  if (!summary || (compact && !summary.issue)) return null
+  const color = doc.sync.state === 'blocked' ? 'error' : summary.issue ? 'warning' : 'default'
+  return (
+    <span className="erp-dev-docs-sync" data-sync-state={doc.sync.state}>
+      <Tag color={color}>
+        {!compact && summary.kind && <span className="erp-dev-docs-sync__kind">{summary.kind} · </span>}
+        {summary.label}
+      </Tag>
+    </span>
+  )
+}
 const groupsOf = (documents) => [...new Set(documents.map(({ group }) => group))].sort((left, right) => left.localeCompare(right, 'zh-Hans-CN'))
 const allMapGroups = groupsOf(activeDocuments)
 const coreMapGroups = groupsOf(activeDocuments.filter(({ core }) => core))
@@ -268,6 +289,7 @@ function DevDocsTreeNode({
           <span className="erp-dev-docs-tree__doc-title">
             {getDevDocsDisplayTitle(node.item.title)}
           </span>
+          <DocumentLabel doc={node.item} compact />
         </span>
       </DirectoryItem>
       <Tooltip title={pinned ? '取消置顶' : '置顶文档'}>
@@ -355,6 +377,8 @@ export default function DevDocsPage() {
   const mapViewport = useRef(null)
   const viewParams = new URLSearchParams(location.search)
   const mapOpen = !inPanel && viewParams.get('directory') === 'graph'
+  const syncOption = !inPanel && !mapOpen && syncOptions.find(({ value }) => value === viewParams.get('sync'))
+  const sync = syncOption?.value
   const requestedPath = readSelectedPathFromSearch(location.search)
   const querySelectedPath = normalizeDevDocsSelectedPath(requestedPath, docs)
   const requestedGroup = viewParams.get('group')
@@ -362,23 +386,25 @@ export default function DevDocsPage() {
   const requestedLibrary = viewParams.get('library')
   const referenceDocument = !mapOpen && activeDocuments.some(({ path, core }) => path === querySelectedPath && !core)
   const openedFromFullDirectory = reading.from?.kind === 'directory' && reading.from.saved?.directory?.scope === 'all'
-  const libraryScope = requestedLibrary === 'all' || (requestedLibrary !== 'core' && (
-    referenceDocument || mapOpen || openedFromFullDirectory
-  )) ? 'all' : 'core'
+  const defaultLibraryScope = referenceDocument || mapOpen || openedFromFullDirectory ? 'all' : 'core'
+  const libraryScope = requestedLibrary === 'all' || requestedLibrary === 'core' ? requestedLibrary : defaultLibraryScope
   const mapGroups = libraryScope === 'all' ? allMapGroups : coreMapGroups
   const mapGroupOptions = [{ value: 'all', label: '全部分类' }, ...mapGroups.map((group) => ({ value: group, label: group }))]
   const mapGroup = requestedGroup ? (mapGroups.includes(requestedGroup) ? requestedGroup : 'all') : null
   const structureMap = mapOpen && mapGroup === null
+  const navigateFilters = (params, { scope = searchScope, hash = location.hash } = {}) => {
+    if (mapOpen) reading.remember(captureMap())
+    navigate({ pathname: location.pathname, search: params.toString(), hash }, {
+      state: { ...location.state, documentReadingRestore: { search: { keyword, scope } } },
+      preventScrollReset: true,
+    })
+  }
   const changeLibraryScope = (scope) => {
     if (scope === libraryScope) return
     const next = new URLSearchParams(location.search)
     next.set('library', scope)
     if (scope === 'core' && mapGroup && !coreMapGroups.includes(mapGroup)) next.set('group', 'all')
-    if (mapOpen) reading.remember(captureMap())
-    navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, {
-      state: { ...location.state, documentReadingRestore: { search: { keyword, scope: searchScope } } },
-      preventScrollReset: true,
-    })
+    navigateFilters(next)
   }
   const selectMapGroup = (group) => {
     const next = new URLSearchParams(location.search)
@@ -389,11 +415,7 @@ export default function DevDocsPage() {
       reading.open(to, 'directoryOverview', captureMap({ focusNode: `group:${group}` }), { keyword, scope: searchScope })
       return
     }
-    reading.remember(captureMap())
-    navigate(to, {
-      state: { ...location.state, documentReadingRestore: { search: { keyword, scope: searchScope } } },
-      preventScrollReset: true,
-    })
+    navigateFilters(next)
   }
   const showMap = (open, folder) => {
     const params = new URLSearchParams(location.search)
@@ -404,16 +426,14 @@ export default function DevDocsPage() {
       }
       mapReading.current = captureDocumentReading(markdownRef.current, selectedDocPath)
       params.set('directory', 'graph')
+      params.delete('sync')
       if (folder !== undefined) {
         params.set('folder', folder)
         params.delete('group')
         if (!selectedDoc?.core) params.set('library', 'all')
       }
-    } else {
-      reading.remember(captureMap())
-      params.delete('directory')
-    }
-    navigate({ ...location, search: params.toString() }, { preventScrollReset: true })
+    } else params.delete('directory')
+    navigateFilters(params)
   }
   const [sourceLoadState, setSourceLoadState] = useState({})
   const [sourceReloadToken, setSourceReloadToken] = useState(0)
@@ -504,13 +524,32 @@ export default function DevDocsPage() {
   const directoryRestoreRef = useRef(null)
   const trimmedKeyword = keyword.trim()
   const isSearching = trimmedKeyword.length > 0
+  const changeSync = (value) => {
+    const params = new URLSearchParams(location.search)
+    if (value) {
+      params.set('sync', value)
+      params.delete('path')
+      params.delete('focus')
+    } else params.delete('sync')
+    navigateFilters(params, { hash: value ? '' : location.hash })
+  }
+  const clearFilters = () => {
+    const params = new URLSearchParams(location.search)
+    params.delete('library')
+    params.delete('sync')
+    // group 的存在表示正在看主题分类，清空具体分类仍保留这个视图。
+    if (mapOpen && mapGroup) params.set('group', 'all')
+    if (params.toString() === viewParams.toString()) setSearchScope(DEV_DOCS_SEARCH_SCOPE_ALL)
+    else navigateFilters(params, { scope: DEV_DOCS_SEARCH_SCOPE_ALL })
+  }
 
   const searchableDocs = useMemo(
     () => {
+      if (sync) return docsWithPinnedState.filter((item) => matchesDocumentSync(item, sync))
       const candidates = isSearching ? docsWithPinnedState : directoryDocs
       return mapOpen && mapGroup && mapGroup !== 'all' ? candidates.filter(({ group }) => group === mapGroup) : candidates
     },
-    [directoryDocs, docsWithPinnedState, isSearching, mapGroup, mapOpen]
+    [directoryDocs, docsWithPinnedState, isSearching, mapGroup, mapOpen, sync]
   )
   const visibleDocs = useMemo(
     () =>
@@ -529,7 +568,13 @@ export default function DevDocsPage() {
     searchScope === DEV_DOCS_SEARCH_SCOPE_ALL &&
     searchableDocs.some((item) => !item.bookmarks && item.loadSource && !item.source && item.sourceLoad?.status !== 'error')
   const isTitleOnlySearch = searchScope === DEV_DOCS_SEARCH_SCOPE_TITLE
-  const emptySearchDescription = isTitleOnlySearch
+  const activeFilters = [
+    isTitleOnlySearch && '仅标题',
+    syncOption?.label,
+    !sync && libraryScope !== defaultLibraryScope && LIBRARY_OPTIONS.find(({ value }) => value === libraryScope).label,
+    mapOpen && mapGroup !== 'all' && mapGroup,
+  ].filter(Boolean)
+  const emptySearchDescription = sync ? '当前核对范围没有匹配文档' : isTitleOnlySearch
     ? '标题中没有匹配文档，可切换到全文搜索查路径和正文'
     : '没有匹配的文档'
   const mapSearch = useMemo(() => isSearching ? {
@@ -542,9 +587,10 @@ export default function DevDocsPage() {
     ? visibleDocs.find((item) => item.bookmarks && resolveDevDocsBookmark(docs, item.path)?.path === querySelectedPath)
     : undefined
   const selectedDoc = documentUnavailable || bookmarkTarget ? undefined : (
-    (isSearching && !mapOpen && !matchingBookmark ? visibleDocs : docsWithPinnedState).find((item) => item.key === selectedKey) ||
-    (isSearching ? undefined : visibleDocs[0])
+    (sync || (isSearching && !mapOpen && !matchingBookmark) ? visibleDocs : docsWithPinnedState).find((item) => item.key === selectedKey) ||
+    (isSearching || (sync && requestedPath) ? undefined : visibleDocs[0])
   )
+  const syncSummary = documentSyncSummary(selectedDoc?.sync, selectedDoc?.path)
   const { path: selectedDocPath, source: selectedDocSource } = selectedDoc || {}
   const selectedDocPinned = Boolean(selectedDoc?.pinned)
   const selectedSourceLoadState = selectedDoc?.sourceLoad
@@ -690,17 +736,14 @@ export default function DevDocsPage() {
     const top = savedDocumentTop ?? fromMap?.documentTop
     const pageTop = savedDocumentPageTop ?? fromMap?.documentPageTop
     if (container && top !== undefined) {
-      const restore = () => {
-        container.scrollTop = top
-        window.scrollTo({ top: pageTop, behavior: 'instant' })
-      }
-      restore()
+      // 异步图表分批撑开正文。保留原始目标，不把临时页底当成恢复位置。
+      headingLandingRef.current = { restoreTop: top }
+      container.scrollTop = top
+      window.scrollTo({ top: pageTop, behavior: 'instant' })
       const link = [...container.querySelectorAll('[data-document-figure]')]
         .find((element) => element.dataset.documentFigure === savedDocumentFigure)
       link?.focus({ preventScroll: true })
-      // 内嵌图在布局阶段测量后才撑开正文，首轮滚动可能被截到临时页底。
-      const frame = window.requestAnimationFrame(restore)
-      return () => window.cancelAnimationFrame(frame)
+      return
     }
     const located = jumpToHeading(requestedHeadingId)
     setMissingHeading(located === false ? { path: selectedDocPath, heading: requestedHeadingId } : null)
@@ -743,7 +786,7 @@ export default function DevDocsPage() {
         markReadingHeading(landing.id, container.scrollTop <= 1)
         return
       }
-      if (landing && Math.abs(landing.scrollTop - scrollTop) > 1) {
+      if (landing?.scrollTop !== undefined && Math.abs(landing.scrollTop - scrollTop) > 1) {
         headingLandingRef.current = null
       }
       const { paddingBlockStart, fontSize } = window.getComputedStyle(container)
@@ -769,7 +812,7 @@ export default function DevDocsPage() {
       headingLandingRef.current = null
     }
     const releaseOnScrollKey = ({ key }) => {
-      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(key)) {
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ', 'Tab'].includes(key)) {
         releaseLanding()
       }
     }
@@ -778,6 +821,10 @@ export default function DevDocsPage() {
     container.addEventListener('pointerdown', releaseLanding, { passive: true })
     container.addEventListener('keydown', releaseOnScrollKey)
     const observer = new ResizeObserver(() => {
+      const restoreTop = headingLandingRef.current?.restoreTop
+      if (restoreTop !== undefined && container.scrollTop !== restoreTop) {
+        container.scrollTop = restoreTop
+      }
       const scrollableSet = new Set(tables.filter((table) => table.scrollWidth > table.clientWidth + 1))
       for (const table of tables) {
         if (scrollableSet.has(table)) {
@@ -934,7 +981,7 @@ export default function DevDocsPage() {
         buildDevDocsLocation({
           pathname: location.pathname,
           search: new URLSearchParams([...new URLSearchParams(location.search)].filter(([key]) =>
-            ['library', 'focus'].includes(key))),
+            ['library', 'focus', 'sync'].includes(key))),
           path: selectedDoc.path,
         }),
         { replace: true, state: location.state }
@@ -992,7 +1039,7 @@ export default function DevDocsPage() {
       }
 
       const doc = docs.find((item) => item.path === path)
-      const targetSearch = new URLSearchParams(location.search)
+      const targetSearch = documentSearch(location.search, doc)
       targetSearch.delete('focus')
       for (const [key, value] of link.searchParams) targetSearch.set(key, value)
       if (doc && !doc.core && !doc.bookmarks) targetSearch.set('library', 'all')
@@ -1029,10 +1076,10 @@ export default function DevDocsPage() {
     if (!doc?.path) {
       return
     }
-    const destinationSearch = searchForDocument(docKey)
-    const targetSearch = new URLSearchParams(location.search)
+    const destinationSearch = source === 'home' ? { keyword: '', scope: searchScope } : searchForDocument(docKey)
+    const targetSearch = documentSearch(location.search, source === 'home' ? null : doc)
     targetSearch.delete('directory')
-    if (isSearching) targetSearch.set('focus', 'full')
+    if (isSearching && source !== 'home') targetSearch.set('focus', 'full')
     else targetSearch.delete('focus')
     if (mapOpen || !doc.core) targetSearch.set('library', doc.core ? libraryScope : 'all')
     const to = buildDevDocsLocation({ pathname: location.pathname, search: targetSearch, path: doc.path })
@@ -1074,7 +1121,7 @@ export default function DevDocsPage() {
             submitOnClear
             aria-label="搜索项目文档"
             value={keyword}
-            placeholder="搜索项目文档"
+            placeholder={isTitleOnlySearch ? '搜索文档标题' : '搜索项目文档'}
             searchHint={
               isTitleOnlySearch
                 ? '当前仅搜索文档标题，切换到全文搜索可查路径和正文'
@@ -1083,38 +1130,51 @@ export default function DevDocsPage() {
             onSearch={setKeyword}
             className="erp-dev-docs-search"
           />
-          <FilterChipGroup
-            labelPlacement="inline"
-            label="方式"
-            aria-label="项目文档搜索方式"
-            options={SEARCH_SCOPE_OPTIONS}
-            value={searchScope}
-            onChange={setSearchScope}
-          />
-          <FilterChipGroup
-            labelPlacement="inline"
-            label="目录范围"
-            aria-label="项目文档目录范围"
-            options={LIBRARY_OPTIONS}
-            value={libraryScope}
-            onChange={changeLibraryScope}
-          />
-          {mapOpen && mapGroup ? (
-            <FilterSelect
-              className="erp-dev-docs-controls__map-group"
-              label="文档分类"
-              showSearch
-              optionFilterProp="label"
-              value={mapGroup}
-              options={mapGroupOptions}
-              onChange={selectMapGroup}
+          <BusinessFilterPopover count={activeFilters.length} activeLabel={activeFilters.join('、')} onClear={clearFilters}>
+            <FilterChipGroup
+              label="搜索方式"
+              aria-label="项目文档搜索方式"
+              options={SEARCH_SCOPE_OPTIONS}
+              value={searchScope}
+              onChange={setSearchScope}
             />
-          ) : null}
+            {!mapOpen && (
+              <FilterChipGroup
+                label="核对状态与维护方式（全库）"
+                aria-label="文档核对范围"
+                allowClear
+                value={sync}
+                options={syncOptions}
+                onChange={changeSync}
+              />
+            )}
+            {!sync && (
+              <FilterChipGroup
+                label="目录范围"
+                aria-label="项目文档目录范围"
+                options={LIBRARY_OPTIONS}
+                value={libraryScope}
+                onChange={changeLibraryScope}
+              />
+            )}
+            {mapOpen && mapGroup && (
+              <FilterSelect
+                label="文档分类"
+                labelPlacement="stacked"
+                showSearch
+                optionFilterProp="label"
+                allowClear={mapGroup !== 'all'}
+                value={mapGroup}
+                options={mapGroupOptions}
+                onChange={(group) => selectMapGroup(group || 'all')}
+              />
+            )}
+          </BusinessFilterPopover>
         </div>
       </DevProjectDocumentNav>
       <DevDocsLayout readerOnly={inPanel}>
         <aside id="dev-docs-sidebar" className="erp-dev-docs-sidebar">
-          {!mapOpen && pinnedDocs.length > 0 ? (
+          {!mapOpen && !sync && pinnedDocs.length > 0 ? (
             <section className="erp-dev-docs-sidebar__section erp-dev-docs-pinned erp-workbench-surface">
               <h2 className="erp-dev-docs-sidebar__section-head">
                 <span>
@@ -1147,6 +1207,7 @@ export default function DevDocsPage() {
                         <span className="erp-dev-docs-pinned__title">
                           {getDevDocsDisplayTitle(item.title)}
                         </span>
+                        <DocumentLabel doc={item} compact />
                       </span>
                     </button>
                     <Tooltip title="取消置顶">
@@ -1166,17 +1227,21 @@ export default function DevDocsPage() {
             </section>
           ) : null}
 
-          {isSearching ? (
+          {isSearching || sync ? (
             <section className="erp-workbench-surface erp-dev-docs-sidebar__section erp-dev-docs-sidebar__section--results">
               <div className="erp-directory-header erp-dev-docs-sidebar__section-head">
-                <Text strong>搜索结果</Text>
-                <Text type="secondary" className="erp-dev-docs-list__query" title={trimmedKeyword}>
-                  “{trimmedKeyword}”
-                </Text>
-                <Text type="secondary">
-                  {visibleDocs.length} 条匹配 / {searchableDocs.length === docs.length ? '全库' : '当前分类'} {searchableDocs.length} 个获准入口
-                  {searchableDocs.length !== docs.length && ` · 全库 ${docs.length} 个获准入口`}
-                </Text>
+                <Text strong>{sync ? syncOption.label : '搜索结果'}</Text>
+                {isSearching && (
+                  <Text type="secondary" className="erp-dev-docs-list__query" title={trimmedKeyword}>
+                    “{trimmedKeyword}”
+                  </Text>
+                )}
+                {sync ? <Text type="secondary">全库匹配 {visibleDocs.length} 篇</Text> : (
+                  <Text type="secondary">
+                    {visibleDocs.length} 条匹配 / {searchableDocs.length === docs.length ? '全库' : '当前分类'} {searchableDocs.length} 个获准入口
+                    {searchableDocs.length !== docs.length && ` · 全库 ${docs.length} 个获准入口`}
+                  </Text>
+                )}
               </div>
               {fullTextSearchPending ? (
                 <Space role="status">
@@ -1231,7 +1296,14 @@ export default function DevDocsPage() {
                             {getDevDocsDisplayTitle(item.title)}
                           </span>
                         </span>
-                        {isTitleOnlySearch ? null : <span className="erp-dev-docs-list__tag">{item.group}</span>}
+                        {sync && item.sync ? (
+                          <span className="erp-dev-docs-list__tag">{item.group} · {documentSyncSummary(item.sync, item.path).label}</span>
+                        ) : (
+                          <>
+                            {isTitleOnlySearch ? null : <span className="erp-dev-docs-list__tag">{item.group}</span>}
+                            <DocumentLabel doc={item} compact />
+                          </>
+                        )}
                       </button>
                       <Tooltip title={item.pinned ? '取消置顶' : '置顶文档'}>
                         <button
@@ -1278,7 +1350,7 @@ export default function DevDocsPage() {
                 size="small"
                 onClick={() => {
                   setKeyword('')
-                  selectDoc(`doc:${DEV_DOCS_HOME_PATH}`)
+                  selectDoc(`doc:${DEV_DOCS_HOME_PATH}`, 'home')
                 }}
               >
                 文档首页
@@ -1314,7 +1386,7 @@ export default function DevDocsPage() {
 
         <section className="erp-dev-docs-reader">
           {selectedDoc && !mapOpen ? (
-            <WorkbenchToolbar className="erp-workbench-surface erp-workbench-surface--compact erp-dev-docs-reader__toolbar erp-dev-docs-reader__toolbar--document">
+            <WorkbenchToolbar className="erp-workbench-surface erp-workbench-surface--flush erp-dev-docs-reader__toolbar erp-dev-docs-reader__toolbar--document">
               {inPanel ? <strong>{getDevDocsDisplayTitle(selectedDoc.title)}</strong> : (
                 <>
                   <Tooltip title="查看所属目录图">
@@ -1332,6 +1404,10 @@ export default function DevDocsPage() {
                     }}
                   />
                 </>
+              )}
+              <DocumentLabel doc={selectedDoc} />
+              {syncSummary && (
+                <SupplementalHelp label="文档核对" content={`${[syncSummary.kind, syncSummary.label].filter(Boolean).join(' · ')}。${syncSummary.description}`} />
               )}
               <div className="erp-dev-docs-reader__actions">
                 {!apiReading && (section || locationByHeadingId.has(activeHeadingId)) && (
@@ -1383,6 +1459,16 @@ export default function DevDocsPage() {
               </div>
             </WorkbenchToolbar>
           ) : null}
+
+          {!mapOpen && syncSummary?.issue && (
+            <WorkbenchNotice
+              tone={selectedDoc.sync.state === 'blocked' ? 'error' : 'warning'}
+              title={syncSummary.description}
+              action={syncSummary.anchor && selectedDocSource ? (
+                <ToolbarButton size="small" onClick={() => openHeading(syncSummary.anchor)}>定位章节</ToolbarButton>
+              ) : null}
+            />
+          )}
 
           {!mapOpen && selectedDoc && missingHeading?.path === selectedDocPath && missingHeading.heading === requestedHeadingId && (
             <WorkbenchNotice tone="warning" title="原章节已不可用" action={<Button onClick={() => openHeading('')}>查看文档顶部</Button>} />
@@ -1478,6 +1564,11 @@ export default function DevDocsPage() {
                   </Typography.Text>
                 </Space>
               </div>
+            ) : sync && querySelectedDoc && !matchesDocumentSync(querySelectedDoc, sync) ? (
+              <WorkbenchNotice
+                title="这篇文档已不符合当前核对条件"
+                action={<ToolbarButton onClick={() => changeSync('')}>清除条件查看原文</ToolbarButton>}
+              />
             ) : (
               <div className="erp-dev-docs-markdown">
                 <Empty description="没有匹配的文档，阅读操作已隐藏" />

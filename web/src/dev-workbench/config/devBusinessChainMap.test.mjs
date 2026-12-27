@@ -323,3 +323,18 @@ test('恢复旧探索时清理独立交接图的开关，保留原链路和排�
   const saved = (draft) => parseBusinessChainDraft(JSON.stringify(draft), library)
   assert.deepEqual(saved({ ...purchase, map: { ...purchase.map, showHandoffs: true } }), saved(purchase))
 })
+
+test('恢复重叠的人工坐标时只重排当前阅读图，保留草稿和关系', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'sales_to_production')
+  const original = projectBusinessChainMap(draft, library, 'all')
+  const ids = new Set(original.nodes.slice(0, 2).map((n) => n.id))
+  assert.equal(ids.size, 2)
+  draft.nodes = draft.nodes.map((n) => ids.has(n.id) ? { ...n, x: 20, y: 40, manual: true } : n)
+  const saved = structuredClone(draft)
+  const view = projectBusinessChainMap(draft, library, 'all', { automaticLayout: true })
+  assert.equal(view.adjustedOverlap, true)
+  const [a, b] = view.nodes.filter((n) => ids.has(n.id))
+  assert(Math.abs(a.x - b.x) >= 176 || Math.abs(a.y - b.y) >= 88)
+  assert.deepEqual(view.edges.map((e) => e.key), original.edges.map((e) => e.key))
+  assert.deepEqual(draft, saved)
+})

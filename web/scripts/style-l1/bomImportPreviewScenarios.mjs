@@ -38,7 +38,7 @@ export function createBOMImportPreviewScenarios(deps) {
         mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         buffer: createBOMImportWorkbookFixture({ additionalParts: 15, additionalColumns: 5 }),
       })
-      const modal = page.getByRole('dialog', { name: scenario.detailsOnly ? '导入材料明细' : '从 Excel 新建 BOM', exact: true })
+      const modal = page.getByRole('dialog', { name: scenario.detailsOnly ? '导入材料明细' : '从 Excel 新建物料清单（BOM）', exact: true })
       if (scenario.detailsOnly) await expect(modal.getByText(/保留当前订单数量 1224/u)).toBeVisible()
       const rows = modal.locator('.ant-table-tbody > tr[data-row-key]')
       const toolbar = modal.getByRole('group', { name: '导入筛选与搜索', exact: true })

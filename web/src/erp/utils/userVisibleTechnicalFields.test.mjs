@@ -126,7 +126,7 @@ test('shared reference formatters never turn internal ids into visible labels', 
     '供应商已关联',
     '材料已关联',
     '产品已关联',
-    'SKU已关联',
+    '产品规格（SKU）已关联',
     '销售订单已关联',
     '出货单已关联',
     '批次已关联',
@@ -186,7 +186,7 @@ test('mobile and fact presentation preserve zero values without exposing raw key
 
   assert.deepEqual(rows, [
     ['数量', '0'],
-    ['IQC 结果', '质检已记录'],
+    ['检验结果', '质检已记录'],
   ])
   assert.deepEqual(labels.slice(0, 3), [
     '到期状态',

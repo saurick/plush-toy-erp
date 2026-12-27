@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { createPath, Link, parsePath, useHref, useLinkClickHandler, useLocation, useNavigate } from 'react-router-dom'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
-import { DEV_PAGE_TITLE_BY_ROUTE, isDevReadingDetail } from '../config/devRoutes.mjs'
+import { DEV_PAGE_TITLE_BY_ROUTE, DEV_FLOW_EXPLORER_ROUTE, isDevReadingDetail } from '../config/devRoutes.mjs'
 import { isProductCoreReadingDestination } from '../config/devProductCoreRelations.mjs'
 import { DOCUMENT_FIGURES, documentFigureLocation } from '../config/devDocumentFigures.mjs'
 import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
@@ -37,6 +37,9 @@ export function DevReadingLink({ to, fromLabel, captureSourceContext, directoryD
       search: location.search.replace(/^\?/u, ''),
       hash: location.hash,
       label: fromLabel,
+      ...(location.pathname === DEV_FLOW_EXPLORER_ROUTE && !location.search
+        ? { flowMode: { flowGraph: Boolean(location.state?.flowGraph), flowScene: Boolean(location.state?.flowScene) } }
+        : {}),
       scroll: window.scrollY,
       ...(drawer ? { drawerTop: drawer.scrollTop } : {}),
       focus: returnFocusLabel || (event.currentTarget.getAttribute('aria-label') || event.currentTarget.textContent).trim(),
@@ -161,6 +164,7 @@ export function returnToDevReadingSource(navigate, state) {
   navigate({ pathname: previous.pathname, search: previous.search ? `?${previous.search}` : '', hash: previous.hash || '' }, {
     state: {
       ...state,
+      ...previous.flowMode,
       flowReturnFrames: frames.slice(0, -1),
       flowRestoreFrame: previous,
     },

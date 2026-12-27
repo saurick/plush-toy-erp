@@ -5,6 +5,9 @@ import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import { buildBusinessChainDesignLibrary } from './devBusinessChainDesign.mjs'
 import { businessChainRoleLabel } from './devBusinessChainNodeCatalog.mjs'
 import { buildBusinessScenes, resolveBusinessScene, PRODUCTION_SCENE, sceneHandoff, sceneLaneConnections, sceneRoleLanes } from './devBusinessScenes.mjs'
+import { RpcInspection } from './rpcInspection.generated.mjs'
+import { auditSceneMappings, sceneActionMapping, auditMappingRows } from './devSceneActionMapping.mjs'
+import { bindCycleOccurrences, compareDrawing } from './devProductionCycleEvidence.mjs'
 import { buildBusinessComposition } from './devBusinessComposition.mjs'
 import { buildFulfillmentRelations } from './devFulfillmentRelations.mjs'
 
@@ -114,7 +117,7 @@ test('场景按链路登记，路线、岗位分工和全部步骤共用已选�
       for (const row of section.rows) {
         const query = { scene: scene.key, stage: section.key, at: row.id }
         assert.ok(row.input && row.result && row.roles.length)
-        for (const display of ['route', 'roles', 'model']) assert.equal(resolve({ ...query, display }).row, row)
+        for (const display of ['route', 'roles', 'model', 'mapping']) assert.equal(resolve({ ...query, display }).row, row)
         if (row.nodeID) assert.ok(library.byId.has(row.nodeID))
         if (row.stepKey) {
           assert.ok(library.chainDefinitions.get(row.chainKey).steps.some((step) => step.key === row.stepKey))
@@ -214,4 +217,203 @@ test('场景按登记动作打开履约泳道，阅读顺序不生成交接，�
       assert.deepEqual(binding.flow.nodes.map((item) => item.key), declaration.nodes.map((item) => item.key))
     }
   }
+})
+
+test('动作对应表逐环节复用正式命令、接口调用、规则与具名测试，拆分动作不串权限', () => {
+  const composition = buildBusinessComposition(catalog, library, scenes)
+  for (const scene of scenes) {
+    const mappings = sceneActionMapping(scene, composition, catalog)
+    assert.equal(mappings.size, scene.sections.flatMap((section) => section.rows).length)
+    for (const [row, mapping] of mappings) {
+      assert.deepEqual(mapping.missingRules, [], row.id)
+      assert.ok(mapping.rules.length && mapping.rules.every((rule) => rule.tests.length), row.id)
+      assert.ok(mapping.interfaces.every((rpc) => rpc.registered), row.id)
+      assert.deepEqual(mapping.issues, [], row.id)
+      assert.ok(mapping.commands.length || mapping.interfaces.length || mapping.kind === '结果读回', row.id)
+    }
+  }
+  const mapping = sceneActionMapping(production, composition, catalog)
+  const [draft, publish] = get('release').rows
+  assert.deepEqual(mapping.get(draft).interfaces.map(({ key }) => key), ['production_order.create_production_order'])
+  assert.ok(!mapping.get(draft).permissions.includes('pmc.plan.update'))
+  assert.deepEqual(mapping.get(draft).commands, ['ProductionOrderUsecase.CreateDraft'])
+  assert.equal(mapping.get(publish).interfaces[0].key, 'production_order.release_production_order')
+  const handover = mapping.get(get('rework').rows[1])
+  assert.ok(handover.interfaces[0].calls.includes('ProductionFactUsecase.ConfirmProductionReworkHandover'))
+  assert.equal(handover.rules[0].id, 'production-rework-receipt')
+  const posting = mapping.get(get('rework').rows[2])
+  assert.ok(posting.commands.includes('OperationalFactUsecase.PostProductionFact'))
+  assert.ok(posting.interfaces[0].calls.includes('ProductionFactUsecase.PostProductionFact'))
+  assert.equal(mapping.get(get('short').rows[0]).commands[0], 'update_purchase_order_delivery')
+  assert.equal(mapping.get(get('short').rows[0]).rules[0].id, 'purchase-source-order')
+  const assignment = mapping.get(get('pack').rows.find((row) => row.id === 'stage:packaging/pack'))
+  assert.deepEqual(assignment.commands, ['execute_production_wip_action:ASSIGN_EXECUTION'])
+  assert.deepEqual(assignment.steps, [])
+  assert.deepEqual(assignment.conditionalReads, [])
+  assert.ok(assignment.interfaces[0].sourceReads.some((rule) => rule.condition === 'outsourced_execution'))
+  const action = get('rework').rows.at(-2)
+  assert.equal(resolve({ scene: production.key, stage: 'rework', at: action.id, display: 'mapping' }).row, action)
+})
+
+test('已归档的步骤必须有原证，缺失、不同链路和未执行不推断通过', () => {
+  const mapping = sceneActionMapping(production, buildBusinessComposition(catalog, library, scenes), catalog)
+  const row = get('prepare').rows[0]
+  const [{ chain, key }] = mapping.get(row).steps
+  const step = { key, status: 'passed', statusLabel: '通过', observed: '可领 20 条，缺 10 条' }
+  const audit = { freshness: 'historical', report: { chains: [{ key: chain, steps: [step] }] } }
+  assert.equal(auditMappingRows(audit, mapping, {}).get(row)[0].label, '历史步骤 · 缺少原证')
+  const result = auditMappingRows(audit, mapping, { [chain]: [key] })
+  assert.equal(result.get(row)[0].detail, step.observed)
+  assert.equal(result.has(get('release').rows[0]), false)
+  audit.report.chains[0].key = 'other'
+  assert.equal(auditMappingRows(audit, mapping, {}).size, 0)
+})
+
+test('首次核对与补料后复查按同单入库分开，读权不足、空请求和失败不能证明齐套', () => {
+  const read = { rows: [3, 4], orderID: 8, gap: 30, operations: [{ method: 'get_production_order_preparation', code: 0 }] }
+  const post = { rows: [6], orderID: 8, operations: [{ method: 'post_purchase_receipt', code: 0 }] }
+  const refill = { ...read, gap: 0 }
+  const result = bindCycleOccurrences(production.sections, [
+    { ...post, orderID: 7 }, read, post, { ...refill, scope: 'NONE' }, refill,
+    { ...post, operations: [] }, { ...post, operations: [{ method: 'post_purchase_receipt', code: 1 }] },
+  ].map((step, i) => ({ ...step, sequence: i + 1 })))
+  assert.equal(result[1].linked.key, 'prepare')
+  assert.equal(result[3].status, '无库存读权')
+  assert.equal(result[4].linked.key, 'short')
+  assert.equal(result[4].row, get('short').rows.at(-1))
+  assert.equal(result[6].row, undefined)
+  const condition = { kind: 'condition', section: 'short', target: get('short'), ref: result[4].row.id }
+  assert.deepEqual(compareDrawing(condition, result).entries.map((item) => item.step.sequence), [5])
+  assert.equal(compareDrawing({ ...condition, kind: 'action', ref: '' }, result.slice(5)).entries.length, 0)
+})
+
+test('一个委外发料检查点按各自请求关联草稿和过账，不能从单次过账补造草稿', () => {
+  const check = (methods) => bindCycleOccurrences(production.sections, [{
+    orderID: 8, sequence: 9, rows: [9], operations: methods.map((method) => ({ method, code: 0 })),
+  }])
+  const draft = 'create_outsourcing_material_issue_from_order'
+  const post = 'post_outsourcing_fact'
+  const result = check([draft, post])
+  assert.equal(result.length, 1)
+  assert.deepEqual([...result[0].actions.keys()].map((item) => item.label), ['登记委外发料草稿', '过账委外发料'])
+  const item = { target: get('make'), section: 'make', ref: 'action:outsourcing_order:posts_fact:outsourcing_issue:create' }
+  assert.equal(compareDrawing(item, result).entries.length, 1)
+  assert.equal(compareDrawing(item, check([post])).entries.length, 0)
+})
+
+test('全链审计逐个核对分发目标，合法但挪错位置的接口、缺调用和空登记都阻断', () => {
+  const composition = buildBusinessComposition(catalog, library, scenes)
+  const [draft, publish] = get('release').rows
+  const inspect = (method) => ({
+    ...RpcInspection,
+    production_order: { ...RpcInspection.production_order, create_production_order: method },
+  })
+  for (const method of [undefined, { sequence: {} }, RpcInspection.production_order.release_production_order]) {
+    const audit = auditSceneMappings(scenes, composition, catalog, inspect(method))
+    assert(audit.problems.some((item) => item.stage === 'release' && item.at === draft.id))
+    assert(!audit.problems.some((item) => item.at === publish.id))
+  }
+  const altered = new Map(composition)
+  const entry = altered.get(publish.id)
+  const [access] = entry.contract.access
+  const changed = { ...access, action: 'production_order.create_production_order', anyOf: ['invalid.permission'] }
+  altered.set(publish.id, { ...entry, contract: { ...entry.contract, access: [changed] } })
+  const { issues } = sceneActionMapping(production, altered, catalog).get(publish)
+  assert(issues.some((value) => value.includes('授权入口')))
+  assert(issues.some((value) => value.includes('未知权限')))
+})
+
+test('共用收付款审批入口仍逐个核对来源步骤授权，引用不拥有独立写权限', () => {
+  const composition = buildBusinessComposition(catalog, library, scenes)
+  const id = 'action:payment_order:starts_process:finance_payment_process:submit'
+  const definition = composition.get(id)
+  const refs = [...composition.values()].filter(({ node }) => node.representedBy === id)
+  assert.equal(refs.length, 2)
+  assert.ok(refs.every(({ contract }) => !contract.fiveTuple && !contract.access))
+  const wrong = { ...definition.contract.access[0], anyOf: ['warehouse.packaging.execute'] }
+  composition.set(id, { ...definition, contract: { ...definition.contract, access: [wrong] } })
+  const { problems } = auditSceneMappings(scenes, composition, catalog)
+  for (const { node } of refs) {
+    assert.ok(problems.some((p) => p.at === node.parentId && p.issues.some((s) => s.includes('子动作权限不匹配'))))
+  }
+})
+
+test('销售先启动再提交，内部审批和自动建单不借用前一动作的接口', () => {
+  const composition = buildBusinessComposition(catalog, library, scenes)
+  const { rows } = auditSceneMappings(scenes, composition, catalog)
+  const find = (id) => rows.find((item) => item.at === id)
+  const keys = (item) => item.interfaces.map(({ key }) => key)
+  assert.deepEqual(keys(find('step:sales_order:starts_process:sales_acceptance')), [
+    'customer_config.start_sales_order_acceptance_process', 'customer_config.execute_sales_order_acceptance_submit',
+  ])
+  assert.deepEqual(keys(find('step:purchase_receipt:creates_fact_draft:purchase_quality')), [])
+  assert.equal(find('step:material_request:requires:production_order').kind, '条件核对')
+  assert.deepEqual(keys(find('step:purchase_task:returns:purchase_rejected')), ['workflow.reject_task_action'])
+  const cancel = find('step:adjusted_inventory_lot:reverses:inventory_operation')
+  assert.deepEqual(cancel.interfaces[0].targets, ['InventoryOperationUsecase.CancelInventoryOperation'])
+  const review = find('step:effective_bom:calls_domain_command:material_request')
+  assert.deepEqual(keys(review), ['sales_order.boss_review_engineering_material_request', 'sales_order.finance_review_engineering_material_request'])
+  const returnDraft = find('step:posted_purchase_receipt:returns:purchase_return_correction')
+  assert.deepEqual(keys(returnDraft), ['purchase.create_purchase_return_from_receipt', 'purchase.create_purchase_return_from_quality_inspection'])
+})
+
+test('仓库确认外发裁片按在制开工核对，和登记合同发料的回执分开', () => {
+  const composition = buildBusinessComposition(catalog, library, scenes)
+  const mapping = sceneActionMapping(production, composition, catalog)
+  const steps = ['create_outsourcing_material_issue_from_order', 'execute_production_wip_action'].map((method, i) => ({
+    sequence: i + 1,
+    orderID: 9,
+    rows: [9],
+    role: 'warehouse',
+    action: i ? 'START_OPERATION' : '',
+    operations: [{ method, code: 0 }],
+  }))
+  const [issue, start] = bindCycleOccurrences(production.sections, steps)
+  assert.equal(issue.row.label, '登记委外发料草稿')
+  assert.equal(start.row.label, '确认外发裁片')
+  assert.equal(start.row.result, '委外加工中')
+  assert.equal(mapping.get(start.row).interfaces[0].key, 'production_wip.execute_production_wip_action')
+  assert.equal(mapping.get(issue.row).interfaces[0].key, 'operational_fact.create_outsourcing_material_issue_from_order')
+})
+
+test('同一分发函数下仍须核对具体流程、命令和岗位权限', () => {
+  const composition = buildBusinessComposition(catalog, library, scenes)
+  const { rows } = auditSceneMappings(scenes, composition, catalog)
+  const byId = (id) => rows.find((row) => row.at === id)
+  const expected = [
+    ['step:purchase_order:starts_process:purchase_approval', ['start_material_supply_purchase_order_process', 'execute_material_supply_purchase_order_submit']],
+    ['step:shipment_draft:starts_process:shipment_release_process', ['start_finished_goods_delivery_process']],
+    ['step:inventory_operation:starts_process:inventory_adjustment_process', ['start_inventory_adjustment_approval_process', 'execute_inventory_adjustment_submit']],
+    ['step:inventory_adjustment_process:posts_fact:adjusted_inventory_lot', ['execute_inventory_adjustment_post']],
+    ['step:finance_payment_process:calls_domain_command:finance_payment', ['execute_finance_payment_post']],
+    ['step:production_exception_execution_task:calls_domain_command:production_exception_execution', ['execute_production_exception_process']],
+  ]
+  for (const [id, actions] of expected) {
+    assert.deepEqual(byId(id).interfaces.map(({ key }) => key), actions.map((name) => `customer_config.${name}`), id)
+  }
+  const handoff = byId('step:production_exception_process:creates_task:production_exception_task')
+  assert.equal(handoff.taskAction, 'workflow.complete_task_action')
+  assert.equal(handoff.interfaces.length, 0)
+  const missingTask = auditSceneMappings(scenes, composition, catalog, {
+    ...RpcInspection,
+    workflow: { ...RpcInspection.workflow, complete_task_action: undefined },
+  })
+  assert.ok(missingTask.problems.some(({ at, issues }) =>
+    at === handoff.at && issues.includes('接口未登记：workflow.complete_task_action')))
+  const shipment = byId('step:shipment_draft:starts_process:shipment_release_process')
+  assert.deepEqual(shipment.permissions, ['shipment.create', 'shipment.read'])
+  assert.deepEqual(shipment.processPermissions, ['workflow.task.approve'])
+  assert.deepEqual(byId('action:effective_bom:creates_source:production_order:create').permissions, ['pmc.plan.create'])
+  assert.deepEqual(byId('action:effective_bom:creates_source:production_order:release').permissions, ['pmc.plan.update', 'pmc.plan.read'])
+  assert.deepEqual(byId('step:finance_payment:posts_fact:finance_allocation').interfaces.map(({ key }) => key), [
+    'customer_config.execute_finance_payment_post', 'operational_fact.allocate_finance_payment',
+  ])
+  assert.ok(byId('step:purchase_lot:creates_fact_draft:purchase_payable_draft').permissions.includes('finance.payable.confirm'))
+  assert.deepEqual(byId('stage:sewing_execute/internal').permissions, ['production.wip.read', 'production.wip.execute'])
+  const outsourced = rows.filter((row) => row.conditionalReads.includes('outsourcing.order.read'))
+  assert.deepEqual([...new Set(outsourced.map((row) => row.at))].sort(), [
+    'stage:cutting_issue/plan', 'stage:handwork_execute/route', 'stage:sewing_execute/route',
+  ])
+  assert.deepEqual(byId('transition:fact.production_wip_batch/PLANNED->OUTSOURCED').permissions, ['production.wip.read', 'outsourcing.material_issue.create'])
+  assert.deepEqual(byId('action:packaging_confirmation:posts_fact:packaging_execution:start').permissions, ['warehouse.packaging.execute', 'production.wip.read'])
 })

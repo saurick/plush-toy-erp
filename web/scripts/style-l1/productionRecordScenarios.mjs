@@ -412,7 +412,7 @@ export function createProductionRecordScenarios(deps) {
       },
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await expectHeading(page, '生产订单')
+        await expectHeading(page, '生产订单（MO）')
         await expectText(page, 'MO-STYLE-L1-20260713')
         await expectButton(page, '新建生产订单')
         await assertBusinessPageRefreshEntrypoint(page, {

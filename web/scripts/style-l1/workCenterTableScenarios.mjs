@@ -2,6 +2,7 @@ import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { createDashboardTaskScenarios } from './dashboardTaskScenarios.mjs'
 import { createTaskTrackingScenarios } from './taskTrackingScenarios.mjs'
 import { createBusinessProgressScenarios } from './businessProgressScenarios.mjs'
+import { progressFixtureData } from './businessProgressFixtures.mjs'
 import { assertStickyToolbarSurfaces } from './businessListStickyScenarios.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -106,7 +107,9 @@ async function verifySeparatedPanels(page, assert, selector = '.erp-work-center-
       rightDifference: Math.abs(resultsRect.right - toolbarRect.right),
       borders: [toolbarPanel, ...(results.matches('.erp-workflow-tracking-layout')
         ? [results.querySelector(':scope > .erp-workflow-tracking-list'), results.querySelector(':scope > .erp-workflow-tracking-pane')]
-        : [results])].map((node) => ({
+        : results.matches('.workflow-exceptions__workspace')
+          ? [results.querySelector('.workflow-exceptions__list'), results.querySelector('.workflow-exceptions__record')]
+          : [results])].map((node) => ({
         width: parseFloat(getComputedStyle(node).borderTopWidth),
         radius: parseFloat(getComputedStyle(node).borderTopLeftRadius),
       })),
@@ -317,7 +320,7 @@ export function createWorkCenterTableScenarios(deps) {
     },
   }))
   const tracking = createTaskTrackingScenarios(deps)[0]
-  const progress = createBusinessProgressScenarios(deps)[0]
+  const progress = createBusinessProgressScenarios(deps).find(({ name }) => name === 'erp-business-dashboard-desktop')
   return [
     ...taskScenarios,
     {
@@ -355,12 +358,16 @@ export function createWorkCenterTableScenarios(deps) {
     {
       ...tracking,
       name: 'work-center-table-tracking',
-      path: '/erp/task-board?tracking=visible',
+      path: '/erp/task-board?tracking=visible&view=task',
       beforeNavigate: async (page) => {
         await tracking.beforeNavigate(page)
         await page.route('**/rpc/workflow', async (route) => {
           const { id, method, params = {} } = route.request().postDataJSON()
-          if (!['list_tracking', 'get_tracking'].includes(method)) return route.fallback()
+          if (!['list_tracking', 'get_tracking', 'get_task_handling_chain', 'get_task'].includes(method)) return route.fallback()
+          if (params.record_type === 'flow') {
+            const data = { items: [], total: 0, limit: params.limit, offset: 0, status_counts: { active: 0, completed: 0 } }
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
+          }
           const items = Array.from({ length: 45 }, (_, index) => ({
             kind: 'task',
 id: 95000 + index,
@@ -379,9 +386,64 @@ updated_at: 1791367300,
 completed_at: 1791367300,
             resolution_kind: null,
           }))
+          const subject = items[0]
+          const sourceNo = 'IN-TEST-20261214-PO-0036'
+          const blocked = {
+            task_id: subject.id,
+            task_name: '确认材料入库',
+            owner_role_key: 'warehouse',
+            assignee_name: '',
+            status: 'blocked',
+            node_instance_id: null,
+            created_at: subject.started_at,
+            due_at: null,
+            completed_at: null,
+          }
+          Object.assign(subject, {
+            title: blocked.task_name,
+            source_type: 'purchase_receipt',
+            source_no: sourceNo,
+            initiator_name: '',
+            initiator_role_key: '',
+            status: 'blocked',
+            current_tasks: [blocked],
+            completed_at: null,
+            display_context: {
+              available: true,
+              source_no: sourceNo,
+              source_line_count: 1,
+              items: [{ kind: 'material', name: '手工辅布（每条一米）', code: 'MAT-20261214-AUX', supplier_item_no: '', order_no: '', style_no: '', image_attachment_id: 0, product_id: 0 }],
+            },
+          })
+          const reply = (data) => route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
+          const anchor = { id: subject.id, task_name: blocked.task_name, version: 3, owner_role_key: 'warehouse', task_status_key: 'blocked', source_type: subject.source_type, source_id: subject.source_id, source_no: sourceNo, task_no: 'RW-20261214-011', created_at: subject.started_at }
+          const peer = { ...anchor, id: 95001, task_name: '核对采购应付', task_status_key: 'done', owner_role_key: 'finance' }
+          Object.assign(items[1], { title: peer.task_name, source_type: subject.source_type, source_id: subject.source_id, source_no: sourceNo })
+          if (method === 'get_task' && params.task_id === subject.id) return reply({ task: anchor })
+          if (method === 'get_task_handling_chain' && params.task_id === subject.id) {
+            assert.equal(params.view, 'task')
+            return reply({ items: [anchor, peer, { ...peer, id: 95086, task_name: '办理来料检验', task_status_key: 'ready', owner_role_key: 'quality', source_type: 'quality_inspection', source_no: 'IQC-086' }], truncated: false })
+          }
+          if (method === 'list_tracking' && params.source_id) {
+            assert.equal(params.source_type, subject.source_type)
+            assert.equal(params.source_id, subject.source_id)
+            return reply({ items: items.slice(0, 2), total: 2, limit: params.limit, offset: 0, status_counts: { active: 1, completed: 1 } })
+          }
           if (method === 'get_tracking') {
             const summary = items.find((entry) => entry.id === params.id)
-            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: { tracking: { summary, nodes: [], tasks: [], current_task_access: [], events: [], events_truncated: false, next_event_id: 0 } } } } })
+            const tracking = {
+              summary,
+              nodes: [],
+              tasks: summary.current_tasks,
+              current_task_access: summary.current_tasks.map(({ task_id }) => ({ task_id, can_read: true, can_handle: false })),
+              events: summary === subject ? [{
+                id: 51, task_id: subject.id, event_type: 'created', to_status_key: blocked.status, reason: null,
+                created_at: subject.started_at, actor_display_name: '', actor_role_key: null,
+              }] : [],
+              events_truncated: false,
+              next_event_id: 0,
+            }
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: { tracking } } } })
           }
           if (params.sort_direction === 'asc') items.reverse()
           return route.fulfill({ json: { jsonrpc: '2.0',
@@ -390,51 +452,102 @@ result: { code: 0,
 data: {
             items: items.slice(params.offset || 0, (params.offset || 0) + (params.limit || 20)),
             total: items.length,
-status_counts: { active: 0, completed: items.length },
+status_counts: { active: 1, completed: items.length - 1 },
             limit: params.limit || 20,
 offset: params.offset || 0,
           } } } })
         })
       },
       verify: async (page) => {
-        const records = page.getByRole('region', { name: '流程记录', exact: true })
+        const records = page.getByRole('region', { name: '任务记录', exact: true })
         const detail = page.getByRole('region', { name: '流程详情', exact: true })
         await records.locator('[data-tracking-entry]').first().waitFor()
-        const header = records.getByRole('button', { name: /^发起时间排序/u })
-        for (const [direction, label, id] of [['asc', '，从早到晚', 95044], ['desc', '，从晚到早', 95000], [undefined, '', 95000]]) {
+        await detail.getByRole('heading', { name: '确认材料入库', exact: true }).waitFor()
+        await waitForFiniteAnimations(page)
+        const metrics = await records.evaluate((root) => {
+          const row = root.querySelector('.erp-workflow-tracking-entry')
+          const card = document.querySelector('.tracking-reading__notice')
+          const head = root.querySelector('th:nth-child(3)')
+          return {
+            row: row.getBoundingClientRect().height,
+            header: [head.clientWidth, head.scrollWidth, getComputedStyle(head).paddingInline],
+            block: [getComputedStyle(card).borderColor, getComputedStyle(card).color],
+            listOverflow: root.scrollWidth - root.clientWidth,
+          }
+        })
+        assert.ok(metrics.header[1] <= metrics.header[0] + 1 && metrics.listOverflow <= 1, JSON.stringify(metrics))
+        const first = records.locator('.erp-workflow-tracking-entry').first()
+        assert.equal((await first.innerText()).match(/确认材料入库/gu)?.length, 1)
+        assert.equal(await first.locator('[data-business-tone="warning"]').count(), 1)
+        assert.equal(await first.locator('.ant-tag').count(), 1)
+        assert.equal(await detail.locator('.erp-workflow-tracking-summary .ant-tag').count(), 1)
+        const address = page.url()
+        const tabsInDetail = detail.getByRole('tablist', { name: '详情查阅' })
+        const position = await tabsInDetail.boundingBox()
+        const panelSwitch = '.erp-workflow-tracking-pane [aria-label="详情查阅"]'
+        await detail.getByText('受阻原因暂不可见', { exact: true }).waitFor()
+        assert.doesNotMatch(await detail.innerText(), /发起人和岗位未记录|查看任务|同单事项|未设截止|款号未填写|解决受阻事项后继续办理|由岗位人员处理/u)
+        assert.equal(await detail.getByRole('button', { name: /^去处理/u }).count(), 0)
+        await page.screenshot({ path: path.join(outputDir, 'tracking-blocked.png'), animations: 'disabled' })
+        await verifyMobileNavigationMotion(page, assert, panelSwitch, 1)
+        const related = detail.getByRole('region', { name: '同单及关联事项', exact: true })
+        await related.getByText('直接关联 · 同单', { exact: true }).waitFor()
+        assert.equal(await related.locator('tbody tr').count(), 2, '同单与直接关联按身份去重且排除本条')
+        await related.getByRole('button', { name: '核对采购应付' }).click()
+        await related.getByRole('region', { name: '所选关联事项' }).waitFor()
+        await page.screenshot({ path: path.join(outputDir, 'tracking-related.png'), animations: 'disabled' })
+        await verifyMobileNavigationMotion(page, assert, panelSwitch, 2)
+        await detail.getByText('RW-20261214-011', { exact: true }).waitFor()
+        await page.screenshot({ path: path.join(outputDir, 'tracking-documents.png'), animations: 'disabled' })
+        await tabsInDetail.getByRole('tab', { name: '任务资料' }).press('ArrowLeft')
+        await related.getByRole('region', { name: '所选关联事项' }).waitFor()
+        await verifyMobileNavigationMotion(page, assert, panelSwitch, 0, true)
+        assert.deepEqual(await tabsInDetail.boundingBox(), position)
+        assert.equal(page.url(), address)
+        assert.equal(await page.locator('.erp-task-action-drawer:visible').count(), 0)
+        assert.equal(await records.locator('[aria-current="true"][data-tracking-entry]').getAttribute('data-tracking-entry'), 'task:95000')
+        const header = records.getByRole('columnheader', { name: '发起时间', exact: true })
+        for (const [direction, ariaSort, id] of [['asc', 'ascending', 95044], ['desc', 'descending', 95000], [undefined, null, 95000]]) {
           const read = page.waitForResponse((response) => response.url().endsWith('/rpc/workflow') && response.request().postDataJSON()?.method === 'list_tracking')
           await header.press('Enter')
           const { params } = (await read).request().postDataJSON()
           assert.equal(params.sort_direction, direction)
           await page.waitForFunction((key) => document.querySelector('.erp-workflow-tracking-entry [data-tracking-entry]')?.dataset.trackingEntry === key, `task:${id}`)
-          await detail.getByRole('heading', { name: `核对流程资料 ${id - 94999}`, exact: true }).waitFor()
-          assert.equal(await header.getAttribute('aria-label'), `发起时间排序${label}`)
+          await detail.getByRole('heading', { name: id === 95000 ? '确认材料入库' : `核对流程资料 ${id - 94999}`, exact: true }).waitFor()
+          assert.equal(await header.getAttribute('aria-sort'), ariaSort)
         }
         await verifySeparatedPanels(page, assert, '.erp-workflow-tracking-layout')
         await page.getByRole('slider', { name: '调整流转记录列表宽度' }).waitFor()
         await page.screenshot({ path: path.join(outputDir, 'work-center-tracking-toolbar.png') })
         const toolbarGeometry = await page.locator('.erp-dashboard-task-board-card').evaluate((node) => {
-          const views = node.querySelector('[aria-label="跟踪内容"]').getBoundingClientRect()
+          const views = node.querySelector('[aria-label="跟踪范围"]').getBoundingClientRect()
           const states = node.querySelector('[aria-label="流转状态"]').getBoundingClientRect()
           const search = node.querySelector('.erp-business-operation-panel__search').getBoundingClientRect()
           return { viewCenter: views.top + views.height / 2, searchCenter: search.top + search.height / 2, statesTop: states.top, searchBottom: search.bottom, overflow: document.documentElement.scrollWidth - innerWidth }
         })
-        assert(Math.abs(toolbarGeometry.viewCenter - toolbarGeometry.searchCenter) <= 2 && toolbarGeometry.statesTop >= toolbarGeometry.searchBottom - 1, JSON.stringify(toolbarGeometry))
+        assert(Math.abs(toolbarGeometry.viewCenter - toolbarGeometry.searchCenter) <= 2 && toolbarGeometry.statesTop < toolbarGeometry.searchBottom, JSON.stringify(toolbarGeometry))
         assert(toolbarGeometry.overflow <= 1, JSON.stringify(toolbarGeometry))
-        await page.locator('.erp-task-tracking-toolbar').screenshot({ path: path.join(outputDir, 'work-center-tracking-toolbar-detail.png') })
+        await page.locator('.erp-workflow-tracking-controls').screenshot({ path: path.join(outputDir, 'work-center-tracking-toolbar-detail.png') })
+        assert.equal(await page.getByRole('tab', { name: '任务查询', selected: true }).count(), 1)
+        const taskLocation = page.url()
+        await page.getByRole('menuitem', { name: '工作跟踪', exact: true }).click()
         const tabs = '.erp-task-tracking-views'
+        await page.locator(tabs).getByRole('tab', { name: '流程追溯', selected: true }).waitFor()
         const exceptionRecord = page.getByRole('button', { name: 'EX-UNRELATED', exact: true })
-        await verifyMobileNavigationMotion(page, assert, tabs, 2)
+        await verifyMobileNavigationMotion(page, assert, tabs, 1)
         await exceptionRecord.waitFor()
-        await verifySeparatedPanels(page, assert, '.workflow-exceptions__overview')
-        const exceptionGeometry = await page.locator('.erp-task-tracking-toolbar').evaluate((node) => {
-          const controls = ['[aria-label="跟踪内容"]', '.workflow-exceptions__query']
+        await verifySeparatedPanels(page, assert, '.workflow-exceptions__workspace')
+        const exceptionGeometry = await page.locator('.workflow-exceptions__controls').evaluate((node) => {
+          const controls = ['.workflow-exceptions__states', '.workflow-task-discovery', '.erp-business-operation-panel__search']
           return controls.map((selector) => { const box = node.querySelector(selector).getBoundingClientRect(); return box.top + box.height / 2 })
         })
         assert(Math.max(...exceptionGeometry) - Math.min(...exceptionGeometry) <= 2, JSON.stringify(exceptionGeometry))
         await page.screenshot({ path: path.join(outputDir, 'work-center-exception-toolbar.png') })
         await verifyMobileNavigationMotion(page, assert, tabs, 0, true)
         await verifySeparatedPanels(page, assert, '.erp-workflow-tracking-layout')
+        await page.goto(taskLocation)
+        await detail.getByRole('heading', { name: '确认材料入库', exact: true }).waitFor()
+        await waitForFiniteAnimations(page)
         const panePosition = await detail.boundingBox()
         await records.locator('.erp-workflow-tracking-list-body').evaluate((node) => { node.scrollTop = 320 })
         assert.deepEqual(await detail.boundingBox(), panePosition, '清单滚动不移动详情')
@@ -442,13 +555,15 @@ offset: params.offset || 0,
         await records.waitFor()
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
         await page.locator('.erp-admin-content').evaluate((node) => { node.scrollTop = 0 })
-        await verifyMobileNavigationMotion(page, assert, tabs, 2)
+        await page.goto(new URL('/erp/task-board?tracking=visible', page.url()).href)
+        await page.locator(tabs).getByRole('tab', { name: '流程追溯', selected: true }).waitFor()
+        await verifyMobileNavigationMotion(page, assert, tabs, 1)
         await exceptionRecord.waitFor()
         await verifyMobileNavigationMotion(page, assert, tabs, 0, true)
         await page.setViewportSize({ width: 700, height: 800 })
         await waitForFiniteAnimations(page)
-        const compact = await page.locator('.erp-task-tracking-toolbar').evaluate((bar) =>
-          ['[aria-label="跟踪内容"]', '.erp-business-operation-panel__search', '.erp-business-operation-panel__filter']
+        const compact = await page.locator('.erp-workflow-tracking-controls').evaluate((bar) =>
+          ['.erp-business-operation-panel__search', '.erp-business-operation-panel__filter']
             .map((selector) => bar.querySelector(selector).getBoundingClientRect())
             .map((rect) => rect.top + rect.height / 2))
         assert(Math.max(...compact) - Math.min(...compact) <= 2, JSON.stringify(compact))
@@ -458,12 +573,81 @@ offset: params.offset || 0,
     {
       ...progress,
       name: 'work-center-table-progress',
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
+      beforeNavigate: async (page) => {
+        await progress.beforeNavigate(page)
+        // 总览第二页有一张同单位、25 行的单据。两种分页的总数和偏移量应彼此独立。
+        await page.route('**/rpc/business', (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method !== 'list_progress' || params.view !== 'orders') return route.fallback()
+          const data = progressFixtureData(params)
+          if (params.display === 'lines') {
+            assert.equal(params.id, 25)
+            assert.equal(params.scope, 'all')
+            const sample = progressFixtureData({ ...params, id: 1, offset: 0 }).rows[0]
+            data.total = 25
+            data.counts = { ...data.counts, total: 25, overdue: 25 }
+            data.rows = Array.from({ length: 25 }, (_, i) => ({
+              ...sample,
+              id: 1001 + i,
+              order_no: 'SO-0025',
+              customer: '查找目标客户',
+              line: { ...sample.line, sales_order_id: 25, line_no: i + 1 },
+            })).slice(params.offset, params.offset + params.limit)
+          } else {
+            const order = data.rows.find((row) => row.id === 25)
+            if (order) Object.assign(order, { product_count: 25, ordered_quantity: '3000', shipped_quantity: '1200', remaining_quantity: '1800' })
+          }
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, message: 'OK', data } } })
+        })
+      },
       verify: async (page) => {
         await page.locator('.erp-progress-table tbody tr').first().waitFor()
         const table = page.locator('.erp-progress-table')
-        await page.getByRole('navigation', { name: '进度分页', exact: true }).getByRole('button', { name: '下一页' }).click()
+        const pager = page.getByRole('navigation', { name: '进度分页', exact: true })
+        const checkPage = async (count) => {
+          const layout = await table.evaluate((node) => {
+            const rows = Array.from(node.querySelectorAll('tbody tr'))
+            const header = node.querySelector('th')
+            const cells = rows[0].cells
+            return {
+              rows: rows.length,
+              orders: new Set(rows.map((row) => row.dataset.progressOrderId).filter(Boolean)).size,
+              regular: rows.every((row) => row.cells.length === 5 && [...row.cells].every((cell) => cell.colSpan === 1)),
+              pagers: node.querySelectorAll('.ant-pagination').length,
+              headerHeight: header.getBoundingClientRect().height,
+              aligned: Array.from(node.querySelectorAll('th')).every((th, i) =>
+                Math.abs(th.getBoundingClientRect().left - cells[i].getBoundingClientRect().left) <= 1),
+            }
+          })
+          assert.deepEqual(layout, { rows: count, orders: count, regular: true, pagers: 0, headerHeight: 40, aligned: true })
+          assert.equal(await page.locator('.erp-progress-list-panel .ant-pagination').count(), 1)
+          assert.equal(await table.locator('[data-progress-line-id], [colspan], [role="navigation"]').count(), 0)
+        }
+        await checkPage(20)
+        await page.screenshot({ path: path.join(outputDir, 'order-delivery-table.png'), animations: 'disabled' })
+        await pager.getByRole('button', { name: '下一页' }).click()
         await table.locator('tr[data-progress-order-id="25"]').waitFor()
-        await table.getByRole('button', { name: '按订单号升序排列' }).press('Enter')
+        await checkPage(4)
+        const listURL = page.url()
+        const products = table.locator('[data-progress-order-id="25"]').getByRole('button', { name: '查看逐款明细' })
+        await products.click()
+        await table.locator('[data-progress-line-id="1001"]').waitFor()
+        await pager.getByText('第 1-20 条 / 共 25 条', { exact: true }).waitFor()
+        assert.equal(await table.locator('tbody tr').count(), 20)
+        assert.equal(await table.locator('.ant-pagination, [colspan], [data-progress-order-id]').count(), 0)
+        await pager.getByRole('button', { name: '下一页' }).click()
+        await table.locator('[data-progress-line-id="1025"]').waitFor()
+        await pager.getByText('第 21-25 条 / 共 25 条', { exact: true }).waitFor()
+        assert.equal(await table.locator('tbody tr').count(), 5)
+        await page.screenshot({ path: path.join(outputDir, 'order-products-page-2.png'), animations: 'disabled' })
+        await page.getByRole('button', { name: '返回订单交付', exact: true }).click()
+        await products.and(page.locator(':focus')).waitFor()
+        assert.equal(page.url(), listURL)
+        await checkPage(4)
+        await pager.getByText('第 21-24 条 / 共 24 条', { exact: true }).waitFor()
+        await table.getByRole('columnheader', { name: '订单 / 产品', exact: true }).press('Enter')
         await table.locator('tbody tr:first-child[data-progress-order-id="1"]').waitFor()
         const orderHead = table.locator('th').first()
         const headBox = await orderHead.boundingBox()
@@ -472,10 +656,10 @@ offset: params.offset || 0,
         assert.equal(await table.locator('th[aria-sort="descending"]').count(), 1)
         await table.getByRole('button', { name: '查看进度：SO-0025', exact: true }).click()
         const detail = page.getByRole('dialog')
-        await detail.getByRole('button', { name: '返回进度看板', exact: true }).click()
+        await detail.getByRole('button', { name: '关闭订单进度', exact: true }).click()
         await table.locator('tbody tr:first-child[data-progress-order-id="25"]').waitFor()
         assert.equal(await table.locator('th[aria-sort="descending"]').count(), 1)
-        await table.getByRole('button', { name: '恢复默认排序' }).press('Enter')
+        await table.getByRole('columnheader', { name: '订单 / 产品', exact: true }).press('Enter')
         await table.locator('tbody tr:first-child[data-progress-order-id="1"]').waitFor()
         assert.equal(await table.locator('th[aria-sort]').count(), 0)
         await page.setViewportSize({ width: 1440, height: 600 })
@@ -487,9 +671,12 @@ offset: params.offset || 0,
         }))
         assert(metrics.scrollTop > 0 && Math.abs(metrics.top - metrics.heading) <= 1, JSON.stringify(metrics))
         await page.getByRole('tab', { name: '生产执行', exact: true }).click()
-        await table.getByRole('button', { name: '按计划结束升序排列' }).press('Enter')
+        const due = table.getByRole('columnheader', { name: '计划结束', exact: true })
+        await due.press('Enter')
+        await due.and(table.locator('th[aria-sort="ascending"]')).waitFor()
         await table.locator('tbody tr:first-child[data-progress-order-id="1"]').waitFor()
-        await table.getByRole('button', { name: '按计划结束降序排列' }).press('Enter')
+        await due.press('Enter')
+        await due.and(table.locator('th[aria-sort="descending"]')).waitFor()
         await table.locator('tbody tr:first-child[data-progress-order-id="24"]').waitFor()
         await page.getByRole('tab', { name: '订单交付', exact: true }).click()
         await table.locator('tbody tr:first-child[data-progress-order-id="1"]').waitFor()

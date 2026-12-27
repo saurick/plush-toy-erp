@@ -1,13 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { Alert, Form } from 'antd'
 import Select from '@/common/components/select/AppSelect'
-import useBusinessNavigate from '../../hooks/useBusinessNavigate.js'
 import BusinessFormModal from '../business-list/BusinessFormModal.jsx'
 import { DateInput } from '../business-list/BusinessDateInputs.jsx'
 import MaterialSupplierSelect from '../master-data/MaterialSupplierSelect.jsx'
 import { prepareProductionOutsourcingOrder } from '../../api/productionWipApi.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
-import { message } from '@/common/utils/antdApp'
 import BusinessForm from '../business-list/BusinessForm.jsx'
 
 export default function ProductionOutsourcingPrepareModal({
@@ -21,7 +19,6 @@ export default function ProductionOutsourcingPrepareModal({
   const [form] = Form.useForm()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const navigate = useBusinessNavigate()
   const fabric =
     operation?.operation_code === 'FABRIC_PROCESSING' &&
     ['NORMAL', 'REMAKE'].includes(batch?.flow_type)
@@ -47,11 +44,7 @@ export default function ProductionOutsourcingPrepareModal({
         requirement_ids: fabric ? values.requirement_ids : [],
         expected_return_date: values.expected_return_date,
       })
-      message.success(`已生成 ${result.outsourcing_order_no}，请核价并确认合同`)
-      onPrepared()
-      navigate(
-        `/erp/purchase/processing-contracts?outsourcing_order_id=${result.outsourcing_order_id}`
-      )
+      onPrepared(result)
     } catch (cause) {
       setError(getActionErrorMessage(cause, '生成委外草稿'))
     } finally {

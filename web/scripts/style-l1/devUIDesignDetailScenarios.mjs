@@ -82,7 +82,7 @@ export function createDevUIDesignDetailScenarios({
         await conflict.getByRole('button', { name: '恢复含冲突的旧查询' }).click()
         assert.equal(await specific.getAttribute('aria-pressed'), 'true')
 
-        const ruleTitle = '截止条件冲突时哪项生效'
+        const ruleTitle = '截止条件冲突的优先级'
         const ruleTrigger = panel.getByRole('button', { name: `阅读规则 · ${ruleTitle}`, exact: true })
         await ruleTrigger.click()
         const rule = panel.getByRole('article', { name: ruleTitle, exact: true })
@@ -143,7 +143,7 @@ export function createDevUIDesignDetailScenarios({
         const riskRule = panel.getByRole('article', { name: '风险和截止筛选', exact: true })
         await riskRule.getByRole('link', { name: '日历日期', exact: true }).click()
         await page.waitForURL((url) => url.hash === '#task-filter-calendar')
-        const calendarRule = panel.getByRole('article', { name: '清空后日历回到哪一天', exact: true })
+        const calendarRule = panel.getByRole('article', { name: '清空后的日历日期', exact: true })
         await calendarRule.waitFor()
         assert.equal(await calendarRule.getByRole('heading').count(), 1)
         await page.goBack()
@@ -318,11 +318,11 @@ export function createDevUIDesignDetailScenarios({
         await page.getByRole('radio', { name: '联系人', checked: true }).waitFor({ state: 'attached' })
         await directory.getByRole('button', { name: '研发控制台', exact: true }).click()
         const groups = page.getByRole('article', { name: '操作区分组与对齐', exact: true })
-        const rationale = page.getByRole('article', { name: '操作区对齐后，为什么还需要短竖线', exact: true })
+        const rationale = page.getByRole('article', { name: '操作区对齐与短竖线的作用', exact: true })
         const groupingEntry = page.getByRole('navigation', { name: '本章入口' }).getByRole('button', { name: '操作区分组与对齐', exact: true })
         await groupingEntry.click()
         await expect(groups).toContainText('行首和行尾不留竖线')
-        await groups.getByRole('link', { name: '为什么这样分组' }).click()
+        await groups.getByRole('link', { name: '操作分组依据' }).click()
         await expect(rationale).toContainText('导出矩阵入口收起')
         await rationale.getByRole('link', { name: '查看分组、尺寸和换行规则' }).click()
         await expect(groups).toContainText('36px')
@@ -666,7 +666,7 @@ export function createDevUIDesignDetailScenarios({
 
         await page.goto(new URL('/__dev/ui-design?view=specification&read=reference#workbench-patterns', page.url()).href)
         const examples = page.getByRole('table').filter({
-          has: page.getByRole('columnheader', { name: '真实示例', exact: true }),
+          has: page.getByRole('columnheader', { name: '对应入口', exact: true }),
         })
         const references = [
           ['质量门禁 · 门禁目录', '/__dev/quality-gates?view=governance&filter=all'],
@@ -674,13 +674,13 @@ export function createDevUIDesignDetailScenarios({
           ['环境核验', '/__dev/testing?view=server&section=targets'],
           ['本地覆盖报告', '/__dev/testing?view=coverage'],
           ['需求变更', '/__dev/product-core'],
-          ['业务地图', '/__dev/flow-explorer'],
+          ['生产业务场景', '/__dev/flow-explorer?scene=production_to_inventory'],
         ]
         await examples.waitFor()
         for (const [name, href] of references) {
           assert.equal(await examples.getByRole('link', { name, exact: true }).getAttribute('href'), href)
         }
-        await examples.getByRole('link', { name: '业务地图', exact: true }).click()
+        await examples.getByRole('link', { name: '生产业务场景', exact: true }).click()
         await expect(page.getByRole('group', { name: '生产主线和条件分支' })).toBeVisible()
         await page.goBack()
         await examples.getByRole('link', { name: '需求变更', exact: true }).click()
@@ -1074,7 +1074,7 @@ export function createDevUIDesignDetailScenarios({
         )
         await chapterEntries.getByRole('button', { name: '本章开头', exact: true }).click()
         const heading = prose.getByRole('heading', {
-          name: /空间与密度：为什么这样留白/,
+          name: /空间与密度的设计依据/,
         })
         await heading.waitFor()
         assert(
@@ -1121,8 +1121,8 @@ export function createDevUIDesignDetailScenarios({
             .evaluate((node) => getComputedStyle(node).paddingLeft),
           '4px'
         )
-        await rules.getByRole('button', { name: '各处留白解决什么问题', exact: true }).click()
-        await prose.getByRole('heading', { name: /各处留白解决什么问题/u }).waitFor()
+        await rules.getByRole('button', { name: '各区域的留白依据', exact: true }).click()
+        await prose.getByRole('heading', { name: /各区域的留白依据/u }).waitFor()
         await page.goBack()
         await slider.waitFor()
         assert.equal(await slider.getAttribute('aria-valuenow'), '4', '返回原主题保留图解参数')

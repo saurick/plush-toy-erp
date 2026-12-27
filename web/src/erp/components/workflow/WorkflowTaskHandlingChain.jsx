@@ -119,6 +119,7 @@ export default function WorkflowTaskHandlingChain({
   processContextState = 'idle',
   onRetryProcess,
   variant = 'desktop',
+  reading,
   showData = false,
 }) {
   const source = getEngineeringMaterialTaskContext(task)
@@ -134,6 +135,9 @@ export default function WorkflowTaskHandlingChain({
   const canReadSourceProcess = sourceProcessSupported && hasActionPermission(profile, sourcePermission)
   const sourceKey = JSON.stringify([adminAccessRequestIdentity(profile), taskID, task?.version, task?.task_group, sourceType, sourceID, sourceNo,
     source?.orderID, source?.requestID, task?.process_instance_id, task?.process_node_instance_id, Boolean(profile?.disabled), canRead, canReadSourceProcess])
+  const [relatedScope, setRelatedScope] = React.useState(null)
+  // 同一账号和任务版本内保留已打开的关联清单，首次进入前不读取。
+  if (reading === 'related' && relatedScope !== sourceKey) setRelatedScope(sourceKey)
   const orderID = source?.orderID
   const requestID = source?.requestID
   const [result, setResult] = React.useState(null)
@@ -224,6 +228,7 @@ export default function WorkflowTaskHandlingChain({
   } else if (noFlow) {
     subtitle = noFlowNotice
   }
+  const relatedWork = <WorkflowBusinessChain task={task} profile={profile} mobile={variant === 'mobile'} />
   const matchesProgress = (detail) => {
     if (current?.request) {
       return detail.material_review.status === current.request.status &&
@@ -254,8 +259,8 @@ export default function WorkflowTaskHandlingChain({
       {!showData && current?.model && current.request && task.task_group !== 'engineering_material_revision' ? (
         <MaterialCheck key={sourceKey} request={current.request} onChoose={onMaterialDecision} tools={materialTools} task={task} profile={profile} />
       ) : !showData && materialTools ? <div className="workflow-material-check__links">{materialTools}</div> : null}
-      <section hidden={showData} className="workflow-task-progress" aria-label="任务进度">
-        <header className="workflow-task-progress__header">
+      <section hidden={showData || (reading === 'history' && noFlow)} className="workflow-task-progress" aria-label="任务进度">
+        <header hidden={reading === 'related'} className="workflow-task-progress__header">
           <div className="workflow-task-progress__title">
             <h3 className="workflow-task-progress__heading">
               <ForkOutlined className="workflow-task-section-heading__icon" aria-hidden="true" />
@@ -264,9 +269,9 @@ export default function WorkflowTaskHandlingChain({
             <WorkflowTaskScopeHelp kind="flow" />
           </div>
         </header>
-        <section className="workflow-task-progress__group" aria-label="本次流程">
+        <section hidden={reading === 'related'} className="workflow-task-progress__group" aria-label="本次流程">
           <TaskProgressRow subtitle={subtitle} onClick={retry}>
-            {state === 'error' && retry ? '重新读取' : canTrack && retry ? '刷新流程' : null}
+            {state === 'error' && retry ? '重新读取' : variant === 'mobile' && canTrack && retry ? '刷新流程' : null}
           </TaskProgressRow>
           {canTrack ? <StageSummary model={summary} material={current?.request} task={task} instance={instance} /> : null}
           {canTrack && (
@@ -288,14 +293,14 @@ export default function WorkflowTaskHandlingChain({
             <div className="workflow-task-progress__content">
               <EngineeringMaterialPurchaseOrders
                 request={current.request}
-                canOpen={hasActionPermission(profile, PermissionCode.PURCHASE_ORDER_READ)}
-                task={task}
-                adminID={profile?.id}
+                canPrint={hasActionPermission(profile, PermissionCode.PURCHASE_ORDER_READ)}
               />
             </div>
           ) : null}
         </section>
-        <WorkflowBusinessChain task={task} profile={profile} mobile={variant === 'mobile'} />
+        {reading == null ? relatedWork : relatedScope === sourceKey && (
+          <div hidden={reading !== 'related'}>{relatedWork}</div>
+        )}
       </section>
       {showData && !orderSupported && !noFlow ? <p className="workflow-task-information__availability">此类任务无相关工作</p> : null}
     </section>

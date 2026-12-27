@@ -4,13 +4,14 @@ import { EvidenceButton } from './DevEvidenceReader.jsx'
 import Table from '@/common/components/table/AppTable'
 import { useWorkbenchPagination } from '@/dev-workbench/config/devPagination.mjs'
 import { CHAIN_AUDIT_STATES } from '../config/devBusinessChainAudit.mjs'
+import { getRoleDisplayName } from '@/erp/utils/roleKeys.mjs'
 
 const { Text } = Typography
 const text = (value) =>
   value == null
     ? '未记录'
     : typeof value === 'object'
-      ? JSON.stringify(value)
+      ? '字段格式异常，请核对原始凭据'
       : String(value)
 
 export function ChainAuditState({ status, label }) {
@@ -219,14 +220,14 @@ export default function DevChainAuditEvidence({ data }) {
             rowKey="key"
             columns={[
               { title: '页面', dataIndex: 'title', render: text },
-              { title: '岗位', dataIndex: 'roleKey', width: 140, render: text },
+              { title: '岗位', dataIndex: 'roleKey', width: 140, render: (role) => getRoleDisplayName(role, role) || '未记录' },
               {
                 title: '核验结果',
                 dataIndex: 'status',
                 render: (status) =>
                   status === 'rendered-and-current-controls-verified'
                     ? '渲染与指定控件已核对'
-                    : text(status),
+                    : CHAIN_AUDIT_STATES[status]?.label || text(status),
               },
               screenshotColumn,
             ]}
@@ -318,7 +319,7 @@ export default function DevChainAuditEvidence({ data }) {
               width: '36%',
               render: (label, row) => <><Text type="secondary">{row.chain}</Text><div>{label}</div></>,
             },
-            { title: '实际读回', dataIndex: 'observed', render: text },
+            { title: '实际读回', dataIndex: 'observed', render: (value) => <span className="erp-dev-chain-audit__readback">{text(value)}</span> },
             { title: '结果', dataIndex: 'status', width: 86, render: (status) => <ChainAuditState status={status} /> },
           ]}
         />

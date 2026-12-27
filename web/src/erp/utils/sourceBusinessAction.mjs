@@ -60,8 +60,19 @@ export function sourceBusinessActionNo(prefix, sourceNo, idempotencyKey) {
   return `${normalizedPrefix}-${normalizedSource.slice(0, sourceBudget)}-${suffix}`
 }
 
+function matchesSourceRecord(record, expectedID) {
+  return Number.isSafeInteger(expectedID) && expectedID > 0 && record?.id === expectedID
+}
+
+export function requireSourceReadRecord(record, expectedID) {
+  if (!matchesSourceRecord(record, expectedID)) {
+    throw Object.assign(new Error('来源资料已变化，请刷新单据后重试'), { isInvalidResponse: true, isSourceRecordMismatch: true })
+  }
+  return record
+}
+
 export function requireSourceActionRecord(record, expectedID) {
-  if (!Number.isSafeInteger(expectedID) || expectedID <= 0 || record?.id !== expectedID) {
+  if (!matchesSourceRecord(record, expectedID)) {
     throw Object.assign(new Error('操作结果暂未核对，请刷新单据后确认'), { isInvalidResponse: true })
   }
   return record

@@ -43,9 +43,9 @@ export const FULFILLMENT_STEPS = Object.freeze({
   ],
   production_to_inventory: [
     'released_production_order:posts_fact:wip_batch',
+    'wip_batch:requires:finished_quality',
     'wip_batch:posts_fact:production_completion',
     'production_completion:posts_fact:finished_goods_lot',
-    'wip_batch:requires:finished_quality',
     'released_production_order:requires:packaging_confirmation',
     'finished_quality:requires:packaging_execution',
     'finished_goods_lot:requires:packaging_execution',
@@ -517,18 +517,23 @@ async function runCase(browser, options, client, fixture, report, key) {
         reinspectionID: reinspection.id, reinspectionStatus: reinspection.status, reinspectionBatchID: reinspection.production_wip_batch_id });
       mark('production_exception', exceptionStart, { exceptionID: decision.id, rejectedBatchID: original.id, reworkBatchID: child.id, reinspectionID: reinspection.id });
     } else if (index === 2) {
+      // 放行时还没有入库批号，按本单独立成品规格核对库存和流水。
+      const sku = positiveID(source.salesItem.product_sku_id);
+      const unreceived = () => client.query(`SELECT json_build_object('quantity',(SELECT COALESCE(sum(quantity),0) FROM inventory_balances WHERE product_sku_id=${sku}),'transactions',(SELECT count(*) FROM inventory_txns WHERE product_sku_id=${sku}))`);
+      for (const gate of ['FINISHED_GOODS', 'SAMPLING']) {
+        assert.equal((await passStage(batch)).gate_code, gate);
+        assert.deepEqual(unreceived(), { quantity: 0, transactions: 0 });
+      }
+      assert.equal(batchFor(await readWip(), operation).status, 'ACCEPTED');
       completion = (await client.rpc('warehouse', 'operational_fact', 'create_production_completion_from_order', {
         fact_no: `${source.prefix}-FG`, production_order_id: production.id, production_order_item_id: productionItem.id, production_wip_batch_id: batch.id,
         warehouse_id: source.finishedWarehouse.id, new_lot_no: `${source.prefix}-FG-LOT`, quantity: String(quantity), idempotency_key: `${source.prefix}:finished`,
       })).production_fact;
       assert.equal(completion.status, 'DRAFT');
+      assert.deepEqual(unreceived(), { quantity: 0, transactions: 0 });
       completion = (await client.rpc('warehouse', 'operational_fact', 'post_production_fact', { id: completion.id, expected_version: completion.version })).production_fact;
       assert.equal(completion.status, 'POSTED');
-      const stockBeforeQuality = inventory(client, completion.lot_id);
-      for (const gate of ['FINISHED_GOODS', 'SAMPLING']) {
-        assert.equal((await passStage(batch)).gate_code, gate);
-      }
-      assert.deepEqual(inventory(client, completion.lot_id), stockBeforeQuality);
+      assert.deepEqual(inventory(client, completion.lot_id), { quantity, transactions: 1 });
       flow.ids.handworkBatchID = batch.id;
     } else if (index < 3) await passStage(batch);
     const finished = batchFor(await readWip(), operation);

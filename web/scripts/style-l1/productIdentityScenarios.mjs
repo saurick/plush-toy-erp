@@ -103,7 +103,7 @@ function createBOMProductListScenarios({ customerRuntimeEffectiveSession, output
         const missingProduct = rows.filter({ hasText: 'BOM-VIEW-49' })
         assert.equal(await missingProduct.getByRole('button', { name: '复制产品编号', exact: true }).count(), 0)
         assert.equal(await missingProduct.getByRole('button', { name: '复制来源订单号', exact: true }).count(), 0)
-        const fields = [['产品编号', 'BOM-P-001'], ['BOM 版本', 'BOM-VIEW-51'], ['来源订单号', 'YS9-XD-150']]
+        const fields = [['产品编号', 'BOM-P-001'], ['物料清单（BOM）版本', 'BOM-VIEW-51'], ['来源订单号', 'YS9-XD-150']]
         for (const [label, value] of fields) {
           const button = first.getByRole('button', { name: `复制${label}`, exact: true })
           const spacing = await button.evaluate((node) => {
@@ -119,9 +119,9 @@ function createBOMProductListScenarios({ customerRuntimeEffectiveSession, output
           await page.mouse.move(0, 0)
           await page.waitForFunction((node) => getComputedStyle(node).opacity === '0', await button.elementHandle())
         }
-        const versionCopy = first.getByRole('button', { name: '复制BOM 版本', exact: true })
+        const versionCopy = first.getByRole('button', { name: '复制物料清单（BOM）版本', exact: true })
         await assertTaskCopy(page, versionCopy, 'BOM-VIEW-51', { keyboard: true, fallback: true })
-        await page.getByRole('button', { name: '关闭「BOM 版本已复制」提示', exact: true }).click()
+        await page.getByRole('button', { name: '关闭「物料清单（BOM）版本已复制」提示', exact: true }).click()
         assert.equal(await first.getByRole('checkbox').isChecked(), false, '复制不改变选中行')
         assert.equal(page.bomProductProbe.details, 0, '复制不打开 BOM 详情')
       }
@@ -295,7 +295,9 @@ function operationalPhotoReviewScenarios(effectiveSession) {
         await posted.waitFor()
         assert.equal(await posted.locator('.erp-product-identity').count(), 0, '历史生产记录把照片留在详情')
         await openBusinessRecordDetails(page, 'PROD-FG-POSTED-L1')
-        await picture(page.getByRole('complementary', { name: '生产记录详情' })).waitFor()
+        const detail = page.getByRole('dialog', { name: '生产记录详情', exact: true })
+        await detail.getByText('PROD-FG-POSTED-L1', { exact: true }).first().waitFor()
+        await picture(detail).waitFor()
       },
     },
     {

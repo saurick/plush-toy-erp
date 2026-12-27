@@ -270,6 +270,24 @@ func shipmentReleaseTaskForCancellation(
 	}
 }
 
+// 调用方已锁定生产订单。协同受阻允许恢复，排产退回则只能撤销尚未投入的安排。
+func requireProductionSchedulingNotRejected(ctx context.Context, client *ent.Client, orderID int) error {
+	task, err := getSourceWorkflowTaskWithClient(ctx, client, biz.WorkflowSourceTaskProductionSchedulingGroup, orderID)
+	if errors.Is(err, biz.ErrWorkflowTaskNotFound) {
+		return biz.ErrProductionOrderSchedulingTaskRequired
+	}
+	if err != nil {
+		return err
+	}
+	if !biz.IsTrustedProductionSchedulingSourceTask(task) || task.SourceID != orderID {
+		return biz.ErrProductionOrderSchedulingTaskRequired
+	}
+	if task.TaskStatusKey == "rejected" {
+		return biz.ErrProductionSchedulingRejected
+	}
+	return nil
+}
+
 func requireProductionSchedulingTaskTerminal(
 	ctx context.Context,
 	tx *inventoryDBTx,

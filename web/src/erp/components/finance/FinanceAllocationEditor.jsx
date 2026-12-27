@@ -22,7 +22,7 @@ export function FinanceAllocationEditor({
   currentPayment,
   loading,
   allocationOpen,
-  setAllocationOpen,
+  closeAllocation,
   allocationForm,
   attemptsRef,
   allocationCandidates,
@@ -56,10 +56,11 @@ export function FinanceAllocationEditor({
           !attemptsRef.current.peek(`finance-allocation:${currentPayment?.id}`),
       }}
       afterOpenChange={initializeAllocationForm}
-      onCancel={() => !loading && setAllocationOpen(false)}
+      onCancel={() => !loading && closeAllocation()}
       onOk={() => postPayment(false)}
     >
       <div className="erp-business-inline-note" role="note">
+        {currentPayment?.payment_no && <strong>收付款单号 {currentPayment.payment_no}{' '}</strong>}
         仅显示与当前收付款方向、往来方和币种一致的已过账记录；提交时会再次核对可核销余额。
       </div>
       {allocationCandidates.length === 0 ? (

@@ -15,7 +15,7 @@
 
 ## 真源边界
 
-| 要核对什么 | 在哪里核对 |
+| 核对事项 | 核对入口 |
 | --- | --- |
 | 公开文案和内容指纹 | `web/src/common/legal/**` |
 | 客户主体、联系渠道、部署位置和处理方清单 | `config/customers/<customer-key>/customer-config.example.js` 的 `legalNotice` |

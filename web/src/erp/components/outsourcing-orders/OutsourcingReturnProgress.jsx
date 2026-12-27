@@ -6,6 +6,14 @@ import Table from '@/common/components/table/AppTable.jsx'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
 import { OperationalFactStatus, OutsourcingOrderStatus } from '../../../common/consts/statuses.generated.mjs'
+import { getProductionWip } from '../../api/productionWipApi.mjs'
+import {
+  currentProductionWipOperation,
+  positiveSafeInteger,
+  productionWipOperationDisplayLabel,
+  productionWipQualitySummary,
+  productionWipStatusMeta,
+} from '../../utils/productionWipModel.mjs'
 import { listAllOutsourcingFacts } from '../../api/operationalFactApi.mjs'
 import { formatUnixDate, formatUnixDateTime, OUTSOURCING_ORDER_STATUS_LABELS } from '../../utils/masterDataOrderView.mjs'
 import { OUTSOURCING_SOURCE_ACTIONS } from '../../utils/outsourcingOrderFactAction.mjs'
@@ -111,7 +119,7 @@ function batchDetails(batch, quantityLabel) {
   return { columns: fields, record }
 }
 
-function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality, hasStageLines }) {
+function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality }) {
   const data = useReturnRecords(order.id, loadQuality, canReadQuality)
   const [selectedID, setSelectedID] = useState(null)
   const tableID = useId()
@@ -243,8 +251,6 @@ function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality,
         <p className="erp-outsourcing-return-progress__note">当前账号没有查看质检结果的权限</p>}
       {!progress.canReconcile &&
         <p className="erp-outsourcing-return-progress__note">有回货记录与合同明细未匹配，待回数量需核对</p>}
-      {hasStageLines &&
-        <p className="erp-outsourcing-return-progress__note">此处展示普通回货，工序回货可在生产执行中查看</p>}
       {!attention && order.lifecycle_status !== OutsourcingOrderStatus.CONFIRMED &&
         <p className="erp-outsourcing-return-progress__note">{OUTSOURCING_ORDER_STATUS_LABELS[order.lifecycle_status]}</p>}
       {!attention && progress.hasPendingReturns &&
@@ -274,8 +280,79 @@ function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality,
   )
 }
 
+function StageBatches({ orderID, batchIDs, canReadQuality }) {
+  const [result, setResult] = useState(null)
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    setResult(null)
+    getProductionWip(orderID, { signal }).then(
+      (data) => { if (!signal.aborted) setResult({ data }) },
+      (error) => { if (!signal.aborted) setResult({ error }) }
+    )
+    return () => controller.abort()
+  }, [orderID, revision])
+
+  if (!result) return <p role="status">正在核对工序批次…</p>
+  if (result.error) {
+    return (
+      <Alert
+        type="warning"
+        message={getActionErrorMessage(result.error, '读取工序批次')}
+        action={<Button size="small" onClick={() => setRevision((value) => value + 1)}>重试</Button>}
+      />
+    )
+  }
+  const { data } = result
+  return (
+    <section aria-label="工序委外进度">
+      <strong>生产订单 {data.productionOrder.order_no}</strong>
+      {[...batchIDs].map((id) => {
+        const batch = data.batches.find((item) => item.id === id)
+        if (!batch) return <p key={id}>该生产订单中没有可核对的关联批次。</p>
+        const operation = currentProductionWipOperation(data, batch)
+        const status = productionWipStatusMeta(batch.status)
+        return (
+          <div key={id}>
+            {batch.batch_no} · {productionWipOperationDisplayLabel(operation)} <Tag color={status.color}>{status.label}</Tag>
+            {canReadQuality && <span>{productionWipQualitySummary(data, batch)}</span>}
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
+function StageProgress({ order, items, canReadWIP, canReadQuality }) {
+  if (!canReadWIP) return <p className="erp-outsourcing-return-progress__note">当前账号无法查看工序批次。</p>
+  // 合同可能含多条明细。每张生产单只读取一次，且仅展示合同明确关联的批次。
+  const groups = new Map()
+  const unmatched = new Set(order.source_wip_batch_id ? [order.source_wip_batch_id] : [])
+  for (const line of items) {
+    const id = line.production_order_id
+    const batchID = line.production_wip_batch_id
+    if (!batchID) continue
+    if (!positiveSafeInteger(id) || !positiveSafeInteger(batchID) || line.outsourcing_order_id !== order.id) {
+      unmatched.add(batchID)
+      continue
+    }
+    if (!groups.has(id)) groups.set(id, new Set())
+    groups.get(id).add(batchID)
+    unmatched.delete(batchID)
+  }
+  return (
+    <>
+      {unmatched.size > 0 && <p className="erp-outsourcing-return-progress__note">部分工序批次缺少对应生产单，请核对合同明细。</p>}
+      {[...groups].map(([orderID, batchIDs]) => (
+        <StageBatches key={orderID} orderID={orderID} batchIDs={batchIDs} canReadQuality={canReadQuality} />
+      ))}
+    </>
+  )
+}
+
 export default function OutsourcingReturnProgress({
-  order, lineItemsState, unitOptions, canReadQuality, loadQuality, onViewStage,
+  order, lineItemsState, unitOptions, canReadQuality, loadQuality, canReadWIP,
 }) {
   const { status, items } = lineItemsState
   const stageLine = items.find((item) => item.production_wip_batch_id)
@@ -290,22 +367,21 @@ export default function OutsourcingReturnProgress({
           <p className="erp-outsourcing-return-progress__note">请先重试读取合同明细，再核对回货进度</p>
         ) : status !== 'success' ? (
           <div className="erp-outsourcing-return-progress__loading" role="status"><Spin size="small" /> 正在读取合同明细…</div>
-        ) : lines.length ? (
-          <ReturnRecords
-            order={order}
-            lines={lines}
-            unitOptions={unitOptions}
-            canReadQuality={canReadQuality}
-            loadQuality={loadQuality}
-            hasStageLines={hasStageLines}
-          />
         ) : (
-          <Alert
-            type="info"
-            showIcon
-            message="工序委外的回货和质检在对应生产订单的工序中查看"
-            action={onViewStage && <Button size="small" onClick={() => onViewStage(stageLine)}>查看生产订单</Button>}
-          />
+          <>
+            {lines.length > 0 && (
+              <ReturnRecords
+                order={order}
+                lines={lines}
+                unitOptions={unitOptions}
+                canReadQuality={canReadQuality}
+                loadQuality={loadQuality}
+              />
+            )}
+            {hasStageLines && (
+              <StageProgress order={order} items={items} canReadWIP={canReadWIP} canReadQuality={canReadQuality} />
+            )}
+          </>
         )}
       </div>
     </BusinessFormSection>

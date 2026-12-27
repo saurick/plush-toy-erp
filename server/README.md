@@ -4,9 +4,9 @@
 
 <!-- dev-docs:overview -->
 
-| 要做的事 | 从哪里查 |
+| 要做的事 | 查阅位置 |
 | --- | --- |
-| 启动与读回 | [快速开始](#快速开始)和[如何判断启动成功](#如何判断启动成功) |
+| 启动与读回 | [快速开始](#快速开始)和[启动成功判据](#如何判断启动成功) |
 | 核对协议、配置和数据 | [服务专题](docs/README.md)、[接口说明](docs/api.md)及[数据库字典](docs/database/README.md) |
 | 核对业务结果 | 回所属用例、权限与数据库规则，目标状态另查实际运行回执 |
 
@@ -27,6 +27,25 @@ bash scripts/doctor.sh
 ```
 
 若 `doctor` 报 Go 低于 `1.26.12`，先升级 Go 或启用 Go toolchain 自动切换，再执行 `make init`、`make data`、`go test` 或 migration 相关命令。
+
+## 工具与依赖维护
+
+`make init` 显式安装生成工具。`make generate` 仅运行模块声明的生成步骤，`make all` 依次生成 API、配置和代码。整理模块依赖单独执行 `make deps_tidy`。有意调整 Wire 版本时使用 `make wire_upgrade WIRE_VERSION=v0.7.0`（示例），执行后检查模块文件及生成物。清理开发二进制的 `make clean_dev` 只接受 `bin/server-dev` 普通路径。
+
+<a id="local-image-retention"></a>
+
+## 本机镜像保留与清理
+
+`make build_server` 只构建并标记本机镜像。仓库前缀用 `IMAGE_REGISTRY`，如 `registry.example.org/team`。`DOCKER_HOST` 留给 Docker 选择服务端。推送须另获授权，按构建时的 `IMAGE_REGISTRY` 和 `IMAGE_TAG` 调用 `make push_server`。正式交付仍走[部署入口](deploy/README.md)。
+
+| 命令 | 默认只读范围 |
+| --- | --- |
+| `make image_gc` | 预览仅有单个时间戳和提交号标签的旧项目构建 |
+| `make docker_prune` | 预览无标签的旧项目镜像。展示 Docker 占用，不清全机镜像、共享构建缓存或数据卷 |
+
+两者只允许本机 Unix socket，按 `dev.plush.local-server` 构建标签核归属。保留最近 `KEEP_IMAGES` 个镜像（默认 4，最少 2）、所有容器引用、带固定标签、多个标签或仓库摘要的镜像。旧版未标记镜像不纳入清理。复核时还需确认候选中没有唯一的回滚版本和依赖，必要时提高保留数再预览。
+
+确需删除并已获授权时，沿用原命令和参数，追加 `CONFIRM=<本次摘要>`。脚本重读现场、逐项移除并核对结果。清单变化、命令失败或结果未知时停止，查看已完成数量后重新预览。已删除的本地构建只能从可信来源重建。共享层可能使实际回收量小于预览的逻辑大小。
 
 ## 分层
 
@@ -55,7 +74,7 @@ make init
 make run
 ```
 
-本地后端独立常驻，日常命令在 `server/` 执行：
+在 `server/` 执行 `make help` 查看命令分类和操作范围。后端独立常驻，启动、状态与日志分开管理。
 
 | 命令 | 行为 |
 | --- | --- |
@@ -66,20 +85,25 @@ make run
 | `make dev_logs` | 只查看已有服务日志，不启动服务、构建或迁移 |
 | `make dev_status` | 只读查看进程、版本、启动来源、源码 / 构建输入一致性、数据库预检和当前操作 |
 | `make dev_build` | 只构建稳定路径的开发二进制，不切换常驻服务 |
+| `make workbench_status` | 分别检查控制台页面入口与专用库，即使其中一项失败也会核对另一项。任一未通过时返回非零 |
+| `make workbench_logs` | 跟随控制台 Vite 日志。用 `ARGS="--once --lines 30"` 只读最近 30 行。数据库日志使用 `make workbench_db ARGS=logs`，需要例行检查点时用 `ARGS=logs-full` |
 
-在 `server/` 执行 `make workbench`，启动 `15202` 上单独运行的研发控制台和需求变更专用库。当前终端显示 Vite 和 PostgreSQL 日志。按 `Ctrl+C` 停止控制台前端并退出日志，专用库继续运行。[控制台启动与专用数据库](deploy/workbench/README.md#workbench-change-database)
+在 `server/` 执行 `make workbench`，启动 `15202` 上单独运行的研发控制台和需求变更专用库。人工终端启动或复用后，当前标签页持续显示 Vite 和 PostgreSQL 日志。按 `Ctrl+C` 仅退出查看。显式重启用 `make workbench_restart`。用 `make workbench_stop` 单独停止控制台前端，保留专用库和 ERP。[控制台启动与专用数据库](deploy/workbench/README.md#workbench-change-database)
 
-### 如何判断启动成功
+在仓库根执行 `pnpm --dir web status:dev`，可同时核对三端和控制台专用库。此操作只读，未启动的可选服务也会显示未就绪。仅关注后端时使用 `make dev_status`。
+
+<a id="如何判断启动成功"></a>
+### 启动成功判据
 
 启动器先核对端口、工作区迁移及数据库可编程对象限制，再构建候选版本。只有终端出现 `started ... health=passed ready=passed business=passed` 才表示本次切换成功。
 
 ```mermaid
 flowchart TD
-  check{"预检与编译通过？"} -. "否" .-> keep["保留原后端，查看失败阶段"]
+  check{"预检与编译通过"} -. "否" .-> keep["保留原后端，查看失败阶段"]
   check -->|是| switch["停止旧后端，切换候选"]
-  switch --> verify{"身份、健康、就绪与业务检查通过？"}
+  switch --> verify{"身份、健康、就绪与业务检查通过"}
   verify -->|是| ready["新版本启动成功"]
-  verify -. "否" .-> restore{"已验证原版本仍匹配数据库？"}
+  verify -. "否" .-> restore{"已验证原版本仍匹配数据库"}
   restore -->|是| previous["同一操作锁内恢复原版本"]
   restore -. "否" .-> recovery["保持业务阻断，用迁移恢复页处理"]
 
@@ -95,7 +119,7 @@ flowchart TD
 
 macOS 用当前用户的 `launchd` 和仓库专属的「Plush ERP 开发后端」运行服务。单独的网络身份可避免编辑器或 Codex 更新、退出后，旧后端仍报 `no route to host`。Linux 直接启动。
 
-| 何时 | 怎样处理 |
+| 触发条件 | 处理方式 |
 | --- | --- |
 | 首次启动 | 需 Xcode Command Line Tools 的 `swiftc`。按系统提示授予启动器本地网络权限。生成应用和状态位于 ignored 的 `output/dev-workbench/runtime-process/`。 |
 | 切换版本 | 启动器使用固定的 macOS 编译目标。签名后确认 macOS 按应用标识找到本工作区的启动器，再以此身份检查开发数据库 TCP，探测最多 60 秒。检查失败保留正在运行的后端。普通后端重编译复用启动器。启动器构建变化时，先 `make dev_stop` 再 `make run`。 |
@@ -103,29 +127,35 @@ macOS 用当前用户的 `launchd` 和仓库专属的「Plush ERP 开发后端�
 
 日常候选只包含后端、运行配置和迁移快照，前端由 Vite 加载工作区并热更新。迁移准备和恢复演练仍构建完整后端、附件服务、固定前端与配置；每个组件按实际构建输入独立复用。二进制版本与操作编号分开记录，配置变化可以生成新快照并复用相同二进制。制品复用仍核对内容完整性与当前数据库兼容性，不复用历史 health / ready / business 结果。
 
-日志位于 `output/dev-workbench/database-migration-runtime/`，固定候选位于 `output/dev-workbench/runtime-bundles/`。
+日志位于 `output/dev-workbench/database-migration-runtime/`，固定候选位于 `output/dev-workbench/runtime-bundles/`。macOS 日常启动切换到新候选、验证成功并释放重启锁后，异步提交[本机产物轮转](../scripts/qa/README.md#output-rotation)。保留当前、最近两个历史激活版本、回滚候选和备份引用。复用原包或取消时不提交。清理进程独立核对文件，移动前才短暂取锁。服务不会等待清理完成。`make dev_status` 显示最近回执时间和结果，回执缺失时不能推断完成。若旧激活记录无法解析，切换时保留原文件为 `unreadable-active-*.json`，暂停运行包轮转。先核实对应的历史版本和回滚用途，保留证据后再恢复轮转。
 
 本地迁移从准备到执行持续核对后端、配置、migration / schema、审计与恢复执行文件。候选快照固定后，独立的 Vite 页面或无关开发插件修改不使迁移计划失效；后端及迁移输入变化仍须重新准备。快照复制和构建依赖的完整性继续校验，恢复证据绑定固定制品与真实备份；固定前端构建通过不证明随后热更新的页面已验收。
 
 ### 看启动进度与后端日志
 
+`make dev_restart` 先等本地操作锁，再依次执行数据库预检、准备制品、切换和验证、复核当前源码。上述步骤决定当前服务能否使用，必须按顺序完成。数据库预检逐项显示检查内容，单条预检命令仍限 15 秒。在本机安装并绑定当前仓库的 [Node 保护器](../scripts/qa/native/README.md#startup-admission)后，工作区规则和数据库可编程对象两项只读预检独立于长测试排队，共用原有内存预算。超时表示检查未完成，不能据此判定迁移待执行。预检和构建失败时保留原进程。
+
+准备阶段耗时较长时，每 10 秒显示等待时间。切换后的日志跟随和后台清理独立于服务验证。使用 `ARGS=--background` 可在验证后返回，不进入实时日志视图。普通交互终端会持续跟随日志，可按 `Ctrl+C` 退出查看。
+
 启动进度显示时间、数据库与迁移检查、构建或复用、旧进程停止、候选 PID / 地址 / 日志文件、health / ready 等待状态、运行版本核对、业务验证及耗时。等待期间状态变化或每 10 秒报告一次，后端就绪检查最多等待 90 秒；启动进程退出时报告退出码或信号，失败时显示脱敏诊断和本次候选日志位置，恢复原版本后仍保留失败日志供检查。
 
-后端使用 Kratos `log.Logger` 与项目 logger；输出重定向到文件后保留 JSON。启动 / 重启后的日志终端默认显示 `INFO` 及以上，将时间、带颜色的级别、模块或调用位置、消息和主要字段紧凑排版，服务身份只在变化时显示，请求 / trace / task 标识保留。
+日常终端以 `INFO` 为起点，略过已知初始化成功消息和耗时不足 1 秒、结构完整的成功 JSON-RPC。耗时达到 1 秒的成功请求标为「慢请求」，保留服务、方法、耗时和关联编号。1 秒只用于终端显示。取消、拒绝、异常和无法确认成功的请求仍可见。
 
-普通消息与字段超过 160 字时显示摘要，span、trace 跳转和采样元数据在完整视图中显示；`WARN / ERROR / FATAL` 的消息正文突出显示，连同堆栈保留完整内容，`--log-full` 可展开全部字段。未展示或省略的内容仍保存在原始文件。
+用 `make dev_logs ARGS=--log-full` 展开传输字段。指定 `--log-match` 或 `--log-level=DEBUG` 也能看到符合筛选的快速请求。保留原有 JSON 文件、监控指标和超时策略。写入时对敏感键、嵌套字段和凭据文本做脱敏，完整视图同样不展示受限内容。
 
-Kratos 配置加载的 `DEBUG msg=` 文本使用同一级别筛选，其他普通文本与 panic 始终显示，数据库连接密码和终端控制字符不进入展示。日志查看先回放本次启动至 health / ready / business 验证完成的记录，再显示最近 50 行原始记录中符合筛选的日志及实时输出；长时间运行的中间历史标明省略范围。
+默认将结构化记录显示为动作、结果、耗时、原因和请求编号提示。长编号取前 12 个字符便于查找。完整追踪号、调用位置、嵌套字段和结构化堆栈在 `--log-full` 中查看。终端筛选不会删除原始记录。机器检索在仓库根目录使用 `node scripts/read-dev-logs.mjs server --lines 200`，可用 `--log-match` 搜索请求编号。见[本机终端与机器读取](../docs/engineering/observability/集中日志接入与运维.md#local-readable-logs)。
+
+普通 `DEBUG msg=` 文本使用同一级别筛选。保留 panic、未识别的诊断和多行堆栈，隐藏数据库密码和终端控制字符。查看器先筛选本次启动到健康、就绪及业务验证完成的记录，再从最近 50 行筛选运行日志并继续跟随。
 
 已有进程缺少启动范围记录时会先展示文件开头，下次重启记录完整启动范围。
 
-启动验证成功摘要使用绿色，停止状态与恢复提示使用黄色，版本与日志位置使用青色加粗；普通进度只突出来源标签和访问地址。非终端输出、设置 `NO_COLOR`、`FORCE_COLOR=0` 或 `TERM=dumb` 时不添加颜色。启动记录 PostgreSQL 地址、库名、驱动解析后的 TLS 策略、配置来源、连接池设置及连接耗时；TLS 策略描述连接配置，不代表已建立连接实际协商的协议。
+启动验证成功摘要使用绿色，停止状态与恢复提示使用黄色，版本与日志位置使用青色加粗；等待、重试和恢复显示黄色，失败及普通文本 panic 显示红色，阶段耗时和异步提交显示灰色。普通进度只突出来源标签和访问地址。非终端输出、设置 `NO_COLOR`、`FORCE_COLOR=0` 或 `TERM=dumb` 时不添加颜色。启动记录 PostgreSQL 地址、库名、驱动解析后的 TLS 策略、配置来源、连接池设置及连接耗时；TLS 策略描述连接配置，不代表已建立连接实际协商的协议。
 
 运行摘要包含配置文件来源、客户 key、日志与 SQL DEBUG 开关、短信模式及附件 endpoint / bucket / region，关键目标字段使用青色加粗，不记录 DSN、密码、密钥或完整 token。
 
 ### 冷启动与日常调试
 
-日常使用 `make dev_restart` 即可完成重启并持续查看日志。日志参数只控制启动成功后的回放与实时视图，启动检查、进度及失败诊断始终显示；关键词按字面匹配完整记录和可读字段，不作为正则表达式。以下参数也可传给 `make run`、`make dev_rebuild` 和 `make dev_logs`，不同查看器使用相同排版和筛选：
+日常使用 `make dev_restart` 即可完成重启并持续查看日志。日常启动合并正常预检步骤，显示等待、耗时及失败诊断。`--log-full` 或 `--log-level=DEBUG` 可查看预检明细。关键词按字面匹配完整记录和可读字段，不作为正则表达式。以下参数也可传给 `make run`、`make dev_rebuild` 和 `make dev_logs`，不同查看器使用相同排版和筛选：
 
 ```bash
 make dev_restart
@@ -143,15 +173,15 @@ SQL DEBUG 保留语句但移除绑定参数，无法解析的 SQL 诊断不透�
 
 ### 首次配置与终端跟随
 
-首次使用先执行 `make dev_database_roles`；有待执行迁移时通过迁移页或 `make migrate` 完成检查、恢复演练及升级，启动入口不自动 apply。
+首次使用先按[配置来源与优先级](docs/config.md#config-loading)准备本地配置和独立附件存储，再执行 `make dev_database_roles`；有待执行迁移时通过迁移页或 `make migrate` 完成检查、恢复演练及升级，启动入口不自动 apply。
 
-人工终端的启动、重启成功后在当前 tab 持续显示后端日志，并显示 PID、启动时间、启动来源、运行版本和日志文件；已有同工作区日志查看进程时，先核对命令和启动时间，再请求其正常退出，原 tab 返回命令行。后端仍独立常驻，日志接管不停止服务；日志查看器无法退出时当前 tab 仍显示日志并提示原因。
+人工终端的启动、重启成功后在当前 tab 持续显示后端日志，并显示端口、PID 和运行版本。完整视图另列启动时间、来源和日志路径。已有同工作区日志查看进程时，先核对命令和启动时间，再请求其正常退出，原 tab 返回命令行。后端仍独立常驻，日志接管不停止服务；日志查看器无法退出时当前 tab 仍显示日志并提示原因。
 
 按 `Ctrl+C` 只退出日志查看，随后可在同一终端执行 `make dev_restart` 或 `make dev_stop`；单独查看已有服务使用 `make dev_logs`，它不构建、不启动、不迁移数据库。
 
 Codex、前端冷启动和迁移恢复等非交互入口在 macOS 打开可见的日志终端，优先使用已安装的 iTerm2，否则使用系统 Terminal；已有同工作区日志终端时复用，服务重启后自动切换到新日志。日志查看在重启锁释放后进行，不占用迁移锁；关闭日志终端不停止后端。
 
-CI、SSH 和非 macOS 的非交互入口只输出查看指引；需要明确返回且不打开终端时使用 `make dev_restart ARGS=--background`。日志终端打开失败会提示 `make dev_logs`，不改变已经完成的服务验证结果。
+CI 即使分配了伪终端也只输出查看指引，SSH 和非 macOS 的非交互入口同样只输出指引。需要明确返回且不打开终端时使用 `make dev_restart ARGS=--background`。日志终端打开失败会提示 `make dev_logs`，不改变已经完成的服务验证结果。
 
 ### 操作锁、取消与恢复入口
 

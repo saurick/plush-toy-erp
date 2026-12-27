@@ -525,7 +525,7 @@ ready_to_ship_quantity: '18',
   const options = balances.map(({ lot_id: value }) => ({ value, label: `LOT-${value}` }))
   const context = { productID: 7, productSkuID: 11, warehouseID: 5, unitID: 2 }
   assert.deepEqual(filterShipmentInventoryLotOptions(options, balances, context), [
-    { value: 21, label: 'LOT-21 · 可发 18', available: '18' },
+    { value: 21, label: 'LOT-21 · 本批可用 18', available: '18' },
   ])
   assert.deepEqual(
     filterShipmentInventoryLotOptions(options, balances, { ...context, productSkuID: undefined }).map(({ value }) => value),
@@ -537,36 +537,54 @@ ready_to_ship_quantity: '18',
 test('shipment lot choices preserve the source line’s own reservation without exposing stock held by others', () => {
   const balances = [{
     subject_type: 'PRODUCT',
-subject_id: 7,
-product_sku_id: 11,
-warehouse_id: 5,
-unit_id: 2,
-lot_id: 31,
-    lot_status: 'ACTIVE',
-quantity: '10',
-active_reserved_quantity: '10',
-ready_to_ship_quantity: '0',
-    pending_inspection_quantity: '1',
-pending_packaging_quantity: '2',
-  }]
-  const reservations = [{
-    status: 'ACTIVE',
-sales_order_id: 6,
-sales_order_item_id: 61,
-product_id: 7,
+    subject_id: 7,
     product_sku_id: 11,
-warehouse_id: 5,
-unit_id: 2,
-lot_id: 31,
-quantity: '10',
+    warehouse_id: 5,
+    unit_id: 2,
+    lot_id: 31,
+    lot_status: 'ACTIVE',
+    quantity: '10',
+    active_reserved_quantity: '10',
+    ready_to_ship_quantity: '0',
+    pending_inspection_quantity: '1',
+    pending_packaging_quantity: '2',
   }]
+  const reservation = {
+    status: 'ACTIVE',
+    sales_order_id: 6,
+    sales_order_item_id: 61,
+    product_id: 7,
+    product_sku_id: 11,
+    warehouse_id: 5,
+    unit_id: 2,
+    lot_id: 31,
+  }
+  const reservations = [{ ...reservation, quantity: '6' }, { ...reservation, quantity: '4' }]
   const options = [{ value: 31, label: 'LOT-31' }]
   const context = { productID: 7, productSkuID: 11, warehouseID: 5, unitID: 2, reservations }
-  assert.deepEqual(filterShipmentInventoryLotOptions(options, balances, { ...context, salesOrderID: 6, sourceItemID: 61 }), [
-    { value: 31, label: 'LOT-31 · 可发 7', available: '7' },
-  ])
+  const ownOptions = () => filterShipmentInventoryLotOptions(options, balances, { ...context, salesOrderID: 6, sourceItemID: 61 })
+  assert.equal(ownOptions()[0].disabled, true)
+  assert.match(ownOptions()[0].label, /预留 10，.*调整预留/u)
+  assert.equal(ownOptions()[0].available, undefined)
   assert.deepEqual(filterShipmentInventoryLotOptions(options, balances, { ...context, salesOrderID: 6, sourceItemID: 62 }), [])
   assert.deepEqual(filterShipmentInventoryLotOptions(options, balances, { ...context, salesOrderID: 8, sourceItemID: 61 }), [])
+  balances[0].pending_inspection_quantity = '0'
+  balances[0].pending_packaging_quantity = '0'
+  assert.equal(ownOptions()[0].available, '10')
+  reservations[1].quantity = '1'
+  balances[0].active_reserved_quantity = '7'
+  balances[0].pending_packaging_quantity = '3'
+  assert.equal(ownOptions()[0].available, '7')
+  balances[0].pending_packaging_quantity = '3.000001'
+  assert.equal(ownOptions()[0].disabled, true)
+  balances[0].pending_packaging_quantity = '2'
+  reservations.push({ ...reservation, sales_order_id: 8, sales_order_item_id: 80, quantity: '0.5' })
+  balances[0].active_reserved_quantity = '7.5'
+  balances[0].ready_to_ship_quantity = '0.5'
+  reservations.push({ ...reservation, lot_id: 32, quantity: '4' })
+  assert.equal(ownOptions()[0].label, 'LOT-31 · 本批可用 7.5，本行预留 7 须一次用完')
+  assert.deepEqual(filterShipmentInventoryLotOptions(options, balances, { ...context, salesOrderID: 6, sourceItemID: 62 }), [{ value: 31, label: 'LOT-31 · 本批可用 0.5', available: '0.5' }])
+  assert.deepEqual(filterShipmentInventoryLotOptions(options, balances, { ...context, salesOrderID: 8, sourceItemID: 61 }), [{ value: 31, label: 'LOT-31 · 本批可用 0.5', available: '0.5' }])
 })
 
 test('businessLineItems: shipment modal wires source clearing and no longer claims backend quantity validation is missing', () => {

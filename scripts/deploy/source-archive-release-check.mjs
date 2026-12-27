@@ -64,6 +64,8 @@ export const REQUIRED_ARCHIVE_PATHS = Object.freeze([
   ".dockerignore",
   ".gitattributes",
   ...CUSTOMER_WEB_OVERLAY_ARCHIVE_INPUTS,
+  "scripts/deploy/production-env-contract.json",
+  "scripts/deploy/production-preflight.sh",
   "scripts/gen-error-codes.mjs",
   "scripts/lib/pnpm.sh",
   "scripts/qa/secrets.sh",
@@ -77,6 +79,7 @@ export const REQUIRED_ARCHIVE_PATHS = Object.freeze([
   "server/Dockerfile",
   "server/cmd/server/main.go",
   "server/configs/prod/config.yaml",
+  "server/internal/conf/load.go",
   "server/go.mod",
   "server/go.sum",
   "server/internal/errcode/catalog.go",
@@ -422,6 +425,16 @@ function scanArchiveInventory({ archiveRoot, customer }) {
     `config/customers/${customer}/public-assets`,
   ].filter((relativePath) => !existsSync(path.join(archiveRoot, relativePath)));
   const forbiddenPaths = inventory.files.filter((relativePath) => {
+    // Git archives have no Docker context filter. Reject local files even if
+    // they were force-added or already tracked before ignore rules changed.
+    if (
+      relativePath === "config/dev-ports.local.env" ||
+      /^server\/configs\/.*\/(?:config\.local\.yaml|database-roles\.local\.json)$/u.test(relativePath) ||
+      /^deployments\/[^/]+\/env\/[^/]+\.env$/u.test(relativePath) ||
+      /(?:^|\/)[^/]*\.(?:npmrc\.local|yarnrc\.local\.yml)$/u.test(relativePath)
+    ) {
+      return true;
+    }
     if (TEMPORARY_MARKER_PATH_PATTERN.test(relativePath)) {
       return true;
     }

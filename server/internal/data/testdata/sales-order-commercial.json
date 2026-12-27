@@ -1,0 +1,19 @@
+[
+  {"key":"missing-terms","items":[],"missing":["tax_mode","freight_terms"]},
+  {"key":"missing-mode","taxRate":"0","freightTerms":"INCLUDED","items":[],"missing":["tax_mode"]},
+  {"key":"missing-rate","taxMode":"INCLUSIVE","freightTerms":"INCLUDED","items":[],"missing":["tax_rate"]},
+  {"key":"missing-rate-and-quote","taxMode":"EXCLUSIVE","freightTerms":"EXCLUDED","items":[],"missing":["tax_rate","quoted_freight_amount"]},
+  {"key":"missing-terms-with-quote","taxMode":"NONE","quotedFreightAmount":"0","items":[],"missing":["freight_terms"]},
+  {"key":"missing-quote","taxMode":"NONE","freightTerms":"EXCLUDED","items":[],"missing":["quoted_freight_amount"]},
+  {"key":"no-items","taxMode":"NONE","freightTerms":"INCLUDED","items":[],"missing":["items"]},
+  {"key":"closed-only","taxMode":"NONE","freightTerms":"INCLUDED","items":[{"status":"closed","unitPrice":"1","amount":"1"}],"goodsAmount":"1","taxAmount":"0","orderTotal":"1","missing":["items"]},
+  {"key":"missing-price","taxMode":"NONE","freightTerms":"INCLUDED","items":[{"status":"open","amount":"1"}],"goodsAmount":"1","taxAmount":"0","orderTotal":"1","missing":["item_price"]},
+  {"key":"missing-line-amount","taxMode":"NONE","freightTerms":"INCLUDED","items":[{"status":"open","unitPrice":"1","amount":"1"},{"status":"open","unitPrice":"2"}],"missing":["item_price"]},
+  {"key":"missing-goods","taxMode":"NONE","freightTerms":"INCLUDED","items":[{"status":"open","unitPrice":"1","amount":"1"}],"taxAmount":"0","orderTotal":"1","missing":["amounts"]},
+  {"key":"missing-tax","taxMode":"NONE","freightTerms":"INCLUDED","items":[{"status":"open","unitPrice":"1","amount":"1"}],"goodsAmount":"1","orderTotal":"1","missing":["amounts"]},
+  {"key":"missing-total","taxMode":"NONE","freightTerms":"INCLUDED","items":[{"status":"open","unitPrice":"1","amount":"1"}],"goodsAmount":"1","taxAmount":"0","missing":["amounts"]},
+  {"key":"zero-rate","taxMode":"EXCLUSIVE","taxRate":"0","freightTerms":"INCLUDED","items":[{"status":"open","unitPrice":"1","amount":"1"}],"goodsAmount":"1","missing":["amounts"]},
+  {"key":"zero-quote","taxMode":"NONE","freightTerms":"EXCLUDED","quotedFreightAmount":"0","items":[{"status":"open","unitPrice":"1","amount":"1"}],"goodsAmount":"1","taxAmount":"0","orderTotal":"1","missing":[]},
+  {"key":"no-tax","taxMode":"NONE","freightTerms":"INCLUDED","items":[{"status":"canceled"},{"status":"open","unitPrice":"0","amount":"0"}],"goodsAmount":"0","taxAmount":"0","orderTotal":"0","missing":[]},
+  {"key":"priced","taxMode":"INCLUSIVE","taxRate":"13","freightTerms":"EXCLUDED","quotedFreightAmount":"2","items":[{"status":"open","unitPrice":"111","amount":"111"}],"goodsAmount":"111","taxAmount":"13","orderTotal":"115","missing":[]}
+]

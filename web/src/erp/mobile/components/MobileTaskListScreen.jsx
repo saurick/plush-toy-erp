@@ -7,8 +7,6 @@ import {
   BellOutlined,
   HomeOutlined,
   InboxOutlined,
-  ProfileOutlined,
-  RightOutlined,
   UserOutlined,
 } from '@ant-design/icons'
 import MobileWorkbenchSummary from './MobileWorkbenchSummary.jsx'
@@ -23,10 +21,10 @@ import { getWorkflowTaskAssigneeLabel } from '../../utils/workflowTaskEventPrese
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
 import MobileMinePanel, { MobileMinePage } from './MobileMinePanel.jsx'
 import useMobileMineNavigation from '../hooks/useMobileMineNavigation.js'
+import useMobileLoginSessions from '../hooks/useMobileLoginSessions.js'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll'
-import SlidingSegmented from '@/common/components/navigation/SlidingSegmented'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import MobileProgressPanel from './MobileProgressPanel'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
@@ -79,11 +77,6 @@ const MOBILE_MAIN_TAB_ITEMS = [
   { key: MOBILE_MAIN_TAB_KEYS.WORKBENCH, label: '工作概览', Icon: HomeOutlined },
   { key: 'tasks', label: '任务管理', Icon: InboxOutlined },
   { key: MOBILE_MAIN_TAB_KEYS.MINE, label: '我的', Icon: UserOutlined },
-]
-
-const WORKBENCH_VIEWS = [
-  { value: 'todo', label: '待办', icon: <UnorderedListOutlined aria-hidden="true" /> },
-  { value: 'summary', label: '业务汇总', icon: <ProfileOutlined aria-hidden="true" /> },
 ]
 
 const renderHistoryPeriods = (period, onChange) =>
@@ -161,7 +154,6 @@ export default function MobileTaskListScreen({
   taskStatusKey,
   taskHistoryOptions,
   onTaskListOptionsChange,
-  onOpenWorkbenchRisk,
   coveredByDetail,
   searchOpen,
   onSearchOpenChange,
@@ -177,16 +169,17 @@ export default function MobileTaskListScreen({
   })
   const isWorkbench = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.WORKBENCH
   const [workbenchView, setWorkbenchView] = useState('todo')
-  const [requestedSummary, setRequestedSummary] = useState('')
   const workbenchScroll = useRef({})
-  const summaryOptions = getWorkbenchSummaryOptions(adminProfile).map((option) => ({
+  const workbenchOptions = [
+    { value: 'todo', label: '待办' },
+    ...getWorkbenchSummaryOptions(adminProfile),
+  ].map((option) => ({
     ...option,
     tabId: `${navigationId}-summary-${option.value}-tab`,
     panelId: `${navigationId}-summary-${option.value}-panel`,
   }))
-  const summaryType = summaryOptions.find(({ value }) => value === requestedSummary) ?? summaryOptions[0]
-  const showSummary = Boolean(isWorkbench && workbenchView === 'summary' && summaryType)
-  const workbenchPanel = showSummary ? summaryType.value : 'todo'
+  const [todoOption, ...summaryOptions] = workbenchOptions
+  const workbenchPanel = workbenchOptions.find(({ value }) => value === workbenchView)?.value ?? 'todo'
   const rememberWorkbenchScroll = () => {
     if (isWorkbench && scrollContainerRef.current) {
       workbenchScroll.current[workbenchPanel] = scrollContainerRef.current.scrollTop
@@ -281,7 +274,9 @@ export default function MobileTaskListScreen({
       ]
     : MOBILE_MAIN_TAB_ITEMS
   const activeNavigationKey = isTasks || isSourceTracking ? 'tasks' : activeMainTabKey
-  const mine = useMobileMineNavigation(activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MINE, accessScopeKey)
+  const isMine = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MINE
+  const mine = useMobileMineNavigation(isMine, accessScopeKey)
+  const logins = useMobileLoginSessions(isMine ? adminProfile?.id : null, mine.page === 'devices')
 
   // 风险视图与待办共用任务导航，但各自读取和保存查询条件。
   const riskCount = navigationCounts.counts?.risk
@@ -671,48 +666,42 @@ export default function MobileTaskListScreen({
 
   const renderActiveTabPanel = () => {
     if (isWorkbench) {
-      if (showSummary) return null
-      const openBucket = (key) => {
-        if (key === MOBILE_TASK_FILTER_KEYS.RISK || key === MOBILE_TASK_FILTER_KEYS.OVERDUE) {
-          rememberWorkbenchScroll()
-          const overdue = key === MOBILE_TASK_FILTER_KEYS.OVERDUE
-          onOpenWorkbenchRisk(overdue)
-          resetVisibleListLimit(overdue ? MOBILE_LIST_KEYS.NOTICE : MOBILE_LIST_KEYS.WARNING)
-          return
-        }
-        if (calendarState.layout === 'calendar') calendarState.change({ layout: 'list' })
-        openTaskBucket({ filterKey: key })
-      }
+      if (workbenchPanel !== 'todo') return null
       return (
-        <section className="mobile-task-workbench" aria-label="工作概览">
+        <section
+          className="mobile-task-workbench"
+          id={todoOption.panelId}
+          role={summaryOptions.length ? 'tabpanel' : 'region'}
+          aria-labelledby={summaryOptions.length ? todoOption.tabId : undefined}
+          aria-label={summaryOptions.length ? undefined : '工作概览'}
+        >
           <div className="mobile-task-workbench__actions">
-            <HorizontalScroll className="mobile-task-workbench__shortcuts erp-mobile-action-row" role="group" aria-label="工作概览快捷入口">
+            <HorizontalScroll className="mobile-task-workbench__counts" role="group" aria-label="工作概览任务">
               {filterItems.filter(({ key }) => key !== MOBILE_TASK_FILTER_KEYS.OVERDUE).map(({ key, count, label }) => (
-                <button key={key} type="button" onClick={() => openBucket(key)}>
+                <div key={key} className="mobile-workbench-count">
                   <span>
                     {key === MOBILE_TASK_FILTER_KEYS.ALL ? <UnorderedListOutlined /> : <CalendarOutlined />}
                     {' '}{key === MOBILE_TASK_FILTER_KEYS.ALL ? '待办' : label}
                   </span>
                   <strong>{count ?? '—'}</strong>
-                </button>
+                </div>
               ))}
               <div className="mobile-workbench-risk" data-attention={riskCount > 0 || undefined}>
-                <button type="button" onClick={() => openBucket(MOBILE_TASK_FILTER_KEYS.RISK)}>
+                <div className="mobile-workbench-count">
                   <span><BellOutlined aria-hidden="true" /> {riskLabel}</span>
                   <strong>{riskCount ?? '—'}</strong>
-                </button>
+                </div>
                 {overdueCount > 0 && (
-                  <button type="button" className="mobile-workbench-overdue" onClick={() => openBucket(MOBILE_TASK_FILTER_KEYS.OVERDUE)}>
+                  <div className="mobile-workbench-count mobile-workbench-overdue">
                     <span>含超时</span>
                     <strong>{overdueCount}</strong>
-                  </button>
+                  </div>
                 )}
               </div>
             </HorizontalScroll>
             {renderListFeedback()}
             <div className="mobile-task-workbench__head mobile-task-workbench__section">
               <h3><UnorderedListOutlined aria-hidden="true" /> {filterCount ? '筛选中的待办' : '岗位待办'}</h3>
-              <button type="button" onClick={() => openBucket(MOBILE_TASK_FILTER_KEYS.ALL)}>全部任务 <RightOutlined aria-hidden="true" /></button>
             </div>
           </div>
           <MobileTaskListContent {...listLoadingProps} label="正在加载工作概览任务">
@@ -738,6 +727,7 @@ export default function MobileTaskListScreen({
       return (
         <MobileMinePanel
           navigation={mine}
+          logins={logins}
           identity={runtimeBuildIdentity}
           adminProfile={adminProfile}
           activeRoleKey={activeRoleKey}
@@ -957,29 +947,16 @@ export default function MobileTaskListScreen({
       {isWorkbench && (
         <header className="mobile-task-workbench__navigation erp-mobile-action-row">
           <div className="mobile-task-workbench__head"><h2>工作概览</h2><span>{roleLabel}</span></div>
-          {summaryType && (
-            <SlidingSegmented
+          {summaryOptions.length > 0 && (
+            <SlidingTabList
               block
-              name={`${navigationId}-workbench-view`}
+              fitLabels
               aria-label="工作概览视图"
-              options={WORKBENCH_VIEWS}
-              value={workbenchView}
+              value={workbenchPanel}
+              options={workbenchOptions}
               onChange={(next) => {
                 rememberWorkbenchScroll()
                 setWorkbenchView(next)
-              }}
-            />
-          )}
-          {showSummary && summaryOptions.length > 1 && (
-            <SlidingTabList
-              block
-              className="mobile-task-workbench__summary-tabs"
-              aria-label="汇总类型"
-              value={summaryType.value}
-              options={summaryOptions}
-              onChange={(next) => {
-                rememberWorkbenchScroll()
-                setRequestedSummary(next)
               }}
             />
           )}
@@ -1061,7 +1038,7 @@ export default function MobileTaskListScreen({
             </h1>
             <span
               className="min-w-0 truncate text-sm text-slate-500"
-              aria-label={`${adminProfile?.is_super_admin === true ? '查看岗位' : '当前岗位'}：${roleLabel}`}
+              aria-label={`${adminProfile?.is_super_admin === true ? '任务查看范围' : '当前岗位'}：${roleLabel}`}
             >
               {roleLabel}
             </span>
@@ -1110,9 +1087,8 @@ export default function MobileTaskListScreen({
             key={option.value}
             profile={adminProfile}
             option={option}
-            visible={showSummary && option.value === summaryType.value}
+            visible={isWorkbench && option.value === workbenchPanel}
             coveredByDetail={coveredByDetail}
-            tabbed={summaryOptions.length > 1}
             refreshKey={searchRefreshKey}
             scrollRef={scrollContainerRef}
             tasks={filteredTasks}
@@ -1155,7 +1131,16 @@ export default function MobileTaskListScreen({
   return (
     <>
       {list}
-      {mine.page && !coveredByDetail && <MobileMinePage navigation={mine} identity={runtimeBuildIdentity} />}
+      {mine.page && !coveredByDetail && (
+        <MobileMinePage
+          key={mine.page}
+          navigation={mine}
+          identity={runtimeBuildIdentity}
+          adminProfile={adminProfile}
+          logins={logins}
+          handleLogout={handleLogout}
+        />
+      )}
     </>
   )
 }

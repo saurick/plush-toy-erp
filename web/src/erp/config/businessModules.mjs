@@ -6,6 +6,13 @@ const documentTypeBySource = new Map(
   )
 )
 
+export const ORDER_TITLES = Object.freeze({
+  sales_order: `${documentTypeBySource.get('sales_order').label}（SO）`,
+  purchase_order: `${documentTypeBySource.get('purchase_order').label}（PO）`,
+  production_order: `${documentTypeBySource.get('production_order').label}（MO）`,
+})
+export const BOM_VERSION_LABEL = `${documentTypeBySource.get('bom_header').label}版本`
+
 const businessSectionMeta = Object.freeze([
   { key: 'master', title: '基础资料' },
   { key: 'sales', title: '销售管理' },

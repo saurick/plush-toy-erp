@@ -1,5 +1,6 @@
 import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ConnectionPath, ConnectionSurface, ConnectionTarget, useConnectionLegend, useDiagramLegendVisibility } from '@/common/components/diagram/DiagramConnections.jsx'
+import { ConnectionPath, ConnectionSurface, ConnectionTarget } from '@/common/components/diagram/DiagramConnections.jsx'
+import { useConnectionLegend } from '@/common/components/diagram/useDiagramLegend.mjs'
 import { diagramCenterOffset } from '@/common/components/diagram/diagramBounds.mjs'
 import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom } from '@/common/components/diagram/mermaidViewport.mjs'
 import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagramCanvas.js'
@@ -77,7 +78,8 @@ function RelationshipPlot({
               className={`erp-dev-relations-line erp-dev-relations-line--${tone}`}
               data-active={active}
               data-muted={localSelection && !active}
-              d={edges[key].paintD ?? edges[key].path}
+              d={edges[key].path}
+              continuation={edges[key].continuation}
             />
           )
         })}
@@ -206,13 +208,13 @@ function RelationshipViewport({
   onFullscreen,
   fullscreenButtonRef,
   inSection,
+  caption,
   position,
 }) {
   const viewport = useRef(null)
   const stage = useRef(null)
   const tooltip = useRef(null)
   const legendId = useId()
-  const { visible: legendVisible } = useDiagramLegendVisibility()
   const storageLegendId = graph.nodes.some(({ shape }) => shape === 'cylinder') ? legendId : undefined
   const [size, setSize] = useState(null)
   const [inspection, setInspection] = useState(null)
@@ -380,7 +382,15 @@ function RelationshipViewport({
         />
       </div>
       {exportFailed && <p role="alert">SVG 导出失败，请重试。</p>}
-      <ConnectionSurface>
+      <ConnectionSurface
+        standaloneLegendId={storageLegendId}
+        legendExtra={storageLegendId && (
+          <div className="erp-dev-relations__legend">
+            <i className="erp-dev-relations__storage-key" aria-hidden="true" />
+            数据库与附件存储
+          </div>
+        )}
+      >
         {/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- 让有溢出的画布能通过键盘滚动。 */}
         <div
           ref={viewport}
@@ -414,12 +424,7 @@ function RelationshipViewport({
         </div>
         {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
       </ConnectionSurface>
-      {storageLegendId && legendVisible && (
-        <div id={storageLegendId} data-diagram-legend-target className="erp-dev-relations__legend">
-          <i className="erp-dev-relations__storage-key" aria-hidden="true" />
-          数据库与附件存储
-        </div>
-      )}
+      {caption && !fullscreen && <p className="erp-dev-relations__question">{caption}</p>}
       {inspection ? (
         <div
           ref={tooltip}

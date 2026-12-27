@@ -266,3 +266,16 @@ test('businessUsabilityCatalog: 关键字段说明复用共享气泡且页面帮
 
   assert.doesNotMatch(componentSource, /\/__dev/u)
 })
+
+test('订单帮助说明页签和标题里的缩写，保留单据中文名称', () => {
+  for (const [page, term, title, fullName] of [
+    ['sales-orders', 'sales-order-term', '销售订单（SO）', 'Sales Order'],
+    ['accessories-purchase', 'purchase-order-term', '采购订单（PO）', 'Purchase Order'],
+    ['production-orders', 'production-order-term', '生产订单（MO）', 'Manufacturing Order'],
+  ]) {
+    const item = getBusinessHelpItem(page, term)
+    assert.equal(item.title, title)
+    assert.ok(item.explanation.includes(fullName))
+    assert.equal(businessModuleDefinitions.find((entry) => entry.key === page).label, title.split('（')[0])
+  }
+})

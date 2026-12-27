@@ -1,4 +1,3 @@
-import DiagramNodeIcon from '@/common/components/diagram/DiagramNodeIcon.jsx'
 import { chainMark, notationMarks } from '../../config/devChainSymbols.mjs'
 import './businessChainSymbols.css'
 
@@ -25,7 +24,6 @@ export function NotationMark({ kind }) {
 
 export default function BusinessChainSymbol({ type, terminal }) {
   const kind = chainMark(type, terminal)
-  if (!kind) return <DiagramNodeIcon type={type} />
   return (
     <span className="erp-chain-mark" data-node-type-icon={type} aria-hidden="true">
       <NotationMark kind={kind} />

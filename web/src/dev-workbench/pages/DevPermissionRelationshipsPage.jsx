@@ -10,14 +10,14 @@ import Select from '@/common/components/select/AppSelect'
 import Table from '@/common/components/table/AppTable'
 import SearchInput from '@/common/components/SearchInput'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
-import Tabs from '@/common/components/navigation/SlidingTabs'
+import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import FilterChip from '@/common/components/navigation/FilterChip'
 import { Loading } from '@/common/components/loading'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import DevPermissionReview from '../components/DevPermissionReview.jsx'
 import DevPageHeader, { DevPageRefresh } from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
-import { DevReadingLink, DevReadingReturn } from '../components/DevReadingNavigation.jsx'
+import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import DevPermissionNavigationOverview, { DevPermissionMobileOverview } from '../components/DevPermissionNavigationOverview.jsx'
 import DevPermissionRelationshipGraph from '../components/DevPermissionRelationshipGraph.jsx'
@@ -43,9 +43,8 @@ import {
   resolvePermissionRelationshipTarget,
 } from '../config/devPermissionRelationshipGraph.mjs'
 import { useWorkbenchPagination } from '@/dev-workbench/config/devPagination.mjs'
-import { DEV_FLOW_STATE_QUERY_KEYS } from './devFlowStateQuery.mjs'
 import { DEV_PERMISSION_RELATIONSHIPS_ROUTE } from '../config/devRoutes.mjs'
-import { linkedPermissions } from '../config/devPermissionReview.mjs'
+import { permissionStageLabels } from '../config/devPermissionReview.mjs'
 import { DEV_PERMISSION_ACCESS_VIEWS } from '../config/devWorkspaceTools.mjs'
 import DevTaskDutyDetail from '../components/DevTaskDutyDetail.jsx'
 import '../styles/dev-permission-relationships.css'
@@ -53,6 +52,14 @@ import '../styles/dev-permission-relationships.css'
 const { Text, Title } = Typography
 const { ROLE } = PERMISSION_RELATIONSHIP_VIEW_MODE
 const ALL = PERMISSION_RELATIONSHIP_ALL_MODULES
+const effectiveTabs = [
+  { value: 'menu', label: '可见菜单' },
+  { value: 'access', label: '授权明细' },
+  { value: 'review', label: '权限核对' },
+  { value: 'graph', label: '权限关系图' },
+].map(({ value, label }) => ({
+  value, label, tabId: `permission-effective-tab-${value}`, panelId: `permission-effective-panel-${value}`,
+}))
 const statusLabels = { available: '可用', restricted: '受限', ungranted: '未授予', pending: '待核对' }
 const EMPTY = {
   roles: [],
@@ -409,35 +416,7 @@ export default function DevPermissionRelationshipsPage() {
     navigate(
       `/erp/system/permissions?tab=roles&role=${encodeURIComponent(roleKey)}`
     )
-  const chainURL = (item) => {
-    const params = new URLSearchParams({
-      view: 'chain',
-      chain: 'all',
-      [DEV_FLOW_STATE_QUERY_KEYS.relationPermission]: item.key,
-    })
-    const roleKey =
-      viewMode === ROLE
-        ? targetKey
-        : context.roleKeys.length === 1
-          ? context.roleKeys[0]
-          : ''
-    if (roleKey) params.set(DEV_FLOW_STATE_QUERY_KEYS.role, roleKey)
-    return `/__dev/status-flows?${params}`
-  }
-  const openDutyChain = (duty, selectedAction) => {
-    const action =
-      duty.actions.find((item) => item.key === selectedAction) ||
-      duty.actions[0]
-    if (!action) return
-    const params = new URLSearchParams({
-      view: 'chain',
-      chain: 'all',
-      [DEV_FLOW_STATE_QUERY_KEYS.role]: duty.roleKey,
-      [DEV_FLOW_STATE_QUERY_KEYS.roleStage]: duty.stageKey,
-      [DEV_FLOW_STATE_QUERY_KEYS.relationAction]: action.key,
-    })
-    navigate(`/__dev/status-flows?${params}`)
-  }
+  const permissionRole = viewMode === ROLE ? targetKey : context.roleKeys.length === 1 ? context.roleKeys[0] : ''
   const notice = context.special
     ? '系统保留账号没有独立会话结果，不能按普通岗位推导可用能力。'
     : context.blocked
@@ -491,14 +470,10 @@ export default function DevPermissionRelationshipsPage() {
         [...new Set(item.grants.filter((grant) => grant.status !== '未授予').map((grant) => grant.relation))].join('、') || '—',
     },
     {
-      title: '关联',
+      title: '履约环节',
       key: 'flow',
-      width: 96,
-      render: (_, item) => {
-        if (!linkedPermissions.has(item.key)) return null
-        const to = chainURL(item)
-        return <DevReadingLink buttonType="default" to={to} fromLabel="授权明细" directoryDestination={(href) => href === to}>业务链路</DevReadingLink>
-      },
+      width: 172,
+      render: (_, item) => permissionStageLabels(item.key, permissionRole).join('、') || '—',
     },
   ]
   const evidenceColumns = [
@@ -791,17 +766,22 @@ export default function DevPermissionRelationshipsPage() {
                   {context.roles.length === 1 && <span>仓库范围 <strong>{getRoleWarehouseScope(context.roles[0], snapshot.warehouse_options)}</strong></span>}
                 </div>
               )}
-              <Tabs
+              <SlidingTabList
+                boxed
+                horizontalScroll
                 className="erp-permission-relationship__tabs"
-                aria-label="有效权限视图"
-                activeKey={tabKey}
+                aria-label="有效权限内容"
+                value={tabKey}
                 onChange={changeTab}
-                destroyOnHidden
-                items={[
-              {
-                key: 'menu',
-                label: '可见菜单',
-                children: (
+                options={effectiveTabs}
+              />
+              <div
+                className="erp-permission-relationship__tab-panel"
+                role="tabpanel"
+                id={`permission-effective-panel-${tabKey}`}
+                aria-labelledby={`permission-effective-tab-${tabKey}`}
+              >
+                {tabKey === 'menu' && (
                   <>
                     <WorkbenchToolbar aria-label="可见菜单设备">
                       <Segmented
@@ -831,17 +811,9 @@ export default function DevPermissionRelationshipsPage() {
                       onPage={(key) => updateSearch({ ...clearFilters, tab: 'access', pageKey: key })}
                     /> : null)}
                   </>
-                ),
-              },
-              {
-                key: 'access',
-                label: '授权明细',
-                children: renderPanel(detailsView),
-              },
-              {
-                key: 'review',
-                label: '权限核对',
-                children: renderPanel(tabKey === 'review' && (
+                )}
+                {tabKey === 'access' && renderPanel(detailsView)}
+                {tabKey === 'review' && renderPanel(
                   <DevPermissionReview
                     key={viewMode + targetKey}
                     context={context}
@@ -851,12 +823,8 @@ export default function DevPermissionRelationshipsPage() {
                     onCategory={(value) => updateSearch({ review: value })}
                     onEvidence={openEvidence}
                   />
-                )),
-              },
-              {
-                key: 'graph',
-                label: '权限关系图',
-                children: renderPanel(graphModel ? (
+                )}
+                {tabKey === 'graph' && renderPanel(graphModel ? (
                   <DevPermissionRelationshipGraph
                     model={graphModel}
                     moduleKey={requestedModule}
@@ -872,10 +840,8 @@ export default function DevPermissionRelationshipsPage() {
                     })}
                     onOpenEvidence={openEvidence}
                   />
-                ) : null),
-              },
-            ]}
-              />
+                ) : null)}
+              </div>
             </WorkbenchSurface>
           </>
         )}
@@ -1014,7 +980,6 @@ export default function DevPermissionRelationshipsPage() {
             onSelect={(duty) => updateSearch({ duty, activity: '' })}
             onSelectAction={(activity) => updateSearch({ activity })}
             onOpenRole={openRoleSettings}
-            onOpenChain={openDutyChain}
             onViewRole={(role) =>
               updateMenuSearch({
                 mode: '',

@@ -22,6 +22,8 @@ test('图形按来源选择读法，不从业务标题推断规范', () => {
     [{ sourceType: 'er' }, 'entities'],
     [{ diagramKind: 'mindmap' }, 'mindmap'],
     [{ diagram: { kind: 'system' } }, 'structure'],
+    [{ notation: 'c4Container', diagram: { kind: 'system' } }, 'c4Container'],
+    [{ notation: 'c4Deployment', sourceType: 'flowchart' }, 'c4Deployment'],
     [{ notation: 'topology', legend: { edges: [] } }, 'topology'],
     [{ notation: 'dependency' }, 'dependency'],
     [{ sourceType: 'stateDiagram' }, 'state'],
@@ -42,19 +44,23 @@ test('图形按来源选择读法，不从业务标题推断规范', () => {
 })
 
 test('图形标识直接写明所用记法，项目图不借用正式标准名', () => {
-  const standards = { bpmn: 'BPMN 2.0', decision: 'DMN 决策表', drd: 'DMN 决策需求图', state: 'UML 状态机', sequence: 'UML 时序图', entities: 'ERD' }
+  const standards = { bpmn: 'BPMN 2.0', decision: 'DMN 决策表', drd: 'DMN 决策需求图', state: 'UML 状态机', sequence: 'UML 时序图', entities: 'ERD', c4Container: 'C4 容器图（参考）', c4Deployment: 'C4 部署图（参考）' }
   for (const [key, { badge }] of Object.entries(diagramNotations)) {
     assert.ok(badge.trim())
     if (standards[key]) assert.ok(badge.startsWith(standards[key]))
-    else assert.doesNotMatch(badge, /BPMN|UML|DMN|ERD/u)
+    else assert.doesNotMatch(badge, /BPMN|UML|DMN|ERD|C4/u)
   }
 })
 
-test('流程只用顺序流，状态用开放箭头，业务关系保留原线型', () => {
+test('流程用顺序流表达办理，状态用开放箭头，业务关系保留原线型', () => {
   const line = connectionType('main', 'bpmn')
   assert.equal(line.name, '顺序流')
   assert.ok(!line.open && !line.dash)
-  const index = (notation, kind) => connectionIndex({ notation, nodes, edges: [{ ...decline, kind }] })
+  const index = (notation, kind) => connectionIndex({
+    notation,
+    nodes: notation === 'bpmn' ? nodes.map((node) => ({ ...node, symbol: 'user' })) : nodes,
+    edges: [{ ...decline, kind }],
+  })
   assert.equal(connectionType('main', 'drd').name, '信息需求')
   assert.deepEqual(index('drd', 'main').kinds, ['main'])
   assert.throws(() => index('drd', 'condition'), /信息需求/u)

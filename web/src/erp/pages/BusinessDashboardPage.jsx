@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Spin, Tag } from 'antd'
+import { Alert, Button, Tag } from 'antd'
 import {
   ArrowLeftOutlined,
 } from '@ant-design/icons'
@@ -16,10 +16,11 @@ import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { listBusinessProgress } from '../api/businessProgressApi.mjs'
 import { loadDocumentGalleryProducts } from '../api/documentProductGalleryApi.mjs'
-import { WORK_CENTER_PAGE_SIZE_OPTIONS } from '../utils/workCenterPagination.mjs'
+import AppTable from '@/common/components/table/AppTable.jsx'
+import { applyBusinessServerColumnSorters, readBusinessServerTableSort } from '../utils/moduleTableColumns.mjs'
+import WorkflowTaskPagination from '../components/workflow/WorkflowTaskPagination.jsx'
 import useLatestRequestCoordinator from '../hooks/useLatestRequestCoordinator.js'
 import { canOpenRelatedDocumentPath } from '../utils/relatedDocumentNavigation.mjs'
-import { BUSINESS_ROUTE_PATHS } from '../utils/masterDataOrderView.mjs'
 import { effectiveSessionAllowsPage } from '../utils/adminProfileSync.mjs'
 import { openWorkflowTaskRow } from '../utils/workflowTaskEntry.mjs'
 import {
@@ -34,10 +35,8 @@ import BusinessProgressFilterFields, {
   ProgressDueFilters,
   ProgressBlockedFilter,
   ProgressDeliveryFilters,
-  ProgressDeliverySwitch,
 } from '../components/business-visualizations/BusinessProgressFilters.jsx'
-import ProgressDeliveryLines from '../components/business-visualizations/ProgressDeliveryLines.jsx'
-import ProgressSortHeader from '../components/business-visualizations/ProgressSortHeader.jsx'
+import { progressDeliveryColumns } from '../components/business-visualizations/ProgressDeliveryLines.jsx'
 import { BusinessProgressSort } from '@/common/consts/statuses.generated.mjs'
 import BusinessProgressDrawer from '../components/business-visualizations/BusinessProgressDrawer.jsx'
 import { getWorkflowWorkbenchRoleKeys } from '../utils/workflowDashboardStats.mjs'
@@ -52,11 +51,18 @@ import {
   ProgressDelivery,
   ProgressAttention,
 } from '../components/business-visualizations/ProgressCompactContent.jsx'
-import { VisualizationPagination } from '../components/business-visualizations/BusinessVisualizationFrame.jsx'
 import { PageHeaderCard } from '../components/business-list/BusinessListLayout.jsx'
 import AnchoredControlPopover, { FilterPopoverButton } from '@/common/components/overlay/AnchoredControlPopover.jsx'
 import BusinessFilterPopoverContent from '../components/business-list/BusinessFilterPopoverContent.jsx'
 import '../styles/app/progress-board.css'
+
+const progressSortFields = {
+  order_no: BusinessProgressSort.ORDER_NO,
+  due_date: BusinessProgressSort.DUE_DATE,
+  product: BusinessProgressSort.PRODUCT,
+  remaining_quantity: BusinessProgressSort.REMAINING,
+  completed_quantity: BusinessProgressSort.COMPLETED,
+}
 
 export default function BusinessDashboardPage() {
   const outlet = useOutletContext()
@@ -158,7 +164,35 @@ export default function BusinessDashboardPage() {
     setParams(nextView === 'statistics' ? previous : withProgressFilters(previous, {}))
     setSelection(null)
   }
+  const openOrderLines = (row) => {
+    // 逐款查阅只限定本单，避免总览里的日期、关键词或受阻条件过滤掉同单其他行。
+    const orderListReturn = {
+      adminID: adminProfile.id,
+      rowID: row.id,
+      search: location.search,
+      scrollTop: listRef.current?.scrollTop || 0,
+    }
+    const next = withProgressFilters(new URLSearchParams(), {
+      view: 'orders',
+      display: 'lines',
+      scope: 'all',
+      sales_order_id: row.id,
+      page_size: query.limit,
+    })
+    setParams(next, { state: { ...location.state, progressReturn: undefined, orderListReturn } })
+    setSelection(null)
+  }
   const changeDeliveryDisplay = (display) => {
+    const origin = location.state?.orderListReturn
+    if (display === 'orders' && origin?.adminID === adminProfile?.id && origin?.rowID === query.id && query.id) {
+      pendingProgressReturn.current = origin
+      setParams(new URLSearchParams(origin.search), {
+        replace: true,
+        state: { ...location.state, orderListReturn: undefined, progressReturn: undefined },
+      })
+      setSelection(null)
+      return
+    }
     const previous = new URLSearchParams(window.location.search)
     const current = previous.get('display') === 'lines' ? 'lines' : 'orders'
     const keys = ['page', 'page_size', 'due_status', 'delivery_status', 'blocked_only', 'sort_by', 'sort_direction']
@@ -285,15 +319,6 @@ export default function BusinessDashboardPage() {
     canOpen,
     navigate,
   })
-  const salesReturn = location.state?.salesDeliveryReturn
-  const canReturnToSales = salesReturn?.adminID === adminProfile?.id &&
-    salesReturn?.pathname === BUSINESS_ROUTE_PATHS.salesOrders &&
-    (salesReturn.search === '' || typeof salesReturn.search === 'string' && salesReturn.search.startsWith('?')) &&
-    canOpen(BUSINESS_ROUTE_PATHS.salesOrders)
-  const returnToSales = () => navigate(
-    { pathname: BUSINESS_ROUTE_PATHS.salesOrders, search: salesReturn.search },
-    { replace: true, state: { restoredSalesDeliverySelection: salesReturn.selection } }
-  )
   const filterCount = progressFilterCount(query)
   const statusLabel = view === 'orders' ? '订单状态' : '生产单状态'
   const filterCounts = loading ? undefined : data?.counts
@@ -315,7 +340,9 @@ export default function BusinessDashboardPage() {
       if (saved.rowID) {
         const row = listRef.current?.querySelector(`[data-progress-${lines ? 'line' : 'order'}-id="${Number(saved.rowID)}"]`)
         const taskEntry = !saved.detail || saved.detail.fromPendingTasks
-        const trigger = (taskEntry && row?.querySelector('.erp-progress-task-entry')) || row?.querySelector('.erp-progress-row-open')
+        const trigger = saved.search != null
+          ? row?.querySelector('[data-progress-products]')
+          : (taskEntry && row?.querySelector('.erp-progress-task-entry')) || row?.querySelector('.erp-progress-row-open')
         trigger?.focus({ preventScroll: true })
       }
       if (saved.detail) setSelection({ ...saved.detail, profile: adminProfile })
@@ -334,14 +361,14 @@ export default function BusinessDashboardPage() {
   const closeDetail = () => {
     const list = listRef.current
     const top = selection?.listScrollTop
-    setSelection((current) => current?.parent ? { ...current.parent, profile: current.profile } : null)
+    setSelection(null)
     if (list && top != null) {
       // 右栏在收起时先恢复入口焦点；卡片底部的按钮可能把原先查看的交期滚出视口。
       requestAnimationFrame(() => requestAnimationFrame(() => {
         if (list === listRef.current) list.scrollTop = top
       }))
     }
-    if (!selection?.parent && location.state?.progressReturn?.detail) {
+    if (location.state?.progressReturn?.detail) {
       setParams((previous) => previous, { replace: true })
     }
   }
@@ -349,15 +376,66 @@ export default function BusinessDashboardPage() {
     const { profile: _profile, ...detail } = selection
     openProgressTask(taskID, { rowID: selectedID, orderNo: detail.orderNo, detail: { ...detail, ...context } })
   }
-  const openProductionFromDetail = (record, context) => {
-    const { profile, ...orderDetail } = selection
-    setSelection({
-      profile,
-      id: record.id,
-      orderNo: record.number,
-      view: 'production',
-      parent: { ...orderDetail, ...context },
-    })
+  const columns = lines ? progressDeliveryColumns(data?.snapshot_at, openDetail) : [
+    {
+      title: view === 'orders' ? '订单 / 产品' : '生产单 / 产品',
+      dataIndex: 'order_no',
+      width: '23%',
+      className: 'erp-progress-identity-cell',
+      render: (_, row) => <ProgressIdentity row={row} showStatus={false} loadGalleryProducts={loadDocumentGalleryProducts} onOpen={() => openDetail(row)} />,
+    },
+    {
+      title: statusLabel,
+      dataIndex: 'status',
+      width: 104,
+      className: 'erp-progress-status-cell',
+      render: (status) => <ProgressDocumentStatus status={status} />,
+    },
+    {
+      title: view === 'orders' ? '交期' : '计划结束',
+      dataIndex: 'due_date',
+      width: '12%',
+      className: 'erp-progress-due-cell',
+      render: (_, row) => <ProgressDue row={row} snapshotAt={data.snapshot_at} />,
+    },
+    ...(view === 'orders' ? [{
+      title: '交付进度 按待交量',
+      dataIndex: 'remaining_quantity',
+      className: 'erp-progress-delivery-cell',
+      render: (_, row) => <ProgressOrderDelivery row={row} onOpenDetails={() => openOrderLines(row)} />,
+    }] : [
+      {
+        title: '当前工序',
+        dataIndex: 'current_operation',
+        render: (operation) => operation || '—',
+      },
+      {
+        title: '有效完工 / 计划',
+        dataIndex: 'completed_quantity',
+        render: (_, row) => <ProgressDelivery row={row} showLabel={false} showProgress onOpenDetails={() => openDetail(row, 'lines')} />,
+      },
+    ]),
+    {
+      title: '当前关注 / 处理人',
+      dataIndex: 'attention_task',
+      width: '20%',
+      className: 'erp-progress-attention-cell',
+      render: (_, row) => (
+        <ProgressAttention
+          row={row}
+          access={access}
+          showOwnerWithoutTasks={false}
+          onOpenTask={canOpenTasks ? (taskID) => {
+            if (taskID) openProgressTask(taskID, { rowID: row.id, orderNo: row.order_no })
+            else openDetail(row, 'tasks')
+          } : undefined}
+        />
+      ),
+    },
+  ]
+  const changeSort = (_, filters, sorter) => {
+    const sort = readBusinessServerTableSort(sorter, progressSortFields)
+    update(sort || { sort_by: '', sort_direction: '' })
   }
   return (
     <section
@@ -383,18 +461,17 @@ export default function BusinessDashboardPage() {
       />
       {listActive && (
         <div className="erp-progress-controls">
-          {(canReturnToSales || query.id) && (
+          {Boolean(query.id) && (
             <div className="erp-progress-order-context">
-              {canReturnToSales && <Button icon={<ArrowLeftOutlined aria-hidden="true" />} onClick={returnToSales}>返回销售订单</Button>}
-              {query.id && (
-                <Tag closable onClose={() => update({ sales_order_id: '' })}>
-                  {data?.rows[0]?.order_no ? `订单：${data.rows[0].order_no}` : '仅看本单'}
-                </Tag>
-              )}
+              <Tag closable onClose={() => update({ sales_order_id: '' })}>
+                {data?.rows[0]?.order_no ? `订单：${data.rows[0].order_no}` : '仅看本单'}
+              </Tag>
             </div>
           )}
           <div className={`erp-progress-toolbar${lines ? ' erp-progress-toolbar--delivery' : ''}`}>
-            {view === 'orders' && !boardAccess.scopedDelivery && <ProgressDeliverySwitch query={filterQuery} onChange={changeDeliveryDisplay} />}
+            {lines && !boardAccess.scopedDelivery && (
+              <Button aria-label="返回订单交付" icon={<ArrowLeftOutlined aria-hidden />} onClick={() => changeDeliveryDisplay('orders')}>返回订单交付</Button>
+            )}
             {!lines && (
               <div
                 className="erp-progress-metric-row"
@@ -448,6 +525,9 @@ export default function BusinessDashboardPage() {
                       onClear={() => update(progressFilterReset(query))}
                       clearDisabled={!filterCount}
                     >
+                      {view === 'orders' && !boardAccess.scopedDelivery && !lines && (
+                        <Button onClick={() => { closeFilters(); changeDeliveryDisplay('lines') }}>按产品筛选交付</Button>
+                      )}
                       <BusinessProgressFilterFields
                         adminProfile={adminProfile}
                         query={filterQuery}
@@ -528,139 +608,55 @@ export default function BusinessDashboardPage() {
           }
         />
       ) : (
-        <>
-          <Spin spinning={loading}>
-            <section
-              className="erp-progress-list-panel"
-              aria-busy={loading}
-              aria-label={view === 'orders' ? '订单交付进度' : '生产执行进度'}
-            >
-              <div className="erp-progress-list" ref={listRef}>
-                {lines ? (
-                  <ProgressDeliveryLines rows={data?.rows || []} snapshotAt={data?.snapshot_at} onOpen={openDetail} selectedID={selectedID} query={query} onSort={update} />
-                ) : (
-                  <table
-                    className="erp-progress-table"
-                    data-table-lines="appearance"
-                    aria-label={
-                      view === 'orders'
-                        ? '订单交付紧凑总览'
-                        : '生产执行紧凑总览'
-                    }
-                  >
-                    <thead>
-                      <tr>
-                        <ProgressSortHeader field={BusinessProgressSort.ORDER_NO} query={query} onSort={update} label={view === 'orders' ? '订单号' : '生产单号'}>
-                          {view === 'orders' ? '订单 / 产品' : '生产单 / 产品'}
-                        </ProgressSortHeader>
-                        <th scope="col" className="erp-progress-status-cell">{statusLabel}</th>
-                        <ProgressSortHeader className="erp-progress-due-cell" field={BusinessProgressSort.DUE_DATE} query={query} onSort={update}>
-                          {view === 'orders' ? '交期' : '计划结束'}
-                        </ProgressSortHeader>
-                        {view === 'orders' ? (
-                          <ProgressSortHeader field={BusinessProgressSort.REMAINING} query={query} onSort={update} label="剩余待交">
-                            交付进度 <small>按待交量</small>
-                          </ProgressSortHeader>
-                        ) : (
-                          <>
-                            <th scope="col">当前工序</th>
-                            <ProgressSortHeader className="erp-progress-quantity-cell" field={BusinessProgressSort.COMPLETED} query={query} onSort={update}>有效完工 / 计划</ProgressSortHeader>
-                          </>
-                        )}
-                        <th scope="col" className="erp-progress-attention-cell">当前关注 / 处理人</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data?.rows.map((row) => {
-                        const openProgress = () => openDetail(row)
-                        const selected =
-                          selectedRow?.id === row.id &&
-                          selectedRow?.view === row.view
-                        return (
-                          <tr
-                            key={`${row.view}:${row.id}`}
-                            className={`erp-progress-row${selected ? ' is-selected' : ''}`}
-                            data-progress-order-id={row.id}
-                            data-row-action
-                            onClick={(event) => openWorkflowTaskRow(event, openProgress)}
-                          >
-                            <td className="erp-progress-identity-cell">
-                              <ProgressIdentity row={row} showStatus={false} loadGalleryProducts={loadDocumentGalleryProducts} onOpen={openProgress} />
-                            </td>
-                            <td className="erp-progress-status-cell" data-label={statusLabel}>
-                              <ProgressDocumentStatus status={row.status} />
-                            </td>
-                            <td className="erp-progress-due-cell">
-                              <ProgressDue
-                                row={row}
-                                snapshotAt={data.snapshot_at}
-                              />
-                            </td>
-                            {view === 'orders' ? (
-                              <td className="erp-progress-delivery-cell" data-label="交付进度">
-                                <ProgressOrderDelivery row={row} onOpenDetails={() => openDetail(row, 'lines')} />
-                              </td>
-                            ) : (
-                              <>
-                                <td data-label="当前工序">{row.current_operation || '—'}</td>
-                                <td data-label="有效完工 / 计划" className="erp-progress-quantity-cell">
-                                  <ProgressDelivery row={row} showLabel={false} showProgress onOpenDetails={() => openDetail(row, 'lines')} />
-                                </td>
-                              </>
-                            )}
-                            <td className="erp-progress-attention-cell">
-                              <ProgressAttention
-                                row={row}
-                                access={access}
-                                showOwnerWithoutTasks={false}
-                                onOpenTask={canOpenTasks ? (taskID) => {
-                                  if (taskID) {
-                                    openProgressTask(taskID, { rowID: row.id, orderNo: row.order_no })
-                                  } else {
-                                    openDetail(row, 'tasks')
-                                  }
-                                } : undefined}
-                              />
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                )}
-                {!data?.rows.length && (loading ? (
-                  <div className="erp-progress-empty" role="status">
-                    正在查询进度…
-                  </div>
-                ) : (
-                  <Empty
-                    description={
-                      hasFilters ? '没有符合条件的记录' : '当前范围暂无记录'
-                    }
-                  />
-                ))}
-              </div>
-            </section>
-          </Spin>
-          {!!data?.total && (
-            <VisualizationPagination
-              recordLabel="进度"
-              pagination={{ page: query.offset / query.limit + 1, pageSize: query.limit, total: data.total }}
-              pageSizeOptions={WORK_CENTER_PAGE_SIZE_OPTIONS}
+        <section
+          className="erp-progress-list-panel"
+          aria-busy={loading}
+          aria-label={view === 'orders' ? '订单交付进度' : '生产执行进度'}
+        >
+          <div className="erp-progress-list" ref={listRef}>
+            <AppTable
+              className={`erp-progress-table${lines ? ' erp-progress-table--delivery' : ''}`}
+              aria-label={lines ? '交付明细' : view === 'orders' ? '订单交付紧凑总览' : '生产执行紧凑总览'}
+              rowKey="id"
+              size="small"
+              tableLayout="fixed"
+              pagination={false}
               loading={loading}
-              sticky
-              onChange={(page, size) => update({ page, page_size: size })}
+              locale={{ emptyText: hasFilters ? '没有符合条件的记录' : '当前范围暂无记录' }}
+              dataSource={data?.rows || []}
+              columns={applyBusinessServerColumnSorters(columns.map((column) => ({
+                ...column,
+                onCell: () => ({
+                  'data-label': !lines && ['order_no', 'attention_task'].includes(column.dataIndex)
+                    ? undefined
+                    : column.dataIndex === 'remaining_quantity' && !lines ? '交付进度' : column.title,
+                }),
+              })), progressSortFields, query)}
+              onChange={changeSort}
+              onRow={(row) => ({
+                className: `erp-progress-row${lines ? ' erp-progress-line-row' : ''}${row.id === selectedID ? ' is-selected' : ''}`,
+                [lines ? 'data-progress-line-id' : 'data-progress-order-id']: row.id,
+                onClick: (event) => openWorkflowTaskRow(event, () => openDetail(row, lines ? 'lines' : null)),
+              })}
             />
-          )}
-        </>
+          </div>
+          <WorkflowTaskPagination
+            recordLabel="进度"
+            unit="条"
+            total={data?.total ?? 0}
+            current={query.offset / query.limit + 1}
+            pageSize={query.limit}
+            loading={loading}
+            onChange={(page, size) => update({ page, page_size: size })}
+          />
+        </section>
       )}
       <BusinessProgressDrawer
         selection={selection?.profile === adminProfile ? selection : null}
-        sourceOrderNo={selection?.parent?.orderNo}
         onClose={closeDetail}
         adminProfile={adminProfile}
         onOpenTask={canOpenTasks ? openTaskFromDetail : undefined}
-        onOpenProduction={boardAccess.production && selection?.view === 'orders' ? openProductionFromDetail : undefined}
+        canReadProduction={boardAccess.production}
       />
       <SalesDeliveryWorkspace workspace={deliveryWorkspace} />
     </section>

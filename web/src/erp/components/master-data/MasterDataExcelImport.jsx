@@ -58,7 +58,7 @@ function ImportPanel({ config, columns, onSaved }) {
   useEffect(() => () => active.current?.controller.abort(), [])
   const headers = masterTemplate(columns)
   const valid = rows.filter((row) => row.params && !row.result)
-  const savedCount = rows.filter((row) => row.result === '已新增').length
+  const savedCount = rows.filter((row) => row.result?.status === 'created').length
   const all = { lifecycle_scope: LIFECYCLE_SCOPE.ALL }
   const clear = () => {
     setFileName('')
@@ -134,7 +134,7 @@ function ImportPanel({ config, columns, onSaved }) {
             old.map((row) => (row.index === index ? { ...row, result } : row))
           )
         },
-        (err) => getActionErrorMessage(err, `新增${label}`)
+        (err) => getActionErrorMessage(err, `新增${label}`, { fallback: '请核对本行资料' })
       )
       if (current()) {
         setDone(true)
@@ -262,7 +262,7 @@ function ImportPanel({ config, columns, onSaved }) {
                     key: 'result',
                     width: 240,
                     render: (_, row) =>
-                      row.result || row.issue || (done ? '尚未提交' : '可新增'),
+                      row.result?.message || row.issue || (done ? '尚未提交' : '可新增'),
                   },
                   ...headers.map((title, index) => ({
                     title,

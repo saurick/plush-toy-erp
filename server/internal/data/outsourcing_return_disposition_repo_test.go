@@ -51,6 +51,7 @@ func testOutsourcingReturnToVendorPostsOutAndCancelsWithReversal(t *testing.T, d
 	}
 	iqcTask := assertFulfillmentTask(t, ctx, client, "outsourcing_quality", rejected.ID, "done", biz.QualityRoleKey)
 	workflow := NewWorkflowRepo(data, logger)
+	assertInspectionOrderLink(t, workflow, iqcTask.ID, "production", client.ProductionWIPBatch.GetX(ctx, batchID).ProductionOrderID)
 	assertState := func(state string) {
 		t.Helper()
 		board, err := workflow.ListWorkflowExceptions(ctx, biz.WorkflowExceptionQuery{Limit: 10, TrackingRef: &biz.WorkflowTrackingRef{Kind: "task", ID: iqcTask.ID}, Visibility: &biz.WorkflowTaskVisibilityScope{StandaloneAllowAllOwnerRoles: true}})

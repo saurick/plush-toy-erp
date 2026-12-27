@@ -9,6 +9,7 @@ import { createBusinessChainViewport } from '../../src/dev-workbench/components/
 import { buildBusinessChainDesignLibrary, emptyBusinessChainDraft } from '../../src/dev-workbench/config/devBusinessChainDesign.mjs'
 import { businessChainMapState, projectBusinessChainMap, showBusinessChainWhole } from '../../src/dev-workbench/config/devBusinessChainMap.mjs'
 import { businessChainHandoffView } from '../../src/dev-workbench/config/devBusinessChainReading.mjs'
+import { CHAIN_DISPLAY_OPTIONS } from '../../src/dev-workbench/config/devBusinessChainDesignView.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
 import { buildBusinessScenes, sceneRoleLanes } from '../../src/dev-workbench/config/devBusinessScenes.mjs'
 import { buildBusinessComposition } from '../../src/dev-workbench/config/devBusinessComposition.mjs'
@@ -33,7 +34,7 @@ function Chain({ chainKey, mode, layout, direction, layers }) {
   }, React.createElement(DiagramViewer, {
     renderer: BusinessChainDesignCanvas,
     diagramKind: 'editor',
-    notation: 'dependency',
+    notation: CHAIN_DISPLAY_OPTIONS[mode].notation,
     catalog,
     library,
     draft,
@@ -137,6 +138,48 @@ export async function measureNativeBatch(batch) {
           throw new Error(`${key} 主线空视图与实际画布不符`)
         }
         return undefined
+      }
+      const project = batch[index].canvas.graph
+      const paths = [...item.querySelectorAll(project ? 'path[data-graph-edge-kind]' : 'path.erp-chain-design__edge')]
+      if (project && paths.length !== project.edges.length) throw new Error(`${key} 项目图关系数不符`)
+      const numbers = new Set()
+      for (const path of paths) {
+        const group = path.parentElement
+        const label = `${key} ${project ? path.dataset.graphEdge : group.dataset.designEdgeKey}`
+        const hit = group.querySelector(project ? 'path.erp-connections__hit' : 'path.erp-chain-design__edge-hit')
+        const d = path.getAttribute('d')
+        const marks = [...group.querySelectorAll(project ? 'g[data-wire-continuation]' : '.erp-chain-design__continuation')]
+        if (hit?.getAttribute('d') !== d) throw new Error(`${label} 命中路径不一致`)
+        if (d.split('M').length === 2 && !marks.length) continue
+        const parts = d.split('M').slice(1)
+        const number = Number(marks[0]?.textContent)
+        if (parts.length !== 2 || marks.length !== 2 || !Number.isInteger(number) || number < 1 ||
+          numbers.has(number) || marks[0].textContent !== marks[1].textContent) {
+          throw new Error(`${label} 缺少唯一同号接续`)
+        }
+        numbers.add(number)
+        for (const [i, part] of parts.entries()) {
+          const segment = path.cloneNode()
+          segment.setAttribute('d', `M${part}`)
+          const tip = segment.getPointAtLength(i ? 0 : segment.getTotalLength())
+          const mark = marks[i].querySelector('circle')
+          const center = new DOMPoint(mark.cx.baseVal.value, mark.cy.baseVal.value)
+            .matrixTransform(path.getScreenCTM().inverse().multiply(mark.getScreenCTM()))
+          if (!mark.checkVisibility({ visibilityProperty: true, opacityProperty: true }) ||
+            Math.hypot(center.x - tip.x, center.y - tip.y) > 0.5) throw new Error(`${label} 接续标记未落在端点`)
+        }
+      }
+      for (const target of item.querySelectorAll('[data-event-side]')) {
+        const ring = target.querySelector('[data-notation-mark="end"] path')
+        const path = item.querySelector(`[data-edge-to="${CSS.escape(target.dataset.designNode)}"] .erp-chain-design__edge`)
+        if (!ring || !path) throw new Error(`${key} 结束事件缺少圆环或入线`)
+        // 按用户看到的圆周验收。命中区和可见线共同停在原卡片边界也会留下空隙。
+        const tip = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM())
+          .matrixTransform(ring.getScreenCTM().inverse())
+        const box = ring.getBBox()
+        const distance = Math.hypot(tip.x - box.x - box.width / 2, tip.y - box.y - box.height / 2)
+        const radius = (box.width + parseFloat(getComputedStyle(ring).strokeWidth)) / 2
+        if (Math.abs(distance - radius) > 0.5) throw new Error(`${key} 结束事件箭头未接到圆周 ${distance}/${radius}`)
       }
       return measureDiagramFit(item)
     })

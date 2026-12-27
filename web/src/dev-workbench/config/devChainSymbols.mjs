@@ -5,7 +5,7 @@ const gear = (x, y) =>
 export const notationMarks = {
   user: { label: '用户任务', d: 'M7 4a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M3 18V13Q3 9 10 9T17 13V18Z M6 14V18M14 14V18' },
   service: { label: '服务任务', d: `${gear(6, 6)} ${gear(14, 14)}` },
-  activity: { label: '任务', d: 'M5 3H15Q19 3 19 7V13Q19 17 15 17H5Q1 17 1 13V7Q1 3 5 3Z' },
+  annotation: { label: '文本注释', d: 'M8 2H3V18H8 M7 7H17 M7 12H15' },
   object: { label: '数据对象', d: 'M4 1H12L17 6V19H4Z M12 1V6H17' },
   store: { label: '数据存储', d: 'M2 4a8 3 0 1 0 16 0a8 3 0 1 0 -16 0 M2 4V16a8 3 0 0 0 16 0V4 M2 7a8 3 0 0 0 16 0 M2 10a8 3 0 0 0 16 0' },
   group: { label: '分组', d: 'M5 3H15Q19 3 19 7V13Q19 17 15 17H5Q1 17 1 13V7Q1 3 5 3Z', dash: '5 2 1 2' },
@@ -17,15 +17,19 @@ export const notationMarks = {
 }
 
 const byType = {
+  rule: 'annotation',
   task: 'user',
   system: 'service',
-  business_action: 'activity',
+  business_action: 'user',
   document: 'object',
+  record: 'object',
+  result: 'object',
   master: 'store',
   group: 'group',
 }
 
 export function chainMark(type, terminal = false) {
   // 普通业务结果不等于流程结束。接入条件也不一定是分支决策。
+  if (!Object.hasOwn(byType, type)) throw new Error('链路节点缺少已登记的图形记法')
   return type === 'result' && terminal ? 'end' : byType[type]
 }

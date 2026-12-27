@@ -40,11 +40,12 @@ import {
   writeTaskCalendarStateToSearch,
 } from '../utils/workflowTaskCalendar.mjs'
 import WorkflowExceptionPanel from '../components/workflow/WorkflowExceptionPanel.jsx'
-import { TRACKING_VIEW_OPTIONS } from '../utils/workflowTrackingFilters.mjs'
+import { clearTrackingSelection, resolveTrackingRoute, switchTrackingView, toggleIndependentTasks, TRACKING_VIEW_OPTIONS } from '../utils/workflowTrackingFilters.mjs'
 import useReturnedWorkflowTask from '../hooks/useReturnedWorkflowTask.js'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
+import WorkCenterSecondaryTabs from '../components/WorkCenterSecondaryTabs.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 
 import { message } from '@/common/utils/antdApp'
@@ -268,24 +269,15 @@ export default function DashboardPage() {
     Number.isSafeInteger(sourceID) && sourceID > 0 && filters.mode === 'all' && !searchParams.has('tracking')
   const groupByDocument = canGroupTasks && !linkedSource && filters.mode === 'all' && searchParams.get('view') === 'documents' && !searchParams.has('tracking')
   const exactTask = searchParams.get('task_id')
-  const workbenchTask = location.state?.workbenchTask
-  const fromWorkbench = !linkedSource && exactTask !== null && Boolean(adminProfile.id) &&
-    workbenchTask?.adminID === adminProfile.id && workbenchTask.taskID === Number(exactTask)
   const progressOrigin = location.state?.progressOrigin
   const fromProgress = !linkedSource && exactTask !== null && Boolean(adminProfile.id) && progressOrigin?.adminID === adminProfile.id
   const progressBackLabel = progressOrigin?.fromDetail ? '返回关联任务' : '返回进度看板'
   const calendarView =
     !riskView && filters.mode === 'todo' &&
     calendarState.layout === 'calendar'
-  const exceptionsView = canViewTracking && searchParams.get('view') === 'exceptions'
-  const followupsView = searchParams.get('view') === 'followups'
-  const trackingScope =
-    canViewTracking && !riskView && ['started', 'participated', 'visible'].includes(
-      searchParams.get('tracking')
-    )
-      ? searchParams.get('tracking')
-      : ''
-  const trackingActive = Boolean(trackingScope || exceptionsView)
+  const { scope: trackingScope, view: trackingView, workTracking: trackingActive } = resolveTrackingRoute(searchParams, canViewTracking)
+  const exceptionsView = trackingView === 'exceptions'
+  const independentTasks = trackingView === 'task'
   const [trackingRefresh, setTrackingRefresh] = useState(0)
   const [trackingToolbarContainer, setTrackingToolbarContainer] = useState(null)
   const exceptionQueryRef = useRef(null)
@@ -689,32 +681,27 @@ export default function DashboardPage() {
   }
 
   const selectTaskView = (view) => {
+    if (trackingActive) {
+      setSearchParams(switchTrackingView(searchParams, view))
+      return
+    }
     if (taskViewsRef.current?.session !== workflowWorkbenchScopeKey) {
       taskViewsRef.current = {
         session: workflowWorkbenchScopeKey,
         filters: {},
-        tracking: 'visible',
       }
     }
     const views = taskViewsRef.current
-    if (trackingActive) {
-      if (trackingScope) views.tracking = trackingScope
-    } else {
-      views.filters[riskView ? 'risk' : filters.mode] = filters
-      if (filters.mode === 'all' && !riskView && !linkedSource) views.allByDocument = groupByDocument
-    }
-    const isTrackingView = ['tracking', 'followups', 'exceptions'].includes(view)
-    const next = isTrackingView
-      ? new URLSearchParams(searchParams)
-      : writeWorkflowTaskBoardFiltersToSearch(
-          searchParams,
-          views.filters[view] || { mode: view === 'risk' ? 'all' : view }
-        )
-    if (view === 'exceptions' || view === 'followups' || view === 'risk') next.set('view', view)
+    if (!independentTasks) views.filters[riskView ? 'risk' : filters.mode] = filters
+    if (filters.mode === 'all' && !riskView && !linkedSource) views.allByDocument = groupByDocument
+    const next = writeWorkflowTaskBoardFiltersToSearch(
+      independentTasks ? toggleIndependentTasks(searchParams, false) : searchParams,
+      views.filters[view] || { mode: view === 'risk' ? 'all' : view }
+    )
+    if (view === 'risk') next.set('view', view)
     else if (view === 'all' && views.allByDocument && canGroupTasks) next.set('view', 'documents')
     else next.delete('view')
-    if (isTrackingView) next.set('tracking', views.tracking)
-    else next.delete('tracking')
+    next.delete('tracking')
     next.delete('source_view')
     next.delete('source_id')
     next.delete('track_kind')
@@ -724,10 +711,8 @@ export default function DashboardPage() {
 
   const selectTrackingScope = (scope) => {
     setSearchParams((current) => {
-      const next = new URLSearchParams(current)
+      const next = clearTrackingSelection(new URLSearchParams(current))
       next.set('tracking', scope)
-      next.delete('track_kind')
-      next.delete('track_id')
       return next
     })
   }
@@ -816,7 +801,6 @@ export default function DashboardPage() {
     setAssignmentTarget(undefined)
     setActionReceipt(null)
     if (linkedSource) setDocumentRefresh((key) => key + 1)
-    if (fromWorkbench) return navigate(-1)
     if (fromProgress) {
       const currentIndex = window.history.state?.idx
       const delta = Number.isSafeInteger(currentIndex) && Number.isSafeInteger(progressOrigin.index) && progressOrigin.index < currentIndex
@@ -1001,48 +985,58 @@ export default function DashboardPage() {
     }
   }
 
-  const allTasksActive = !linkedSource && filters.mode === 'all' && !trackingActive && !riskView
-  const groupSwitch = allTasksActive && canGroupTasks ? (
+  const queryActive = !linkedSource && !trackingActive && !riskView && (filters.mode === 'all' || independentTasks)
+  const independentFilter = queryActive && canViewTracking ? (
+    <Button
+      type={independentTasks ? 'primary' : 'default'}
+      aria-pressed={independentTasks}
+      onClick={() => setSearchParams(toggleIndependentTasks(searchParams, !independentTasks))}
+    >
+      仅看独立任务
+    </Button>
+  ) : null
+  const groupSwitch = queryActive && canGroupTasks ? (
     <DocumentSummaryToggle
       pressed={groupByDocument}
       onToggle={() => setSearchParams((current) => {
-        const next = new URLSearchParams(current)
+        const next = independentTasks ? toggleIndependentTasks(current, false) : new URLSearchParams(current)
         if (!groupByDocument) next.set('view', 'documents')
         else next.delete('view')
         return next
       })}
     />
   ) : null
+  const queryActions = (groupSwitch || independentFilter) && (
+    <div className="erp-task-query-views" role="group" aria-label="任务查询方式">
+      {groupSwitch}
+      {independentFilter}
+    </div>
+  )
   return (
-    <section ref={taskFocusScopeRef} aria-label="任务管理" className="erp-dashboard-page erp-command-center-page">
+    <section ref={taskFocusScopeRef} aria-label={trackingActive ? '工作跟踪' : '任务管理'} className="erp-dashboard-page erp-command-center-page">
       <PageHeaderCard
         compact
-        title="任务管理"
+        title={trackingActive ? '工作跟踪' : '任务管理'}
         className="erp-task-management-header erp-task-management-scope"
-        viewSwitch={(
+        viewSwitch={trackingActive ? (
+          <SlidingTabList
+            className="erp-task-tracking-views"
+            aria-label="跟踪内容"
+            value={trackingView}
+            options={TRACKING_VIEW_OPTIONS}
+            onChange={selectTaskView}
+          />
+        ) : (
           <div className="erp-task-management-views">
             <SlidingTabList
               className="erp-task-board-scope-filter"
               aria-label="任务范围"
-              value={trackingActive ? 'all' : riskView ? 'risk' : filters.mode}
-              options={TASK_BOARD_SCOPE_OPTIONS.filter(
-                  (option) =>
-                    (canViewApprovalInbox || option.value !== 'approval') && (canViewRisk || option.value !== 'risk')
-                )}
+              value={independentTasks ? 'all' : riskView ? 'risk' : filters.mode}
+              options={TASK_BOARD_SCOPE_OPTIONS.filter((option) =>
+                (canViewApprovalInbox || option.value !== 'approval') && (canViewRisk || option.value !== 'risk')
+              )}
               onChange={selectTaskView}
             />
-            {trackingActive ? (
-              <Button
-                size="small"
-                type="link"
-                onClick={() => {
-                  taskFocusScopeRef.current?.querySelector('.erp-task-board-scope-filter [role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
-                  selectTaskView('all')
-                }}
-              >
-                返回任务查询
-              </Button>
-            ) : null}
           </div>
         )}
       />
@@ -1140,20 +1134,7 @@ export default function DashboardPage() {
           </div>
             ) : exceptionsView || trackingScope ? (
               <div className={`erp-dashboard-block${exceptionsView ? '' : ' erp-workflow-tracking-workspace'}`}>
-                <Card className="erp-business-operation-panel" data-page-table-toolbar>
-                  <div className="erp-task-tracking-toolbar">
-                    <div className="erp-business-operation-panel__view-switch">
-                      <SlidingTabList
-                        className="erp-task-tracking-views"
-                        aria-label="跟踪内容"
-                        value={exceptionsView ? 'exceptions' : followupsView ? 'followups' : 'tracking'}
-                        options={TRACKING_VIEW_OPTIONS}
-                        onChange={selectTaskView}
-                      />
-                    </div>
-                    <div className="erp-task-tracking-toolbar__controls" ref={setTrackingToolbarContainer} />
-                  </div>
-                </Card>
+                <div data-page-table-toolbar ref={setTrackingToolbarContainer} />
                 {trackingToolbarContainer && (exceptionsView ? (
                   <WorkflowExceptionPanel
                     key={workflowWorkbenchScopeKey}
@@ -1176,10 +1157,12 @@ export default function DashboardPage() {
                   />
                 ) : (
                   <WorkflowTrackingPanel
-                    key={workflowWorkbenchScopeKey}
+                    key={`${workflowWorkbenchScopeKey}:${trackingView}`}
+                    recordType={trackingView}
+                    queryActions={queryActions}
                     toolbarContainer={trackingToolbarContainer}
                     scope={trackingScope}
-                    recordType={followupsView ? 'task' : 'flow'}
+                    profile={adminProfile}
                     onScopeChange={selectTrackingScope}
                     sessionKey={workflowWorkbenchScopeKey}
                     refreshKey={trackingRefresh}
@@ -1195,9 +1178,9 @@ export default function DashboardPage() {
                     <BusinessOperationPanel
                       key={`${filters.mode}:${workflowWorkbenchScopeKey}`}
                       compact
-                      actions={groupSwitch}
+                      contentSwitch={queryActions}
                       viewSwitch={filters.mode === 'todo' ? (
-                        <SlidingTabList
+                        <WorkCenterSecondaryTabs
                           aria-label="待办显示方式"
                           value={calendarState.layout}
                           options={[
@@ -1347,9 +1330,9 @@ export default function DashboardPage() {
                       params={documentRequest}
                       scopeKey={workflowWorkbenchScopeKey}
                       state={documentState.summary}
+                      coveredByDetail={Boolean(selectedTask)}
                       onStateChange={(summary) => changeDocumentState({ summary })}
                       onOpenTask={(task) => openTaskDrawer(task)}
-                      coveredByDetail={Boolean(selectedTask)}
                       refreshKey={documentRefresh}
                       onPageSize={(pageSize) => updateFilter('pageSize', pageSize)}
                       pageSizeOptions={WORK_CENTER_PAGE_SIZE_OPTIONS}
@@ -1427,10 +1410,8 @@ export default function DashboardPage() {
       <WorkflowTaskActionDrawer
         startHandling={sharedHandlingID === selectedTask?.id}
         closeLabel={
-          fromWorkbench ? '返回工作概览' : fromProgress ? progressBackLabel : linkedSource ? '返回单据任务' : groupByDocument ? '返回单据汇总' : exceptionsView
-            ? exceptionQueryRef.current?.query?.view === 'tasks'
-              ? '返回关联待办'
-              : '返回异常跟踪'
+          fromProgress ? progressBackLabel : linkedSource ? '返回单据任务' : groupByDocument ? '返回单据汇总' : exceptionsView
+            ? '返回异常跟踪'
             : '返回列表'
         }
         onOpenRelatedTask={openTaskDrawer}

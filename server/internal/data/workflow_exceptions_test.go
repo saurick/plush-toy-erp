@@ -2,6 +2,8 @@ package data
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"fmt"
 	"github.com/go-kratos/kratos/v2/log"
 	"io"
@@ -22,6 +24,62 @@ func TestProductionOrderPostgresExceptionProjection(t *testing.T) {
 	pg := openProductionOrderPGFixture(t)
 	ensureProductionWIPRouteProcessesForPostgresRace(t, context.Background(), pg.client, pg.suffix)
 	testWorkflowExceptionProjection(t, productionOrderTestFixture{uc: pg.uc, data: pg.data, client: pg.client, actorID: pg.actorID, unitID: pg.unitID, materialID: pg.materialID, productID: pg.productID, skuID: pg.skuID, salesItemID: pg.salesItemID, bomID: *pg.item.BOMHeaderID})
+	assertInspectionTaskScanBudget(t, pg.data)
+}
+
+func assertInspectionTaskScanBudget(t *testing.T, data *Data) {
+	t.Helper()
+	// Measure only the shared order links. Incident discovery also reads
+	// inspections, independently of the four order-link branches.
+	visible, args := workflowTaskVisibilitySQL(&biz.WorkflowTaskVisibilityScope{StandaloneAllowAllOwnerRoles: true})
+	query := "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) WITH visible_tasks AS MATERIALIZED (" + visible + "), " +
+		workflowTaskSourceLinksCTE + " SELECT count(*) FROM task_sources WHERE view_key='orders'"
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var raw []byte
+	err := (&businessProgressRepo{data: data}).read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, query, args...).Scan(&raw)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type node struct {
+		CTE    string `json:"CTE Name"`
+		Loops  int    `json:"Actual Loops"`
+		Filter string
+		Plans  []node
+	}
+	var plans []struct{ Plan node }
+	if err := json.Unmarshal(raw, &plans); err != nil || len(plans) != 1 {
+		t.Fatalf("invalid task source plan: %v", err)
+	}
+	var scans int
+	var visit func(node)
+	visit = func(n node) {
+		if n.CTE == "visible_tasks" && strings.Contains(n.Filter, "'quality_inspection'") {
+			scans += n.Loops
+		}
+		for _, child := range n.Plans {
+			visit(child)
+		}
+	}
+	visit(plans[0].Plan)
+	if scans != 1 {
+		t.Fatalf("inspection links scanned the visible task set %d times, want one pass", scans)
+	}
+}
+
+func assertInspectionOrderLink(t *testing.T, repo *workflowRepo, taskID int, view string, orderID int) {
+	t.Helper()
+	scope := &biz.WorkflowTaskVisibilityScope{StandaloneVisibleOwnerRoleKeys: []string{biz.QualityRoleKey}}
+	chain, err := repo.GetWorkflowHandlingChain(t.Context(), taskID, biz.WorkflowHandlingChainOrderView, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("%s:%d", view, orderID)
+	if chain.SourceKey != want || len(chain.Items) == 0 || chain.Items[0].ID != taskID {
+		t.Fatalf("inspection task %d: expected order source %s and anchor first, got %s", taskID, want, chain.SourceKey)
+	}
 }
 
 func testWorkflowExceptionProjection(t *testing.T, f productionOrderTestFixture) {
@@ -44,6 +102,10 @@ func testWorkflowExceptionProjection(t *testing.T, f productionOrderTestFixture)
 	if board.Total != 1 || len(board.Items) != 1 || board.Open != 1 || board.PendingPlan != 1 || board.Executing != 0 || board.Closed != 0 || board.PendingTasks != 4 || board.AffectedOrders != 1 || len(board.Items[0].TaskIDs) != 4 {
 		t.Fatalf("event/task/order dedupe=%+v", board)
 	}
+	orderID := f.client.SalesOrderItem.GetX(ctx, f.salesItemID).SalesOrderID
+	if orders := board.Items[0].Orders; len(orders) != 1 || orders[0].ID != orderID {
+		t.Fatalf("inspection tasks must link to the production line's sales order: %+v", orders)
+	}
 	query.Offset = 1
 	board, err = repo.ListWorkflowExceptions(ctx, query)
 	if err != nil || board.Total != 1 || len(board.Items) != 0 || board.PendingTasks != 4 {
@@ -57,15 +119,18 @@ func testWorkflowExceptionProjection(t *testing.T, f productionOrderTestFixture)
 	query.View = "orders"
 	query.Offset = 0
 	board, err = repo.ListWorkflowExceptions(ctx, query)
-	if err != nil || board.ViewTotal != 1 || len(board.Orders) != 1 || board.Orders[0].Number == "" {
+	if err != nil || board.ViewTotal != 1 || len(board.Orders) != 1 || board.Orders[0].ID != orderID || board.Orders[0].Number == "" {
 		t.Fatalf("order drilldown must dedupe orders: %+v %v", board, err)
 	}
 	query.View = ""
 	query.Offset = 0
 	query.Visibility = &biz.WorkflowTaskVisibilityScope{StandaloneVisibleOwnerRoleKeys: []string{"sales"}}
 	board, err = repo.ListWorkflowExceptions(ctx, query)
-	if err != nil || board.PendingTasks != 1 || len(board.Items[0].Tasks) != 1 {
+	if err != nil || board.PendingTasks != 1 || len(board.Items) != 1 || len(board.Items[0].Tasks) != 1 || board.Items[0].Tasks[0].OwnerRoleKey != "sales" {
 		t.Fatalf("role leaked related tasks: %+v %v", board, err)
+	}
+	if orders := board.Items[0].Orders; board.AffectedOrders != 1 || len(orders) != 1 || orders[0].ID != orderID {
+		t.Fatalf("single visible inspection task lost its order: %+v", orders)
 	}
 	query.StageKey = "cutting_quality"
 	board, err = repo.ListWorkflowExceptions(ctx, query)

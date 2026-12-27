@@ -45,6 +45,9 @@ const TECHNICAL_ERROR_MESSAGE_PATTERN =
   /(?:\b(?:api|decimal|exception|fact|hold|http|json|migration|out|panic|payload|rbac|revision|rpc|runtime|schema|shipped|sql|stack|usecase|workflow)\b|\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b|\b[a-z][a-z0-9]*(?:Id|Key|Payload|Revision|Status|Type|Version)\b|业务源单|事实记录|对象族|数据口径|业务口径|权限码|运行态|运行时|投影|上下文|泳道|前端|后端|服务端|客户端|服务器|数据库|数据表|请求体|响应体|请求参数|响应无效|安全请求标识|请求信息不完整|批次参数|不允许的字段|接口)/iu
 
 const TECHNICAL_ERROR_LOCATION_PATTERNS = Object.freeze([
+  // 业务前缀后可能拼入响应对象、凭据或多行异常，不能只凭含中文就展示。
+  /\{\s*(?:"(?:[^"\\]|\\.)*"\s*:|\})|\[\s*(?:-?\d+(?:\.\d+)?\s*,\s*)*(?:"(?:[^"\\]|\\.)*"|true|false|null)\s*[,\]]/u,
+  /\b(?:[A-Za-z]+Error|[A-Za-z]+Exception)\s*:|\b(?:Bearer\s+\S+|(?:password|authorization|(?:access|refresh|auth|id)?[_-]?token|api[_-]?key|(?:client[_-]?)?secret)\s*[:=]|postgres(?:ql)?:\/\/)/iu,
   /(?:^|[\s"'(:：[（【])(?:file|webpack|vite):\/\/[^\s，。；）)\]}]+/iu,
   /(?:^|[\s"'(:：[（【])[a-z]:[\\/][^\s，。；）)\]}]+/iu,
   /(?:^|[\s"'(:：[（【])\/(?:Users|home|root|private|var|tmp|opt|app|workspace|srv|usr|go|build|runner|mnt|Volumes|code|src|server|web|internal|node_modules|scripts|data)(?:[\\/][^\s，。；）)\]}]*)?/iu,
@@ -91,7 +94,8 @@ function translateKnownErrorMessage(message) {
   const normalized = normalizeErrorText(message)
   if (!normalized) return ''
 
-  const mapped = RAW_ERROR_MESSAGE_MAP[normalized.toLowerCase()]
+  const key = normalized.toLowerCase()
+  const mapped = Object.hasOwn(RAW_ERROR_MESSAGE_MAP, key) && RAW_ERROR_MESSAGE_MAP[key]
   if (mapped) return mapped
 
   for (const [pattern, translated] of RAW_ERROR_PATTERNS) {

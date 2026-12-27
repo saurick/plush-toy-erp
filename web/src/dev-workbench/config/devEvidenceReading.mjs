@@ -1,4 +1,11 @@
 import { chainAuditArtifactURL } from './devBusinessChainAudit.mjs'
+import { fulfillmentFields } from './devChainReadback.mjs'
+
+// 返回码只说明这次请求，库存、质检等实际结果由对应回执单独说明。
+export function requestResultLabel(code) {
+  if (!Number.isSafeInteger(code)) return '未取得业务结果'
+  return code === 0 ? '接口返回成功' : '接口返回异常'
+}
 
 const mediaTypes = {
   png: 'image/png',
@@ -55,6 +62,7 @@ function isRow(value) {
 }
 
 const names = {
+  ...fulfillmentFields,
   status: '状态',
   result: '结果',
   label: '名称',
@@ -68,7 +76,6 @@ const names = {
   requestIDs: '请求编号',
   code: '返回码',
   message: '说明',
-  quantity: '数量',
   unit: '单位',
   receiptNo: '收货单号',
   counts: '统计',
@@ -85,7 +92,6 @@ const names = {
   stages: '数据库读回',
   tasks: '任务',
   lines: '收货行',
-  balance: '库存余额',
   txns: '库存流水',
   dispositions: '拒收处置',
   task_status_key: '任务状态',
@@ -106,7 +112,7 @@ const privateField = /^(?:git|sourceWorkspace|frozenCopy|identity|frontendIdenti
 
 export function receiptRows(value) {
   const rows = []
-  function visit(item, path) {
+  function visit(item, path, field) {
     if (item !== null && typeof item === 'object') {
       const array = Array.isArray(item)
       const entries = Object.entries(item)
@@ -114,16 +120,16 @@ export function receiptRows(value) {
         for (const [key, child] of entries) {
           if (privateField.test(key)) continue
           const name = array ? `第 ${Number(key) + 1} 项` : Object.hasOwn(names, key) ? names[key] : key
-          visit(child, path ? `${path} / ${name}` : name)
+          visit(child, path ? `${path} / ${name}` : name, array ? `${field}[${key}]` : field ? `${field}.${key}` : key)
         }
         return
       }
-      rows.push({ path: path || '回执', value: array ? '无记录' : '无字段' })
+      rows.push({ path: path || '回执', field, value: array ? '无记录' : '无字段' })
       return
     }
     const text = item == null ? '未记录' : item === '' ? '空字符串' : typeof item === 'boolean' ? (item ? '是' : '否') : String(item)
-    rows.push({ path: path || '回执', value: text })
+    rows.push({ path: path || '回执', field, value: text })
   }
-  visit(value, '')
+  visit(value, '', '')
   return rows
 }

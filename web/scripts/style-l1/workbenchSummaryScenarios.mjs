@@ -7,7 +7,7 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertBusinessModalViewport } from './modalAssertions.mjs'
 import { assertTableSemanticAlignment } from './businessTableAssertions.mjs'
 import { assertCompactBusinessFilter } from './businessListAssertions.mjs'
-import { createMaterialSummaryScenarios } from './materialSummaryScenarios.mjs'
+import { createMaterialSummaryScenarios, summaryFixture } from './materialSummaryScenarios.mjs'
 import { workbenchPaymentSummaryScenario } from './workbenchPaymentSummaryScenario.mjs'
 
 const baseActions = ['erp.workbench.read', 'workflow.task.read']
@@ -505,6 +505,16 @@ export function createWorkbenchSummaryScenarios({
         await filterDialog
           .getByRole('button', { name: '收起', exact: true })
           .click()
+        assert.equal(await region.locator('tr.ant-table-row').count(), 5, '默认预览五条')
+        await region.getByRole('button', { name: '查看全部 21 条明细' }).click()
+        await region.getByText('模拟产品 20', { exact: true }).waitFor()
+        await region.getByRole('button', { name: '按原表核对' }).click()
+        await region.getByRole('columnheader', { name: /出货日期（计划）/u }).first().waitFor()
+        const sheetHeads = await region.locator('thead:visible tr:first-child th:visible').allTextContents()
+        assert.deepEqual(sheetHeads.slice(0, 6).map((label) => label.trim()), ['下单日期', '客户', '订单编号', '客户订单号', '产品编号', '产品名称'])
+        assert(sheetHeads.some((label) => label.includes('出货日期（计划）')))
+        assert.equal(sheetHeads.some((label) => label.includes('单价')), allowed.includes('field.sales_commercial.read'))
+        await region.getByRole('button', { name: '返回汇总' }).click()
         await region.locator('.ant-pagination-item-2').scrollIntoViewIfNeeded()
         await exerciseTableScrollPagination(page, {
           wrapper: tableCard.locator('.ant-table-wrapper'),
@@ -681,6 +691,57 @@ export function createWorkbenchSummaryScenarios({
     }
     return result
   }
+  const materialComparison = (priced) => {
+    const base = makeScenario(`work-center-material-purchase-${priced ? 'priced' : 'quantity'}`,
+      [...materialsActions, 'purchase.order.read', ...(priced ? ['field.procurement_commercial.read'] : [])], 'materials')
+    return {
+      ...base,
+      path: '/erp/dashboard?summary=materials&materials.order=101&materials.request=51',
+      beforeNavigate: async (page) => {
+        await base.beforeNavigate(page)
+        let mismatched = true
+        const order = { id: 12, supplier_id: 8, purchase_order_no: 'PO-CHECK-12' }
+        await page.route('**/rpc/sales_order', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method !== 'get_engineering_material_request') return route.fallback()
+          assert.equal(params.sales_order_id, 101)
+          assert.equal(params.request_id, 51)
+          const data = { ...summaryFixture(), status: 'APPROVED', purchase_orders: [order] }
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
+        })
+        await page.route('**/rpc/purchase_order', async (route) => {
+          const { id, method, params } = route.request().postDataJSON()
+          if (method === 'get_purchase_order') {
+            const purchase_order = { ...order, version: 4, lifecycle_status: 'approved', currency: 'CNY', id: mismatched ? 13 : 12 }
+            mismatched = false
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ purchase_order }) } })
+          }
+          assert.equal(method, 'list_purchase_order_items')
+          assert.equal(params.purchase_order_id, 12)
+          const lines = [
+            { id: 17, purchase_order_id: 12, material_id: 1, unit_id: 1, purchased_quantity: '135.5', line_status: 'open', unit_price: '3.2', amount: '433.60' },
+            { id: 18, purchase_order_id: 12, material_id: 1, unit_id: 2, purchased_quantity: '111.111', line_status: 'open' },
+            { id: 19, purchase_order_id: 12, material_id: 1, unit_id: 1, purchased_quantity: '999.99', line_status: 'canceled' },
+          ]
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ purchase_order_items: lines, total: lines.length, limit: params.limit, offset: params.offset }) } })
+        })
+      },
+      verify: async (page) => {
+        const sheet = page.getByRole('region', { name: '材料汇总明细' })
+        await sheet.getByRole('button', { name: '核对采购单' }).click()
+        await sheet.getByText('采购单暂时无法核对', { exact: false }).waitFor()
+        await sheet.getByRole('button', { name: '重新核对采购单' }).click()
+        const row = sheet.locator('tr[data-row-key="1:1"]')
+        await row.getByText('135.5', { exact: true }).waitFor()
+        assert.doesNotMatch(await row.innerText(), /111\.111|999\.99/u)
+        assert.equal((await row.innerText()).includes('433.60 CNY'), priced)
+        assert.equal((await row.innerText()).includes('3.2 CNY'), priced)
+        await sheet.getByRole('button', { name: '返回用料汇总' }).click()
+        await row.getByText('135.5', { exact: true }).waitFor({ state: 'detached' })
+        await assertNoHorizontalOverflow(page)
+      },
+    }
+  }
   const inbox = makeScenario('work-center-inbox', salesActions, 'sales')
   const tasks = ['核对订单交期', '确认客户样品', '确认包装要求'].map((task_name, index) => ({
     id: 87201 + index,
@@ -694,7 +755,7 @@ export function createWorkbenchSummaryScenarios({
     owner_role_key: 'sales',
     version: 1,
     created_at: 1790085600,
-    due_at: 2104088400 + index * 3600,
+    due_at: index === 0 ? 1790090000 : null,
   }))
   return [
     {
@@ -716,23 +777,27 @@ export function createWorkbenchSummaryScenarios({
       },
       workflowTaskFixtures: tasks,
       verify: async (page) => {
-        const home = page.getByRole('region', { name: '我的工作', exact: true })
-        const row = home.getByRole('button', { name: /核对订单交期/u })
-        await row.waitFor({ timeout: 12000 })
-        assert.equal(await home.locator('.erp-workbench-inbox__entry').count(), 3)
-        await verifySummaryPanels(home)
-        assert.equal(await home.getByRole('tab', { name: /待审批/u }).count(), 0)
-        await page.locator('.erp-workbench-summaries tr[data-row-key]').first().waitFor()
-        await verifySummaryPanels(page.getByRole('region', { name: '工作概览汇总' }))
+        const home = page.getByRole('group', { name: '工作概览任务', exact: true })
+        await home.getByText('待处理', { exact: true }).waitFor()
+        await page.waitForFunction(() => document.querySelector('[aria-label="工作概览任务"]')?.getAttribute('aria-busy') === 'false')
+        assert.deepEqual(await home.locator('dt').allTextContents(), ['待处理', '需关注'])
+        assert.deepEqual(await home.locator('dd').allTextContents(), ['3', '1'])
+        assert.equal(await home.locator('a, button, [role=link], [role=button], [tabindex]').count(), 0)
+        assert.equal(await home.getByText('待审批', { exact: true }).count(), 0)
+        const dashboard = page.getByRole('region', { name: '工作概览', exact: true })
+        for (const task of tasks) assert.equal(await dashboard.getByText(task.task_name, { exact: true }).count(), 0)
+        const summaries = page.getByRole('region', { name: '工作概览汇总' })
+        await summaries.locator('tr[data-row-key]').first().waitFor()
+        await verifySummaryPanels(summaries)
+        assert(await summaries.evaluate((node) => node.previousElementSibling.matches('.erp-business-page-header-card')), '业务汇总紧接工作概览页头')
         await page.screenshot({ path: path.join(outputDir, 'workbench-with-tasks.png'), animations: 'disabled' })
-        await home.getByRole('tab', { name: /需关注/u }).click()
-        await home.getByText('暂无需关注的任务').waitFor()
-        await home.getByRole('tab', { name: /待处理/u }).click()
-        await row.click()
-        const drawer = page.locator('.erp-task-action-drawer:visible')
-        await drawer.getByRole('heading', { name: '核对订单交期' }).waitFor()
-        await drawer.getByRole('button', { name: '返回工作概览', exact: true }).first().click()
-        await row.waitFor()
+        const source = page.url()
+        for (const count of await home.locator('dd').all()) {
+          await count.click()
+          assert.equal(page.url(), source)
+          assert.equal(await page.getByRole('dialog').count(), 0)
+          assert(await summaries.isVisible())
+        }
         assert.equal(new URL(page.url()).pathname, '/erp/dashboard')
         await assertNoHorizontalOverflow(page)
       },
@@ -745,6 +810,29 @@ export function createWorkbenchSummaryScenarios({
       verify: async (page) => {
         const table = page.locator('.erp-workbench-summaries .app-table')
         await table.locator('tr[data-row-key="1"]').waitFor()
+        const beforeURL = page.url()
+        const owners = []
+        await page.route('**/rpc/attachment', async (route) => {
+          const { method, params, id } = route.request().postDataJSON()
+          if (method !== 'list_attachments' || params.owner_type !== 'sales_order') return route.fallback()
+          owners.push(params.owner_id)
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, message: 'OK', data: { attachments: [] } } } })
+        })
+        const order = table.getByRole('button', { name: 'SO-SUM-1 的订单附件', exact: true })
+        const loaded = page.waitForResponse((response) =>
+          response.url().endsWith('/rpc/attachment') && response.request().postDataJSON()?.params?.owner_type === 'sales_order'
+        )
+        await order.click()
+        const files = page.getByRole('dialog', { name: /SO-SUM-1 · 订单附件/ })
+        await files.waitFor()
+        await loaded
+        await files.locator('[aria-label="附件列表"][aria-busy="false"]').waitFor()
+        assert.deepEqual(owners, [100])
+        assert.equal(await files.locator('input[type="file"],a[href*="/erp/"]').count(), 0)
+        await page.keyboard.press('Escape')
+        await files.waitFor({ state: 'hidden' })
+        assert.equal(page.url(), beforeURL)
+        await order.waitFor()
         const heads = table.locator('.ant-table-header th:not(.ant-table-cell-scrollbar)')
         assert.equal(await heads.count(), 16)
         const leadingColumns = ['订单编号', '客户', '产品名称', '客户款号', '计划交付日期', '订单数量', '未出货数', '单位', '订单状态']
@@ -804,6 +892,8 @@ export function createWorkbenchSummaryScenarios({
         assert.deepEqual(await headerLabels(), defaultHeaders)
       },
     },
+    materialComparison(false),
+    materialComparison(true),
     makeScenario('erp-workbench-summaries-desktop', salesAndMaterialsActions, 'both'),
     {
       ...makeScenario('erp-workbench-summary-filter-toolbar', salesAndMaterialsActions, 'both'),

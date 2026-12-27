@@ -4,8 +4,7 @@ import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import { WorkbenchNotice } from '../WorkbenchPattern.jsx'
-import { bindCycleStep, compareDrawing, cycleQuantitySteps, shortageDetail } from '../../config/devProductionCycleEvidence.mjs'
-import { cycleEvidence } from '../../config/devFlowProposal.mjs'
+import { bindCycleOccurrences, compareDrawing, cycleQuantitySteps, shortageDetail } from '../../config/devProductionCycleEvidence.mjs'
 import PurchaseFlowReceipt, { purchaseScenes } from './PurchaseFlowReceipt.jsx'
 import FlowQuantitySteps from './FlowQuantitySteps.jsx'
 
@@ -50,10 +49,7 @@ function Evidence({ receipt, data, path, current }) {
   const [role, setRole] = useState('')
   const group = data.groups.find((item) => item.key === scope)
   const [drawing, setDrawing] = useState(null)
-  const observed = receipt.steps.map((step) => {
-    const linked = data.groups.find((item) => cycleEvidence([step], item.key).length)
-    return { step, linked, ...bindCycleStep(linked, step) }
-  })
+  const observed = bindCycleOccurrences(data.groups, receipt.steps)
   const focus = drawing && compareDrawing(drawing, observed)
   const result = focus ? focus.entries : observed.filter(({ linked, step }) =>
     (!scope || linked?.key === scope) && (!role || step.role === role))
@@ -153,7 +149,7 @@ function Evidence({ receipt, data, path, current }) {
             </tr>
           </thead>
           <tbody>
-            {result.map(({ step: item, linked, row, status }) => (
+            {result.map(({ step: item, linked, actions, status }) => (
               <tr key={item.sequence} {...recordRowAction(() => setSelected(item))}>
                 <td>{item.sequence}</td>
                 <td>{roles[item.role]}</td>
@@ -162,7 +158,7 @@ function Evidence({ receipt, data, path, current }) {
                   {!item.orderID && <small>建单前备料 · 同一来源</small>}
                 </th>
                 <td data-pending={['地图未关联', '待核对'].includes(status)}>
-                  {row?.label || linked?.title}
+                  {[...actions.keys()].map((action) => action.label).join('、') || linked?.title}
                   <small>{status}</small>
                 </td>
                 <td>{item.fg}</td>

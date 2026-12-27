@@ -39,6 +39,17 @@ test('工作中心样例在高权限上下文中仍只展示固定数据，清�
       await flush()
       assert.match(container.textContent, /示例数据/u)
       assert.doesNotMatch(container.textContent, /无图片读取权限|加载失败/u)
+      if (topic.key === 'work-progress') {
+        const materials = container.querySelector('[data-design-point="materials"]')
+        assert.match(materials.textContent, /已换料/u)
+        assert.match(materials.textContent, /原计划 0.8/u)
+        assert.equal(materials.querySelectorAll('tbody tr').length, 2)
+        const choices = materials.querySelectorAll('[aria-label="筛选当前领料明细"] button')
+        await act(() => choices[1].click())
+        assert.equal(materials.querySelectorAll('tbody tr').length, 1)
+        assert.equal(materials.querySelector('tbody tr').cells[3].textContent, '0')
+        await act(() => choices[0].click())
+      }
       if (topic.key === 'task-cards' && device === 'mobile') {
         await act(async () => container.querySelector('[aria-label="查看3 款产品"]').click())
         const dialog = document.querySelector('.erp-task-linked-items-modal')

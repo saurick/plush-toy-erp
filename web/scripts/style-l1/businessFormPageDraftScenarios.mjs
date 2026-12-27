@@ -113,6 +113,10 @@ export function createBusinessFormPageDraftScenarios(deps) {
         .click()
       const editor = page.locator('.erp-business-form-page:not([hidden])')
       await editor.getByRole('heading', { name: title, exact: true }).waitFor()
+      if (key === 'rework') {
+        await editor.getByText('DRAFT-EDITOR-rework', { exact: true }).waitFor()
+        deps.assert.doesNotMatch(await editor.innerText(), /来源记录 #81/u)
+      }
       await assertBusinessFormPage(page, editor)
       await assertBusinessFormSections(page, editor, key)
       await editor.getByRole('status').getByText('尚未修改').waitFor()

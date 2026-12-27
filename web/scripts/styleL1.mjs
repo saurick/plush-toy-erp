@@ -83,6 +83,7 @@ import { createPurchaseReceiptAssertions } from './style-l1/purchaseReceiptAsser
 
 import { createStyleL1Scenarios } from './style-l1/scenarios.mjs'
 import { installDeliverySummaryRoute } from './style-l1/devVersionCenterScenarios.mjs'
+import { rotateWebOutputs } from '../../scripts/qa/output-rotation.mjs'
 import { loadDevPorts } from '../../scripts/dev-ports.mjs'
 
 const webDir = path.resolve(import.meta.dirname, '..')
@@ -1265,6 +1266,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const termination = installStyleL1TerminationHandlers()
   try {
     await main()
+    if (!termination.signal) {
+      rotateWebOutputs(repoRoot, { outputDir, port: externalBaseURL ? undefined : devServerPort })
+    }
   } finally {
     termination.dispose()
   }

@@ -87,11 +87,14 @@ export function taskLaneDiagram({ route, flow, index }, direction) {
 }
 
 // 只投影本次检验到首次交接。补换形成新实收行，完整回接仍查登记子流程。
-export function receiptLaneDiagram(flow, focus, vertical, releaseLabel = '合格或获准让步') {
+export function receiptLaneDiagram(flow, focus, vertical, simulatedRelease) {
   const steps = ['inbound', 'inspect', 'exception'].map((id) => flow.nodes.find(({ key }) => key === id))
   const [inbound, inspect, exception] = steps
-  if (steps.some((step) => !step?.role_keys?.length) ||
-      ![inbound, exception].every((step) => flow.edges.some((edge) => edge.from === inspect.key && edge.to === step.key))) return null
+  if (steps.some((step) => !step?.role_keys?.length)) return null
+  const exits = flow.edges.filter((edge) => edge.from === inspect.key)
+  const release = exits.find((edge) => edge.to === inbound.key)
+  const reject = exits.find((edge) => edge.to === exception.key)
+  if (exits.length !== 2 || !release?.label?.trim() || !reject?.label?.trim()) return null
   const pitch = vertical ? 240 : 106
   const chart = pool(steps.map((step) => getRoleDisplayName(step.role_keys[0])), vertical ? 356 : 798, pitch, vertical)
   const { node, connect } = chart
@@ -104,7 +107,7 @@ export function receiptLaneDiagram(flow, focus, vertical, releaseLabel = '合格
   node(inspect.key, inspect.label, 'user', first, middle)
   node('result', '有效检验结果', 'gateway', gate, middle)
   connect(inspect.key, 'result', [[first + half, middle], [gate - 12, middle]], focus === 'inspect' ? 'idle' : 'main')
-  for (const [step, sign, label, tone] of [[inbound, -1, releaseLabel, 'passed'], [exception, 1, '拒收未处置', 'exception']]) {
+  for (const [step, sign, label, tone] of [[inbound, -1, simulatedRelease ?? release.label, 'passed'], [exception, 1, reject.label, 'exception']]) {
     const lane = middle + sign * pitch
     const color = focus === step.key ? tone : 'idle'
     const end = `${step.key}-end`

@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { runInNewContext } from "node:vm";
+import { readYoyoosunCustomerConfigExample } from "./lib/customer-config-example.mjs";
 
 import { customerPackageCatalog } from "../../config/catalog/customerPackageCatalog.mjs";
 import { demoCustomerPackage } from "../../config/customers/demo/customerPackage.mjs";
@@ -103,9 +103,8 @@ test("field trace paths resolve against compiled JSON and the deployed frontend 
     } : item),
     extensionPoints: [{ key: "review-fixture", label: "样本扩展", status: "preview_only", runtimeEnabled: false, guardrail: "仅用于验证清单路径" }],
   });
+  const installed = readYoyoosunCustomerConfigExample();
   const overlay = { window: {} };
-  runInNewContext(readFileSync(new URL("../../config/customers/yoyoosun/customer-config.example.js", import.meta.url), "utf8"), overlay);
-  const installed = overlay.window.__PLUSH_ERP_CUSTOMER_CONFIG__;
   overlay.window.__PLUSH_ERP_CUSTOMER_CONFIG__ = {
     ...installed,
     desktopMenu: { ...installed.desktopMenu, itemOverrides: { customers: { label: "样本客户档案" } } },

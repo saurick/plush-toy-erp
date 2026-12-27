@@ -499,6 +499,9 @@ to_status: isReceipt ? 'CANCELLED' : 'canceled',
           await modal.waitFor()
           assert.equal(await page.getByRole('dialog').count(), 1)
           await assertBusinessSectionTitleBands(modal)
+          if (config.domain === 'sales_order') {
+            assert.equal(await modal.getByRole('button', { name: '查看交付进度' }).count(), 0)
+          }
           if (retryFailure) await modal.getByRole('heading', { name: /^销售订单明细/u }).waitFor()
           const copyButton = modal.getByRole('button', {
             name: `复制${config.copyLabel}`,
@@ -1000,7 +1003,8 @@ to_status: isReceipt ? 'CANCELLED' : 'canceled',
         await openBusinessRecordDetails(page, 'AR-STYLE-L1')
         const modal = page.getByRole('dialog', { name: /应收记录详情/u })
         await expect(modal.getByRole('heading', { name: '单据信息' })).toBeVisible()
-        await expect(modal.getByRole('button', { name: '查看来源单据' })).toBeVisible()
+        await expect(modal.getByRole('button', { name: '查看来源单据' })).toHaveCount(0)
+        await expect(modal.getByText('来源', { exact: true }).first()).toBeVisible()
         await assertDetailLayout(modal, 'none')
         await page.screenshot({ path: path.join(outputDir, 'business-details-receivable-4k.png') })
         await page.setViewportSize({ width: 780, height: 600 })
@@ -1142,8 +1146,8 @@ to_status: isReceipt ? 'CANCELLED' : 'canceled',
         heading: 'BOM',
         record: 'BOM-STYLE-L1',
         action: '查看',
-        title: '查看 BOM 版本 · 已启用 · 只读',
-        copyLabel: 'BOM 版本',
+        title: '查看物料清单（BOM）版本 · 已启用 · 只读',
+        copyLabel: '物料清单（BOM）版本',
       },
       {
         name: 'shipment',

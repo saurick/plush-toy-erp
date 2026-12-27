@@ -38,6 +38,20 @@ func (_c *AdminSessionCreate) SetAuthVersion(v int64) *AdminSessionCreate {
 	return _c
 }
 
+// SetClientLabel sets the "client_label" field.
+func (_c *AdminSessionCreate) SetClientLabel(v string) *AdminSessionCreate {
+	_c.mutation.SetClientLabel(v)
+	return _c
+}
+
+// SetNillableClientLabel sets the "client_label" field if the given value is not nil.
+func (_c *AdminSessionCreate) SetNillableClientLabel(v *string) *AdminSessionCreate {
+	if v != nil {
+		_c.SetClientLabel(*v)
+	}
+	return _c
+}
+
 // SetIssuedAt sets the "issued_at" field.
 func (_c *AdminSessionCreate) SetIssuedAt(v time.Time) *AdminSessionCreate {
 	_c.mutation.SetIssuedAt(v)
@@ -177,6 +191,11 @@ func (_c *AdminSessionCreate) check() error {
 			return &ValidationError{Name: "auth_version", err: fmt.Errorf(`ent: validator failed for field "AdminSession.auth_version": %w`, err)}
 		}
 	}
+	if v, ok := _c.mutation.ClientLabel(); ok {
+		if err := adminsession.ClientLabelValidator(v); err != nil {
+			return &ValidationError{Name: "client_label", err: fmt.Errorf(`ent: validator failed for field "AdminSession.client_label": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.IssuedAt(); !ok {
 		return &ValidationError{Name: "issued_at", err: errors.New(`ent: missing required field "AdminSession.issued_at"`)}
 	}
@@ -231,6 +250,10 @@ func (_c *AdminSessionCreate) createSpec() (*AdminSession, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.AuthVersion(); ok {
 		_spec.SetField(adminsession.FieldAuthVersion, field.TypeInt64, value)
 		_node.AuthVersion = value
+	}
+	if value, ok := _c.mutation.ClientLabel(); ok {
+		_spec.SetField(adminsession.FieldClientLabel, field.TypeString, value)
+		_node.ClientLabel = value
 	}
 	if value, ok := _c.mutation.IssuedAt(); ok {
 		_spec.SetField(adminsession.FieldIssuedAt, field.TypeTime, value)

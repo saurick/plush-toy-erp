@@ -18,7 +18,7 @@ import {
   requireWorkflowTaskMutationParams,
   workflowTaskMutationSignature,
 } from '../../src/erp/utils/workflowTaskMutation.mjs'
-import { buildWorkflowWorkbenchMock, buildWorkflowTaskBoardMock, buildWorkflowTaskDocumentPageMock, matchesWorkflowTaskMockListFilters, workflowTaskMockNumberKeyword } from '../../src/mocks/workflowTaskBoardMock.mjs'
+import { buildWorkflowWorkbenchMock, buildWorkflowTaskBoardMock, buildWorkflowTaskCalendarMock, buildWorkflowTaskDocumentPageMock, matchesWorkflowTaskMockListFilters, workflowTaskMockNumberKeyword } from '../../src/mocks/workflowTaskBoardMock.mjs'
 import { purchaseReceiptMutationSignature } from '../../src/erp/utils/purchaseReceiptMutation.mjs'
 import {
   delay,
@@ -2744,6 +2744,10 @@ stock_count: 1,
             }
             return right.id - left.id
           })
+        if (method === 'list_role_tasks' && params.calendar_month) {
+          data = buildWorkflowTaskCalendarMock({ candidates: matchingTasks, params, snapshotAt })
+          break
+        }
         if (params.document_view) {
           data = buildWorkflowTaskDocumentPageMock({
             candidates: matchingTasks,

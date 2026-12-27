@@ -127,3 +127,15 @@ test('无法核对开发服务代码时拒绝动作，原始错误和本机路�
     assert.doesNotMatch(response.body, /EACCES|private|secret/u)
   }
 })
+
+test('实例接口仅向本机查看器报告日志写入故障，不返回磁盘信息', (t) => {
+  const original = process.env.ERP_VITE_LOG_FAILED
+  t.after(() => {
+    if (original === undefined) delete process.env.ERP_VITE_LOG_FAILED
+    else process.env.ERP_VITE_LOG_FAILED = original
+  })
+  const { invoke } = setup()
+  process.env.ERP_VITE_LOG_FAILED = '1'
+  assert.equal(JSON.parse(invoke().body).logFailed, true)
+  assert.equal(invoke({ socket: { remoteAddress: '192.0.2.5' } }).body, '{}')
+})

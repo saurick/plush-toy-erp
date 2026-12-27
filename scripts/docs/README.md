@@ -6,9 +6,21 @@
 
 | 命令（仓库根） | 结果 |
 | --- | --- |
+| `node scripts/docs/check-document-sync.mjs --check` | 只读核对文档、引用、接口生成物和数据字典。人工复核提示不阻断。 |
+| `node scripts/docs/check-document-sync.mjs --verify` | 执行同一核对，并在本机记录接口与字典的版本依据，供开发控制台复用。 |
+| `node scripts/docs/check-document-sync.mjs --json` | 不重跑 Go，输出按文档分组的结果、登记来源和比对指纹。可与 `--check` 或 `--verify` 合用。 |
 | `node scripts/docs/project-manuals.mjs` | 从共享页面说明、办理规则及岗位内容生成业务使用手册 Markdown |
 | `node scripts/docs/project-manuals.mjs --check` | 只读核对生成文件与当前内容完全一致 |
 | `node scripts/docs/project-manuals.mjs --export` | 更新生成文件，再导出三册 Markdown、HTML、PDF、阅读首页及 SHA256 来源清单 |
+
+<a id="document-sync"></a>
+
+## 复核来源变化 / Document Consistency
+
+1. 从[待复核清单](/__dev/docs?sync=review)打开正文。按[核对口径](../../docs/engineering/文档阅读与维护规范.md#document-sync)区分确定错误与变化提示。命令退出码非零时先处理阻断或检查故障。
+2. 在本机读取结构化结果，按 `file` 定位。人工正文只跟踪明确链接到项目源码目录的代码和样式文件，代码围栏、普通文字、外部地址与目录不计入。业务手册另查登记的办理页面。[专项章节](document-sync.mjs)还对比本节及明确登记的来源。未绑定章节不自动宣称已核实。
+3. 对照 `sources` 与对应规则、用例、原文。修正手写说明或确认仍然适用后，重新取当前 `fingerprint`，仅替换[比对基准](document-baselines.json)中该文档的一项。取消关联前先查消费者，与确认过的说明一并移除失效基准。不得批量刷新来消除提醒。
+4. 接口与字典复用公共契约及数据字典生成器。开发机回执 `output/qa/document-sync/verified.json` 仅保存核对状态和输入、输出指纹，核对期间有变不记通过。静态包不读取本机回执。CI 与提交检查各自对受检版本执行，不接受工作区回执替代。
 
 ## 导出环境与版本身份
 

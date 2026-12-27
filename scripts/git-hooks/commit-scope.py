@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 
 class Refused(Exception):
@@ -198,7 +199,12 @@ def decision_message(root, message, decisions):
     return message.rstrip() + "\n\n" + "\n".join(trailers)
 
 
+def elapsed_ms(started):
+    return max(0, int(round((time.monotonic() - started) * 1000)))
+
+
 def commit(args):
+    total_started = time.monotonic()
     reject_skip_environment()
     if any(os.environ.get(key) for key in ("GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR")):
         raise Refused("提交入口不接受外部 Git 目录或 index 覆盖")
@@ -210,6 +216,7 @@ def commit(args):
     if value("config", "--get", "core.hooksPath", ok=(0, 1)) != ".githooks":
         raise Refused("项目 hooks 未启用；先运行 bash scripts/setup-git-hooks.sh")
     with tempfile.TemporaryDirectory(prefix="plush-commit-scope-") as temporary:
+        candidate_started = time.monotonic()
         temp = Path(temporary)
         candidate_env = {"GIT_INDEX_FILE": str(temp / "index")}
         git("read-tree", base, env=candidate_env)
@@ -227,8 +234,12 @@ def commit(args):
             raise Refused("候选没有提交内容")
         patch = git("diff", "--cached", "--no-ext-diff", "--binary", "--full-index", base, env=candidate_env)
         scope_state = worktree_state(paths)
+        candidate_ms = elapsed_ms(candidate_started)
         with Path(str(index) + ".codex-commit-once.lock").open("a+b") as mutex:
+            lock_started = time.monotonic()
             acquire(mutex, args.wait_seconds, paths)
+            lock_wait_ms = elapsed_ms(lock_started)
+            preflight_started = time.monotonic()
             # Never delete this persistent inode: unlinking it lets contenders lock different files.
             if Path(str(index) + ".lock").exists():
                 raise Refused("Git index.lock 存在；保留锁，按 git-closeout-coordination 核验恢复",
@@ -276,6 +287,10 @@ def commit(args):
             env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "PLUSH_COMMIT_CONTEXT": str(context_path)}
             if staged_here:
                 git("-c", "core.lockfilePid=true", "apply", "--cached", "--whitespace=error-all", "-", data=patch)
+            preflight_ms = elapsed_ms(preflight_started)
+            commit_started = time.monotonic()
+            commit_status = "failed"
+            committed = None
             try:
                 if parent:
                     merge_path = Path(value("rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD"))
@@ -293,6 +308,11 @@ def commit(args):
                 )
                 if result.returncode:
                     raise Refused(f"提交或 hook 未通过（退出码 {result.returncode}）")
+                committed = value("rev-parse", "HEAD")
+                parents = value("show", "-s", "--format=%P", "HEAD").split()
+                if value("rev-parse", "HEAD^{tree}") != tree or parents != [head, *([parent] if parent else [])]:
+                    raise Refused("提交后身份与候选不一致；保留现场，需人工核对")
+                commit_status = "ok"
             except (Refused, subprocess.CalledProcessError, KeyboardInterrupt, OSError):
                 # Only undo staging made by this invocation, and only if the complete tree is intact.
                 if (value("rev-parse", "HEAD") == head
@@ -308,10 +328,14 @@ def commit(args):
                 else:
                     print("[commit-scope] 已保留暂存现场，请核对后继续", file=sys.stderr)
                 raise
-            committed = value("rev-parse", "HEAD")
-            parents = value("show", "-s", "--format=%P", "HEAD").split()
-            if value("rev-parse", "HEAD^{tree}") != tree or parents != [head, *([parent] if parent else [])]:
-                raise Refused("提交后身份与候选不一致；保留现场，需人工核对")
+            finally:
+                commit_ms = elapsed_ms(commit_started)
+                print(
+                    f"[commit-scope:timing] status={commit_status} files={len(paths)} "
+                    f"candidate_ms={candidate_ms} lock_wait_ms={lock_wait_ms} "
+                    f"preflight_ms={preflight_ms} commit_ms={commit_ms} total_ms={elapsed_ms(total_started)}",
+                    flush=True,
+                )
             print(f"[commit-scope] committed {committed}; 未推送", flush=True)
 
 

@@ -3,6 +3,8 @@ import {
   CHAIN_DESIGN_TYPES,
 } from './devBusinessChainDesign.mjs'
 import { isBusinessChainStep } from './devBusinessChainDesignView.mjs'
+import { describeDevBusinessChainStep } from './devBusinessChainProjection.mjs'
+import { buildDecisionCatalog } from './devDecisionCatalog.mjs'
 import { BUSINESS_RULES } from './devBusinessRules.mjs'
 import { buildFulfillmentRelations } from './devFulfillmentRelations.mjs'
 import { checkBusinessConnectionRule, findUnlistedJoinInputs } from './devBusinessConnectionRules.mjs'
@@ -180,17 +182,25 @@ export function buildBusinessComposition(catalog, library, scenes) {
     if (!links.has(from)) links.set(from, new Map())
     links.get(from).set(to, inspectConnection(library, from, to))
   }
+  const tables = buildDecisionCatalog(catalog)
   const entries = new Map(
     library.nodes.map((node) => [
       node.id,
       {
         node,
+        contract: buildBusinessNodeContract(node, catalog, tables),
         uses: uses.get(node.representedBy || node.id) || [],
         incoming: [],
         outgoing: [],
       },
     ])
   )
+  // 动作引用只指向正式契约，原登记不复制权限或取得独立写入口。
+  for (const entry of entries.values()) {
+    if (entry.node.representedBy && classifyBusinessNodeRole(entry.node) === 'action') {
+      entry.actionSource = entries.get(entry.node.representedBy)
+    }
+  }
   for (const group of links.values()) {
     for (const edge of group.values()) {
       entries.get(edge.from).outgoing.push(edge)
@@ -234,23 +244,195 @@ export function scenePorts(composition, action, check) {
     : [action.input, action.result]
 }
 
+export function connectionGaps(edge) {
+  if (!edge.ruleCheck) return edge.matched ? ['缺少接续规则'] : []
+  return edge.ruleCheck.missing.map(({ label }) => `缺少${label}`)
+}
+
 export function connectionCaption(edge) {
   return [edge.branch, edge.label].filter(Boolean).join(' · ')
 }
 
+export function businessNodeRuleIds(node) {
+  return unique(node.steps.flatMap((step) => step.verificationRuleIds))
+}
+
 export function businessNodeRules(node) {
-  const ruleIds = unique(node.steps.flatMap((step) => step.verificationRuleIds))
+  const ruleIds = businessNodeRuleIds(node)
   return BUSINESS_RULES.filter((rule) => ruleIds.includes(rule.id))
+}
+
+// 原始登记按位置互斥划分。流程中的引用保留原位置，动作定义另按契约归并。
+export function modelEntryKind(node) {
+  if (node.representedBy || node.processNode || node.splitInto?.length) return 'flow'
+  if (['document', 'master', 'record'].includes(node.type)) return 'object'
+  return classifyBusinessNodeRole(node) === 'action' ? 'action' : 'flow'
+}
+
+export const modelEntryLabels = {
+  object: '业务对象',
+  action: '业务动作',
+  flow: '流程环节',
+}
+
+// 同一流程的变体共用动作，保留各自的输入、授权和出口。不能仅按名称或 Go 方法合并。
+export function standardActionKey(node, byId) {
+  if (classifyBusinessNodeRole(node) !== 'action') return null
+  if (node.representedBy) {
+    const source = byId.get(node.representedBy)
+    if (!source || source.representedBy || classifyBusinessNodeRole(source) !== 'action') {
+      throw new Error(`动作引用缺少正式契约：${node.id}`)
+    }
+    return standardActionKey(source)
+  }
+  if (!node.processNode) return node.id
+  const { processKey, nodeKey } = node.processNode
+  return JSON.stringify([
+    processKey,
+    nodeKey,
+    node.source.type,
+    node.source.action,
+    node.source.ports.businessRefType,
+  ])
+}
+
+export function modelDirectoryCounts(nodes, byId = new Map(nodes.map((node) => [node.id, node]))) {
+  const counts = Object.fromEntries(Object.keys(modelEntryLabels).map((key) => [key, 0]))
+  const definitions = new Set()
+  let contracts = 0
+  for (const node of nodes) {
+    counts[modelEntryKind(node)]++
+    const key = standardActionKey(node, byId)
+    if (key) {
+      contracts++
+      definitions.add(key)
+    }
+  }
+  return {
+    entries: counts,
+    standard: definitions.size,
+    roles: { all: nodes.length, action: contracts, carrier: nodes.length - contracts },
+  }
+}
+
+export function classifyBusinessNodeRole(node) {
+  return ['business_action', 'system', 'task'].includes(node.type) &&
+    !node.splitInto?.length &&
+    node.source?.type !== 'wait_event'
+    ? 'action'
+    : 'carrier'
+}
+
+// 同一状态机可能同时登记草稿、审批、过账和冲正。只按本步的入口或跃迁选表，
+// 再带入表中明确声明的直接输入，不能用整条链或相邻对象的 machineKeys 扩大范围。
+function localDecisionTables(tables, node, transitions, actions) {
+  const keys = new Set()
+  const changes = (machine, target) => transitions.some(({ machineKey, to }) => machineKey === machine && to === target)
+  const matches = (key) => actions.includes(key) || node.processNode?.nodeKey === key
+  if (changes('source.sales_order', 'submitted') || matches('submit_sales_order')) keys.add('sales.approval')
+  if (keys.has('sales.approval') || changes('source.sales_order', 'active') || matches('activate_sales_order')) keys.add('source.sales_order')
+  if (matches('close_sales_order')) keys.add('sales.close')
+  if (changes('source.purchase_order', 'submitted') || matches('submit_purchase_order')) keys.add('purchase.approval')
+  if (node.steps.some((step) => step.resultStateRefs.some((ref) => ref.machineKey === 'master.bom' && ref.stateKey === 'ACTIVE'))) keys.add('master.bom')
+  if (node.id === 'action:effective_bom:calls_domain_command:material_request:prepare') keys.add('source.engineering_material_request')
+  if (changes('fact.purchase_receipt', 'POSTED') || matches('purchase.post_purchase_receipt')) keys.add('fact.purchase_receipt')
+  if (matches('inventory.post_inbound')) keys.add('purchase.complete')
+  if (matches('warehouse_inbound')) keys.add('purchase.task')
+  if (changes('fact.inventory_operation', 'APPROVED')) keys.add('inventory.review')
+  if (changes('fact.inventory_operation', 'POSTED')) keys.add('fact.inventory_operation')
+  if (changes('source.production_order', 'RELEASED')) keys.add('source.production_order')
+  if (matches('production_order.get_production_order_preparation')) keys.add('production.preparation')
+  if (node.id === 'step:finished_goods_lot:requires:packaging_execution') keys.add('production.packaging')
+  if (changes('fact.production_wip_batch', 'WAITING_QUALITY')) keys.add('quality.route')
+  if (changes('source.outsourcing_order', 'confirmed')) keys.add('source.outsourcing_order')
+  if (changes('fact.shipment', 'SHIPPED')) {
+    keys.add('fact.shipment')
+    keys.add('shipment.quality')
+  }
+  if (node.steps.some((step) => step.factKeys.includes('fact.finance'))) {
+    if (matches('OperationalFactUsecase.CreatePayableFromPurchaseReceipt')) keys.add('finance.receipt')
+    if (matches('OperationalFactUsecase.CreatePayableFromOutsourcingReturn')) keys.add('outsourcing.return')
+    if (matches('operational_fact.create_receivable_from_shipment')) keys.add('finance.receivable')
+  }
+  const inputs = tables.filter(({ key }) => keys.has(key)).flatMap((table) => table.inputs.map((input) => input.decision))
+  return tables.filter(({ key }) => keys.has(key) || inputs.includes(key))
+}
+
+function accessGuard({ label, anyOf, required, sourcePermissions, additionalRead, condition }) {
+  return [
+    label, anyOf.join(' 或 '),
+    required.length && `另需 ${required.join('、')}`,
+    sourcePermissions.length && `读取来源 ${sourcePermissions.join('、')}`,
+    additionalRead && `${additionalRead.label}需 ${additionalRead.permission}`,
+    condition,
+  ].filter(Boolean).join('，')
+}
+
+export function buildBusinessNodeContract(node, catalog, tables = buildDecisionCatalog(catalog)) {
+  const nodeRole = node.representedBy ? 'carrier' : classifyBusinessNodeRole(node)
+  if (nodeRole === 'carrier') return { nodeRole, fiveTuple: null, decisionKeys: [], tables: [] }
+  const runtime = node.processNode && node.source
+  const step = node.steps[0]
+  const evidence = node.atomicEvidence || describeDevBusinessChainStep(catalog, step)
+  const transitions = (runtime ? evidence.step : step).stateTransitionRefs
+  const split = !runtime && node.id.startsWith('action:')
+  const commands = split && step.key !== step.edgeKey ? step.sourceActionKeys : []
+  const access = runtime ? [] : step.actionAccess
+  const actions = runtime ? unique([runtime.key, runtime.action]) : unique([
+    ...access.map(({ action }) => action),
+    ...transitions.map(({ actionKey }) => actionKey),
+    ...commands,
+    ...step.actionRefs.filter(({ kind }) => kind === 'chain_relation' && !commands.length && (!split || !transitions.length))
+      .map(({ key }) => key),
+  ])
+  const collaboration = node.type === 'task' || (!runtime && (step.ports.outcomeKind === 'creates_task' ||
+    actions.includes('start_finance_payment_approval_process') || step.factBoundary === 'orchestration_only'))
+  // 拆分后的跃迁有时只保留标识。回到对应状态机读取权限，不合并兄弟动作的授权。
+  const permissions = runtime ? runtime.permission : access.length ? [] : split && transitions.length
+    ? transitions.flatMap((ref) => ref.capabilityKeys ?? catalog.flows.find((flow) => flow.key === ref.machineKey)
+      .transitions.find((rule) => rule.key === ref.transitionKey).permission)
+    : step.responsibility.capabilityKeys || []
+  const boundary = runtime ? runtime.factBoundary : step.factBoundary
+  const facts = collaboration ? [] : unique(node.steps.flatMap((item) => item.factKeys))
+    .filter((key) => !split || node.machineKeys.includes(key))
+  const decisions = localDecisionTables(tables, node, transitions, actions)
+  const fiveTuple = {
+    input: unique([node.input, runtime?.ports.businessRefType, runtime?.ports.input.evidence,
+      ...(evidence.inputStates || evidence.preconditions)]),
+    guard: unique([
+      evidence.responsibility || node.roleLabels.join('、') || (node.type === 'system' ? '系统处理' : '岗位待核对'),
+      ...permissions, ...access.map(accessGuard), evidence.condition,
+      ...transitions.map(({ guard }) => guard), ...(evidence.guards || []),
+    ]),
+    execution: unique([collaboration ? 'L3 流程协同' : 'L4 领域动作', ...actions]),
+    commit: unique([
+      split ? `所属步骤边界 ${boundary}` : boundary,
+      facts.length && `关联事实 ${facts.join('、')}`,
+      collaboration && '只记录协同结果，任务完成不等于事实入账。',
+      boundary === 'read_only' ? '只读核对，不写入。' : runtime?.type === 'domain_command'
+        ? '校验预期版本与幂等键，领域结果和可重放回执同事务提交，按回执恢复结算。'
+        : '按入口核对版本和幂等凭据。冲突时停止，同一意图重试先读回持久结果，有可重放回执时复用原回执。',
+    ]),
+    output: unique([node.output, ...evidence.results, ...(runtime ? runtime.ports.outputs.map(({ evidence }) => evidence) : [])]),
+  }
+  return { nodeRole, fiveTuple, actions, access, permissions, facts, boundary, collaboration, decisionKeys: decisions.map(({ key }) => key), tables: decisions }
 }
 
 export function describeBusinessNode(entry) {
   const { node, uses, incoming, outgoing } = entry
+  const definition = entry.actionSource || entry
+  const { nodeRole, fiveTuple, decisionKeys } = definition.contract
   return {
     readOnly: true,
     allowsActionExecution: false,
     id: node.id,
     label: node.label,
     type: CHAIN_DESIGN_TYPES[node.type],
+    entryKind: modelEntryKind(node),
+    standardActionKey: standardActionKey(definition.node),
+    nodeRole,
+    fiveTuple,
+    decisionKeys,
     portLabels: nodePortLabels(entry),
     domain: node.domain,
     chain: node.chainKey,

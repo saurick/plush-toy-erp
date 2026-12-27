@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart TB
-  accTitle: 服务端如何使用第三方 Protobuf 定义
+  accTitle: 服务端第三方 Protobuf 定义的引用关系
   definitions["third_party 校验定义"] -->|protoc 搜索路径| generation["服务端 Protobuf 生成"]
   generation --> config["make config · 内部配置"]
   generation --> api["make api · API 与接口文档"]

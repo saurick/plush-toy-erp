@@ -20,6 +20,7 @@ import {
 import {
   INBOUND_DONE_STATUS_KEY,
   IQC_PENDING_STATUS_KEY,
+  IQC_RESULT_LABEL,
   QC_FAILED_STATUS_KEY,
   WAREHOUSE_INBOUND_PENDING_STATUS_KEY,
   isPurchaseIqcTask,
@@ -655,8 +656,12 @@ export function buildTaskFactRows(task) {
     visiblePayloadValue(payload.unit, '')
   )
 
+  if (payload.iqc_result) {
+    rows.push([IQC_RESULT_LABEL, resolveQcResultLabel(payload.iqc_result)])
+  }
   if (payload.qc_result) {
-    rows.push(['IQC 结果', resolveQcResultLabel(payload.qc_result)])
+    const incoming = !payload.iqc_result && (isPurchaseIqcTask(task) || isWarehouseInboundTask(task))
+    rows.push([incoming ? IQC_RESULT_LABEL : '检验结果', resolveQcResultLabel(payload.qc_result)])
   }
 
   pushVisibleRow('金额', payload.amount)

@@ -21,20 +21,19 @@ function resolveIntegrationView(params) {
 
 export function resolveIntegrationWorkspaceView(params) {
   const view = resolveIntegrationView(params)
-  return view === 'evidence' ? 'guide' : view
+  return view === 'guide' ? 'evidence' : view
 }
 
 export function integrationViewSearch(search, workspaceView) {
   const params = new URLSearchParams(search)
   const currentView = resolveIntegrationView(params)
-  const resumeEvidence = currentView === 'evidence' ||
-    (currentView !== 'guide' && queryValue(params, 'access') === 'evidence')
-  const view = workspaceView === 'guide' && resumeEvidence ? 'evidence' : workspaceView
+  // 直达链接优先。离开核对时，两个子视图都要能从目录或架构页恢复。
+  const access = ['guide', 'evidence'].includes(currentView) ? currentView : queryValue(params, 'access')
+  const view = workspaceView === 'evidence' && access === 'guide' ? 'guide' : workspaceView
   params.delete('view')
   params.delete('access')
   if (view !== 'inventory' || resolveIntegrationView(params) !== view) params.set('view', view)
-  // Keep the evidence selection on peer URLs for links and history to restore.
-  if (workspaceView !== 'guide' && resumeEvidence) params.set('access', 'evidence')
+  if (workspaceView !== 'evidence' && ['guide', 'evidence'].includes(access)) params.set('access', access)
   return params.size ? `?${params}` : ''
 }
 

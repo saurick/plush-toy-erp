@@ -158,6 +158,7 @@ export function GovernanceView({
       {loading && data ? <WorkbenchNotice tone="loading" title="正在刷新；以下为上次读取的门禁目录。" /> : null}
       {error ? <WorkbenchNotice tone="error" title="门禁目录读取失败" description={data ? '以下为上次读取，当前状态尚未核实。' : error} action={<Button onClick={onRetry}>重新读取</Button>} /> : null}
       <Table
+        aria-label="门禁目录"
         rowKey="key"
         onRow={(row) => ({
           ...recordRowAction(() => setSelectedKey(row.key)),

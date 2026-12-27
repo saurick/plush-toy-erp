@@ -8,6 +8,7 @@ import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import { TASK_HANDLING_ROWS, taskHandlingActions } from './devTaskHandling.mjs'
 import { taskExceptionGuide, taskFlowGroups, taskFlowLabel } from './devTaskFlow.mjs'
 import { buildFulfillmentExceptionGraph } from './devFulfillmentExceptionGraph.mjs'
+import { selectFulfillmentException } from './devFulfillmentPresentation.mjs'
 import { buildFulfillmentSubflow } from './devFulfillmentSubflow.mjs'
 import { approvalGraph, bpmnGraph, handoffGraph, bpmnPathTypes } from './devBpmn.mjs'
 import { layoutBpmn } from './devBpmnLayout.mjs'
@@ -55,7 +56,7 @@ test('分流与汇合区分排他、并行和包容，回接不重走前置条�
 
 function checkDrawing(layout, title) {
   const nodes = layout.nodes.map(({ x, y, halfWidth: w, halfHeight: h }) => [x - w, y - h, x + w, y + h])
-  const edges = layout.edges.map(({ key, d, paintD, caption, width, leader }) => {
+  const edges = layout.edges.map(({ key, d, continuation, caption, width, leader }) => {
     for (const { start, end } of straightRuns(d)) {
       assert(start.x === end.x || start.y === end.y)
       for (const [l, t, r, b] of nodes) {
@@ -64,10 +65,27 @@ function checkDrawing(layout, title) {
       }
     }
     const label = caption && [caption[0] - width / 2, caption[1] - 11, caption[0] + width / 2, caption[1] + 11]
-    return { id: key, d, paintD, label, marker: [0, 10], leader, placement: leader ? 'callout' : undefined }
+    return { id: key, d, continuation, label, marker: [0, 10], leader, placement: leader ? 'callout' : undefined }
   })
   assert.deepEqual(inspectDrawing({ nodes, edges, labels: edges.filter((e) => e.label).length }), [], title)
 }
+
+test('异常总览从触发点经排他网关指向所有登记方案，横纵布局保留方案入口', () => {
+  for (const guide of discovery.exception_guides.filter((item) => item.plans.length > 1)) {
+    const selection = selectFulfillmentException({ guideKey: guide.key })
+    const graph = bpmnGraph(handoffGraph(selection.graph, guide.key))
+    const [source, fork, ...plans] = graph.nodes
+    assert.equal(source.label, guide.diagram.branch_label)
+    assert.equal(fork.gateway, 'exclusive')
+    assert.deepEqual(plans.map(({ key, label }) => [key, label]), guide.plans.map(({ key, label }) => [key, label]))
+    assert.deepEqual(graph.edges.map(({ from, to, label }) => [from, to, label]), [
+      [source.key, fork.key, undefined],
+      ...guide.plans.map(({ key, label }) => [fork.key, key, label]),
+    ])
+    assert(graph.edges.every((edge) => edge.kind === 'main'))
+    for (const vertical of [false, true]) checkDrawing(layoutBpmn(graph, vertical), guide.key)
+  }
+})
 
 test('全部审批、履约子流程及异常方案横纵布局保留原始端点、条件、箭头和选线索引', () => {
   const exceptions = discovery.exception_guides.flatMap((guide) => guide.plans.flatMap((plan) =>

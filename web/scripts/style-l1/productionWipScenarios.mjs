@@ -209,7 +209,7 @@ result: styleRpcResult(stylePaginatedRpcData([
         })
       },
       verify: async (page) => {
-        await expectHeading(page, '生产订单')
+        await expectHeading(page, '生产订单（MO）')
         await releaseProductionOrder(page, expectText)
         await clickVisibleAction(page, '工序办理')
         const routeModal = page
@@ -239,7 +239,19 @@ result: styleRpcResult(stylePaginatedRpcData([
           path: path.join(outputDir, 'production-outsourcing-prepare.png'),
           fullPage: true,
         })
+        const sourceURL = page.url()
         await modal.locator('.ant-modal-footer .ant-btn-primary').click()
+        const receipt = routeModal.getByRole('status').filter({ hasText: '已生成委外草稿' })
+        await expect(receipt).toContainText('OS-WIP-TEST-1')
+        assert.equal(page.url(), sourceURL)
+        await expect(routeModal.getByRole('radio', { name: '外发加工' })).toBeChecked()
+        await routeModal.getByRole('button', { name: '打开加工合同', exact: true }).click()
+        const leave = page.getByRole('dialog').filter({ hasText: '离开当前办理' })
+        await leave.getByRole('button', { name: /^继\s*续\s*填\s*写$/u }).click()
+        await expect(receipt).toBeVisible()
+        assert.equal(page.url(), sourceURL)
+        await routeModal.getByRole('button', { name: '打开加工合同', exact: true }).click()
+        await leave.getByRole('button', { name: /^离\s*开$/u }).click()
         await page.waitForURL(/processing-contracts.*outsourcing_order_id=1/u)
       },
     },
@@ -255,7 +267,7 @@ result: styleRpcResult(stylePaginatedRpcData([
       },
       effectiveSession,
       verify: async (page) => {
-        await expectHeading(page, '生产订单')
+        await expectHeading(page, '生产订单（MO）')
         await releaseProductionOrder(page, expectText)
         await clickVisibleAction(page, '工序办理')
 

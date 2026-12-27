@@ -119,6 +119,7 @@ export const MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES =
     facts: Object.freeze([
       "scripts/qa/manual-acceptance-account-identities.mjs",
       "scripts/qa/manual-acceptance-followup-identity.mjs",
+      "web/src/common/utils/numeric20Scale6.mjs",
       "web/src/erp/utils/numeric20Scale6.mjs",
       "scripts/qa/manual-acceptance-fact-data.mjs",
       "scripts/qa/manual-acceptance-form-coverage.mjs",
@@ -157,6 +158,7 @@ export const MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES =
       "web/src/erp/utils/roleKeys.mjs",
       "scripts/qa/manual-acceptance-account-identities.mjs",
       "scripts/qa/manual-acceptance-task-data.mjs",
+      "web/src/common/utils/numeric20Scale6.mjs",
       "web/src/erp/utils/numeric20Scale6.mjs",
       "scripts/qa/manual-acceptance-exception-chain-data.mjs",
       "scripts/qa/manual-acceptance-catalog.mjs",

@@ -22,27 +22,28 @@ import { PermissionCode } from '../../../common/consts/permissions.generated.mjs
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import MobileDetailHeader from '../../mobile/components/MobileDetailHeader.jsx'
 import MobileProgressSummary from '../../mobile/components/MobileProgressSummary.jsx'
-import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
-import { ProgressDocumentNumber } from './ProgressCompactContent.jsx'
+import { ProgressDocumentNumber, ProgressMaterials } from './ProgressCompactContent.jsx'
 import BusinessProgressSummary, {
   BusinessProgressHeader,
 } from './BusinessProgressSummary.jsx'
 import ProductIdentity from '../master-data/ProductIdentity.jsx'
-import { progressProductLine, progressQuantity, progressStatusLabel } from '../../utils/businessProgress.mjs'
-
-const ORDER_TABS = [
-  { key: 'overview', label: '阶段进度' },
-  { key: 'tasks', label: '当前关注' },
-  { key: 'tracking', label: '流程跟踪' },
-]
+import { progressProductLine } from '../../utils/businessProgress.mjs'
+import { ProgressBatches, ProgressProductionOrders } from './ProgressDetailRecords.jsx'
+import OrderStageDirectory from './OrderStageDirectory.jsx'
 
 const SECTIONS = [
-  { key: 'overview', label: '进度总览' },
+  { key: 'overview', label: '业务追溯' },
   { key: 'lines', label: '产品明细' },
   { key: 'production', label: '生产单' },
   { key: 'batches', label: '工序批次' },
   { key: 'materials', label: '领料' },
   { key: 'tasks', label: '关联任务' },
+]
+
+const ORDER_SECTIONS = [
+  { key: 'overview', label: '业务追溯' },
+  { key: 'tasks', label: '本单任务' },
+  { key: 'tracking', label: '本单流程' },
 ]
 
 const PRODUCTION_SECTIONS = ['production', 'batches', 'materials']
@@ -80,33 +81,12 @@ function ProductLineRecord({ record, selected, stage }) {
   )
 }
 
-export default function BusinessProgressDrawer({
-  selection,
-  sourceOrderNo,
-  onClose,
-  adminProfile,
-  mobile = false,
-  covered = false,
-  suppressOpenMotion = false,
-  onOpenProduction,
-  onOpenTask,
-  onSectionChange,
-}) {
+function useProgressDetail(selectedView, selectedID, adminProfile) {
+  const requestKey = selectedID ? `${selectedView}:${selectedID}` : ''
   const begin = useLatestRequestCoordinator()
   const [state, setState] = useState(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [tab, setTab] = useState('overview')
-  const recordsRef = useRef(null)
-  const headingRef = useRef(null)
-  const contextRef = useRef(new Map())
-  const pendingTaskFocus = useRef(null)
-  const pendingProductionFocus = useRef(null)
-  const tabID = useId()
-  const requestKey = selection ? `${selection.view}:${selection.id}` : ''
-  const selectedID = selection?.id
-  const selectedView = selection?.view
-  const inlineOrder = !mobile && selectedView === 'orders'
   const load = useCallback(async () => {
     const request = begin('progress-detail')
     if (!selectedID || !adminProfile?.id) {
@@ -121,6 +101,11 @@ export default function BusinessProgressDrawer({
         { signal: request.signal }
       )
       if (!request.isCurrent()) return false
+      if (data.row.view !== selectedView || data.row.id !== selectedID) {
+        setState(null)
+        setError('进度与当前单据不一致，请重新读取。')
+        return false
+      }
       setState({ key: requestKey, profile: adminProfile, data })
       return true
     } catch (failure) {
@@ -144,6 +129,95 @@ export default function BusinessProgressDrawer({
       request.finish()
     }
   }, [begin, load])
+  const data = state?.key === requestKey && state?.profile === adminProfile ? state.data : null
+  return { data, loading, error, load }
+}
+
+// 订单和生产单可能分批返回。两边都完整且每项均相同时，沿用订单里已展示的表。
+function sameProgressRows(order, detail, key) {
+  const rows = order?.sections[key]
+  const related = detail.sections[key]
+  if (!rows || order.has_more[key] || detail.has_more[key] || rows.length !== related.length) return false
+  return rows.every((row, index) => {
+    const other = related[index]
+    return Object.keys(row).length === Object.keys(other).length &&
+      Object.keys(row).every((field) => row[field] === other[field])
+  })
+}
+
+function RelatedProduction({ id, order, adminProfile, initial }) {
+  const { data, error, load } = useProgressDetail('production', id, adminProfile)
+  const [section, setSection] = useState(initial)
+  if (error) return <Alert type="error" message={error} action={<Button size="small" onClick={load} aria-label="重试生产单进度">重试</Button>} />
+  if (!data) return <span role="status">正在读取生产进度…</span>
+  const { row, access, sections, has_more: more } = data
+  if (!access.production) return <p role="status">当前账号无法查看这张生产单。</p>
+  const tabs = SECTIONS.filter(({ key }) => {
+    if (key === 'overview') return true
+    if (key === 'production' || key === 'tasks' || !sections[key]) return false
+    if (key === 'batches') return access.wip && !(order?.access.wip && sameProgressRows(order, data, key))
+    if (key === 'materials') return !sameProgressRows(order, data, key)
+    return true
+  })
+  const active = tabs.some((item) => item.key === section) ? section : 'overview'
+  return (
+    <section className="erp-related-production" aria-label={`生产单进度 ${row.order_no}`}>
+      {initial === 'materials' && <strong>{row.order_no} · {row.product}</strong>}
+      <SlidingTabList
+        boxed
+        horizontalScroll
+        aria-label="关联生产单明细"
+        value={active}
+        options={tabs.map(({ key, label }) => ({ value: key, label: key === 'overview' ? '进度' : label }))}
+        onChange={setSection}
+      />
+      {active === 'overview' && (
+        <BusinessProgressSummary
+          row={row}
+          access={access}
+          sections={Object.fromEntries(tabs.map(({ key }) => [key, sections[key]]))}
+          onSelectSection={setSection}
+        />
+      )}
+      {active === 'lines' && (
+        <>
+          {sections.lines.map((record) => <ProductLineRecord key={record.id} record={record} />)}
+          {!sections.lines.length && <p>暂无可见产品明细</p>}
+          {more.lines && <p>已显示前 100 行产品。</p>}
+        </>
+      )}
+      {active === 'materials' && <ProgressMaterials data={data} />}
+      {active === 'batches' && <ProgressBatches batches={sections.batches} hasMore={more.batches} />}
+    </section>
+  )
+}
+
+export default function BusinessProgressDrawer({
+  selection,
+  onClose,
+  adminProfile,
+  mobile = false,
+  covered = false,
+  suppressOpenMotion = false,
+  canReadProduction = false,
+  onOpenTask,
+  onSectionChange,
+}) {
+  const [expanded, setExpanded] = useState(null)
+  const [tab, setTab] = useState('overview')
+  const recordsRef = useRef(null)
+  const headingRef = useRef(null)
+  const contextRef = useRef(new Map())
+  const pendingTaskFocus = useRef(null)
+  const tabID = useId()
+  const requestKey = selection ? `${selection.view}:${selection.id}` : ''
+  const selectedID = selection?.id
+  const selectedView = selection?.view
+  const inlineOrder = !mobile && selectedView === 'orders'
+  const { data, loading, error, load } = useProgressDetail(selectedView, selectedID, adminProfile)
+  useLayoutEffect(() => {
+    setExpanded(selection?.expandedProduction || null)
+  }, [requestKey, adminProfile, selection?.expandedProduction])
   useEffect(() => {
     contextRef.current.clear()
   }, [adminProfile])
@@ -151,16 +225,16 @@ export default function BusinessProgressDrawer({
     const previous = contextRef.current.get(requestKey)
     if (inlineOrder) {
       // 换单沿用入口意图，只有返回原单时恢复此前的阅读位置。
-      if (previous) previous.scrolls = selection.detailScroll || {}
+      if (previous) {
+        previous.scrolls = selection.detailScroll || {}
+        previous.taskQuery = selection.taskQuery
+        previous.materialPending = selection.materialPending
+      }
       setTab(selection.section === 'tasks' || selection.section === 'tracking' ? selection.section : 'overview')
     } else {
       setTab(selection?.section || previous?.section || 'overview')
     }
   }, [inlineOrder, requestKey, selection])
-  const data =
-    state?.key === requestKey && state?.profile === adminProfile
-      ? state.data
-      : null
   const focusHeading = useCallback(() => {
     const heading = headingRef.current
     if (heading && !heading.closest('[role="dialog"]')?.contains(document.activeElement)) {
@@ -172,11 +246,11 @@ export default function BusinessProgressDrawer({
   }, [data, focusHeading, mobile, selection])
   const sectionRecords = (section) => data?.sections?.[section] || []
   const canTrack = data?.access.tasks && hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ)
-  const items = inlineOrder ? ORDER_TABS.filter((item) => item.key !== 'tracking' || canTrack) : SECTIONS.filter(
+  const items = (inlineOrder ? ORDER_SECTIONS : SECTIONS).filter(
     (item) =>
       item.key === 'overview' ||
-      !data ||
-      (data.sections[item.key] &&
+      (item.key === 'tracking' && canTrack) ||
+      (data?.sections[item.key] &&
         (item.key !== 'tasks' || data.access.tasks) &&
         (item.key !== 'batches' || data.access.wip) &&
         (!['production', 'materials'].includes(item.key) ||
@@ -193,6 +267,11 @@ export default function BusinessProgressDrawer({
   )
   const navigationTab =
     mobile && PRODUCTION_SECTIONS.includes(activeTab) ? 'execution' : activeTab
+  // 同一组授权入口决定选中项和显示内容，按需加载的记录不决定导航。
+  const navigationItems = mobile ? mobileItems : items
+  const panel = navigationItems.length > 1
+    ? { role: 'tabpanel', 'aria-labelledby': `${tabID}-${navigationTab}`, tabIndex: 0 }
+    : { role: 'region', 'aria-label': navigationItems[0]?.label, tabIndex: -1 }
   const rememberContext = useCallback((changes) => {
     if (!requestKey) return
     contextRef.current.set(requestKey, {
@@ -214,10 +293,6 @@ export default function BusinessProgressDrawer({
       scrolls: { ...contextRef.current.get(requestKey)?.scrolls, tasks: entryTaskScroll ?? 0 },
     })
   }, [entryTaskFocus, entryTaskQuery, entryTaskScroll, rememberContext, requestKey])
-  const entryProductionFocus = selection?.focusProductionID
-  useLayoutEffect(() => {
-    pendingProductionFocus.current = entryProductionFocus
-  }, [entryProductionFocus, requestKey])
   const changeSection = (section) => {
     const next =
       section === 'execution'
@@ -232,33 +307,28 @@ export default function BusinessProgressDrawer({
   }
   const showSection = (section) => {
     changeSection(section)
-    requestAnimationFrame(() =>
-      recordsRef.current?.focus({ preventScroll: true })
-    )
+    requestAnimationFrame(() => recordsRef.current?.focus({ preventScroll: true }))
   }
   useLayoutEffect(() => {
     const records = recordsRef.current
     if (!data || !records) return
-    const productionID = (inlineOrder && activeTab === 'overview') || activeTab === 'production' ? pendingProductionFocus.current : null
-    records.scrollTop = (productionID && !inlineOrder
-      ? selection?.detailScroll?.production
-      : contextRef.current.get(requestKey)?.scrolls?.[activeTab] ?? selection?.detailScroll?.[activeTab]) ?? 0
-    if (((inlineOrder && activeTab === 'overview') || activeTab === 'lines') && selection?.lineID && !selection?.detailScroll) {
-      records.querySelector(`[data-progress-detail-line="${selection.lineID}"]`)?.scrollIntoView({ block: 'nearest' })
-    }
-    if (productionID) {
-      const trigger = records.querySelector(`[data-progress-production-id="${productionID}"]`) || records
-      trigger.focus({ preventScroll: true })
-      pendingProductionFocus.current = null
+    records.scrollTop = contextRef.current.get(requestKey)?.scrolls?.[activeTab] ?? selection?.detailScroll?.[activeTab] ?? 0
+    if (!selection?.detailScroll) {
+      // 资料和出货引用同一条产品行，逐款入口只定位标记的出货行。
+      if (selection?.lineID && ((inlineOrder && activeTab === 'overview') || activeTab === 'lines')) {
+        records.querySelector('[data-progress-line-selected]')?.scrollIntoView({ block: 'nearest' })
+      } else if (inlineOrder && activeTab === 'overview' && selection?.section === 'lines') {
+        records.querySelector('[data-progress-stage="shipment"]')?.scrollIntoView({ block: 'start' })
+      }
     }
   }, [data, activeTab, requestKey, inlineOrder, selection?.detailScroll, selection?.lineID, selection?.section])
   const currentContext = () => {
     const saved = contextRef.current.get(requestKey)
     return {
       section: activeTab,
-      // 返回时仅恢复本次进入的按钮，避免旧任务焦点覆盖生产单入口。
       focusTaskID: undefined,
-      focusProductionID: undefined,
+      expandedProduction: expanded,
+      materialPending: saved?.materialPending ?? selection?.materialPending,
       taskQuery: saved?.taskQuery || selection?.taskQuery,
       detailScroll: {
         ...selection?.detailScroll,
@@ -269,7 +339,7 @@ export default function BusinessProgressDrawer({
   }
   const orderFocus = data?.row.view === 'orders' ? {
     mobile,
-    tracking: canTrack ? (
+    tracking: canTrack && (mobile || activeTab === 'tracking') ? (
       <OrderProcessTracking
         key={requestKey}
         orderID={data.row.id}
@@ -283,15 +353,9 @@ export default function BusinessProgressDrawer({
     ) : null,
   } : undefined
   const title = selectedView === 'production' ? '生产单进度' : '订单进度'
-  const backLabel = sourceOrderNo ? '返回订单进度' : '返回进度看板'
-  const footer = (
-    <div
-      className={
-        mobile
-          ? 'mobile-role-action-bar mobile-progress-detail-actions'
-          : 'erp-progress-detail-actions'
-      }
-    >
+  const backLabel = '返回进度看板'
+  const footer = mobile && (
+    <div className="mobile-role-action-bar mobile-progress-detail-actions">
       <Button onClick={onClose}>{backLabel}</Button>
     </div>
   )
@@ -331,12 +395,13 @@ export default function BusinessProgressDrawer({
         afterOpenChange: (open) => {
           if (open) focusHeading()
         },
+        closable: { 'aria-label': `关闭${title}` },
         className: 'erp-progress-drawer erp-progress-drawer--desktop',
         width: 860,
       }
-  const renderTasks = (scrollRef = recordsRef) => {
+  const renderTasks = () => {
     const saved = contextRef.current.get(requestKey)
-    const viewing = inlineOrder || activeTab === 'tasks'
+    const viewing = activeTab === 'tasks'
     return (
       <div className="erp-progress-detail-records" hidden={!viewing}>
         <ProgressRelatedTasks
@@ -345,11 +410,11 @@ export default function BusinessProgressDrawer({
           mobile={mobile}
           active={viewing && !covered}
           visible={viewing}
-          scrollRef={scrollRef}
+          scrollRef={recordsRef}
           pendingFocus={pendingTaskFocus}
           saved={{
             ...(saved?.taskQuery || selection?.taskQuery),
-            scrollTop: inlineOrder ? saved?.taskQuery?.scrollTop ?? selection?.taskQuery?.scrollTop : saved?.scrolls?.tasks ?? selection?.detailScroll?.tasks,
+            scrollTop: saved?.scrolls?.tasks ?? selection?.detailScroll?.tasks ?? saved?.taskQuery?.scrollTop ?? selection?.taskQuery?.scrollTop,
           }}
           onRemember={(taskQuery) => rememberContext({ taskQuery })}
           onOpen={onOpenTask ? (record, taskQuery) => {
@@ -361,74 +426,60 @@ export default function BusinessProgressDrawer({
   }
   const renderRecords = (section, stage) => {
     const records = sectionRecords(section)
+    const hasMore = data.has_more[section]
+    // 生产单和用料各自分页。只依据当前响应中的单号标识查询，不能用物料名猜测所属单据。
+    const canExpand = selectedView === 'orders' && canReadProduction && data.access.production &&
+      (section === 'production' || (section === 'materials' && inlineOrder))
+    const production = canExpand ? {
+      expandedID: expanded?.section === section ? expanded.rowID : null,
+      onOpen: (record) => {
+        setExpanded((prev) => prev?.section === section && prev.rowID === record.id ? null : { section, rowID: record.id })
+      },
+      renderDetail: (record) => {
+        const id = section === 'production' ? record.id : record.parent_id
+        return (
+          <RelatedProduction
+            key={id}
+            id={id}
+            order={inlineOrder ? data : null}
+            initial={section === 'materials' ? 'materials' : 'overview'}
+            adminProfile={adminProfile}
+          />
+        )
+      },
+    } : {}
+    if (section === 'materials') {
+      return (
+        <ProgressMaterials
+          key={requestKey}
+          data={data}
+          inline={inlineOrder}
+          savedPending={contextRef.current.get(requestKey)?.materialPending ?? selection?.materialPending ?? false}
+          onFilter={(materialPending) => {
+            if (expanded?.section === 'materials') setExpanded(null)
+            rememberContext({ materialPending })
+          }}
+          {...production}
+        />
+      )
+    }
+    if (section === 'batches') return <ProgressBatches batches={records} hasMore={hasMore} />
+    if (section === 'production') {
+      return (
+        <ProgressProductionOrders
+          records={records}
+          hasMore={hasMore}
+          {...production}
+        />
+      )
+    }
     return (
       <>
-        {section === 'materials' && (
-          <p className="erp-progress-hint">
-            按已登记领料与计划用量核对。尚未领齐不代表库存缺料；采购到货需到相关业务中核对。
-          </p>
-        )}
-        {records.length === 0 ? (
-          <Empty
-            description={
-              section === 'production' ? '暂无关联生产单' : '暂无可见记录'
-            }
-          />
-        ) : (
-          records.map((record) => {
-            const key = `${record.kind}:${record.id}`
-            if (record.kind === 'sales_line' || record.kind === 'production_line') {
-              return <ProductLineRecord key={key} record={record} stage={stage} selected={record.id === selection?.lineID && stage !== 'engineering'} />
-            }
-            const recordTitle = record.label || record.number
-            return (
-              <article className="erp-progress-record" key={key}>
-                <div className="erp-progress-record-main">
-                  <strong>{recordTitle}</strong>
-                  <span>
-                    {record.label && record.number ? record.number : ''}
-                    {record.quantity
-                      ? ` · ${progressQuantity(record.quantity)} ${record.unit}`
-                      : ''}
-                  </span>
-                  {record.note && <p>{record.note}</p>}
-                  {record.date && (
-                    <span>
-                      {record.kind === 'batch' ? '更新 ' : '日期 '}
-                      {record.date}
-                    </span>
-                  )}
-                </div>
-                <div className="erp-progress-record-actions">
-                  {record.status && (
-                    <Tag
-                      color={
-                        ['blocked', 'REJECTED'].includes(record.status)
-                          ? 'red'
-                          : undefined
-                      }
-                    >
-                      {progressStatusLabel(record.status)}
-                    </Tag>
-                  )}
-                  {record.kind === 'production' &&
-                    onOpenProduction && (
-                      <Button
-                        data-progress-production-id={record.id}
-                        aria-label={`查看生产单进度 ${record.number || recordTitle}`}
-                        onClick={() => onOpenProduction(record, { ...currentContext(), focusProductionID: record.id })}
-                      >
-                        查看生产单进度
-                      </Button>
-                    )}
-                </div>
-              </article>
-            )
-          })
-        )}
-        {data?.has_more?.[section] && (
-          <p className="erp-progress-hint">已显示前 100 条</p>
-        )}
+        {records.length === 0 && <Empty description="暂无可见记录" />}
+        {records.map((record) => (
+          <ProductLineRecord key={record.id} record={record} stage={stage} selected={record.id === selection?.lineID && stage !== 'engineering'} />
+        ))}
+        {hasMore && <p className="erp-progress-hint">已显示前 100 条</p>}
       </>
     )
   }
@@ -440,11 +491,6 @@ export default function BusinessProgressDrawer({
       destroyOnHidden={!covered}
       footer={footer}
     >
-      {sourceOrderNo && (
-        <p className="erp-progress-hint erp-progress-source-order">
-          来源订单 <BusinessCopyField label="来源订单号" value={sourceOrderNo} />
-        </p>
-      )}
       {error && (
         <Alert
           type="error"
@@ -465,31 +511,28 @@ export default function BusinessProgressDrawer({
           showOrderConcerns={Boolean(orderFocus)}
         />
       )}
-      <SlidingTabList
-        className="erp-progress-detail-tabs erp-navigation-tabs"
-        aria-label="进度明细分类"
-      >
-        {(mobile ? mobileItems : items).map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            role="tab"
-            id={`${tabID}-${item.key}`}
-            aria-controls={`${tabID}-panel`}
-            aria-selected={navigationTab === item.key}
-            onClick={() => changeSection(item.key)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </SlidingTabList>
+      {navigationItems.length > 1 && (
+        <SlidingTabList
+          className="erp-progress-detail-tabs"
+          aria-label="进度明细分类"
+          value={navigationTab}
+          options={navigationItems.map(({ key, label }) => ({
+            value: key,
+            label,
+            tabId: `${tabID}-${key}`,
+            panelId: `${tabID}-panel`,
+          }))}
+          onChange={changeSection}
+        />
+      )}
+      {inlineOrder && data && activeTab === 'overview' && (
+        <OrderStageDirectory key={requestKey} data={data} scrollRef={recordsRef} />
+      )}
       <section
         id={`${tabID}-panel`}
         ref={recordsRef}
         className="erp-progress-detail-scroll"
-        role="tabpanel"
-        aria-labelledby={`${tabID}-${navigationTab}`}
-        tabIndex={0}
+        {...panel}
         onScroll={(event) =>
           rememberContext({
             scrolls: {
@@ -503,14 +546,11 @@ export default function BusinessProgressDrawer({
           {!error &&
             data &&
             (inlineOrder ? (
-              <OrderInlineProgress
-                key={`${requestKey}:${selection.section || ''}:${selection.lineID || ''}`}
-                data={data}
-                activeTab={activeTab}
-                tracking={orderFocus?.tracking}
-                renderRecords={renderRecords}
-                renderTasks={renderTasks}
-              />
+              activeTab === 'tracking' ? (
+                <div className="erp-progress-overview erp-order-inline">{orderFocus?.tracking}</div>
+              ) : activeTab === 'tasks' ? renderTasks() : (
+                <OrderInlineProgress data={data} renderRecords={renderRecords} />
+              )
             ) : activeTab === 'overview' ? (
               mobile ? (
                 <MobileProgressSummary

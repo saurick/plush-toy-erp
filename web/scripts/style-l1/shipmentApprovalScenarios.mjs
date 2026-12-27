@@ -55,13 +55,16 @@ export function createShipmentApprovalScenarios(deps) {
           trackingRequests.push(body.params)
           await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
             jsonrpc: '2.0', id: body.id, result: { code: 0, message: 'OK', data: {
-              items: [], total: 0, limit: body.params.limit, offset: body.params.offset,
+              items: [], total: 0, status_counts: { active: 0, completed: 0 }, limit: body.params.limit, offset: body.params.offset,
             } },
           }) })
         })
       },
       verify: async (page) => {
-        assert.deepEqual(await page.locator('.erp-business-module-tabs').getByRole('tab').allTextContents(), ['出货单', '库存预留'])
+        // 出货管理只有出货单，库存预留归仓储管理的出库办理。
+        await page.locator('.erp-shipments-page').waitFor()
+        assert.equal(await page.locator('.erp-business-module-tabs').getByRole('tab').count(), 0)
+        assert.equal(new URL(page.url()).pathname, '/erp/warehouse/shipments')
         if (variant === 'load-recovery') {
           await page.getByRole('alert').filter({ hasText: '出货单读取失败' }).waitFor()
           assert.equal(await page.getByText('暂无出货单', { exact: true }).count(), 0)
@@ -72,7 +75,7 @@ export function createShipmentApprovalScenarios(deps) {
         for (const [index, label] of ['待放行', '已放行', '已退回'].entries()) {
           await row(index + 1).getByText(label, { exact: true }).waitFor()
         }
-        await row(1).click()
+        await row(1).getByRole('radio').check()
         if (variant === 'no-task-permission') {
           assert.equal(await page.locator('[data-business-action-key="shipment-approval"]').count(), 0)
           await row(1).dblclick()
@@ -85,14 +88,17 @@ export function createShipmentApprovalScenarios(deps) {
           return
         }
         const approval = await findSelectionActionButton(page, '查看审批')
+        const url = page.url()
         await approval.click()
-        await page.waitForURL('**/erp/task-board?**track_source_id=1')
-        const target = new URL(page.url())
-        assert.equal(target.searchParams.get('track_source_type'), 'shipment')
-        assert.equal(target.searchParams.get('tracking'), 'visible')
-        await page.getByRole('button', { name: '清除单据范围', exact: true }).waitFor()
-        assert.ok(trackingRequests.some((params) => params.source_type === 'shipment' && params.source_id === 1))
-        await assertNoHorizontalOverflow(page, 'shipment-approval-task-management')
+        const panel = page.getByRole('dialog', { name: '流程跟踪', exact: true })
+        await panel.getByText('当前单据暂无可见流程', { exact: true }).waitFor()
+        assert.equal(page.url(), url)
+        assert.equal(await panel.locator('a[href*="/erp/"]').count(), 0)
+        assert.ok(trackingRequests.some((params) => params.scope === 'visible' && params.source_type === 'shipment' && params.source_id === 1))
+        await panel.getByRole('button', { name: '返回当前单据', exact: true }).last().click()
+        await panel.waitFor({ state: 'hidden' })
+        assert.equal(await row(1).getByRole('radio').isChecked(), true)
+        await assertNoHorizontalOverflow(page, 'shipment-approval-in-place')
       },
     }
   })

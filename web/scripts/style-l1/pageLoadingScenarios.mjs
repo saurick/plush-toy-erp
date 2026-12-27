@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { writeFile } from 'node:fs/promises'
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { pullToRefresh } from './mobileGestureAssertions.mjs'
 import { MOBILE_ROLE_TASK_PAGE_LIMIT } from '../../src/erp/utils/mobileTaskQueries.mjs'
 
@@ -216,7 +217,7 @@ function mobileLoadingScenario({ assert, outputDir, width, themeMode }) {
 
         const releaseRisk = hold('risk')
         failRisk = true
-        await page.getByRole('tab', { name: '风险', exact: true }).click()
+        await openMobileTaskView(page, '风险')
         await loader.waitFor()
         assert.equal(await loader.innerText(), '正在加载风险任务')
         releaseRisk()
@@ -231,10 +232,10 @@ function mobileLoadingScenario({ assert, outputDir, width, themeMode }) {
         await page.getByTestId('mobile-role-risk-filter-notice').click()
         await loader.waitFor()
         assert.equal(await loader.innerText(), '正在加载超时任务')
-        await page.getByRole('tab', { name: '任务管理', exact: true }).click()
+        await openMobileTaskView(page, '已办')
         await page.getByRole('button', { name: '查看已完成的样品核对处理结果' }).waitFor()
         releaseOverdue()
-        await page.getByRole('tab', { name: '风险', exact: true }).click()
+        await openMobileTaskView(page, '风险')
         await page.getByText('暂无超时任务', { exact: true }).waitFor()
         assert.equal(await loader.count(), 0)
         assert.equal(await page.getByText('任务加载失败', { exact: true }).count(), 0)

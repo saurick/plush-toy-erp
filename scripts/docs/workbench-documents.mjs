@@ -1,5 +1,22 @@
 export const DOCUMENT_INVENTORY_PATH = 'docs/文档清单.md'
 
+export const RECEIPT_DOCUMENT_TESTS = [
+  'web/src/dev-workbench/config/devReceiptConsistency.test.mjs',
+  'web/src/dev-workbench/config/devDecisionCatalog.test.mjs',
+  'web/src/dev-workbench/config/devModeling.test.mjs',
+]
+
+export function isReceiptDocumentInput(file) {
+  return file === 'docs/business/warehouse/仓库与品质业务.md' ||
+    file === 'server/internal/data/testdata/receipt-gates.json' ||
+    file === 'server/internal/biz/workflow_task_catalog.json' ||
+    file === 'web/src/common/consts/workflowTaskDiscovery.generated.mjs' ||
+    RECEIPT_DOCUMENT_TESTS.includes(file) ||
+    /^web\/src\/dev-workbench\/config\/devDecision(?:Definitions|Catalog)\.mjs$/u.test(file) ||
+    /^server\/internal\/(?:biz|data)\/(?:quality_inspection|purchase_receipt)(?:_\w+)?\.go$/u.test(file) ||
+    /^web\/src\/dev-workbench\/.*\/(?:devModeling|devFulfillmentRelations|devFulfillmentSubflow|devTaskHandling|devTaskSwimlanes|devBpmn|devFlowStateCatalog|devReceiptConsistency|DevReceiptConsistency|DecisionRulesView|TaskSwimlanes)\.(?:mjs|jsx)$/u.test(file)
+}
+
 export function listInventoryDocuments(inventory) {
   return Array.from(inventory.matchAll(/^\|[ \t]*`([^`\r\n]+\.md)`[ \t]*\|([^\r\n]*)/gmu), ([, path, use]) => ({
     path,

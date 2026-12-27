@@ -307,6 +307,6 @@ export function diagnosticVerdict({ summary, operation, plan, failed, pending, p
   if (!plan.changedCount) return state('当前没有待验证改动', '提交结果以对应流水线为准。')
   if (!summary.environment?.disposableDatabaseReady) return state('隔离环境未就绪', '涉及数据库的诊断暂时受阻。', 'warning')
   return plan.localGate === 'full'
-    ? state('涉及完整验证', '如需执行完整诊断，Codex 会在会话中单独请求授权。', 'warning')
+    ? state('涉及完整验证', '如需执行完整诊断，须先在当前会话确认授权。', 'warning')
     : state('已按改动选测', '选测计划仅说明范围，结果以当前版本的回执为准。', 'processing')
 }

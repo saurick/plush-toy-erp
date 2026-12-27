@@ -84,7 +84,7 @@ export async function verifyBOMMaterialGroups(
   await page.getByText('BOM-STYLE-DRAFT', { exact: true }).dblclick()
   const modal = page
     .locator('.erp-business-form-page:not([hidden])')
-    .filter({ hasText: '编辑 BOM 草稿' })
+    .filter({ hasText: '编辑物料清单（BOM）草稿' })
     .last()
   await modal.waitFor({ state: 'visible' })
   const groups = modal.locator('.erp-bom-material-group')
@@ -296,7 +296,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
         await deps.expectHeading(page, '物料清单（BOM）')
         await page.getByRole('button', { name: '新建 BOM' }).click()
         const editor = page.locator('.erp-business-form-page:not([hidden])')
-        await editor.getByRole('heading', { name: '新建 BOM 草稿' }).waitFor()
+        await editor.getByRole('heading', { name: '新建物料清单（BOM）草稿' }).waitFor()
         const groups = editor.locator('.erp-bom-material-group')
         const first = groups.first()
         const parts = first.locator('tr[data-bom-part-index]')
@@ -311,7 +311,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
         const lossHelp = editor.getByRole('button', { name: '查看损耗 %说明', exact: true })
         await lossHelp.click()
         await expectLocator(page.locator('.erp-business-inline-help-popover:visible')).toContainText('5% 填 5')
-        await editor.getByRole('heading', { name: '新建 BOM 草稿' }).click()
+        await editor.getByRole('heading', { name: '新建物料清单（BOM）草稿' }).click()
         const loss = first.getByLabel('损耗 % 1', { exact: true })
         await expectLocator(loss).toHaveValue('')
         await loss.pressSequentially('0.25')
@@ -484,7 +484,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           buffer: createBOMImportWorkbookFixture({ mergedNotes: true }),
         })
-        await page.getByRole('dialog', { name: '从 Excel 新建 BOM', exact: true }).getByRole('button', { name: '带入编辑', exact: true }).click()
+        await page.getByRole('dialog', { name: '从 Excel 新建物料清单（BOM）', exact: true }).getByRole('button', { name: '带入编辑', exact: true }).click()
         const editor = page.locator('.erp-business-form-page:not([hidden])')
         await editor.waitFor({ state: 'visible' })
         await expectLocator(editor).toHaveAttribute('aria-busy', 'false')
@@ -558,7 +558,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
             unmatchedProduct: true,
           }),
         })
-        await page.getByRole('dialog', { name: '从 Excel 新建 BOM', exact: true }).getByRole('button', { name: '带入编辑', exact: true }).click()
+        await page.getByRole('dialog', { name: '从 Excel 新建物料清单（BOM）', exact: true }).getByRole('button', { name: '带入编辑', exact: true }).click()
         const editor = page.locator('.erp-business-form-page:not([hidden])')
         const review = editor.locator('.erp-bom-import-review')
         await review.waitFor()
@@ -646,7 +646,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
         const chooserPromise = page.waitForEvent('filechooser')
         await page.getByRole('menuitem', { name: /从 Excel 新建/u }).click()
         await (await chooserPromise).setFiles({ name: 'BOM-HINTS-SYNTHETIC.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: createBOMImportWorkbookFixture() })
-        const preview = page.getByRole('dialog', { name: '从 Excel 新建 BOM', exact: true })
+        const preview = page.getByRole('dialog', { name: '从 Excel 新建物料清单（BOM）', exact: true })
         const popup = () => page.locator('.erp-bom-import-issues-popover:visible')
         const previewIssue = preview.getByRole('button', { name: /待选择物料，查看完整缺项/u })
         await previewIssue.hover()
@@ -704,7 +704,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           buffer: createBOMImportWorkbookFixture({ grouped: true }),
         })
-        await page.getByRole('dialog', { name: '从 Excel 新建 BOM', exact: true }).getByRole('button', { name: '带入编辑', exact: true }).click()
+        await page.getByRole('dialog', { name: '从 Excel 新建物料清单（BOM）', exact: true }).getByRole('button', { name: '带入编辑', exact: true }).click()
         const editor = page
           .locator('.erp-business-form-page:not([hidden])')
           .last()
@@ -1051,7 +1051,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
         await closeBusinessFormPage(page, editor)
         await page.getByText('BOM-STYLE-L1', { exact: true }).dblclick()
         await editor
-          .getByRole('heading', { name: '查看 BOM 版本 · 已启用 · 只读', exact: true })
+          .getByRole('heading', { name: '查看物料清单（BOM）版本 · 已启用 · 只读', exact: true })
           .waitFor()
         deps.assert.equal(
           await editor
@@ -1106,7 +1106,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
             node.scrollTop = 0
           })
         await editor
-          .getByRole('heading', { name: '编辑 BOM 草稿 · 未生效', exact: true })
+          .getByRole('heading', { name: '编辑物料清单（BOM）草稿 · 未生效', exact: true })
           .focus()
         await assertBusinessFormPage(page, editor)
         await page.screenshot({
@@ -1145,10 +1145,10 @@ export function createBOMMaterialGroupsScenarios(deps) {
         await closeBusinessFormPage(page, editor)
         page.bomVersionReadGate.pause = true
         await page.getByText('BOM-STYLE-L1', { exact: true }).dblclick()
-        const summary = editor.getByLabel('BOM 版本', { exact: true })
+        const summary = editor.getByLabel('物料清单（BOM）版本', { exact: true })
         try {
           await expectLocator(summary.locator('strong')).toHaveText('正在读取')
-          deps.assert.equal(await summary.getByRole('button', { name: '复制BOM 版本', exact: true }).count(), 0)
+          deps.assert.equal(await summary.getByRole('button', { name: '复制物料清单（BOM）版本', exact: true }).count(), 0)
         } finally {
           page.bomVersionReadGate.release()
         }
@@ -1157,7 +1157,7 @@ export function createBOMMaterialGroupsScenarios(deps) {
         page.bomVersionReadGate.fail = true
         await page.getByText('BOM-STYLE-DRAFT', { exact: true }).dblclick()
         await expectLocator(summary.locator('strong')).toHaveText('尚未读取')
-        deps.assert.equal(await summary.getByRole('button', { name: '复制BOM 版本', exact: true }).count(), 0)
+        deps.assert.equal(await summary.getByRole('button', { name: '复制物料清单（BOM）版本', exact: true }).count(), 0)
         await closeBusinessFormPage(page, editor)
       },
     },

@@ -40,7 +40,7 @@ import { useSourceOrderWorkflowActions } from './useSourceOrderWorkflowActions.m
 import { getWorkflowTaskCreateOptions, createWorkflowFollowupTask, listWorkflowTasks } from '../../api/workflowApi.mjs'
 import { canCreateFollowupFromRecord, followupSource, businessTaskSource, relatedBusinessTaskSource, requireFollowupTaskPage } from '../../utils/workflowFollowup.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
-import { getWorkflowTaskOwnerRoleLabel, getWorkflowTaskStatusMeta, writeWorkflowTaskBoardFiltersToSearch } from '../../utils/workflowTaskBoard.mjs'
+import { getWorkflowTaskOwnerRoleLabel, getWorkflowTaskStatusMeta } from '../../utils/workflowTaskBoard.mjs'
 import { isWorkflowTaskMutationResultUnknown, workflowTaskMutationUUID } from '../../utils/workflowTaskMutation.mjs'
 import { buildWorkflowDeadlineQuickOptions } from '../../utils/workflowTaskTiming.mjs'
 import './businessTaskPanel.css'
@@ -175,10 +175,6 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
     navigate(entryPath, workflowTaskEntryNavigation(task, entryPath, `${location.pathname}${location.search}`, adminProfile?.id, source))
   }
   const allowedModes = [...access.allowedModes.filter((mode) => ['complete', 'block', 'reject', 'resume', 'urge'].includes(mode)), ...(assignmentAccess.can_reassign ? ['assign'] : [])]
-  const openTaskBoard = (item = null) => {
-    const filters = { keyword: item?.task_code || context?.source_no, sourceType: contextType }
-    navigate(`/erp/task-board?${writeWorkflowTaskBoardFiltersToSearch('', filters)}`)
-  }
   const openTask = (item) => {
     setOpen(false)
     setTask(item)
@@ -391,7 +387,6 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
             {view === 'create' ? <Button disabled={saving} onClick={returnToTasks}>返回相关任务</Button> : null}
             {view === 'create' ? <Button type="primary" loading={saving} disabled={!pending && (loading || !options?.can_create)} onClick={submit}>{pending ? '重试并确认结果' : '新建跟进任务'}</Button> : null}
             {view === 'receipt' ? <Button type="primary" onClick={() => openView('related')}>查看相关任务</Button> : null}
-            {view === 'related' && !taskBusiness ? <Button disabled={!sourceID || !matchingSource || sourceLoading} onClick={() => openTaskBoard()}>打开任务管理</Button> : null}
           </Space>
       }
       >

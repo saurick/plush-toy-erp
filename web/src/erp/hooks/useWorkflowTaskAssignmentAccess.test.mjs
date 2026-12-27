@@ -1,157 +1,107 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import vm from 'node:vm'
-import {
-  workflowTaskActionAccessRequestIdentity,
-} from '../utils/workflowTaskActionAccess.mjs'
-import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
+import { createWorkflowHookHarness } from '../../../scripts/test/workflowHookHarness.mjs'
 
-const source = readFileSync(
-  fileURLToPath(
-    new URL('./useWorkflowTaskAssignmentAccess.js', import.meta.url)
-  ),
-  'utf8'
-)
+const task = { id: 42, version: 3 }
+const assignment = {
+  task_id: 42,
+  task_version: 3,
+  task_status_key: 'ready',
+  owner_role_key: 'pmc',
+  owner_role_label: '计划',
+  reason_code: '',
+  reason: '',
+  can_reassign: true,
+  can_return_to_pool: false,
+  candidates: [
+    {
+      admin_id: 8,
+      username: 'next',
+      display_name: '计划员',
+      role_keys: ['pmc'],
+      role_label: '计划',
+    },
+  ],
+}
 
-test('task assignment options are bound to task version and effective admin session', () => {
-  assert.match(source, /workflowTaskActionAccessRequestIdentity\(task\)/u)
-  assert.match(
-    source,
-    /adminAccessRequestIdentity\(adminProfile\)/u
-  )
-  assert.match(source, /`\$\{taskRequestKey\}\|\$\{adminKey\}\|assignment`/u)
-  assert.match(source, /new AbortController\(\)/u)
-  assert.match(source, /getWorkflowTaskAssignmentOptions/u)
-  assert.match(source, /data\.task_version !== Number\(task\?\.version/u)
-  assert.match(source, /isRpcAbortError\(error\)/u)
+async function mount(t, options) {
+  const ui = await createWorkflowHookHarness(t, options)
+  const { default: useAccess } =
+    await import('./useWorkflowTaskAssignmentAccess.js')
+  const render = (version, config_revision) =>
+    ui.render(useAccess, {
+      task: { ...task, version },
+      adminProfile: { id: 7, effective_session: { config_revision } },
+    })
+  await render(3, 'a')
+  return { ui, render }
+}
+
+test('切换会话或任务版本后清空转交候选，过期权限响应不能恢复候选', async (t) => {
+  const { ui, render } = await mount(t, { allowLateResponse: true })
+  const initial = await ui.respond(0, { assignment })
+  assert.equal(initial.can_reassign, true)
+  assert.equal(initial.candidates[0].admin_id, 8)
+  assert.deepEqual((await render(3, 'b')).candidates, [])
+  await render(4, 'b')
+  assert.equal(ui.calls[1].signal.aborted, true)
+  assert.equal(ui.calls.length, 3)
+  for (const call of ui.calls) {
+    assert.equal(call.method, 'get_task_assignment_options')
+    assert.deepEqual(call.params, { task_id: 42 })
+  }
+  await ui.respond(1, { assignment })
+  assert.equal(ui.current.loading, true)
+  assert.equal(ui.current.can_reassign, false)
+  await ui.unmount()
+  assert.equal(ui.calls[2].signal.aborted, true)
 })
 
-function createDeferred() {
-  let resolve
-  const promise = new Promise((resolvePromise) => {
-    resolve = resolvePromise
+test('转交版本漂移时提示刷新，重试只接受当前任务及版本', async (t) => {
+  const { ui } = await mount(t)
+  assert.equal(ui.current.loading, true)
+  const view = await ui.respond(0, {
+    assignment: { ...assignment, task_version: 4 },
   })
-  return { promise, resolve }
-}
-
-function loadHookRuntime(getWorkflowTaskAssignmentOptions) {
-  const slots = []
-  let cursor = 0
-  const react = {
-    beginRender() {
-      cursor = 0
-    },
-    useRef(initialValue) {
-      const index = cursor++
-      slots[index] ||= { current: initialValue }
-      return slots[index]
-    },
-    useState(initialValue) {
-      const index = cursor++
-      slots[index] ||= {
-        value:
-          typeof initialValue === 'function' ? initialValue() : initialValue,
-      }
-      return [
-        slots[index].value,
-        (value) => {
-          slots[index].value =
-            typeof value === 'function' ? value(slots[index].value) : value
-        },
-      ]
-    },
-    useEffect(effect, dependencies) {
-      const index = cursor++
-      const previous = slots[index]
-      const changed =
-        !previous ||
-        dependencies.length !== previous.dependencies.length ||
-        dependencies.some(
-          (dependency, dependencyIndex) =>
-            !Object.is(dependency, previous.dependencies[dependencyIndex])
-        )
-      if (!changed) return
-      previous?.cleanup?.()
-      slots[index] = {
-        dependencies: [...dependencies],
-        cleanup: effect() || null,
-      }
-    },
-    useMemo(factory) {
-      cursor++
-      return factory()
-    },
-  }
-  const transformed = source
-    .replace(
-      /import\s+\{([\s\S]*?)\}\s+from\s+'([^']+)'\n/gu,
-      (_, imports, modulePath) =>
-        `const {${imports}} = __modules__[${JSON.stringify(modulePath)}]\n`
-    )
-    .replace(
-      'export default function useWorkflowTaskAssignmentAccess',
-      'function useWorkflowTaskAssignmentAccess'
-    )
-  const module = { exports: {} }
-  vm.runInNewContext(
-    `${transformed}\nmodule.exports = { useWorkflowTaskAssignmentAccess }`,
-    {
-      AbortController,
-      __modules__: {
-        react,
-        '@/common/utils/jsonRpc': { isRpcAbortError: () => false },
-        '../api/workflowApi.mjs': { getWorkflowTaskAssignmentOptions },
-        '../utils/workflowTaskActionAccess.mjs': {
-          workflowTaskActionAccessRequestIdentity,
-        },
-        '../utils/adminAccessRequestIdentity.mjs': { adminAccessRequestIdentity },
-      },
-      module,
-    }
-  )
-  return {
-    render(props) {
-      react.beginRender()
-      return module.exports.useWorkflowTaskAssignmentAccess(props)
-    },
-  }
-}
-
-test('task assignment version drift ends loading and exposes a refreshable stale state', async () => {
-  const requests = []
-  const runtime = loadHookRuntime((params) => {
-    const deferred = createDeferred()
-    requests.push({ deferred, params })
-    return deferred.promise
-  })
-  const props = {
-    adminProfile: {
-      id: 7,
-      roles: [{ role_key: 'pmc' }],
-      permissions: ['workflow.task.assign'],
-    },
-    task: { id: 42, version: 3 },
-  }
-
-  runtime.render(props)
-  let view = runtime.render(props)
-  assert.equal(requests.length, 1)
-  assert.equal(view.loading, true)
-
-  requests[0].deferred.resolve({
-    task_id: 42,
-    task_version: 4,
-    can_reassign: true,
-    candidates: [{ admin_id: 8, username: 'next' }],
-  })
-  await new Promise((resolve) => setImmediate(resolve))
-
-  view = runtime.render(props)
   assert.equal(view.loading, false)
   assert.equal(view.failed, false)
   assert.equal(view.stale, true)
   assert.equal(view.can_reassign, false)
   assert.match(view.reason, /任务信息已更新/u)
+  await ui.act(() => view.retry())
+  await ui.respond(1, { assignment: { ...assignment, task_id: 99 } })
+  assert.equal(ui.current.failed, true)
+  assert.deepEqual(ui.current.candidates, [])
+  await ui.act(() => ui.current.retry())
+  assert.equal((await ui.respond(2, { assignment })).can_reassign, true)
+})
+
+test('转交请求中止不显示故障，网络失败后重试可恢复候选', async (t) => {
+  const { ui } = await mount(t)
+  const aborted = await ui.fail(0, new DOMException('cancelled', 'AbortError'))
+  assert.equal(ui.calls[0].signal.aborted, false)
+  assert.equal(aborted.failed, false)
+  assert.equal(aborted.can_reassign, false)
+  assert.deepEqual(aborted.candidates, [])
+  await ui.act(() => aborted.retry())
+  const failed = await ui.fail(1, new Error('offline'))
+  assert.equal(failed.failed, true)
+  assert.equal(failed.can_reassign, false)
+  await ui.act(() => failed.retry())
+  const recovered = await ui.respond(2, { assignment })
+  assert.equal(recovered.failed, false)
+  assert.equal(recovered.candidates[0].admin_id, 8)
+})
+
+test('转交查询切换版本自动中止，后继查询可正常完成', async (t) => {
+  const { ui, render } = await mount(t)
+  await render(4, 'a')
+  assert.equal(ui.calls[0].cancelled, true)
+  assert.equal(ui.current.failed, false)
+  assert.equal(ui.current.loading, true)
+  const view = await ui.respond(1, {
+    assignment: { ...assignment, task_version: 4 },
+  })
+  assert.equal(view.can_reassign, true)
+  assert.equal(view.failed, false)
 })

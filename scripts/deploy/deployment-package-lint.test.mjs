@@ -9,12 +9,18 @@ import {
 } from "./deployment-package-lint.mjs";
 
 function copyDeploymentFixture(root, targetPackage) {
-  fs.cpSync(path.join(process.cwd(), "deployments/yoyoosun"), targetPackage, {
+  const source = path.join(process.cwd(), "deployments/yoyoosun");
+  const forbidden = new Set(findForbiddenFiles(source));
+  fs.cpSync(source, targetPackage, {
     recursive: true,
+    filter: (file) => !forbidden.has(path.relative(source, file)),
   });
   for (const relativePath of [
     "server/deploy/compose/prod/compose.yml",
+    "server/deploy/compose/prod/.env.example",
+    "scripts/deploy/production-env-contract.json",
     ...[
+      "production-preflight.sh",
       "collect-evidence.sh",
       "collect-evidence.mjs",
       "run-smoke.sh",
@@ -53,6 +59,8 @@ test("yoyoosun deployment package passes lint", () => {
 test("deployment package lint requires shared Compose and execution sources", async (t) => {
   for (const relativePath of [
     "server/deploy/compose/prod/compose.yml",
+    "scripts/deploy/production-env-contract.json",
+    "scripts/deploy/production-preflight.sh",
     "scripts/deploy/run-smoke-support.mjs",
     "scripts/deploy/collect-evidence.mjs",
     "scripts/deploy/run-backup-restore-rehearsal.sh",
@@ -519,20 +527,23 @@ test("deployment package lint rejects enabled business data clear", () => {
   );
 });
 
-test("deployment package lint rejects runtime env files and raw customer files", () => {
+test("deployment package lint rejects runtime env files and raw customer files", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "deploy-package-lint-"));
   fs.mkdirSync(path.join(root, "deployments/yoyoosun"), { recursive: true });
   fs.writeFileSync(
     path.join(root, "deployments/yoyoosun/.env"),
     "APP_JWT_SECRET=real-secret\n",
   );
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.writeFileSync(path.join(root, "deployments/yoyoosun/customer.xlsx"), "");
+  fs.writeFileSync(path.join(root, "deployments/yoyoosun/backup.env"), "");
+  fs.symlinkSync(".env", path.join(root, "deployments/yoyoosun/linked.yaml"));
 
   const forbidden = findForbiddenFiles(
     path.join(root, "deployments/yoyoosun"),
   ).sort();
 
-  assert.deepEqual(forbidden, [".env", "customer.xlsx"]);
+  assert.deepEqual(forbidden, [".env", "backup.env", "customer.xlsx", "linked.yaml"]);
 });
 
 test("deployment package lint rejects release evidence template missing backup id", () => {
@@ -735,4 +746,40 @@ test("deployment package lint rejects smoke report example credentialed URL", ()
     () => validateDeploymentPackage({ repoRoot: root, customer: "yoyoosun" }),
     /smoke test report example endpointAlias must not contain URL credentials|smoke test report example checks\[0\]\.target must not contain URL credentials/,
   );
+});
+
+test("both env examples enforce base, managed storage and SMS requirements", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "deploy-env-contract-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const customer = path.join(root, "deployments/yoyoosun");
+  copyDeploymentFixture(root, customer);
+  const validate = () => validateDeploymentPackage({ repoRoot: root });
+  const env = path.join(customer, "env/.env.example");
+  const original = fs.readFileSync(env, "utf8");
+  for (const key of ["POSTGRES_IMAGE", "ATTACHMENT_STORAGE_MODE", "ATTACHMENT_S3_ENDPOINT", "ATTACHMENT_RAID_MOUNT", "APP_AUTH_SMS_ALIYUN_TEMPLATE_CODE"]) {
+    fs.writeFileSync(env, original.replace("\n" + key + "=", "\n# " + key + "="));
+    assert.throws(validate, new RegExp("missing " + key, "u"));
+  }
+  fs.writeFileSync(env, original + "\nTRACE_RATIO=1\n");
+  assert.throws(validate, /duplicate TRACE_RATIO/u);
+  const external = original.replace("ATTACHMENT_STORAGE_MODE=managed", "ATTACHMENT_STORAGE_MODE=external");
+  fs.writeFileSync(env, external);
+  assert.throws(validate, /inconsistent COMPOSE_PROFILES/u);
+  fs.writeFileSync(env, external
+    .replace("COMPOSE_PROFILES=attachment-local", "COMPOSE_PROFILES=")
+    .replace(/^ATTACHMENT_RAID_MOUNT=.*$/mu, "")
+    .replace("APP_AUTH_SMS_MODE=provider", "APP_AUTH_SMS_MODE=disabled")
+    .replace(/^APP_AUTH_SMS_ALIYUN_TEMPLATE_CODE=.*$/mu, ""));
+  assert.doesNotThrow(validate);
+  const common = path.join(root, "server/deploy/compose/prod/.env.example");
+  for (const file of [common, env]) {
+    const source = fs.readFileSync(file, "utf8");
+    fs.writeFileSync(file, source.replace(/^ATTACHMENT_ADMIN_PASSWORD=.*$/mu, "ATTACHMENT_ADMIN_PASSWORD=fixture-private"));
+    assert.throws(validate, (error) =>
+      /placeholder for ATTACHMENT_ADMIN_PASSWORD/u.test(error.message) &&
+      !error.message.includes("fixture-private"));
+    fs.writeFileSync(file, source);
+  }
+  fs.writeFileSync(common, fs.readFileSync(common, "utf8").replace(/^JAEGER_BIND_ADDR=.*$/mu, ""));
+  assert.throws(validate, /missing JAEGER_BIND_ADDR/u);
 });

@@ -49,10 +49,10 @@ export function ControlDeviceLabel({ device }) {
 
 function SampleLink({ topic, routeParams, onNavigate }) {
   const params = new URLSearchParams({ page: 'controls', control: topic.key })
-  const device = routeParams.get('controlDevice')
-  if (device) params.set('controlDevice', device)
-  const query = routeParams.get('controlq')
-  if (query) params.set('controlq', query)
+  for (const key of ['controlDevice', 'controlScope', 'controlq']) {
+    const value = routeParams.get(key)
+    if (value) params.set(key, value)
+  }
   const path = `/__dev/ui-design?${params}`
   const capture = (event) => {
     if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -63,18 +63,6 @@ function SampleLink({ topic, routeParams, onNavigate }) {
     <span className="erp-control-library-catalog-links">
       <ControlDeviceLabel device={topic.device} />
       <Link aria-label={`操作${topic.title}示例`} data-control-entry={`guide:${topic.key}:sample`} to={path} onClick={capture}>{topic.title}</Link>
-      <Link aria-label={`查看${topic.title}用法要求`} data-control-entry={`guide:${topic.key}:usage`} to={`${path}&controlSection=usage`} onClick={capture}>用法要求</Link>
-      {topic.variants?.filter(({ usageRules }) => usageRules?.length).map(({ value, label }) => (
-        <Link
-          key={value}
-          data-usage-variant={value}
-          data-control-entry={`guide:${topic.key}:usage:${value}`}
-          to={`${path}&controlSection=usage&example=${value}`}
-          onClick={capture}
-        >
-          {label}用法
-        </Link>
-      ))}
     </span>
   )
 }
@@ -88,7 +76,7 @@ export function DevDateControlSelection({ topics, onNavigate }) {
           <tr>
             <th scope="col">什么时候用</th>
             <th scope="col">何时生效</th>
-            <th scope="col">可操作样例</th>
+            <th scope="col">样例与用法</th>
           </tr>
         </thead>
         <tbody>
@@ -140,7 +128,7 @@ export default function DevSharedComponentGuide({ topics, labelledBy, rule, onNa
           <table data-table-lines="fixed">
             <thead>
               <tr>
-                <th>可操作示例</th>
+                <th>样例与用法</th>
                 <th>真实页面核对</th>
               </tr>
             </thead>

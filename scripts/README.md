@@ -8,7 +8,7 @@
 
 | 任务 | 操作真源 |
 | --- | --- |
-| 业务手册同步、三册离线 HTML / PDF 导出 | [手册脚本](docs/README.md) |
+| 文档来源与过期核对、业务手册同步、三册离线 HTML / PDF 导出 | [文档与手册脚本](docs/README.md) |
 | 选择验证、fast / full / strict、CI 与推送门禁 | [QA 脚本](qa/README.md) |
 | macOS Node 测试内存、跨会话排队与回滚 | [原生测试保护](qa/native/README.md) |
 | 模拟账号、长期场景与隔离完整验收 | [QA 数据准备](../docs/engineering/testing/全页面试用验收数据.md#全页面试用验收数据)、[岗位登录核验](qa/README.md#角色演示账号与登录核验) |
@@ -26,6 +26,9 @@
 | `bootstrap.sh` | 检查版本、安装 web / server 依赖、启用 hooks 并执行 fast |
 | `doctor.sh` | 检查当前工具链、版本锁、hooks 与可执行入口 |
 | `project-scan.sh` | 扫描命名、默认配置、密钥占位和不需要的部署残留；`--strict` 用于收口 |
+| `dev-commands.mjs` | 在仓库根用 `make -C server help` 或 `pnpm --dir web run help` 查命令、参数与写入边界。CI 校验帮助清单与实际入口一致 |
+| `local-web-inspect.mjs` | [分别查看 ERP 和控制台的状态与 Vite 日志](../web/scripts/README.md#local-site-inspection)，只读，不触发启动 |
+| `local-docker-images.mjs` | [本机镜像保留与清理预览](../server/README.md#local-image-retention)，提交清单摘要前不删除任何镜像 |
 | `dev-ports.mjs`、`dev-listener-stop.sh` | 校验固定端口组，只停止已证明属于本仓库的后端进程 |
 | `dev-process-inspection.mjs` | 前后端共用的有超时进程检查；macOS 从系统端口表定位 PID，再逐个核对工作目录，失败时不停止服务 |
 | `local-runtime-bundle.mjs`、`local-runtime-build-inputs.mjs`、`local-runtime-start.mjs`、`local-runtime-control.mjs`、`local-runtime-preflight.mjs` | 日常后端按需构建、运行 / 停止互斥与只读状态；迁移完整候选和恢复边界见 [服务端入口](../server/README.md#快速开始) |

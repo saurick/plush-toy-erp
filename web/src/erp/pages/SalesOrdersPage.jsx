@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
-  BarChartOutlined,
   DownloadOutlined,
   DownOutlined,
   PlusOutlined,
 } from '@ant-design/icons'
 import { Button, Dropdown, Form, Space } from 'antd'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
-import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
+import { getBusinessDocumentTitle, ORDER_TITLES } from '../config/businessModules.mjs'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import {
   useReferenceRecords,
@@ -22,7 +21,6 @@ import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
 import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
 import {
-  effectiveSessionAllowsPage,
   isEffectiveFieldVisible,
   filterColumnsByEffectiveFieldPolicy,
 } from '../utils/adminProfileSync.mjs'
@@ -66,7 +64,6 @@ import LifecycleScopeFilter from '../components/business-list/LifecycleScopeFilt
 import SalesOrderReservationModal from '../components/sales-orders/SalesOrderReservationModal.jsx'
 import SalesDeliveryWorkspace from '../components/sales-orders/SalesDeliveryWorkspace.jsx'
 import { useSalesDeliveryWorkspace } from '../components/sales-orders/useSalesDeliveryWorkspace.js'
-import { progressBoardAccess } from '../utils/progressBoardAccess.mjs'
 import { useSalesOrderEditor } from '../components/sales-orders/useSalesOrderEditor.mjs'
 import { useSalesOrderReservation } from '../components/sales-orders/useSalesOrderReservation.mjs'
 import {
@@ -238,18 +235,6 @@ export default function SalesOrdersPage() {
     pageSize: DEFAULT_BUSINESS_PAGE_SIZE,
   })
   const [selectedOrder, setSelectedOrder] = useState(null)
-  const [savedProgressReturn, setSavedProgressReturn] = useBusinessPageState(
-    'progressReturn',
-    null
-  )
-  const initialProgressReturn = useRef(
-    location.state?.restoredSalesDeliverySelection || savedProgressReturn
-  )
-  const restoreProgressSelection = useRef(
-    initialProgressReturn.current?.orderID || 0
-  )
-  const progressTriggerRef = useRef(null)
-  const searchInputRef = useRef(null)
   const [engineeringOrderID, setEngineeringOrderID] = useState(null)
   const [materialRequestOrderID, setMaterialRequestOrderID] = useState(null)
   const canReviewMaterialRequest =
@@ -320,41 +305,6 @@ export default function SalesOrdersPage() {
     adminProfile,
     location.pathname === BUSINESS_ROUTE_PATHS.salesOrders && !outletContext?.taskBusiness
   )
-  const canOpenBoardFromOrder =
-    location.pathname === BUSINESS_ROUTE_PATHS.salesOrders &&
-    canReadOrderItems &&
-    hasActionPermission(adminProfile, PermissionCode.SALES_ORDER_READ) &&
-    progressBoardAccess(adminProfile).sales &&
-    (adminProfile.is_super_admin ||
-      allowedMenuPaths.includes(BUSINESS_ROUTE_PATHS.businessDashboard)) &&
-    effectiveSessionAllowsPage(adminProfile, 'business-dashboard', {
-      isLocalDev: false,
-      isSuperAdmin: adminProfile.is_super_admin === true,
-    })
-  const goToOrderProgress = (orderID) => {
-    if (!canOpenBoardFromOrder || !orderID || saving) return
-    const selection = {
-      orderID,
-      draft: searchInputRef.current?.input?.value,
-    }
-    setSavedProgressReturn(selection)
-    const params = new URLSearchParams({
-      view: 'orders',
-      display: 'lines',
-      scope: 'all',
-      sales_order_id: String(orderID),
-    })
-    navigate(`${BUSINESS_ROUTE_PATHS.businessDashboard}?${params}`, {
-      state: {
-        salesDeliveryReturn: {
-          adminID: adminProfile.id,
-          pathname: location.pathname,
-          search: location.search,
-          selection,
-        },
-      },
-    })
-  }
   const canCreateReservation = hasActionPermission(
     adminProfile,
     PermissionCode.STOCK_RESERVATION_CREATE
@@ -597,7 +547,7 @@ export default function SalesOrdersPage() {
       const unitResult = await listAllUnits({ active_only: true })
       setUnits(Array.isArray(unitResult?.units) ? unitResult.units : [])
     } catch (error) {
-      showPageLoadError(error, '加载客户、SKU 和单位选项')
+      showPageLoadError(error, '加载客户、产品规格（SKU）和单位选项')
     } finally {
       setReferencesLoading(false)
     }
@@ -675,16 +625,11 @@ export default function SalesOrdersPage() {
           statusField: 'lifecycle_status',
         })
       )
-      const restoreID = restoreProgressSelection.current
-      if (restoreID) {
-        restoreProgressSelection.current = 0
-        setSavedProgressReturn(null)
-      }
       setSelectedOrder((current) => {
         if (routeSelectedID > 0) {
           return routeOrder || null
         }
-        const selectionID = current?.id || restoreID
+        const selectionID = current?.id
         return nextOrders.find((item) => item.id === selectionID) || null
       })
       return true
@@ -707,21 +652,8 @@ export default function SalesOrdersPage() {
     pagination,
     reportSourceReadError,
     routeSalesOrderID,
-    setSavedProgressReturn,
     sourceOnly,
   ])
-
-  useEffect(() => {
-    if (
-      loading ||
-      !selectedOrder ||
-      selectedOrder.id !== initialProgressReturn.current?.orderID
-    ) {
-      return
-    }
-    initialProgressReturn.current = null
-    progressTriggerRef.current?.focus({ preventScroll: true })
-  }, [loading, selectedOrder])
 
   useEffect(() => {
     loadCustomers()
@@ -1187,7 +1119,7 @@ export default function SalesOrdersPage() {
       <PageHeaderCard
         compact
         helpKey="sales-orders"
-        title={getBusinessDocumentTitle('sales_order')}
+        title={ORDER_TITLES.sales_order}
       />
 
       <BusinessOperationPanel
@@ -1197,8 +1129,6 @@ export default function SalesOrdersPage() {
         filters={
           <>
             <BusinessSearchInput
-              inputRef={searchInputRef}
-              initialDraft={initialProgressReturn.current?.draft}
               {...BUSINESS_SEARCH_SCOPES.sales}
               value={resolvedRouteKeyword || linkedKeyword || keyword}
               onSearch={(value) => {
@@ -1455,7 +1385,6 @@ export default function SalesOrdersPage() {
           </BusinessActionTooltip>
           {deliveryWorkspace.enabled && (
             <Button
-              ref={progressTriggerRef}
               data-business-action-key="view-delivery-progress"
               data-business-action-role="view"
               size="small"
@@ -1625,26 +1554,9 @@ export default function SalesOrdersPage() {
         record={detailOrder}
         title={`${getBusinessDocumentTitle('sales_order')}详情`}
         onClose={() => setDetailOrder(null)}
-        progressAction={
-          deliveryWorkspace.enabled &&
-          detailOrder && (
-            <Button
-              onClick={() => {
-                deliveryWorkspace.openProgress(detailOrder.id)
-                setDetailOrder(null)
-              }}
-              icon={<BarChartOutlined aria-hidden="true" />}
-            >
-              查看交付进度
-            </Button>
-          )
-        }
       />
 
-      <SalesDeliveryWorkspace
-        workspace={deliveryWorkspace}
-        onOpenDashboard={canOpenBoardFromOrder ? goToOrderProgress : undefined}
-      />
+      <SalesDeliveryWorkspace workspace={deliveryWorkspace} />
 
       {columnOrderModal}
       {workbook?.identity === exportScope && (!workbook.single || workbook.single === selectedOrder?.id) && (

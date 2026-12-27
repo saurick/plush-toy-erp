@@ -375,6 +375,136 @@ func TestOutsourcingFactFromOrderEnforcesPostedQuantityAndAllowsClosedSourceReve
 	}
 }
 
+func TestOrdinaryOutsourcingMixedContractRequiresBothLines(t *testing.T) {
+	ctx := context.Background()
+	data, client := openInventoryRepoTestData(t, "mixed-contract")
+	testOrdinaryMixedContract(t, ctx, data, client, createInventoryTestFixtures(t, ctx, client), "mixed", false)
+}
+
+func TestOrdinaryOutsourcingMixedRejectedReturnNeedsDispositionAndReplacement(t *testing.T) {
+	ctx := context.Background()
+	data, client := openInventoryRepoTestData(t, "mixed-rejected")
+	testOrdinaryMixedContract(t, ctx, data, client, createInventoryTestFixtures(t, ctx, client), "reject", true)
+}
+
+func testOrdinaryMixedContract(t *testing.T, ctx context.Context, data *Data, client *ent.Client, fixtures inventoryTestFixtures, suffix string, reject bool) {
+	t.Helper()
+	source := createOutsourcingFactSourceFixture(t, ctx, client, fixtures, suffix, decimal.NewFromInt(5))
+	logger := log.NewStdLogger(io.Discard)
+	actor := client.AdminUser.Create().SetUsername("mixed-" + suffix).SetPasswordHash("test").SaveX(ctx)
+	facts := biz.NewOperationalFactUsecase(NewOperationalFactRepo(data, logger))
+	if _, err := NewInventoryRepo(data, logger).ApplyInventoryTxnAndUpdateBalance(ctx, &biz.InventoryTxnCreate{
+		SubjectType: biz.InventorySubjectMaterial, SubjectID: fixtures.materialID, WarehouseID: fixtures.warehouseID, UnitID: fixtures.unitID,
+		TxnType: biz.InventoryTxnIn, Direction: 1, Quantity: decimal.NewFromInt(5), SourceType: "TEST_MIXED", IdempotencyKey: "mixed-stock-" + suffix,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	post := func(fact *biz.OutsourcingFact, err error) *biz.OutsourcingFact {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		posted, err := facts.PostOutsourcingFact(ctx, operationalFactStatusMutation(fact.ID, fact.Version, actor.ID, ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return posted
+	}
+	issue := func(n int64) *biz.OutsourcingFact {
+		name := fmt.Sprintf("ISSUE-%s-%d", suffix, n)
+		return post(facts.CreateOutsourcingMaterialIssueFromOrder(ctx, &biz.OutsourcingFactFromOrderCreate{
+			FactNo: name, IdempotencyKey: name, OutsourcingOrderID: source.order.ID, OutsourcingOrderItemID: source.materialLine.ID, WarehouseID: fixtures.warehouseID, Quantity: decimal.NewFromInt(n),
+		}))
+	}
+	initial := issue(5)
+	if err := validateOutsourcingOrderFullySettled(ctx, client, source.order.ID); !errors.Is(err, biz.ErrSourceOrderNormalCloseIncomplete) {
+		t.Fatalf("missing return: %v", err)
+	}
+	if _, err := facts.CancelPostedOutsourcingFact(ctx, operationalFactStatusMutation(initial.ID, initial.Version, actor.ID, "按实发量重办")); err != nil {
+		t.Fatal(err)
+	}
+	issue(4)
+	receive := func(no string, quantity int64) *biz.OutsourcingFact {
+		t.Helper()
+		lot := "MIX-LOT-" + no
+		return post(facts.CreateOutsourcingReturnReceiptFromOrder(ctx, &biz.OutsourcingFactFromOrderCreate{
+			FactNo: "OUT-" + no, IdempotencyKey: "OUT-" + no, OutsourcingOrderID: source.order.ID, OutsourcingOrderItemID: source.productLine.ID, WarehouseID: fixtures.productWarehouseID, Quantity: decimal.NewFromInt(quantity), NewLotNo: &lot,
+		}))
+	}
+	receipt := receive(suffix, 5)
+	if err := validateOutsourcingOrderFullySettled(ctx, client, source.order.ID); !errors.Is(err, biz.ErrSourceOrderNormalCloseIncomplete) {
+		t.Fatalf("short material: %v", err)
+	}
+	issue(1)
+	repo := NewOutsourcingOrderRepo(data, logger)
+	action, err := biz.NormalizeSourceOrderLifecycleAction(biz.SourceOrderLifecycleAction{ID: source.order.ID, ExpectedVersion: source.order.Version, ActorID: actor.ID, IdempotencyKey: "mixed-close-" + suffix, CloseMode: biz.SourceOrderCloseModeNormal}, biz.SourceOrderActionClose)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reject {
+		inventory := biz.NewInventoryUsecase(NewInventoryRepo(data, logger))
+		qc, err := inventory.CreateQualityInspectionFromOutsourcingReturn(ctx, &biz.QualityInspectionFromOutsourcingReturnCreate{InspectionNo: "QC-" + suffix, OutsourcingFactID: receipt.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := inventory.SubmitQualityInspection(ctx, qc.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := inventory.RejectQualityInspection(ctx, approximateQualityInspectionDecision(qc.ID, biz.QualityInspectionResultReject)); err != nil {
+			t.Fatal(err)
+		}
+		blocked := func(want error) {
+			t.Helper()
+			if _, err := repo.ApplyOutsourcingOrderLifecycleAction(ctx, &action, biz.OutsourcingOrderStatusClosed); !errors.Is(err, want) {
+				t.Fatalf("close: got %v, want %v", err, want)
+			}
+		}
+		blocked(biz.ErrOutsourcingOrderFactDependency)
+		creator := client.AdminUser.Create().SetUsername("return-" + suffix).SetPasswordHash("test").SaveX(ctx)
+		for index, quantity := range []int64{1, 4} {
+			no := fmt.Sprintf("RET-%d-%s", index, suffix)
+			draft, err := facts.CreateOutsourcingReturnDisposition(ctx, &biz.OutsourcingReturnDispositionCreate{
+				DispositionNo: no, QualityInspectionID: qc.ID, DispositionType: biz.OutsourcingDispositionReturnToVendor,
+				Quantity: decimal.NewFromInt(quantity), Reason: "退回加工商", IdempotencyKey: no, CreatedBy: creator.ID,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			blocked(biz.ErrOutsourcingOrderFactDependency)
+			if _, err := facts.PostOutsourcingReturnDisposition(ctx, &biz.OutsourcingReturnDispositionMutation{
+				ID: draft.ID, ExpectedVersion: draft.Version, ActorID: actor.ID,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if index == 0 {
+				blocked(biz.ErrOutsourcingOrderFactDependency)
+			}
+		}
+		blocked(biz.ErrSourceOrderNormalCloseIncomplete)
+		replacement := receive("replace-"+suffix, 5)
+		check, err := inventory.CreateQualityInspectionFromOutsourcingReturn(ctx, &biz.QualityInspectionFromOutsourcingReturnCreate{
+			InspectionNo: "QC-REPLACE-" + suffix, OutsourcingFactID: replacement.ID,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		blocked(biz.ErrOutsourcingOrderFactDependency)
+		if _, err := inventory.SubmitQualityInspection(ctx, check.ID); err != nil {
+			t.Fatal(err)
+		}
+		blocked(biz.ErrOutsourcingOrderFactDependency)
+		if _, err := inventory.PassQualityInspection(ctx, approximateQualityInspectionDecision(check.ID, biz.QualityInspectionResultPass)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		closed, err := repo.ApplyOutsourcingOrderLifecycleAction(ctx, &action, biz.OutsourcingOrderStatusClosed)
+		if err != nil || closed.Version != source.order.Version+1 {
+			t.Fatalf("normal close/replay: %v", err)
+		}
+	}
+}
+
 func TestOutsourcingOrderCancelRejectsPostedFactDependency(t *testing.T) {
 	ctx := context.Background()
 	data, client := openInventoryRepoTestData(t, "outsourcing_order_fact_dependency")

@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
-import { mobileListSearchToggle, submitMobileListSearch } from './mobileListSearchActions.mjs'
+import { cancelMobileListSearch, mobileListSearchToggle, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { assertMobileBackToTop } from './mobileBackToTopAssertions.mjs'
 import { assertFilterAffordance } from './controlAffordanceAssertions.mjs'
@@ -83,6 +83,10 @@ export function createMobileTaskAssertions(deps) {
             footerContentWidth: footer.clientWidth - parseFloat(getComputedStyle(footer).paddingLeft) - parseFloat(getComputedStyle(footer).paddingRight),
             footerButtons: buttons.map((button) => ({
               text: button.textContent.trim(),
+              left: button.getBoundingClientRect().left,
+              right: button.getBoundingClientRect().right,
+              top: button.getBoundingClientRect().top,
+              bottom: button.getBoundingClientRect().bottom,
               width: button.getBoundingClientRect().width,
               height: button.getBoundingClientRect().height,
             })),
@@ -110,20 +114,18 @@ export function createMobileTaskAssertions(deps) {
               selected.querySelector('input')
             ).borderColor
           } else {
-            const icon = rect('.mobile-task-receipt-outcome__icon')
-            const title = rect('.mobile-task-receipt-outcome h2')
-            const card = rect('.mobile-task-receipt-outcome')
-            result.outcomeSideBySide = icon.right <= title.left && title.top < icon.bottom
-            result.outcomeOverflow = card.width < root.querySelector('.mobile-task-receipt-outcome').scrollWidth
-            result.sourceOutsideFacts = root.querySelector(
-              '.workflow-task-info-card__identity'
-            )?.textContent
-            result.status = root.querySelector(
-              '.mobile-task-flow-status'
-            )?.textContent
-            result.factAlignment = Array.from(
-              root.querySelectorAll('.mobile-detail-fact dd')
-            ).every((field) => getComputedStyle(field).textAlign === 'right')
+            const card = root.querySelector('[data-testid="workflow-task-action-receipt"]')
+            const title = rect('.workflow-task-receipt__heading h2')
+            const status = card.querySelector('.workflow-task-receipt__heading > :last-child')
+            const tag = status.getBoundingClientRect()
+            result.outcomeSideBySide = title.right <= tag.left + 1 && title.top < tag.bottom
+            result.outcomeOverflow = card.scrollWidth > card.clientWidth + 1
+            result.sourceOutsideFacts = card.querySelector('.workflow-task-receipt__source').textContent.trim()
+            result.status = status.textContent.trim()
+            const facts = Array.from(card.querySelectorAll('dl dd'))
+            result.factAlignment = facts.length > 0 && facts.every((field) =>
+              field.textContent.trim() && field.scrollWidth <= field.clientWidth + 1
+            )
             result.productCards =
               root.querySelectorAll('.erp-task-identity').length
           }
@@ -155,10 +157,13 @@ export function createMobileTaskAssertions(deps) {
             metrics.primaryColor,
             `${accentName} 单选标记必须跟随主题色`
           )
-          await screen.getByRole('button', { name: '返回任务详情', exact: true }).click({ trial: true })
-          assert.equal(metrics.footerButtons.length, 2, '办理底栏保留附件和唯一主动作，返回位于页头')
+          await page.getByRole('button', { name: '返回任务详情', exact: true }).click({ trial: true })
+          assert.equal(metrics.footerButtons.length, 3, '办理底栏保留附件、受阻和唯一主动作')
+          const [attachment, block, submit] = metrics.footerButtons
           assert(
-            Math.abs(metrics.footerButtons.reduce((sum, button) => sum + button.width, 0) + metrics.footerGap - metrics.footerContentWidth) <= 1 && metrics.footerButtons[1].width > metrics.footerButtons[0].width,
+            attachment.right + metrics.footerGap <= block.left + 1 &&
+              Math.max(attachment.bottom, block.bottom) <= submit.top + 1 &&
+              Math.abs(submit.width - metrics.footerContentWidth) <= 1,
             JSON.stringify(metrics)
           )
         } else {
@@ -170,7 +175,7 @@ export function createMobileTaskAssertions(deps) {
               metrics.productCards <= 1,
             JSON.stringify(metrics)
           )
-          assert.equal(metrics.footerButtons.at(-1).text, '返回任务列表')
+          assert.equal(metrics.footerButtons.at(-1).text, '返回搜索结果')
           assert.notEqual(
             metrics.primaryColor,
             'rgb(255, 255, 255)',
@@ -227,9 +232,9 @@ export function createMobileTaskAssertions(deps) {
     metrics.countTags.forEach((tag) => {
       assert(
         /^\d+$/u.test(tag.text) &&
-          ['flex', 'inline-flex'].includes(tag.display) &&
+          tag.numeric === 'tabular-nums' &&
           tag.whiteSpace === 'nowrap' &&
-          Number.parseFloat(tag.borderRadius) >= 12 &&
+          Number.parseFloat(tag.borderRadius) === 4 &&
           tag.width >= 7 &&
           tag.height >= 12 &&
           tag.scrollWidth <= tag.clientWidth + 1,
@@ -242,7 +247,7 @@ export function createMobileTaskAssertions(deps) {
     const todoMetrics = await readMobileTaskLayoutMetrics(page)
     assertMobileTaskBottomNavLayout(todoMetrics, scenarioName)
     assertMobileTaskCompactCountTags(todoMetrics, {
-      expectedCount: 4,
+      expectedCount: 3,
       scenarioName,
       tabLabel: '待办页',
     })
@@ -295,7 +300,7 @@ export function createMobileTaskAssertions(deps) {
       tabLabel: '风险页',
     })
     assert.deepEqual(reminderMetrics.sectionHeadings, [], `${scenarioName} 风险列表不应重复类别标题`)
-    assert.equal(await page.getByRole('region', { name: '风险任务', exact: true }).count(), 1)
+    await page.getByRole('region', { name: '风险任务', exact: true }).waitFor()
     await assertMobileTaskRiskFiltersSwitch(page, { scenarioName })
     await assertMobileTaskDarkMessagesReadable(page, { scenarioName })
 
@@ -459,7 +464,9 @@ export function createMobileTaskAssertions(deps) {
   ) {
     await openMobileTaskView(page, '风险')
     const risk = page.getByTestId('mobile-role-risk-filter-warning')
-    await risk.getByText('跨岗风险', { exact: true }).waitFor()
+    await risk.getByText('全部', { exact: true }).waitFor()
+    await readMobileTaskRiskFilterMetrics(page)
+    assert.match(await risk.getAttribute('aria-label'), /^风险，共 \d+ 条$/u)
     assert.equal(await risk.getAttribute('aria-pressed'), 'true')
     await page.locator('.erp-mobile-list-item').filter({ hasText: '暗色任务验证' }).first().waitFor()
     const visibleText = await readVisibleMobileTaskListText(page)
@@ -471,6 +478,7 @@ export function createMobileTaskAssertions(deps) {
 
     await openMobileTaskView(page, '待办')
     await page.getByTestId('mobile-role-filter-all').click()
+    await page.locator('[data-testid="mobile-role-task-list"][aria-busy="false"] .erp-mobile-list-item').first().waitFor()
     await assertMobileTaskFilterSelected(page, 'mobile-role-filter-all', {
       scenarioName,
       label: '全部',
@@ -600,7 +608,10 @@ export function createMobileTaskAssertions(deps) {
     )
     assert(
       metrics.adminReviewCount <= 1 &&
-        metrics.cards.length === 3 + metrics.adminReviewCount &&
+        metrics.cards.length === 4 &&
+        metrics.cards[0].text.includes('资料') &&
+        metrics.cards[0].text.includes('任务查看范围') === (metrics.adminReviewCount === 1) &&
+        ['登录手机号', '修改密码', '登录设备'].every((label) => metrics.cards[1].text.includes(label)) &&
         metrics.cards.some(
           (card) =>
             card.text.includes('账号：') &&
@@ -609,7 +620,7 @@ export function createMobileTaskAssertions(deps) {
         ) &&
         metrics.cards.some((card) => card.text.includes('切换至电脑版')) &&
         metrics.cards.some((card) =>
-          ['显示设置', '修改密码', '隐私与使用规则', '关于系统'].every((label) => card.text.includes(label))
+          ['显示设置', '隐私与使用规则', '关于系统', '问题反馈'].every((label) => card.text.includes(label))
         ) &&
         metrics.cards.every((card) => !/明暗模式|主题色|表格密度|构建号|入口与安全|管理员视角/u.test(card.text)) &&
         metrics.cards.some((card) => card.text.includes('退出登录')) &&
@@ -627,7 +638,9 @@ export function createMobileTaskAssertions(deps) {
     const dialog = page.getByRole('region', { name: '关于系统' })
     await dialog.getByText(status.label, { exact: true }).waitFor()
     assert.equal(await dialog.getByTestId('mobile-system-version-value').innerText(), status.systemVersion)
-    assert.equal(await dialog.locator('dd').last().innerText(), buildCode)
+    assert.equal(await dialog.getByTestId('mobile-web-build').innerText(), buildCode)
+    await dialog.getByText('服务构建号', { exact: true }).waitFor()
+    await dialog.getByRole('button', { name: '复制版本信息', exact: true }).waitFor()
     await waitForFiniteAnimations(page)
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
@@ -667,39 +680,13 @@ export function createMobileTaskAssertions(deps) {
     testID,
     { scenarioName, label }
   ) {
-    const metrics = await page.getByTestId(testID).evaluate((node) => {
-      const style = window.getComputedStyle(node)
-      const rect = node.getBoundingClientRect()
-      return {
-        testID: node.getAttribute('data-testid'),
-        ariaPressed: node.getAttribute('aria-pressed'),
-        className: node.className,
-        hasCheck: Boolean(node.querySelector('.erp-filter-chip__check')),
-        borderWidth: Number.parseFloat(style.borderWidth),
-        backgroundColor: style.backgroundColor,
-        color: style.color,
-        boxShadow: style.boxShadow,
-        width: rect.width,
-        height: rect.height,
-        scrollWidth: node.scrollWidth,
-        clientWidth: node.clientWidth,
-      }
-    })
+    const filters = page.getByTestId('mobile-role-task-filters')
+    const metrics = await assertFilterAffordance(filters.getByRole('button'), 44)
+    assert.equal(metrics.filter((item) => item.selected).length, 1)
     assert.equal(
-      metrics.ariaPressed,
+      await filters.getByTestId(testID).getAttribute('aria-pressed'),
       'true',
-      `${scenarioName} ${label} 缺少 aria-pressed 选中态: ${JSON.stringify(metrics)}`
-    )
-    assert(
-      !metrics.hasCheck &&
-        metrics.borderWidth >= 1 &&
-        metrics.boxShadow === 'none' &&
-        metrics.height >= 34,
-      `${scenarioName} ${label} 筛选应以单线强调边框、底色及足够点击区域表达选中，不应添加勾号或粗边框: ${JSON.stringify(metrics)}`
-    )
-    assert(
-      metrics.scrollWidth <= metrics.clientWidth + 1,
-      `${scenarioName} ${label} 筛选选中态造成按钮内容横向溢出: ${JSON.stringify(metrics)}`
+      `${scenarioName} ${label} 缺少 aria-pressed 选中态`
     )
   }
 
@@ -721,7 +708,7 @@ export function createMobileTaskAssertions(deps) {
 
   async function assertMobileTaskContinuation(
     page,
-    { scenarioName, listKey, itemSelector, batchSize, expectServerPagination = false }
+    { scenarioName, listKey, itemSelector, batchSize, expectedTotal, expectServerPagination = false }
   ) {
     const tail = page.locator('.erp-mobile-list-continuation:visible')
     await tail.getByRole('button', { name: /^再显示/u }).waitFor({ timeout: 10_000 })
@@ -750,7 +737,9 @@ export function createMobileTaskAssertions(deps) {
     const end = tail.getByText(/^(已全部显示|已到末尾)$/u)
     let current = first
     try {
-      for (let index = 0; index < 20 && !(await end.isVisible()); index += 1) {
+      // 每次至少新增一条。服务端分页末批可能不足一批，按风险总数限制点击次数。
+      const maxClicks = expectedTotal === undefined ? 20 : expectedTotal - first.itemCount
+      for (let index = 0; index < maxClicks && !(await end.isVisible()); index += 1) {
         await clickNextTaskBatch(page, tail, itemSelector, current.itemCount)
         const next = await readMobileTaskVisibleListMetrics(page, itemSelector)
         assert(
@@ -770,6 +759,9 @@ export function createMobileTaskAssertions(deps) {
 
     assert(await end.isVisible(), `${scenarioName} ${listKey} 最后一批应有到末尾提示`)
     assert(current.itemCount > first.itemCount, `${scenarioName} ${listKey} 没有追加任何任务`)
+    if (expectedTotal !== undefined) {
+      assert.equal(current.itemCount, expectedTotal, `${scenarioName} ${listKey} 到末尾时数量应与角标一致`)
+    }
     if (expectServerPagination) {
       assert(appendRequests.length > 0, `${scenarioName} ${listKey} 点击没有用游标续取服务端`)
       assert.equal(new Set(appendRequests).size, appendRequests.length, `${scenarioName} ${listKey} 重复请求任务游标`)
@@ -902,14 +894,17 @@ export function createMobileTaskAssertions(deps) {
     assert.equal(await filters.getByRole('tab').count(), 0)
     await assertFilterAffordance(filters.getByRole('button'), 34)
     const initialMetrics = await readMobileTaskRiskFilterMetrics(page)
-    const riskLabel = initialMetrics.filterItems[0].label
-    assert.deepEqual(initialMetrics.sectionLabels, [`${riskLabel}任务`])
+    const riskLabel = '全部'
+    assert.equal(initialMetrics.activeFilter, riskLabel)
+    assert.deepEqual(initialMetrics.filterItems.map(({ label }) => label), [riskLabel, '超时'])
+    assert.match(await warning.getAttribute('aria-label'), /^风险，共 \d+ 条$/u)
+    assert.deepEqual(initialMetrics.sectionLabels, ['风险任务'])
     assert.deepEqual(initialMetrics.sectionHeadings, [])
     assert(
       initialMetrics.cards.every((card) =>
-        Math.abs(card.left - initialMetrics.filters.left) <= 1 &&
-        Math.abs(card.width - initialMetrics.filters.width) <= 1
-      ) && initialMetrics.list.paddingTop === 8 && initialMetrics.list.firstCardInset === 0,
+        Math.abs(card.left - initialMetrics.query.left) <= 1 &&
+        Math.abs(card.width - initialMetrics.query.width) <= 1
+      ) && initialMetrics.list.marginTop === 6 && initialMetrics.list.paddingTop === 0 && initialMetrics.list.firstCardInset === 0,
       `${scenarioName} 风险任务应与筛选对齐，列表顶部不留重复容器空间: ${JSON.stringify(initialMetrics)}`
     )
     const initialCountByLabel = Object.fromEntries(
@@ -924,6 +919,7 @@ export function createMobileTaskAssertions(deps) {
     await assertMobileTaskContinuation(page, {
       scenarioName,
       listKey: 'warning',
+      expectedTotal: initialCountByLabel[riskLabel],
       itemSelector: '.mobile-role-message-card',
       batchSize: 8,
       expectServerPagination: true,
@@ -941,15 +937,15 @@ export function createMobileTaskAssertions(deps) {
     assert.deepEqual(noticeMetrics.sectionLabels, ['超时任务'])
     assert(
       noticeMetrics.cards.every((card) =>
-        Math.abs(card.left - noticeMetrics.filters.left) <= 1 &&
-        Math.abs(card.width - noticeMetrics.filters.width) <= 1
-      ) && noticeMetrics.list.paddingTop === 8 && noticeMetrics.list.firstCardInset === 0,
+        Math.abs(card.left - noticeMetrics.query.left) <= 1 &&
+        Math.abs(card.width - noticeMetrics.query.width) <= 1
+      ) && noticeMetrics.list.marginTop === 6 && noticeMetrics.list.paddingTop === 0 && noticeMetrics.list.firstCardInset === 0,
       `${scenarioName} 超时任务应复用风险列表的紧凑横纵间距: ${JSON.stringify(noticeMetrics)}`
     )
     assert(
       noticeMetrics.filtersSticky &&
         noticeMetrics.filters &&
-        noticeMetrics.filters.width > 280 &&
+        noticeMetrics.query.width > 280 &&
         noticeMetrics.filters.scrollWidth <= noticeMetrics.filters.clientWidth + 1 &&
         !noticeMetrics.filters.edgesVisible,
       `${scenarioName} 两项风险筛选完整显示，不应横向滚动或渐隐: ${JSON.stringify(noticeMetrics)}`
@@ -968,6 +964,7 @@ export function createMobileTaskAssertions(deps) {
     await assertMobileTaskContinuation(page, {
       scenarioName,
       listKey: 'notice',
+      expectedTotal: initialCountByLabel['超时'],
       itemSelector: '.mobile-role-message-card',
       batchSize: 8,
     })
@@ -979,7 +976,7 @@ export function createMobileTaskAssertions(deps) {
     const warningMetrics = await readMobileTaskRiskFilterMetrics(page)
     assert.equal(warningMetrics.activeFilter, riskLabel)
     assert.deepEqual(warningMetrics.sectionHeadings, [])
-    assert.deepEqual(warningMetrics.sectionLabels, [`${riskLabel}任务`])
+    assert.deepEqual(warningMetrics.sectionLabels, ['风险任务'])
     assert.equal(await notice.getAttribute('aria-pressed'), 'false')
   }
 
@@ -1008,7 +1005,7 @@ export function createMobileTaskAssertions(deps) {
         '.erp-task-identity__status > span',
         '.erp-task-identity__heading',
         '.erp-task-identity__source',
-        '.mobile-task-list-row__reason',
+        '.erp-task-reason',
         '.erp-task-timing dt',
         '.erp-task-timing dd',
       ].join(',')
@@ -1104,6 +1101,14 @@ export function createMobileTaskAssertions(deps) {
     })
   }
 
+  async function assertCollaborationActions(actionScreen) {
+    const block = actionScreen.getByRole('button', { name: '标记任务受阻', exact: true })
+    await block.waitFor()
+    assert.equal(await block.isEnabled(), true)
+    assert.equal(await actionScreen.getByRole('button', { name: '催办任务', exact: true }).count(), 0)
+    assert.equal(await actionScreen.getByRole('button', { name: '更多', exact: true }).count(), 0)
+  }
+
   async function assertMobileTaskDarkDetailReadable(page, { scenarioName }) {
     await page
       .getByRole('button', { name: /暗色任务验证/ })
@@ -1112,9 +1117,9 @@ export function createMobileTaskAssertions(deps) {
     await page
       .locator('.mobile-role-tasks-page--detail')
       .waitFor({ state: 'visible', timeout: 10_000 })
-    await page.getByRole('region', { name: '业务信息', exact: true }).waitFor()
+    await page.getByRole('region', { name: '任务信息', exact: true }).waitFor()
     await expectText(page, '历史处理线索')
-    await expectText(page, '附件（1）')
+    await expectText(page, '任务附件（1）')
     await page
       .locator('.mobile-role-action-bar')
       .getByRole('button', { name: '选择处理方式', exact: true })
@@ -1263,7 +1268,7 @@ export function createMobileTaskAssertions(deps) {
     )
     assert(
       detailMetrics.summaryText.includes('业务') &&
-        detailMetrics.summaryText.includes('处理截止') &&
+        detailMetrics.summaryText.includes('截止未设置') &&
         timingText.includes('进入岗位') &&
         detailMetrics.redundantCopy.length === 0,
       `${scenarioName} 详情页摘要缺失或仍有重复区块: ${JSON.stringify(detailMetrics)}`
@@ -1271,7 +1276,7 @@ export function createMobileTaskAssertions(deps) {
     assert(
       !detailMetrics.attachmentActionInsideHero &&
         detailMetrics.attachmentActionInsideFooter &&
-        detailMetrics.attachmentButton?.text === '附件（1）' &&
+        detailMetrics.attachmentButton?.text === '任务附件（1）' &&
         detailMetrics.attachmentButton.height >= 44 &&
         detailMetrics.standaloneAttachmentSectionCount === 0,
       `${scenarioName} 任务附件应保留在底部，触控高度不少于 44px: ${JSON.stringify(detailMetrics)}`
@@ -1390,8 +1395,11 @@ export function createMobileTaskAssertions(deps) {
       .getByText('选择附件', { exact: true })
       .count()
     attachmentDialogMetrics.fileInputCount = await attachmentDialog
-      .locator('input[type="file"]')
-      .count()
+      .locator('input[type="file"][multiple]:not([aria-label])').count()
+    attachmentDialogMetrics.photoInputCount = await attachmentDialog
+      .locator('input[type="file"][aria-label="选择照片"][multiple]').count()
+    attachmentDialogMetrics.cameraInputCount = await attachmentDialog
+      .locator('input[type="file"][aria-label="拍照"][capture="environment"]').count()
     assert(
       attachmentDialogMetrics.dialog?.opacity === '1' &&
         attachmentDialogMetrics.dialog?.visibility === 'visible' &&
@@ -1409,7 +1417,9 @@ export function createMobileTaskAssertions(deps) {
     })
     assert(
       attachmentDialogMetrics.uploadCopyCount === 1 &&
-        attachmentDialogMetrics.fileInputCount === 1,
+        attachmentDialogMetrics.fileInputCount === 1 &&
+        attachmentDialogMetrics.photoInputCount === 1 &&
+        attachmentDialogMetrics.cameraInputCount === 1,
       `${scenarioName} 具备任务更新范围时应保留附件上传入口: ${JSON.stringify(
         attachmentDialogMetrics
       )}`
@@ -1431,8 +1441,8 @@ export function createMobileTaskAssertions(deps) {
     ).map((label) => label.replace(/\s+/g, ' ').trim())
     assert.deepEqual(
       actionLabels,
-      ['完成本岗', '标记阻塞', '退回', '催办'],
-      `${scenarioName} 独立处理页应直接展示全部后端授权动作: ${JSON.stringify({ actionLabels, screenText: (await actionScreen.innerText()).replace(/\s+/g, ' ').trim() })}`
+      ['完成任务', '退回协同任务'],
+      `${scenarioName} 独立处理页应直接展示后端授权的办理动作: ${JSON.stringify({ actionLabels, screenText: (await actionScreen.innerText()).replace(/\s+/g, ' ').trim() })}`
     )
     assert.equal(
       await actionScreen.getByText('更多处理方式', { exact: true }).count(),
@@ -1440,11 +1450,11 @@ export function createMobileTaskAssertions(deps) {
       `${scenarioName} 动作数量少，不应再通过更多处理方式折叠`
     )
     const doneRadio = actionScreen.getByRole('radio', {
-      name: '完成本岗',
+      name: '完成任务',
       exact: true,
     })
-    const blockedRadio = actionScreen.getByRole('radio', {
-      name: '标记阻塞',
+    const rejectRadio = actionScreen.getByRole('radio', {
+      name: '退回协同任务',
       exact: true,
     })
     assert.equal(
@@ -1453,9 +1463,9 @@ export function createMobileTaskAssertions(deps) {
       `${scenarioName} 独立处理页应有且仅有一个完成动作`
     )
     assert.equal(
-      await blockedRadio.count(),
+      await rejectRadio.count(),
       1,
-      `${scenarioName} 独立处理页应有且仅有一个阻塞动作`
+      `${scenarioName} 独立处理页应有且仅有一个退回动作`
     )
     assert.equal(
       await doneRadio.isChecked(),
@@ -1476,15 +1486,16 @@ export function createMobileTaskAssertions(deps) {
     )
     assert.equal(
       await actionScreen
-        .getByRole('button', { name: '完成本岗', exact: true })
+        .getByRole('button', { name: '完成任务', exact: true })
         .count(),
       0,
       `${scenarioName} 完成动作不能渲染成单击即执行的按钮`
     )
+    await assertCollaborationActions(actionScreen)
     await doneRadio.focus()
     await doneRadio.press('ArrowRight')
     assert.equal(
-      await blockedRadio.isChecked(),
+      await rejectRadio.isChecked(),
       true,
       `${scenarioName} 多动作选择应支持原生方向键切换`
     )
@@ -1494,22 +1505,22 @@ export function createMobileTaskAssertions(deps) {
       'action',
       scenarioName
     )
+    const rejectReason = page.getByRole('textbox', { name: '退回原因', exact: true })
+    await page.getByRole('button', { name: '确认退回协同任务', exact: true }).click()
+    const feedbackError = '退回原因为必填项'
+    await expectText(page, feedbackError)
+    assert.equal(
+      await rejectReason.evaluate((node) => document.activeElement === node),
+      true,
+      `${scenarioName} 退回原因缺失时应聚焦首个错误字段`
+    )
     await doneRadio.check()
-    await page.getByRole('button', { name: '确认完成本岗' }).click()
-    const completionFeedbackInput = page.getByRole('textbox', { name: '完成反馈', exact: true })
+    await page.getByText(feedbackError, { exact: true }).waitFor({ state: 'hidden' })
+    const completionFeedbackInput = page.getByRole('textbox', { name: '处理说明（选填）', exact: true })
     assert.equal(
       await page.getByRole('textbox', { name: '现场证据', exact: true }).count(),
       0,
       `${scenarioName} 处理页不应继续显示自由文本现场证据`
-    )
-    const feedbackError = '完成反馈为必填项'
-    await expectText(page, feedbackError)
-    assert.equal(
-      await completionFeedbackInput.evaluate(
-        (node) => document.activeElement === node
-      ),
-      true,
-      `${scenarioName} 完成反馈缺失时应聚焦首个错误字段`
     )
     const draftFeedback = '已完成核对并交接下一岗位'
     await page.evaluate(() => {
@@ -1550,7 +1561,7 @@ export function createMobileTaskAssertions(deps) {
       .getByTestId('mobile-task-action-screen')
       .waitFor({ state: 'visible', timeout: 10_000 })
     assert.equal(
-      await page.getByRole('textbox', { name: '完成反馈', exact: true }).inputValue(),
+      await page.getByRole('textbox', { name: '处理说明（选填）', exact: true }).inputValue(),
       finalDraftFeedback,
       `${scenarioName} 系统返回、刷新详情再前进后应恢复完成反馈草稿`
     )
@@ -1561,7 +1572,7 @@ export function createMobileTaskAssertions(deps) {
     )
     assert(
       !(await page.getByText(feedbackError, { exact: true }).count()),
-      `${scenarioName} 补齐完成反馈后应清除字段错误`
+      `${scenarioName} 恢复完成草稿后不应出现退回原因错误`
     )
     await assertThemeReadable(page, {
       scenarioName,
@@ -1569,7 +1580,7 @@ export function createMobileTaskAssertions(deps) {
     })
     await assertThemeReadable(page, {
       scenarioName,
-      selector: 'textarea[placeholder^="说明已完成什么"]',
+      selector: 'textarea[placeholder="填写处理说明"]',
     })
     await assertDarkThemeContrast(page, {
       scenarioName,
@@ -1606,7 +1617,7 @@ export function createMobileTaskAssertions(deps) {
       const cardRect = optionsCard?.getBoundingClientRect()
       const headingRect = optionsHeading?.getBoundingClientRect()
       const flowSteps = Array.from(
-        screen.querySelectorAll(
+        document.querySelectorAll(
           '[data-testid="mobile-task-flow-steps"] [data-step-key]'
         )
       ).map((step) => ({
@@ -1640,10 +1651,10 @@ export function createMobileTaskAssertions(deps) {
     })
     assert(
       actionMetrics.actionChoices.some(
-        (choice) => choice.text === '完成本岗' && !choice.disabled
+        (choice) => choice.text === '完成任务' && !choice.disabled
       ) &&
         actionMetrics.actionChoices.some(
-          (choice) => choice.text === '标记阻塞' && !choice.disabled
+          (choice) => choice.text === '退回协同任务' && !choice.disabled
         ) &&
         actionMetrics.actionChoices.every(
           (choice) => choice.width >= 120 && choice.height >= 48
@@ -1664,7 +1675,7 @@ export function createMobileTaskAssertions(deps) {
         actionMetrics.flowSteps.find((step) => step.key === 'result')?.state ===
           'locked' &&
         JSON.stringify(actionMetrics.footerButtons) ===
-          JSON.stringify(['附件（1）', '确认完成本岗']) &&
+          JSON.stringify(['任务附件（1）', '标记任务受阻', '确认完成任务']) &&
         actionMetrics.documentScrollWidth <=
           actionMetrics.documentClientWidth + 1,
       `${scenarioName} 独立处理页动作或布局异常: ${JSON.stringify(actionMetrics)}`
@@ -1707,7 +1718,7 @@ export function createMobileTaskAssertions(deps) {
       .waitFor({ state: 'visible', timeout: 10_000 })
     await assertMobileTaskVisibleTextNoTechnicalFields(page, {
       scenarioName,
-      scope: '跨岗位详情',
+      scope: '风险搜索详情',
     })
 
     const crossRoleDetailMetrics = await page.evaluate(() => {
@@ -1750,34 +1761,30 @@ export function createMobileTaskAssertions(deps) {
     }))
     assert(
       crossRoleMetrics.actionChoices.some(
-        (choice) => choice.text === '标记阻塞' && !choice.disabled
+        (choice) => choice.text === '退回协同任务' && !choice.disabled
       ) &&
         crossRoleMetrics.actionChoices.some(
-          (choice) => choice.text === '完成本岗' && !choice.disabled
+          (choice) => choice.text === '完成任务' && !choice.disabled
         ) &&
-        crossRoleMetrics.actionChoices.some(
-          (choice) => choice.text === '退回' && !choice.disabled
-        ) &&
-        crossRoleMetrics.actionChoices.some(
-          (choice) => choice.text === '催办' && !choice.disabled
-        ),
-      `${scenarioName} 跨岗位处理页动作必须与后端授权投影一致: ${JSON.stringify(crossRoleMetrics)}`
+        crossRoleMetrics.actionChoices.length === 2,
+      `${scenarioName} 风险搜索处理页动作必须与后端授权投影一致: ${JSON.stringify(crossRoleMetrics)}`
     )
     assert(
       crossRoleMetrics.documentScrollWidth <=
         crossRoleMetrics.documentClientWidth + 1,
       `${scenarioName} 路径切换后任务详情造成横向溢出: ${JSON.stringify(crossRoleMetrics)}`
     )
-    await page.getByRole('textbox', { name: '完成反馈', exact: true }).fill('暗色任务已完成并核对')
+    await assertCollaborationActions(actionScreen)
+    await page.getByRole('textbox', { name: '处理说明（选填）', exact: true }).fill('暗色任务已完成并核对')
     await page
-      .getByRole('button', { name: '确认完成本岗', exact: true })
+      .getByRole('button', { name: '确认完成任务', exact: true })
       .click()
     const receiptScreen = page.getByTestId('mobile-task-receipt-screen')
     await receiptScreen.waitFor({ state: 'visible', timeout: 10_000 })
-    await expectText(page, '任务办理已确认')
+    await page.locator('[data-testid="mobile-task-receipt-screen"][data-outcome="confirmed"] [data-testid="workflow-task-action-receipt"]').waitFor()
     const receiptMetrics = await receiptScreen.evaluate((screen) => {
       const steps = Array.from(
-        screen.querySelectorAll(
+        document.querySelectorAll(
           '[data-testid="mobile-task-flow-steps"] [data-step-key]'
         )
       ).map((step) => ({
@@ -1810,9 +1817,9 @@ export function createMobileTaskAssertions(deps) {
         receiptMetrics.text.includes('完成') &&
         receiptMetrics.text.includes('暗色任务已完成并核对') &&
         !receiptMetrics.text.includes('历史处理线索') &&
-        receiptMetrics.handoffCount === 0 &&
+        receiptMetrics.handoffCount === 1 &&
         JSON.stringify(receiptMetrics.actionButtons) ===
-          JSON.stringify(['附件（1）', '返回任务列表']) &&
+          JSON.stringify(['任务附件（1）', '返回搜索结果']) &&
         !['结果边界', '流程锚点', '未来分支', '领域单据', '审计记录'].some(
           (copy) => receiptMetrics.text.includes(copy)
         ) &&
@@ -1834,8 +1841,11 @@ export function createMobileTaskAssertions(deps) {
     )
     await receiptScreen
       .locator('.mobile-role-action-bar')
-      .getByRole('button', { name: '返回任务列表', exact: true })
+      .getByRole('button', { name: '返回搜索结果', exact: true })
       .click()
+    await mobileSearchPage(page).waitFor()
+    assert.equal(await riskSearch.inputValue(), '暗色任务验证')
+    await cancelMobileListSearch(page)
     await page.waitForFunction(() => {
       const heading = document.querySelector('.mobile-role-tasks-page h1')
       return ['风险', '跨岗风险'].includes(heading?.textContent?.trim())
@@ -1993,17 +2003,17 @@ export function createMobileTaskAssertions(deps) {
         timeout: 10_000,
       })
       await recoveryActionScreen
-        .getByRole('textbox', { name: '完成反馈', exact: true })
+        .getByRole('textbox', { name: '处理说明（选填）', exact: true })
         .fill('深页任务已完成并核对')
       await recoveryActionScreen
-        .getByRole('button', { name: '确认完成本岗', exact: true })
+        .getByRole('button', { name: '确认完成任务', exact: true })
         .click()
       const failedReceipt = page.getByTestId('mobile-task-receipt-screen')
       await failedReceipt.waitFor({ state: 'visible', timeout: 10_000 })
       await expectText(page, '本次操作未完成')
       try {
         await failedReceipt
-          .getByRole('button', { name: '重新确认结果', exact: true })
+          .getByRole('button', { name: '重试提交', exact: true })
           .waitFor({ state: 'visible', timeout: 10_000 })
       } catch (error) {
         const recoveryMetrics = await failedReceipt.evaluate((screen) => ({
@@ -2023,19 +2033,18 @@ export function createMobileTaskAssertions(deps) {
         0,
         `${scenarioName} 确定失败后应保留深分页缓存，不应重扫任务队列`
       )
-      await failedReceipt
-        .getByRole('button', { name: '任务信息', exact: true })
+      await page
+        .getByRole('tab', { name: '任务信息', exact: true })
         .waitFor({ state: 'visible', timeout: 10_000 })
     } finally {
       await page.unroute('**/rpc/workflow', deterministicFailureRoute)
     }
     await page
-      .getByRole('button', { name: '重新确认结果', exact: true })
+      .getByRole('button', { name: '重试提交', exact: true })
       .click()
-    await expectText(page, '任务办理已确认')
-    const confirmedReceipt = page.getByTestId('mobile-task-receipt-screen')
-    await confirmedReceipt
-      .getByRole('button', { name: '任务信息', exact: true })
+    await page.locator('[data-testid="mobile-task-receipt-screen"][data-outcome="confirmed"] [data-testid="workflow-task-action-receipt"]').waitFor()
+    await page
+      .getByRole('tab', { name: '任务信息', exact: true })
       .click()
     const confirmedDetail = page.getByTestId('mobile-task-detail-screen')
     await confirmedDetail.waitFor({ state: 'visible', timeout: 10_000 })
@@ -2050,8 +2059,11 @@ export function createMobileTaskAssertions(deps) {
       0,
       `${scenarioName} 终态回执详情必须只读，不能重新开放处理动作`
     )
-    await expectText(page, '本次办理已经结束，当前按可信结果回执只读展示。')
-    await confirmedDetail.locator('[data-step-key="result"]').click()
+    await expectText(confirmedDetail, '本次已办理')
+    const terminalActions = confirmedDetail.locator('.mobile-role-action-bar__button')
+    assert.deepEqual(await terminalActions.allTextContents(), ['查看办理资料'])
+    assert.equal(await confirmedDetail.locator('button[type="submit"], textarea, input[type="radio"]').count(), 0)
+    await page.getByTestId('mobile-task-flow-steps').locator('[data-step-key="result"]').click()
     await page
       .getByTestId('mobile-task-receipt-screen')
       .waitFor({ state: 'visible', timeout: 10_000 })
@@ -2292,7 +2304,7 @@ export function createMobileTaskAssertions(deps) {
           /已加载\s+\d+\s+条(?:待处理|待我审批|已办|风险提醒)/u
         )?.[0] || ''
       const countTags = Array.from(
-        document.querySelectorAll('.mobile-role-count-tag')
+        document.querySelectorAll('.mobile-role-task-filters .erp-filter-chip__count')
       ).map((tag) => {
         const rect = tag.getBoundingClientRect()
         const style =
@@ -2303,7 +2315,7 @@ export function createMobileTaskAssertions(deps) {
             tag.closest('[data-testid]')?.getAttribute('data-testid') ||
             '',
           text: tag.textContent?.trim() || '',
-          display: style?.display || '',
+          numeric: style?.fontVariantNumeric || '',
           whiteSpace: style?.whiteSpace || '',
           borderRadius: style?.borderRadius || '',
           backgroundColor: style?.backgroundColor || '',
@@ -2396,6 +2408,7 @@ export function createMobileTaskAssertions(deps) {
         }
       })
       return {
+        query: filters.closest('.mobile-role-task-query').getBoundingClientRect().toJSON(),
         activeFilter: label(activeFilter),
         filterItems: items.map((item) => ({
           label: label(item),
@@ -2404,6 +2417,7 @@ export function createMobileTaskAssertions(deps) {
         sectionHeadings,
         sectionLabels: sections.map((section) => section.getAttribute('aria-label')),
         list: {
+          marginTop: parseFloat(getComputedStyle(list).marginTop),
           paddingTop: parseFloat(getComputedStyle(list).paddingTop),
           firstCardInset: firstCard ? firstCard.getBoundingClientRect().top - sections[0].getBoundingClientRect().top : null,
         },
@@ -2494,6 +2508,7 @@ export function createMobileTaskAssertions(deps) {
         tabsClassName: tabs?.className || '',
         tabsSticky: getComputedStyle(tabs.closest('.mobile-task-list-toolbar')).position === 'sticky',
         toolbarTop: toolbarRect?.top,
+        queryTop: queryRect?.top,
         queryBottom: queryRect?.bottom,
         gap: Number.parseFloat(tabsStyle?.columnGap || '0'),
         scroll: scrollRect
@@ -2608,7 +2623,7 @@ export function createMobileTaskAssertions(deps) {
       `${scenarioName} 待办筛选 tab 未设置 sticky: ${JSON.stringify(metrics)}`
     )
     assert(
-      metrics.scroll && Math.abs(metrics.toolbarTop - metrics.scroll.top) <= 2 && metrics.tabs.top >= metrics.queryBottom,
+      metrics.scroll && Math.abs(metrics.toolbarTop - metrics.scroll.top) <= 2 && metrics.tabs.top >= metrics.queryTop - 1 && metrics.tabs.bottom <= metrics.queryBottom + 1,
       `${scenarioName} 搜索与筛选应整体吸顶且互不覆盖: ${JSON.stringify(metrics)}`
     )
     assert(

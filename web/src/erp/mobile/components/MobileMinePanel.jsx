@@ -2,13 +2,14 @@ import React from 'react'
 import { Button } from 'antd'
 import {
   AppstoreOutlined, CalendarOutlined, DesktopOutlined, EyeOutlined,
-  FileTextOutlined, InboxOutlined, InfoCircleOutlined, KeyOutlined,
-  LogoutOutlined, ReloadOutlined, SafetyCertificateOutlined, ShopOutlined,
+  FileTextOutlined, InboxOutlined, InfoCircleOutlined, RightOutlined,
+  LogoutOutlined, SafetyCertificateOutlined, ShopOutlined,
   ShoppingCartOutlined, SolutionOutlined, ToolOutlined, WalletOutlined,
 } from '@ant-design/icons'
 import { useERPTheme } from '@/common/theme/erpTheme'
 import { ERP_THEME_MODE_LABELS } from '@/common/theme/erpThemeMode.mjs'
-import { formatBuildCode } from '@/common/runtime/buildIdentity.mjs'
+import { MobileAccountActions, MobileAccountProfile, MobileLoginPhone, MobileLoginDevices } from './MobileAccountPages.jsx'
+import MobileSystemInfo, { MobileFeedback, MobileFeedbackEntry } from './MobileSystemInfo.jsx'
 import ERPThemeToggle, { ERPAppearanceIcon } from '@/common/components/theme/ERPThemeToggle'
 import AccountIdentity from '../../components/AccountIdentity.jsx'
 import { AccountPasswordForm } from '../../components/AccountPasswordModal.jsx'
@@ -37,36 +38,28 @@ function renderRoleIcon({ value }) {
   return <Icon aria-hidden="true" />
 }
 
-function MobileSystemInfo({ identity: { status, web, retry, loading } }) {
-  return (
-    <div className="mobile-mine-card" data-testid="mobile-system-version-card">
-      <dl className="mobile-mine-facts">
-        <div>
-          <dt>系统版本</dt>
-          <dd data-testid="mobile-system-version-value">{status.systemVersion}</dd>
-        </div>
-        <div>
-          <dt>构建号</dt>
-          <dd>{formatBuildCode(web)}</dd>
-        </div>
-      </dl>
-      <p className="mobile-mine-version" role="status" data-testid="mobile-system-version-status">
-        {status.label}
-      </p>
-      {status.key === 'unavailable' && (
-        <Button block icon={<ReloadOutlined />} onClick={retry} loading={loading}>重新核对版本</Button>
-      )}
-    </div>
-  )
+const pageTitles = {
+  account: '账号与安全',
+  phone: '登录手机号',
+  devices: '登录设备',
+  display: '显示设置',
+  password: '修改密码',
+  about: '关于系统',
+  feedback: '问题反馈',
 }
 
-export function MobileMinePage({ navigation, identity }) {
-  const props = { backLabel: '返回我的', onBack: navigation.back }
+export function MobileMinePage({ navigation, identity, adminProfile, logins, handleLogout }) {
+  const props = {
+    backLabel: `返回${pageTitles[navigation.parent] || '我的'}`,
+    title: pageTitles[navigation.page],
+    onBack: navigation.back,
+    detailRef: navigation.detailRef,
+  }
   if (navigation.page === 'password') {
     return (
-      <AccountPasswordForm busyRef={navigation.busy}>
+      <AccountPasswordForm busyRef={navigation.busy} onReauthenticate={handleLogout}>
         {({ fields, saving, submit }) => (
-          <MobileSubPage {...props} title="修改密码" busy={saving}>
+          <MobileSubPage {...props} busy={saving}>
             <div className="mobile-mine-card mobile-password-form">
               {fields}
               <Button type="primary" block size="large" onClick={submit} loading={saving}>修改并重新登录</Button>
@@ -76,20 +69,23 @@ export function MobileMinePage({ navigation, identity }) {
       </AccountPasswordForm>
     )
   }
-  const display = navigation.page === 'display'
+  const content = {
+    display: <div className="mobile-task-display-settings"><ERPThemeToggle variant="settings" /></div>,
+    account: <MobileAccountProfile adminProfile={adminProfile} navigation={navigation} logins={logins} />,
+    phone: <MobileLoginPhone adminProfile={adminProfile} />,
+    devices: <MobileLoginDevices navigation={navigation} logins={logins} />,
+    about: <MobileSystemInfo navigation={navigation} identity={identity} />,
+    feedback: <MobileFeedback identity={identity} />,
+  }
   return (
-    <MobileSubPage {...props} title={display ? '显示设置' : '关于系统'}>
-      {display ? (
-        <div className="mobile-task-display-settings">
-          <ERPThemeToggle variant="settings" />
-        </div>
-      ) : <MobileSystemInfo identity={identity} />}
+    <MobileSubPage {...props} busy={navigation.view === 'revoke' || logins.saving}>
+      <div className="mobile-mine-detail">{content[navigation.page]}</div>
     </MobileSubPage>
   )
 }
 
 export default function MobileMinePanel({
-  navigation, adminProfile, activeRoleKey, mobileRoleOptions, handleSwitchMobileRole,
+  navigation, adminProfile, logins, activeRoleKey, mobileRoleOptions, handleSwitchMobileRole,
   canEnterDesktop, handleSwitchEntry, handleOpenLegalNotice, handleLogout, loggingOut, identity,
 }) {
   const { themeMode, accent, appearanceSaveError } = useERPTheme()
@@ -98,42 +94,48 @@ export default function MobileMinePanel({
   const warning = ['warning', 'error'].includes(identity.status.tone)
   const exit = view === 'logout'
   return (
-    <section className="mobile-mine-panel">
-      <section className="mobile-mine-card">
-        <AccountIdentity profile={adminProfile} />
+    <section className="mobile-mine-panel" ref={navigation.panelRef}>
+      <section className="mobile-mine-card mobile-mine-actions">
+        <button className="mobile-mine-profile" data-mine-link="account" type="button" onClick={open('account')}>
+          <AccountIdentity profile={adminProfile} />
+          <span>资料 <RightOutlined aria-hidden="true" /></span>
+        </button>
+        {canReview && (
+          <section className="mobile-mine-scope" aria-label="管理员查看范围">
+            <MobileMenuItem
+              ref={navigation.roleTrigger}
+              label="任务查看范围"
+              icon={<EyeOutlined aria-hidden="true" />}
+              summary={<strong>{mobileRoleOptions.find((item) => item.value === activeRoleKey)?.label}</strong>}
+              aria-haspopup="dialog"
+              aria-expanded={view === 'roles'}
+              onClick={open('roles')}
+            />
+            <MobilePicker
+              title={<span>任务查看范围<small className="mobile-mine-scope-hint">所属岗位和办理权限保持不变。<br />底栏显示所选范围的待办数。</small></span>}
+              focusTriggerAfterClose={false}
+              open={view === 'roles'}
+              value={activeRoleKey}
+              options={mobileRoleOptions}
+              optionIcon={renderRoleIcon}
+              onChange={(key) => handleSwitchMobileRole(key, { replace: true })}
+              onClose={back}
+            />
+          </section>
+        )}
       </section>
-      {canReview && (
-        <section className="mobile-mine-card mobile-mine-actions" aria-label="管理员查看范围">
-          <MobileMenuItem
-            label="查看岗位"
-            icon={<EyeOutlined aria-hidden="true" />}
-            summary={mobileRoleOptions.find((item) => item.value === activeRoleKey)?.label}
-            aria-haspopup="dialog"
-            aria-expanded={view === 'roles'}
-            onClick={open('roles')}
-          />
-          <MobilePicker
-            title="查看岗位"
-            open={view === 'roles'}
-            value={activeRoleKey}
-            options={mobileRoleOptions}
-            optionIcon={renderRoleIcon}
-            onChange={(key) => handleSwitchMobileRole(key, { replace: true })}
-            onClose={back}
-          />
-        </section>
-      )}
+      <MobileAccountActions adminProfile={adminProfile} navigation={navigation} logins={logins} />
       <section className="mobile-mine-card mobile-mine-actions" aria-label="个人设置">
         <MobileMenuItem
           icon={<ERPAppearanceIcon />}
           label="显示设置"
+          data-mine-link="display"
           warning={Boolean(appearanceSaveError)}
           summary={appearanceSaveError ? '保存失败，需重试' : (
             <><i className="mobile-mine-accent" aria-hidden="true" />{ERP_THEME_MODE_LABELS[themeMode]} · {accent.label}</>
           )}
           onClick={open('display')}
         />
-        <MobileMenuItem label="修改密码" icon={<KeyOutlined aria-hidden="true" />} onClick={open('password')} />
         <MobileMenuItem
           data-testid="mobile-privacy-rules-entry"
           label="隐私与使用规则"
@@ -142,11 +144,13 @@ export default function MobileMinePanel({
         />
         <MobileMenuItem
           label="关于系统"
+          data-mine-link="about"
           icon={<InfoCircleOutlined aria-hidden="true" />}
           summary={warning || identity.loading ? identity.status.label : null}
           warning={warning}
           onClick={open('about')}
         />
+        <MobileFeedbackEntry navigation={navigation} />
       </section>
       <section className="mobile-mine-card mobile-mine-actions" aria-label="登录与工作入口">
         {canEnterDesktop && (

@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { Alert, Form } from 'antd'
 import { purchaseExports } from '../components/business-list/orderWorkbookActions.mjs'
 import SupplierDraftImport from '../components/business-list/SupplierDraftImport.jsx'
-import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
+import { getBusinessDocumentTitle, ORDER_TITLES } from '../config/businessModules.mjs'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useResponsiveSwitch from '@/common/components/navigation/useResponsiveSwitch.js'
 import useTaskBusinessEditor from '../hooks/useTaskBusinessEditor.js'
@@ -15,6 +15,7 @@ import { useReferenceRecords, useReferenceHydration } from '../hooks/useReferenc
 import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
 import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
+import useCreatedDocumentNotice from '../components/business-list/useCreatedDocumentNotice.jsx'
 import { useProcessSubmissionReceipt } from '../components/workflow/ProcessSubmissionReceipt.jsx'
 import useWorkflowTaskBusinessResult from '../hooks/useWorkflowTaskBusinessResult.js'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
@@ -919,17 +920,16 @@ export default function PurchaseOrdersPage() {
           ? '采购订单已保存'
           : outletContext?.taskBusiness ? '采购订单已保存，部分附件尚未上传，请保留当前内容重试' : '采购订单已保存，未上传的附件请重新选择'
       )
-      const detailEffect = await settleSourceDocumentPostSaveEffect(() =>
-        loadOrderItems(saved)
-      )
-      if (outletContext?.taskBusiness && detailEffect.status === 'fulfilled') {
-        form.setFieldValue('items', selectOpenSourceDocumentItems(detailEffect.value || []).map(normalizePurchaseLineFormValue))
-        setEditorRevision((value) => value + 1)
-      }
-      if (detailEffect.status === 'rejected') {
-        message.warning(
-          getActionErrorMessage(detailEffect.error, '刷新采购订单明细')
+      if (outletContext?.taskBusiness) {
+        const detailEffect = await settleSourceDocumentPostSaveEffect(() =>
+          loadOrderItems(saved)
         )
+        if (detailEffect.status === 'fulfilled') {
+          form.setFieldValue('items', selectOpenSourceDocumentItems(detailEffect.value || []).map(normalizePurchaseLineFormValue))
+          setEditorRevision((value) => value + 1)
+        } else {
+          message.warning(getActionErrorMessage(detailEffect.error, '刷新采购订单明细'))
+        }
       }
       await reportBusinessResult(attachmentSaved ? '采购订单已保存' : '采购订单已保存，部分附件尚未上传', saved)
       if (isCreatingOrder) {
@@ -989,14 +989,6 @@ export default function PurchaseOrdersPage() {
       if (updated && action.returnsRecord !== false) {
         setSelectedOrder(updated)
         applySelectedRowKeys([updated.id])
-        const detailEffect = await settleSourceDocumentPostSaveEffect(() =>
-          loadOrderItems(updated)
-        )
-        if (detailEffect.status === 'rejected') {
-          message.warning(
-            getActionErrorMessage(detailEffect.error, '刷新采购订单明细')
-          )
-        }
       }
       const refreshEffect = await settleSourceDocumentPostSaveEffect(refreshPageData)
       if (refreshEffect.status === 'rejected') {
@@ -1186,6 +1178,7 @@ export default function PurchaseOrdersPage() {
       accountKey: adminProfile?.id,
       configRevision: adminProfile?.effective_session?.config_revision || '',
     })
+  const [arrivalNotice, showArrival] = useCreatedDocumentNotice(singleSelectedOrder?.id, canReadReceiptProgress)
   const {
     closeInboundDraftModal,
     createInboundDraftFromOrder,
@@ -1200,7 +1193,7 @@ export default function PurchaseOrdersPage() {
     form: inboundDraftForm,
     loadOrderItems,
     warehouseOptions,
-    navigate,
+    onRegistered: showArrival,
     selectedOrder: singleSelectedOrder,
     unitOptions,
   })
@@ -1447,11 +1440,12 @@ export default function PurchaseOrdersPage() {
     <ReferenceRecordsProvider component={BusinessPageLayout} adminProfile={adminProfile} handlers={{ suppliers: mergeSuppliers, materials: mergeMaterials }} className="erp-purchase-orders-page">
       <PageHeaderCard
         helpKey="accessories-purchase"
-        title={getBusinessDocumentTitle('purchase_order')}
+        title={ORDER_TITLES.purchase_order}
         compact
       />
 
       <SourceActionAccessNotice access={receiptSourceAccess} />
+      {arrivalNotice}
       {scopedFollowup && <span>采购跟进 · 当前销售订单</span>}
       <BusinessToolbarWorkspace contentSwitch={purchaseViewSwitch} switching={purchaseViewTransition.pending}>
         {contentView === 'list' && <PurchaseOrderOperationPanel
@@ -1581,14 +1575,6 @@ export default function PurchaseOrdersPage() {
               supplierFilter={followupSupplier}
               supplierOptions={supplierOptions}
               onSupplierChange={scopedFollowup ? (supplier) => updateScopedFilters({ supplier }) : setSupplierFilter}
-              onOpen={(row) => {
-                if (row.source_type === 'purchase_order') {
-                  setContentView('list')
-                  setSearchParams({ purchase_order_id: String(row.source_id) })
-                } else {
-                  navigate(`/erp/warehouse/inbound?receipt_id=${row.source_id}`)
-                }
-              }}
             />
           ) : (
             purchaseTable

@@ -1,5 +1,5 @@
 import { parseDateInputValue } from './dateRange.mjs'
-import { BusinessProgressSort } from '../../common/consts/statuses.generated.mjs'
+import { BusinessProgressSort, WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
 import { getWorkflowTaskOwnerRoleLabel } from './workflowTaskBoard.mjs'
 import { normalizeWorkCenterPageSize } from './workCenterPagination.mjs'
 import { getWorkflowTaskDisplayName } from './processRuntimePresentation.mjs'
@@ -88,7 +88,7 @@ function validRow(row) {
     (row.delivery_known || row.shipped_quantity === null)
   )
 }
-export function requireProgressBoard(value, display) {
+export function requireProgressBoard(value, { display, id, limit, offset = 0 } = {}) {
   const lines = display === 'lines'
   if (
     !validEnvelope(value) ||
@@ -104,8 +104,9 @@ export function requireProgressBoard(value, display) {
       (key) => integer(value.counts.delivery?.[key])
     ))) ||
     !value.rows.every((row) => lines
-      ? row.view === 'orders' && validProgressLine(row.line)
+      ? row.view === 'orders' && validProgressLine(row.line) && (!id || row.line.sales_order_id === id)
       : row.line === undefined) ||
+    (lines && id && limit && value.rows.length !== Math.max(0, Math.min(limit, value.total - offset))) ||
     new Set(value.rows.map((row) => row.id)).size !== value.rows.length
   ) {
     throw invalid()
@@ -160,12 +161,27 @@ export function requireProgressTaskPage(value) {
   return value
 }
 
+function validMaterialProgress(row) {
+  return row.kind === 'material' && row.parent_id > 0 &&
+    ['ISSUED', 'PENDING'].includes(row.status) && typeof row.material_replaced === 'boolean' &&
+    [row.quantity, row.original_quantity, row.issued_quantity].every((value) =>
+      numeric20Scale6AggregateUnits(value) !== null)
+}
+
 export function requireProgressDetail(value) {
   if (!validEnvelope(value) || !validRow(value.row) || !value.sections || !value.has_more || !integer(value.task_total)) throw invalid()
   for (const [key, rows] of Object.entries(value.sections)) {
     if (!['lines', 'production', 'materials', 'batches', 'tasks'].includes(key) || !Array.isArray(rows) ||
         rows.length > 100 || !rows.every(validProgressRecord)) throw invalid()
   }
+  const lineKind = value.row.view === 'orders' ? 'sales_line' : 'production_line'
+  if (!value.sections.lines?.every((record) => record.kind === lineKind)) throw invalid()
+  if (value.access.production) {
+    const { materials } = value.sections
+    if (!Array.isArray(materials) || !materials.every(validMaterialProgress) ||
+        new Set(materials.map((row) => row.id)).size !== materials.length ||
+        value.row.material_pending > value.row.material_total) throw invalid()
+  } else if (value.sections.materials !== undefined) throw invalid()
   if (value.access.tasks) requireProgressTaskPage({ rows: value.sections.tasks, total: value.task_total })
   return value
 }
@@ -381,8 +397,8 @@ const statusLabels = {
   WAITING_QUALITY: '待检',
   ACCEPTED: '已验收',
   REJECTED: '不合格',
-  PENDING: '尚未领齐',
-  ISSUED: '按计划领齐',
+  PENDING: '未领齐',
+  ISSUED: '已领齐',
   ready: '待处理',
   blocked: '阻塞',
   done: '已完成',
@@ -390,6 +406,22 @@ const statusLabels = {
   withdrawn: '已撤回',
 }
 export const progressStatusLabel = (status) => statusLabels[status] || '待核对'
+const taskImpacts = {
+  handoff_shipment_quality: '出货放行',
+  handoff_purchase_price: '应付结算',
+}
+
+export function progressTaskStatus(task) {
+  const blocked = task.status === WorkflowTaskStatus.BLOCKED
+  const pending = blocked || task.status === WorkflowTaskStatus.READY
+  const impact = pending && taskImpacts[task.task_group]
+  return {
+    pending,
+    label: impact ? (blocked ? `${impact} · 受阻` : impact) : progressStatusLabel(task.status),
+    color: blocked ? 'red' : impact ? 'orange' : undefined,
+  }
+}
+
 export function progressQuantity(value) {
   const units = numeric20Scale6AggregateUnits(String(value ?? ''))
   return units === null ? '—' : numeric20Scale6TextFromUnits(units)
@@ -640,7 +672,7 @@ export function progressMetricDetails(row, key, access = {}) {
       value: row.material_total > 0
         ? `${Math.max(0, row.material_total - row.material_pending)} / ${row.material_total} 项已领齐`
         : '暂无可核对的领料项',
-      note: '按已登记领料与计划用量核对；尚未领齐不代表库存缺料。',
+      note: '逐项对照生效计划与已过账的生产领料、委外发料。换料后显示替代物料，调量后保留原计划。未领齐不代表库存缺料，采购到货请查采购记录。',
     }
   }
   if (key === 'shipment' || (key === 'production' && row.view === 'production')) {

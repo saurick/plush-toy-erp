@@ -629,6 +629,13 @@ func (r *productionOrderRepo) closeProductionOrder(ctx context.Context, in *biz.
 	return aggregate, nil
 }
 
+func productionOrderHasPostedFacts(ctx context.Context, client *ent.Client, orderID int) (bool, error) {
+	return client.ProductionFact.Query().Where(
+		productionfact.SourceType(biz.ProductionOrderSourceType), productionfact.SourceID(orderID),
+		productionfact.Status(biz.OperationalFactStatusPosted),
+	).Exist(ctx)
+}
+
 func productionOrderHasActiveWIP(ctx context.Context, client *ent.Client, orderID int) (bool, error) {
 	rows, err := client.ProductionWIPBatch.Query().
 		Where(productionwipbatch.ProductionOrderID(orderID)).
@@ -801,11 +808,7 @@ func (r *productionOrderRepo) cancelProductionOrder(ctx context.Context, in *biz
 	if current.Status != biz.ProductionOrderStatusDraft && current.Status != biz.ProductionOrderStatusReleased {
 		return nil, biz.ErrProductionOrderInvalidState
 	}
-	hasPosted, err := tx.client.ProductionFact.Query().Where(
-		productionfact.SourceType(biz.ProductionOrderSourceType),
-		productionfact.SourceID(in.ID),
-		productionfact.Status(biz.OperationalFactStatusPosted),
-	).Exist(ctx)
+	hasPosted, err := productionOrderHasPostedFacts(ctx, tx.client, in.ID)
 	if err != nil {
 		return nil, err
 	}

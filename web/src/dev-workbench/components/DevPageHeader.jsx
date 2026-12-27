@@ -1,12 +1,12 @@
 import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, Dropdown, Space } from 'antd'
-import { DownOutlined, ExportOutlined, FileSearchOutlined, GitlabOutlined, ReloadOutlined } from '@ant-design/icons'
+import { DownOutlined, ExportOutlined, GitlabOutlined, ReloadOutlined } from '@ant-design/icons'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { GITLAB_DELIVERY_BASE_URL, GITLAB_DELIVERY_PROJECT } from '../../../../scripts/lib/gitlab-project.mjs'
 import { DevPageHeaderNavigation, useDevWorkspaceNavigation } from './DevPageNav.jsx'
 import DevWorkspaceSearch from './DevWorkspaceSearch.jsx'
-import { DevReadingReturn, DevRouteAction } from './DevReadingNavigation.jsx'
+import { DevReadingReturn } from './DevReadingNavigation.jsx'
 import { DEV_DEVELOPMENT_RESOURCES_ROUTE, DEV_TESTING_ROUTE, DEV_WORKBENCH_AREA_KEYS } from '../config/devRoutes.mjs'
 import { useDevTestingMobileNavigation } from './DevTestingMobileNavigation.jsx'
 
@@ -101,7 +101,6 @@ export default function DevPageHeader({
   ...props
 }) {
   const workspace = useDevWorkspaceNavigation()
-  const action = workspace?.currentTool?.tool.views.find((view) => view.headerAction)
   if (workspace?.reading) return null
   const showSearch = Boolean(workspace && title)
   const areaKey = workspace?.currentTool?.tool.areaKey
@@ -109,6 +108,7 @@ export default function DevPageHeader({
   const qualityTool = Boolean(title && areaKey === DEV_WORKBENCH_AREA_KEYS.quality)
   // 报告页和资源目录已有各自的窄屏导航。
   const toolMenu = title && (
+    workspace?.currentTool?.view.review ||
     businessTool ||
     (areaKey === DEV_WORKBENCH_AREA_KEYS.delivery && workspace.routedPathname !== DEV_TESTING_ROUTE) ||
     (areaKey === DEV_WORKBENCH_AREA_KEYS.developmentResources && workspace.routedPathname !== DEV_DEVELOPMENT_RESOURCES_ROUTE)
@@ -133,14 +133,6 @@ export default function DevPageHeader({
       >
         {navigation}
       </DevPageHeaderNavigation>
-      {showSearch && action && workspace.currentTool.primaryView !== action ? (
-        <DevRouteAction
-          to={action.route + action.search}
-          state={{ reportReturn: workspace.location.pathname + workspace.location.search }}
-        >
-          <FileSearchOutlined aria-hidden="true" /> {action.headerAction}
-        </DevRouteAction>
-      ) : null}
       {children}
       {workspace && showSharedReadingReturn ? <DevReadingReturn sharedHeader /> : null}
       {showSearch ? (

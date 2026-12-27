@@ -1,5 +1,32 @@
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
+// 只用于同一对象、权限和可用宽度下的同级入口。合法路由和下级工具不要求相同。
+export async function checkSiblingTabs(strip, assert, labels) {
+  const snapshot = () => strip.evaluate((list) => {
+    const bounds = list.getBoundingClientRect()
+    return Array.from(list.querySelectorAll(':scope > [role="tab"]'), (tab) => {
+      const box = tab.getBoundingClientRect()
+      return {
+        label: tab.getAttribute('aria-label') || tab.innerText.trim(),
+        visible: tab.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+          box.width > 0 && box.height > 0 && box.left >= bounds.left - 1 && box.right <= bounds.right + 1 &&
+          tab.scrollWidth <= tab.clientWidth + 1,
+        selected: tab.getAttribute('aria-selected') === 'true',
+        linked: document.getElementById(tab.getAttribute('aria-controls'))?.getAttribute('aria-labelledby') === tab.id,
+        box: [box.x, box.y, box.width, box.height],
+      }
+    })
+  })
+  const initial = await snapshot()
+  return async (selected) => {
+    const tabs = await snapshot()
+    assert.deepEqual(tabs.map((tab) => tab.label), labels)
+    assert.deepEqual(tabs.filter((tab) => tab.selected && tab.linked).map((tab) => tab.label), [selected])
+    assert(tabs.every((tab, i) => tab.visible && tab.box.every((n, j) => Math.abs(n - initial[i].box[j]) <= 1)),
+      JSON.stringify({ initial, tabs }))
+  }
+}
+
 export async function verifyMobileNavigationMotion(
   page,
   assert,
@@ -78,6 +105,7 @@ export async function verifyMobileNavigationMotion(
     const after = surface.getBoundingClientRect()
     return {
       start,
+      before: [before.x, before.y, before.width, before.height],
       target: target.offsetLeft,
       frames,
       settled: settledFrames >= 2,
@@ -103,11 +131,10 @@ export async function verifyMobileNavigationMotion(
     `切换期间保留同一个页签条: ${JSON.stringify(result)}`
   )
   for (let dimension = 0; dimension < 4; dimension += 1) {
+    // 同步重排可能在第一次动画帧之前完成，点击前的布局也要纳入采样。
+    const positions = [result.before[dimension], ...result.frames.map((frame) => frame.box[dimension])]
     assert(
-      result.frames.every(
-        (frame) =>
-          Math.abs(frame.box[dimension] - result.frames[0].box[dimension]) < 1
-      ),
+      Math.max(...positions) - Math.min(...positions) < 1,
       `页签条位置和尺寸不能随切换抖动: ${JSON.stringify(result)}`
     )
   }

@@ -25,8 +25,8 @@ const domainTone = {
   'sales-purchase': 'source',
   'production-outsourcing': 'source',
   'inventory-quality': 'inventory',
-  'shipment-finance': 'finance',
-  'process-runtime': 'quality',
+  'shipping-finance': 'finance',
+  'workflow-runtime': 'quality',
   'account-access-config': 'quality',
 }
 const layerStyle = {
@@ -118,10 +118,13 @@ function entityDiagram(chain, evidence, table) {
   const nodes = [...selections].map(([name, selection]) => {
     const definition = table(name)
     const visibleFields = pickFields(definition, selection)
+    if (!Object.hasOwn(domainTone, definition.domain)) throw new Error(`实体关系图缺少字典分组 ${definition.domain}`)
     return {
       key: name,
       label: definition.title,
-      tone: domainTone[definition.domain] ?? 'source',
+      domain: definition.domain,
+      domainTitle: definition.domainTitle,
+      tone: domainTone[definition.domain],
       detail: definition.purpose,
       document: definition.document,
       anchor: definition.anchor,
@@ -140,19 +143,16 @@ function entityDiagram(chain, evidence, table) {
       from: parent,
       to: key,
       label: `${nullable ? '0..1' : '1'} : ${unique ? '0..1' : '0..N'}`,
-      tone: 'schema',
       detail: `${key}.${column} → ${parent}.id。Ent 字典登记，${nullable ? '可空' : '必填'}。`,
       sources,
     })))
   const logical = evidence.logical.map(({ from, to, label, note, refs }, index) => ({
-    key: `source-${index}`, from, to, label, detail: note, sources: refs, tone: 'finance', dashed: true,
+    key: `source-${index}`, from, to, label, detail: note, sources: refs, dashed: true,
   }))
   return withIntegrationLayouts({
     key: 'entities',
     title: `${chain.label} · ERD 实体关系`,
     subject: chain.label,
-    description: `${nodes.length} 个实体 · ${foreignKeys.length} 条 Ent 关联${logical.length ? ` · ${logical.length} 条逻辑关系` : ''}`,
-    legend: 'PK 主键　FK Ent 字典关联　? 可空　实线 Schema 关联　虚线 逻辑来源或领域派生',
     sourceInfo: {
       description: '字段、类型、可空性和 Ent 关联读取生成字典。展开图中实体可以查完整字段与约束。',
       references: [...new Set(nodes.map(({ document }) => document))],
@@ -197,7 +197,8 @@ function catalogLineage(chain, evidence, table) {
       transitions: step.stateTransitionRefs.map(({ from, to }) => `${from} → ${to}`),
       outcomes: step.resultStateRefs.map(({ stateKey }) => stateKey),
       sources: proof.refs,
-      tone: ['creates_task', 'starts_process'].includes(edge.kind) ? 'quality' : 'inventory',
+      kind: edge.kind,
+      connectionKind: edge.kind === 'reverses' ? 'correction' : undefined,
       dashed: !dataRelationships.has(edge.kind),
     }
   })
@@ -212,13 +213,23 @@ function catalogLineage(chain, evidence, table) {
   }
 }
 
-function lineageDiagram(chain, { stages, nodes, relations, sourceInfo }) {
+// 采购专图将办理动作和过账结果分开画，办理条件、动作标识沿用正式链路。
+function purchaseLineage(chain) {
+  const nodes = PURCHASE_LINEAGE.nodes.map((node) => {
+    if (!node.step) return node
+    const step = chain.steps.find(({ key }) => key === node.step)
+    if (!step) throw new Error(`采购血缘缺少对应办理步骤 ${node.step}`)
+    return { ...node, detail: node.detail + step.condition }
+  })
+  return { ...PURCHASE_LINEAGE, nodes }
+}
+
+function lineageDiagram(chain, { stages, nodes, relations, sourceInfo, nodeNames }) {
   return withLineageLayouts({
     key: 'lineage',
+    nodeNames,
     title: `${chain.label} · 数据血缘`,
     subject: chain.label,
-    description: `${nodes.length} 个节点 · ${relations.length} 条关系`,
-    legend: '实线：数据形成、写入或读回　虚线：引用、流程依赖或门禁　点节点或连线查看依据',
     sourceInfo,
     nodes,
     relations,
@@ -233,6 +244,6 @@ export function buildIntegrationChainDiagram(chainKey, graph, documents) {
   }
   const chain = chains.get(chainKey)
   if (graph === 'entities') return entityDiagram(chain, chainEvidence[chainKey], table)
-  const lineage = chainKey === PURCHASE_INTEGRATION_CHAIN ? PURCHASE_LINEAGE : catalogLineage(chain, chainEvidence[chainKey], table)
+  const lineage = chainKey === PURCHASE_INTEGRATION_CHAIN ? purchaseLineage(chain) : catalogLineage(chain, chainEvidence[chainKey], table)
   return lineageDiagram(chain, lineage)
 }

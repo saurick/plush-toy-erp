@@ -179,3 +179,19 @@ test("customer env sample validation is source-bound and completes without a her
   assert.equal(result.status, 0, result.stderr || result.error?.message);
   assert.match(result.stdout, /verify-env.*ok/u);
 });
+
+test("a runtime env request never changes into sample mode", () => {
+  for (const script of ["deployments/yoyoosun/scripts/verify-env.sh", "scripts/deploy/production-preflight.sh"]) {
+    for (const args of [
+      ["--env-file", "/missing", "--example"],
+      ["--example", "--env-file", "/missing"],
+      ["--example", "--example"],
+    ]) {
+      const result = spawnSync("bash", [path.join(repoRoot, script), ...args], {
+        cwd: tmpdir(), encoding: "utf8", timeout: 5000,
+      });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /重复指定/u);
+    }
+  }
+});

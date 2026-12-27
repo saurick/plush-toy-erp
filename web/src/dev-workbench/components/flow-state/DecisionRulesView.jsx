@@ -12,7 +12,7 @@ import { WorkbenchEmpty, WorkbenchNotice, WorkbenchReading, WorkbenchSection, Wo
 import DecisionRequirements from './DecisionRequirements.jsx'
 import '../../styles/dev-modeling.css'
 
-function DecisionTable({ entry }) {
+export function DecisionTable({ entry }) {
   const { inputs, output, rows, check } = entry
   const columns = [...inputs.map((item) => item.label), output, '依据与后续']
   return (

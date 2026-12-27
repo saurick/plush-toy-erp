@@ -1,62 +1,17 @@
-.erp-node-shelf {
+.erp-node-contract {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
-  gap: 12px;
-  margin-block-end: 12px;
-}
-.erp-node-card {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--erp-border);
-  border-radius: 8px;
-  background: var(--erp-surface-bg);
-  overflow-wrap: anywhere;
-}
-.erp-node-card:hover, .erp-node-card:focus-within { border-color: var(--erp-primary); }
-.erp-node-card > button {
-  flex: 1;
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
   gap: 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  font: inherit;
-  padding: 12px 14px 8px;
-  text-align: left;
-  color: var(--erp-text);
-  cursor: pointer;
+  grid-template-columns: minmax(0, 1fr);
+  border-block-start: 1px solid var(--erp-border);
+  padding-block-start: 12px;
+  line-height: var(--erp-line-body);
 }
-.erp-node-card > button > strong { font-size: var(--erp-font-body); }
-.erp-node-card > button:hover strong { color: var(--erp-primary-strong); }
-.erp-node-card__type, .erp-node-card footer {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
-}
-.erp-node-card__type > .anticon {
-  padding: 6px;
-  border-radius: 6px;
-  font-size: 16px;
-  background: color-mix(in srgb, var(--chain-domain) 15%, var(--erp-surface-bg));
-  color: color-mix(in srgb, var(--chain-domain) 70%, var(--erp-text));
-}
-.erp-node-card__ports {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  background: color-mix(in srgb, var(--chain-domain) 7%, var(--erp-surface-bg));
-  border-radius: 6px;
-  padding: 8px 10px;
-  font-size: var(--erp-font-small);
-}
-.erp-node-card__ports > .anticon { color: var(--erp-primary-strong); }
-.erp-node-card footer { justify-content: space-between; margin-inline: 14px; padding-block: 6px; border-top: 1px solid var(--erp-border); }
-.erp-node-card__ports > span:last-child { text-align: end; }
-.erp-node-card__type > span:last-child:not(.anticon) { margin-inline-start: auto; }
+.erp-node-contract > h3 { margin: 0; font-size: var(--erp-font-body); }
+.erp-node-contract p { margin: 4px 0; }
+.erp-node-contract__tuple > div { flex-basis: 100%; }
+.erp-node-contract__tuple dt { font-weight: 600; }
+.erp-node-contract__decision { overflow-x: auto; }
+
 .erp-node-profile, .erp-node-diagrams {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -1,30 +1,149 @@
 import assert from 'node:assert/strict'
-
 import test from 'node:test'
-import { readContractSource as readFileSync } from '../../../scripts/test/publicContractSource.mjs'
+import { checkAdminAccess } from '../../../scripts/test/rpcPageContract.mjs'
+import { registerJSXTestLoader } from '../../../scripts/test/reactRuntime.mjs'
+import { mockRpc } from '../../../scripts/test/rpcApiTestHarness.mjs'
+import { productionWipFixture } from '../../../scripts/test/productionWipFixture.mjs'
 
-const readSource = readFileSync(new URL('../../common/api/productionWipReadApi.mjs', import.meta.url), 'utf8')
-const adapter = readFileSync(new URL('../utils/productionReadback.mjs', import.meta.url), 'utf8')
-const source = readFileSync(
-  new URL('./productionWipApi.mjs', import.meta.url),
-  'utf8'
-)
+registerJSXTestLoader()
+const api = await import('./productionWipApi.mjs')
+const readApi = await import('../../common/api/productionWipReadApi.mjs')
+const url = '/rpc/production_wip'
 
-test('production WIP API uses one canonical domain and the two approved methods', () => {
-  assert.match(source, /url:\s*'production_wip'/u)
-  assert.match(readSource, /url:\s*'production_wip'/u)
-  assert.match(readSource, /'get_production_wip'/u)
-  assert.match(source, /'execute_production_wip_action'/u)
-  assert.doesNotMatch(readSource, /execute_production_wip_action|prepare_production_outsourcing_order/u)
-  assert.doesNotMatch(source, /create_production_wip|update_production_wip/u)
-  assert.doesNotMatch(source, /initialize_production_wip/u)
+test('共用工序读取接口只读，委外备单与工序操作只由 ERP 提供', () => {
+  assert.deepEqual(Object.keys(readApi), ['getProductionWipData'])
+  assert.deepEqual(Object.keys(api).sort(), [
+    'executeProductionWipAction',
+    'getProductionWip',
+    'prepareProductionOutsourcingOrder',
+  ])
 })
 
-test('production WIP API validates every response against the selected production order', () => {
-  assert.match(source, /validateProductionWipAggregate/u)
-  assert.match(adapter, /positiveSafeInteger\(productionOrderID\)/u)
-  assert.match(adapter, /getProductionWipData\(productionOrderID, options\)/u)
-  assert.match(adapter, /validateProductionWipAggregate\(data, \{ productionOrderID \}\)/u)
-  assert.match(source, /productionOrderID:\s*params\.production_order_id/u)
-  assert.match(source, /buildProductionWipActionParams\(action, values\)/u)
+test('工序查询拒绝无效订单，传递取消信号且不接受其他订单数据', async (t) => {
+  const setResponse = mockRpc(t)
+  const calls = []
+  const { signal } = new AbortController()
+  setResponse((method, params, request) => {
+    calls.push({
+      method,
+      params,
+      url: request.url,
+      cancellable: request.init.signal === signal,
+    })
+    return { data: productionWipFixture() }
+  })
+  await checkAdminAccess(() => api.getProductionWip(7), calls)
+  await assert.rejects(api.getProductionWip(0), /有效的生产订单/u)
+  assert.equal(calls.length, 0)
+  assert.equal(
+    (await api.getProductionWip(7, { signal })).productionOrder.id,
+    7
+  )
+  await assert.rejects(api.getProductionWip(8, { signal }), {
+    isInvalidResponse: true,
+  })
+  assert.deepEqual(
+    calls,
+    [7, 8].map((production_order_id) => ({
+      method: 'get_production_wip',
+      params: { production_order_id },
+      url,
+      cancellable: true,
+    }))
+  )
+})
+
+test('拆批只发送规范数量和版本化意图，回执必须属于选中订单', async (t) => {
+  const setResponse = mockRpc(t)
+  const calls = []
+  setResponse((method, params, request) => {
+    calls.push({ method, params, url: request.url })
+    return { data: productionWipFixture() }
+  })
+  const split = (production_order_id) =>
+    api.executeProductionWipAction('SPLIT_BATCH', {
+      production_order_id,
+      production_wip_batch_id: 31,
+      expected_version: 3,
+      splits: [{ quantity: '20.00' }, { quantity: '100.000' }],
+      idempotency_key: `split-${production_order_id}`,
+      ignored_ui_field: 'omit',
+    })
+  assert.equal((await split(7)).productionOrder.id, 7)
+  await assert.rejects(split(8), { isInvalidResponse: true })
+  assert.deepEqual(
+    calls,
+    [7, 8].map((production_order_id) => ({
+      method: 'execute_production_wip_action',
+      url,
+      params: {
+        action: 'SPLIT_BATCH',
+        production_order_id,
+        production_wip_batch_id: 31,
+        expected_version: 3,
+        splits: [{ quantity: '20' }, { quantity: '100' }],
+        idempotency_key: `split-${production_order_id}`,
+      },
+    }))
+  )
+})
+
+test('共用工序查询只读取指定订单并转发取消信号', async (t) => {
+  const setResponse = mockRpc(t)
+  const calls = []
+  const { signal } = new AbortController()
+  const data = productionWipFixture()
+  setResponse((method, params, request) => {
+    calls.push({
+      method,
+      params,
+      url: request.url,
+      cancellable: request.init.signal === signal,
+    })
+    return { data }
+  })
+  assert.deepEqual(await readApi.getProductionWipData(7, { signal }), data)
+  assert.deepEqual(calls, [
+    {
+      method: 'get_production_wip',
+      params: { production_order_id: 7 },
+      url,
+      cancellable: true,
+    },
+  ])
+})
+
+test('委外备单需返回有效的草稿编号和单号', async (t) => {
+  const setResponse = mockRpc(t)
+  const calls = []
+  const draft = { outsourcing_order_id: 31, outsourcing_order_no: 'OS-31' }
+  const params = { production_order_id: 7, production_wip_batch_id: 13 }
+  let data = draft
+  setResponse((method, params, request) => {
+    calls.push({ method, params, url: request.url })
+    return { data }
+  })
+  await checkAdminAccess(
+    () => api.prepareProductionOutsourcingOrder(params),
+    calls
+  )
+  assert.deepEqual(await api.prepareProductionOutsourcingOrder(params), draft)
+  for (const invalid of [
+    { outsourcing_order_id: 0 },
+    { outsourcing_order_no: ' ' },
+  ]) {
+    data = { ...draft, ...invalid }
+    await assert.rejects(
+      api.prepareProductionOutsourcingOrder(params),
+      /委外草稿信息不完整/u
+    )
+  }
+  assert.deepEqual(
+    calls,
+    Array(3).fill({
+      method: 'prepare_production_outsourcing_order',
+      params,
+      url,
+    })
+  )
 })

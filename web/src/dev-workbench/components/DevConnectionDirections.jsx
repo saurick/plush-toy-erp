@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import { ExampleLabel } from './LegendPurpose.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { StaticConnectionPath } from '@/common/components/diagram/DiagramConnections.jsx'
 
@@ -93,7 +94,11 @@ export default function DevConnectionDirections() {
   }
   return (
     <section className="erp-direction" aria-label="箭头怎么读">
-      <header><strong>箭头怎么读</strong><span>点选图示核对方向与含义</span></header>
+      <header>
+        <ExampleLabel />
+        <strong>箭头怎么读</strong>
+        <span>点选图示核对方向与含义</span>
+      </header>
       <div className="erp-direction__row">
         {directions.map((item) => (
           <button

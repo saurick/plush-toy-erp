@@ -364,7 +364,7 @@ export function buildWorkflowTaskAlert(task = {}, options = {}) {
       alert_level: 'critical',
       alert_label: isEscalatedToBossWorkflowTask(task)
         ? '已升级老板'
-        : '已升级 PMC',
+        : '已升级至计划人员（PMC）',
     }
   }
 

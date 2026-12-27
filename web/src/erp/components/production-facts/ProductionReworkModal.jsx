@@ -96,9 +96,7 @@ export default function ProductionReworkModal({
           {
             key: 'completion',
             label: editing ? '返工草稿' : '原完工记录',
-            children: editing
-              ? source?.source_no || `来源记录 #${source?.source_id || '-'}`
-              : source?.fact_no || '-',
+            children: source?.fact_no || '未记录编号',
           },
           {
             key: 'status',

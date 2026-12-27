@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { filterVisualizationEntries, readBpmnSymbols, readVisualizationChoices, readVisualizationEntries, readVisualizationGuideIntro, readVisualizationGuideSection, readVisualizationWireTypes } from './devVisualization.mjs'
+import { registerJSXTestLoader } from '../../../scripts/test/reactRuntime.mjs'
+import { legendTopics, filterVisualizationEntries, readBpmnSymbols, readVisualizationChoices, readVisualizationEntries, readVisualizationGuideIntro, readVisualizationGuideSection, readVisualizationWireTypes } from './devVisualization.mjs'
+import { diagramNotations } from '../../common/components/diagram/diagramNotation.mjs'
+import { connectionLegendSections, REGISTERED_LEGEND_NOTATIONS } from '../../common/components/diagram/diagramConnections.mjs'
+import { architectureKeys, associationKeys, decisionKeys, materialReview, messageKeys, stateKeys, transitionExample } from './devLegendExamples.mjs'
 import { DEV_PAGE_TITLE_BY_ROUTE } from './devRoutes.mjs'
 
 const source = readFileSync(new URL('../../../../docs/design/可视化表达规范.md', import.meta.url), 'utf8')
@@ -13,6 +17,7 @@ test('BPMN 符号来自独立的规范表，缺失、重复或未知符号不展
     ['pool', '泳池'], ['lane', '泳道'],
     ['user', '用户任务'], ['service', '服务任务'], ['manual', '手工任务'], ['subprocess', '折叠子流程'],
     ['timer', '定时事件'], ['messageevent', '消息事件'], ['boundary', '边界事件'], ['inclusive', '包容网关'],
+    ['object', '数据对象'], ['store', '数据存储'], ['dataassociation', '数据关联'], ['association', '有向关联'], ['conditional', '条件顺序流'], ['annotation', '文本注释'],
   ])
   for (const key of ['bpmn-start', 'bpmn-unknown', 'visual-wire-main']) {
     const broken = source.replace('bpmn-message', key)
@@ -70,9 +75,9 @@ test('visualization guide tabs render their own chapters from the original speci
 test('formal catalog uses the documented question order, reading tasks, routes and rule sources', () => {
   const entries = readVisualizationEntries(source)
   assert.deepEqual(entries.map(({ question }) => question), [
-    '整个 ERP 有哪些能力', '一个订单如何履约', '节点如何连接', '采购从到货到入库如何交接', '系统各层负责什么', 'ERP 的接口和数据如何贯通', '采购入库有哪些办理入口', '数据表如何关联', '数据从哪里产生', '请求如何经过前后端',
-    '对象状态如何变化', '岗位负责哪些任务', '审批如何流转', '异常怎么返回主链', '已过账错误怎么处理', '修改节点影响哪里',
-    '测试覆盖哪些业务', '测试执行到哪一步', '本机哪些检查需要核对', '发布前能否继续', '发布结果如何分布', '故障后怎样核对恢复', '内外网和存储有哪些依赖', '如何部署', '数据库升级失败后如何处理', '代码和文档如何分类', '新旧客户有什么差异',
+    'ERP 能力范围', '订单履约全程', '节点连接关系', '采购到货与入库交接', '系统分层职责与扩展边界', 'ERP 接口与数据流向', '采购入库办理入口', '数据表关联关系', '业务数据来源', '前后端请求路径',
+    '对象状态转换', '岗位任务与责任', '审批流转路径', '异常分支与主链回接', '已过账记录纠正', '节点变更影响范围',
+    '业务测试覆盖范围', '测试执行进度', '本机验证范围', '发布准入条件', '发布结果分布', '故障恢复核验', '网络与存储依赖', '部署结构', '数据库升级失败与恢复', '代码与文档分类', '客户配置差异',
   ])
   assert.deepEqual(Object.fromEntries(Object.entries(Object.groupBy(entries, ({ task }) => task))
     .map(([task, rows]) => [task, rows.length])), {
@@ -106,12 +111,16 @@ test('formal catalog uses the documented question order, reading tasks, routes a
     ['ERP 六层职责图', '分层', '../architecture/README.md#six-layers'],
     ['采购入库节点图', '节点', '../architecture/业务节点驱动规范.md#node-input-execution-output'],
   ])
+  const recovery = entries.find(({ question }) => question === '故障恢复核验')
+  assert.equal(recovery.links[0].to, '/__dev/drill-recovery')
+  assert.deepEqual(recovery.workbench, { tool: '安全与恢复', view: '安全核验' })
+  assert.equal(recovery.label, '成套备份与隔离恢复核验闭环')
   const topology = entries.find(({ label }) => label === '部署拓扑图')
   assert.equal(topology.links[0].to, '/__dev/version-center?view=topology')
   assert.deepEqual(topology.workbench, { tool: '版本与发布', view: '部署拓扑' })
   const neighbors = entries.find(({ label }) => label === '节点上下游关系图')
   assert.equal(neighbors.links[0].to, '/__dev/flow-explorer?library=all&node=step%3Amaterial_request%3Acreates_source%3Agenerated_purchase_order')
-  assert.deepEqual(neighbors.workbench, { tool: '建模工作台', view: '标准节点库' })
+  assert.deepEqual(neighbors.workbench, { tool: '建模工作台', view: '建模目录' })
   const purchaseChain = entries.find(({ label }) => label === '采购链路图')
   assert.equal(purchaseChain.links[0].to, '/__dev/flow-explorer?chain=purchase_to_inventory')
   assert.equal(purchaseChain.links[1].to, '/__dev/visualization?view=semantics')
@@ -121,10 +130,10 @@ test('formal catalog uses the documented question order, reading tasks, routes a
   assert.equal(system.links[0].to, '/__dev/integration?view=architecture&architectureTab=system')
   const impact = entries.find(({ label }) => label === '依赖传播图')
   assert.equal(impact.links[0].to, '/__dev/customer-config?view=import')
-  assert.deepEqual(impact.workbench, { tool: '客户配置', view: '校验与影响' })
+  assert.deepEqual(impact.workbench, { tool: '客户配置', view: '整包校验' })
   const categories = entries.find(({ label }) => label === '树状图、脑图')
   assert.deepEqual(categories.workbench, { tool: '文档与规范', view: '项目文档' })
-  assert.deepEqual(readVisualizationEntries(source.replace('数据从哪里产生', '数据表如何关联')), [])
+  assert.deepEqual(readVisualizationEntries(source.replace('业务数据来源', '数据表关联关系')), [])
   assert.deepEqual(readVisualizationEntries(source.replace('[办理进度](#visual-form-progress)', '[办理进度](#missing)')), [])
   assert.deepEqual(readVisualizationEntries(source.replace('[节点](#visual-presentation-card)', '[节点](#missing)')), [])
   assert.deepEqual(readVisualizationEntries(source.replace('[结构关系](#visual-form-relations) | [分层]', '[流程规则](#visual-form-flow) | [分层]')), [])
@@ -133,7 +142,7 @@ test('formal catalog uses the documented question order, reading tasks, routes a
 test('formal catalog combines the reading task with normalized search across questions, forms and links', () => {
   const entries = readVisualizationEntries(source)
   const select = (task, query) => filterVisualizationEntries(entries, task, query).map(({ label }) => label)
-  assert.deepEqual(select('', '订单如何履约'), ['订单履约总图'])
+  assert.deepEqual(select('', '订单履约全程'), ['订单履约总图'])
   assert.deepEqual(select('', '业务覆盖矩阵'), ['业务覆盖矩阵'])
   assert.deepEqual(select('', '数据库说明 ＥＲＤ'), ['ERD 实体关系图'])
   assert.deepEqual(select('责任与治理', '配置关系'), ['关系差异图、精确对照表'])
@@ -157,4 +166,68 @@ test('formal catalog drawer reads its guides from the specification', () => {
   assert.match(readVisualizationGuideIntro(source, 'visual-semantics'), /^分层图写明职责阅读方向/u)
   assert.match(readVisualizationGuideIntro(source, 'visual-interaction'), /^点按或聚焦图形/u)
   assert.match(readVisualizationGuideIntro(source, 'visual-validation'), /核对证据/u)
+})
+
+test('每个图例主题明确标注项目约定的范围，示例统一使用业务示例标签', async () => {
+  registerJSXTestLoader()
+  const { createElement: h } = await import('react')
+  const { renderToStaticMarkup: render } = await import('react-dom/server')
+  const { ExampleHeading, LegendGuideHeading, ProjectConvention } = await import('../components/LegendPurpose.jsx')
+  for (const topic of legendTopics) {
+    assert.ok(topic.convention, topic.value)
+    const heading = topic.value === 'bpmn' ? h(ProjectConvention, null, topic.convention)
+      : h(LegendGuideHeading, { topic, notation: topic.value })
+    const html = render(heading)
+    assert.ok(html.includes(`项目约定 · ${topic.convention}`))
+    assert.doesNotMatch(html, /业务示例/u)
+  }
+  assert.throws(() => render(h(ProjectConvention)), /缺少项目约定/u)
+  const example = render(h(ExampleHeading, null, '工程用料审批'))
+  assert.match(example, /业务示例.*工程用料审批/u)
+  assert.doesNotMatch(example, /标准图例|项目约定/u)
+})
+
+test('图例与交互覆盖每一种已登记的连线记法', async () => {
+  registerJSXTestLoader()
+  const { examplesFor } = await import('../components/DevLegendExamples.jsx')
+  const wires = readVisualizationWireTypes(source)
+  const examples = legendTopics.flatMap(({ value }) => examplesFor(value, wires))
+  const covered = new Set(examples.map(({ notation }) => notation))
+  assert.deepEqual(REGISTERED_LEGEND_NOTATIONS.filter((notation) => !covered.has(notation)), [])
+})
+
+test('横排图例保留旧入口，覆盖所有可登记连线的图种', () => {
+  assert.deepEqual(legendTopics.map(({ value }) => value),
+    ['bpmn', 'lineage', 'state', 'drd', 'sequence', 'entities', 'system', 'symbols'])
+  const documented = new Set([...source.matchAll(/view=semantics&legend=([a-z]+)/gu)].map((match) => match[1]))
+  for (const { value } of legendTopics.slice(1)) assert(documented.has(value), value)
+  const kinds = new Set(legendTopics.map(({ value }) => value))
+  for (const item of [...architectureKeys, ...associationKeys, ...decisionKeys()]) {
+    assert(item.from && item.to && item.action && item.hint, item.key)
+    kinds.add(item.notation)
+  }
+  for (const key of Object.keys(diagramNotations)) {
+    if (['decision', 'bars', 'distribution'].includes(key)) continue
+    assert(kinds.has(key), key)
+    assert(connectionLegendSections(['main'], key)[0].label)
+  }
+  assert.deepEqual(messageKeys.map(({ from, to, kind }) => [from, to, kind]), [
+    ['仓库页面', '共享 API / RPC', 'main'], ['共享 API / RPC', '仓库页面', 'reference'],
+  ])
+})
+
+test('状态图例的五种线与正式图源对应，审批示例不增加重开或冲正', () => {
+  assert.deepEqual(stateKeys.map(({ kind }) => kind), ['main', 'condition', 'exception', 'return', 'correction'])
+  assert.deepEqual(materialReview.nodes.map(({ key }) => key), ['SUBMITTED', 'BOSS_APPROVED', 'APPROVED', 'REJECTED'])
+  assert.deepEqual(materialReview.edges.map(({ key, kind }) => [key, kind]), [
+    ['SUBMITTED->BOSS_APPROVED', 'main'], ['SUBMITTED->REJECTED', 'exception'],
+    ['BOSS_APPROVED->APPROVED', 'main'], ['BOSS_APPROVED->REJECTED', 'exception'],
+  ])
+  for (const kind of ['condition', 'correction', 'return']) {
+    const sample = transitionExample(kind)
+    assert(sample.from && sample.to && sample.detail && sample.action && sample.source)
+  }
+  assert.match(transitionExample('condition').detail, /返工/u)
+  assert.equal(transitionExample('correction').to, '已冲正')
+  assert.equal(transitionExample('return').from, '已结清')
 })

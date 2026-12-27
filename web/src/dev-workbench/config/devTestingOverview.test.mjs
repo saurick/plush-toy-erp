@@ -11,6 +11,7 @@ import {
 } from './devTesting.mjs'
 import {
   buildTestingScenarioCoverage,
+  describeChainAuditRun,
   taskGapSummary,
   scenarioCaseGraph,
   describeTestingCoverage,
@@ -19,6 +20,34 @@ import {
 import { DEV_TESTING_NAV_ITEMS, DEV_TESTING_ROUTE } from './devRoutes.mjs'
 import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 import { resolveChainAuditView } from './devBusinessChainAudit.mjs'
+
+test('原批次结果、定义变更和版本证据独立，不能从环节通过数推断本批运行成功', () => {
+  const report = { scope: { chainCount: 3, stepCount: 4 }, metrics: { stepStates: { passed: 4 } } }
+  const execution = { status: 'verified', outcome: 'passed', environment: '隔离模拟' }
+  const comparison = { status: 'changed', chains: ['changed', 'unchanged', 'removed', 'added'].map((status) => ({ status })) }
+  const audit = { report, execution, freshness: 'historical', definitionComparison: comparison }
+  const run = describeChainAuditRun(audit)
+  assert.equal(run.scope, '历史报告 · 1 条业务链定义已变化，需复验 · 新增 1 条业务链，需验证 · 已移除 1 条业务链')
+  assert.equal(run.result, '3 条链路 · 4/4 环节通过')
+  assert.equal(run.passed, true)
+  for (const status of ['missing', 'unverified']) {
+    const missing = describeChainAuditRun({ ...audit, execution: { status } })
+    assert.equal(missing.passed, false)
+    assert.equal(missing.failed, false)
+    assert.equal(missing.result, run.result)
+    assert.equal(missing.environment, status === 'missing' ? '缺少运行回执' : '运行回执未核验')
+  }
+  const failed = describeChainAuditRun({ ...audit, execution: { ...execution, outcome: 'failed' } })
+  assert.equal(failed.passed, false)
+  assert.equal(failed.failed, true)
+  assert.match(failed.result, /^运行未通过.*4\/4 环节通过/u)
+  const same = describeChainAuditRun({ ...audit, freshness: 'unverified', definitionComparison: { status: 'unchanged' } })
+  assert.equal(same.changed, false)
+  assert.match(same.scope, /尚不能确认受测版本与当前工作区一致.*业务链定义一致/u)
+  assert.match(describeChainAuditRun({ ...audit, freshness: 'unknown', definitionComparison: null }).scope, /未能读取当前工作区版本.*尚未核对/u)
+  assert.match(describeChainAuditRun({ ...audit, definitionComparison: { status: 'unverified' } }).scope, /缺少当时的定义快照/u)
+  assert.equal(describeChainAuditRun({ ...audit, definitionComparison: { status: 'changed', chains: [] } }).scope, '历史报告 · 业务链定义已变化，需复验')
+})
 
 test('按所选链路匹配最新可读批次，其他链路更新时仍可核对原批次', () => {
   const first = { id: 'one', chainKeys: ['purchase'], status: 'ready', generatedAt: '2026-12-11T00:00:00Z' }

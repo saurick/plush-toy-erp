@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { customerPackageCatalog } from "../../config/catalog/customerPackageCatalog.mjs";
-import { customerPackageSchema } from "../../config/schemas/customerPackageSchema.mjs";
+import { customerPackageSchema, forbiddenCustomerPayloadPath, inspectExtensionExecution } from "../../config/schemas/customerPackageSchema.mjs";
 import {
   getCustomerPackage,
   getCustomerPackageSourcePath,
@@ -282,19 +282,6 @@ function validateFieldPolicyOverrides(config, catalog) {
       assertNonEmptyString(override.reason, `${overridePath}.reason`);
     }
   });
-}
-
-function assertNoForbiddenPayload(value, currentPath = "customerPackage") {
-  if (!value || typeof value !== "object") {
-    return;
-  }
-  for (const [key, nestedValue] of Object.entries(value)) {
-    assert(
-      !customerPackageSchema.forbiddenPayloadKeys.includes(key),
-      `${currentPath}.${key} must not embed raw rows, secrets, SQL or executable code payloads`,
-    );
-    assertNoForbiddenPayload(nestedValue, `${currentPath}.${key}`);
-  }
 }
 
 function normalizeProcessPolicyRule(rule, schema = customerPackageSchema) {
@@ -618,7 +605,8 @@ function validatePackage(
       `boundaries.${key} must stay false`,
     );
   }
-  assertNoForbiddenPayload(config);
+  const forbiddenPath = forbiddenCustomerPayloadPath(config);
+  assert(!forbiddenPath, `${forbiddenPath} must not embed raw rows, secrets, SQL or executable code payloads`);
 
   const moduleKeys = toKeySet(catalog.modules);
   const workPoolKeys = toKeySet(catalog.workPools);
@@ -762,18 +750,19 @@ function validatePackage(
   );
   config.extensionPoints.forEach((extensionPoint, index) => {
     const extensionPath = `extensionPoints[${index}]`;
+    const execution = inspectExtensionExecution(extensionPoint);
     assertNonEmptyString(extensionPoint.key, `${extensionPath}.key`);
     assertNonEmptyString(extensionPoint.label, `${extensionPath}.label`);
     assert(
-      extensionPoint.status === "preview_only",
+      execution.previewOnly,
       `${extensionPath}.status must stay preview_only`,
     );
     assert(
-      extensionPoint.runtimeEnabled === false,
+      execution.disabled,
       `${extensionPath}.runtimeEnabled must stay false until an extension contract is reviewed`,
     );
     assert(
-      extensionPoint.handler == null && extensionPoint.module == null,
+      execution.unbound,
       `${extensionPath} must not register executable extension handlers`,
     );
     assertNonEmptyString(

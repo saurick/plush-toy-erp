@@ -26,10 +26,21 @@ export function readArchitecture({ svg, nodes, key, count, offset }) {
       const sequence = !g.hasAttribute('data-architecture-relation')
       const label = g.querySelector(sequence ? 'text' : 'rect.ia-badge')
       const leader = g.querySelector('line.ia-leader')
+      const marks = [...g.querySelectorAll('[data-wire-continuation]')]
+      const number = Number(marks[0]?.textContent)
+      const ports = marks.flatMap((mark) => {
+        const circle = mark.querySelector('circle')
+        if (marks.length !== 2 || Number(mark.textContent) !== number || circle?.r.baseVal.value !== 11 ||
+          !circle.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return []
+        const { x, y } = new DOMPoint(circle.cx.baseVal.value, circle.cy.baseVal.value)
+          .matrixTransform(path.getScreenCTM().inverse().multiply(circle.getScreenCTM()))
+        return [{ x, y }]
+      })
       return {
         id: g.dataset.architectureItem,
         d: g.querySelector('.ia-edge-hit').getAttribute('d'),
         paintD: path.getAttribute('d'),
+        continuation: marks.length ? { number, ports } : undefined,
         text: g.querySelector('text')?.textContent,
         marker: [0, sequence ? 0 : 7 / 8 * root.querySelector('marker').markerWidth.baseVal.value],
         label: label && bounds(label).map((n, i) => n - offset - (i % 2 ? shift.f : shift.e)),
@@ -58,6 +69,12 @@ export function readChain({ key, cards, routes, scopeEmpty }) {
   })
   const targets = new Map()
   for (const route of routes) {
+    for (const { x, y } of route.continuation?.ports || []) {
+      const mark = document.createElementNS(svg.namespaceURI, 'g')
+      mark.setAttribute('class', 'erp-chain-design__continuation')
+      mark.innerHTML = `<circle r="11" cx="${x}" cy="${y}"/>`
+      svg.append(mark)
+    }
     if (!route.label) continue
     const g = document.createElementNS(svg.namespaceURI, 'g')
     g.innerHTML = '<line/><g class="erp-chain-design__edge-label"><rect/><text/></g>'
@@ -76,6 +93,7 @@ export function readChain({ key, cards, routes, scopeEmpty }) {
       return {
         id: item.key,
         d: item.d,
+        continuation: item.continuation,
         text: item.label,
         label: g && bounds(g.querySelector('rect')),
         placement: g?.querySelector('g').dataset.labelPlacement,

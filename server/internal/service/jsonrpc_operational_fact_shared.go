@@ -408,6 +408,10 @@ func optionalStringToAny(value *string) any {
 
 func productionMaterialUsageErrorResult(err error) *v1.JsonrpcResult {
 	switch {
+	case errors.Is(err, biz.ErrProductionSchedulingRejected):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "排产已退回，不能继续投入。请联系计划员核对生产订单并撤回未执行的安排"}
+	case errors.Is(err, biz.ErrProductionOrderSchedulingTaskRequired):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "生产订单缺少有效排产任务，请先核对下达记录"}
 	case errors.Is(err, biz.ErrProductionOrderMaterialIssueQuantityExceeded):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "普通领料与委外发料合计超过可领数量，请核对已发数量或先办理超领审批"}
 	case errors.Is(err, biz.ErrProductionMaterialReturnSource):

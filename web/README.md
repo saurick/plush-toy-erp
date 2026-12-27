@@ -125,19 +125,21 @@ pnpm install
 
 「研发资源 → 文档与规范 → 工程规范与 Skill → 项目 Skill」（`/__dev/project-skills`）可按任务、专题或步骤检索。选条件查看当前路径、正常终点、停止点及回接位置。首次打开适应全图。目录和图例可收起，点选图例高亮对应连线及其两端节点。选中步骤后可查原文，展开「步骤详情」查看四项说明。刷新与返回保留有效选择，条件失效时从待判断步骤继续。文档与链接、流程状态及维护合同见[项目 Skill](../docs/engineering/研发效能工作台设计.md#project-skills)。
 
-「研发资源 → 接口与数据」提供接口目录、架构与数据和接入核对。架构与数据在同页切换系统架构和业务链路，并提供 11 条链的实体关系和数据血缘。业务链路打开登记首项「销售受理到生产准备」，带链路参数的入口打开相应图。每张图保留选中项和画布位置。有关键操作的链路提供时序图。接口详情可复制完整方法名、字段路径和 JSON。点「请求示例」切换 JSON 与 cURL，点「返回字段」继续查阅。接口合同的「调用与权限」按登记展示页面、访问条件、读写影响和重试规则。有关联场景时自动读取已有验证回执。
+「研发资源 → 接口与数据」按问题选择入口。
 
-接口目录支持搜索、领域筛选、CSV 导出及右侧合同详情。接入指引按六步查阅正式依据，接入验证读取场景运行证据并链接整体质量门禁。点「筛选」按组选择领域，移除领域时保留搜索词，重置可同时清空。
+| 查阅事项 | 查阅位置 |
+| --- | --- |
+| 请求参数、返回字段、权限与重试 | [接口目录](/__dev/integration)按方法查合同、调用与操作时序。 |
+| 数据写入位置 | [业务链路](/__dev/integration?view=architecture)查实体、血缘与操作。[系统架构](/__dev/integration?view=architecture&architectureTab=system)查请求路径与职责。 |
+| 已验证场景 | [接入核对](/__dev/integration?view=evidence)查受测版本和场景回执。[接入指引](/__dev/integration?view=guide)按步骤查合同和依据。 |
 
-页面从公共契约生成物读取接口清单，支持业务域、中文名称及用途搜索、分页和方法详情；中文目录覆盖当前生成清单，方法详情在清单内展开并高亮对应行，保留上方筛选上下文；关联已有只读权限登记、正式 API 合同与回归来源；字段合同优先读取正式方法章节，其余方法展示同源生成的源码读取索引及明确的待核对边界，缺失和读取失败分别标注。筛选、分页、详情及辅助边界图的节点选择随 URL 恢复。
-
-质量门禁按需读取，整体结果不代表逐接口验证；不另维护接口或测试结果台账。范围见[接口与数据](../docs/engineering/研发效能工作台设计.md#接口与集成-__devintegration)。
+[页面操作与查阅范围](../docs/engineering/研发效能工作台设计.md#接口与集成-__devintegration) · [接入核对步骤](../docs/engineering/跨层公共契约与生成规范.md#接入核对步骤--integration-checklist)
 
 <a id="local-workbench-start"></a>
 
 #### 启动独立控制台
 
-本机在 `server/` 执行 `make workbench`，在同一终端启动 `15202` 的控制台和专用 PostgreSQL 并查看日志。「业务梳理 → 需求变更」保存需求、决定和修改历史。ERP 停机时仍可登记和查阅需求。[启动与专用数据库](../server/deploy/workbench/README.md#workbench-change-database)
+本机在 `server/` 执行 `make workbench`，启动或复用 `15202` 的控制台和专用 PostgreSQL。用 `make workbench_restart` 重启控制台并在当前终端查看两路日志，用 `make workbench_stop` 仅停止控制台前端。「业务梳理 → 需求变更」保存需求、决定和修改历史。ERP 停机时仍可登记和查阅需求。[启动与专用数据库](../server/deploy/workbench/README.md#workbench-change-database)
 
 ### 独立部署与登录
 
@@ -149,10 +151,13 @@ pnpm install
 
 ## 启动命令
 
+在 `web/` 执行 `pnpm run help` 查看全部命令。单独核对页面或排查日志时使用[站点状态与日志](scripts/README.md#local-site-inspection)。
+
 在 `web/` 执行 `pnpm start`，人工终端默认打开 [永绅 ERP](http://127.0.0.1:15200/erp)。`pnpm start:yoyoosun` 与 `pnpm start --local` 指向同一站点，任选一个即可。独立控制台使用 `15202`。Codex 默认从 `15201` 起隔离验证，跳过控制台端口，以终端输出的 URL 为准。
 
 | 场景                       | 入口                                                                                     |
 | -------------------------- | ---------------------------------------------------------------------------------------- |
+| 只读核对三端 | `pnpm status:dev`，检查当前后端、ERP 和独立控制台，含专用库与默认启动配置 |
 | 日常开发                   | `pnpm start`                                                                             |
 | 重启本工作区前端           | `pnpm restart`，默认使用 `15200`。指定辅助端口用 `pnpm restart -- --port 15201`       |
 | 独立前端验证               | `pnpm start:isolated`，自动选择辅助端口                                                  |
@@ -184,6 +189,8 @@ PLUSH_DEV_WORKBENCH_ACCESS=private-network
 所有开发入口直接加载当前工作区的 React / CSS 源文件并支持热更新，重启后不会用历史固定制品覆盖登录页或业务页。在 `server/` 执行 `make workbench` 管理 `15202` 的独立控制台。
 
 ERP 的依赖预构建从电脑和手机共用的 `index.html` 扫描。独立控制台使用 `workbench.html`。
+
+在人工终端执行 `pnpm start:yoyoosun` 或 `pnpm start`，即使复用了已有进程，也会在当前标签页提示本次运行的近期异常并持续跟随。常规热更新和页面刷新不打印路径清单，也不写入日常日志。按 `Ctrl+C` 只退出查看。重新执行启动命令可以再次查看，也可用 [`pnpm logs`](scripts/README.md#local-site-inspection) 只读跟随。
 
 人工启动、重启与复用已有服务均共用浏览器策略：macOS 有同服务页签时保留当前页面，没有时自动后台打开；跨平台边界及显式浏览器设置见[前端脚本](scripts/README.md#本地启动与进程范围)。停止前端使用 `pnpm stop` / `pnpm stop:yoyoosun`，后端仍独立管理。
 
@@ -223,6 +230,7 @@ pnpm build:all
 
 说明：
 
+- `pnpm test` 和 `pnpm build` 的前置钩子、`pnpm build:all` 只检查前端错误码是否同步。发现漂移时会失败，需用 `pnpm gen:error-codes` 显式生成并审查差异。
 - `build:all` 当前只生成 `build/` 单入口静态产物
 - 构建产物同时包含桌面后台和 `/m/<role>/tasks` 岗位任务端路由
 - 生产环境应使用构建产物加静态服务，不使用 `pnpm start:*` 或 Vite dev server 承载流量
@@ -245,7 +253,7 @@ STYLE_L1_SCENARIOS=business-menu-groups-desktop pnpm style:l1
 
 需要一次收集多个页面问题时，可设置 `STYLE_L1_CONTINUE_ON_FAILURE=1`；失败仍使命令退出非零，逐场景结果写入本轮输出目录的 `scenario-results.json`。默认遇到第一个失败停止。高保真外观与研发控制台检查使用 `high-fidelity-*` 场景；具体名称由场景注册表维护。
 
-`pnpm test` 通过 [源码测试入口](scripts/runUnitTests.mjs) 自动发现测试，保留 4 路文件并发。
+`pnpm test` 通过 [源码测试入口](scripts/runUnitTests.mjs) 自动发现测试。Linux / CI 默认按 4 路文件并发执行，macOS 原生保护将单个测试进程固定为单文件并发，并按共享资源预算排队。
 
 `pnpm css` 同时运行 Stylelint 与跨文件声明归属检查，拦截模块作用域、共享控件覆盖和相同条件下的重复属性维护（含简写与分写重叠）；职责与例外见[共享控件样式边界](../docs/engineering/前端实现与交互约定.md#共享控件样式边界--shared-control-style-boundary)。
 

@@ -7,6 +7,7 @@ import { verifyTransactionRequestLogs } from './lib/transaction-request-logs.mjs
 import { verifyGoTestJson } from './verify-go-test-json.mjs';
 import { describeDevBusinessChainResponsibility } from '../../web/src/dev-workbench/config/devBusinessChainProjection.mjs';
 import { aggregateChainAuditStatus, CHAIN_AUDIT_STATES, validateBusinessChainReport } from '../../web/src/dev-workbench/config/devBusinessChainAudit.mjs';
+import { describeFulfillmentCase, describeFulfillmentReadback } from '../../web/src/dev-workbench/config/devChainReadback.mjs';
 import { validateBusinessChainDefinitionSnapshot } from './manual-acceptance-business-chain-contract.mjs';
 import { FULFILLMENT_BRANCH_CASES, FULFILLMENT_REMAINING_STEPS } from './transaction-fulfillment-branches.mjs';
 import { FULFILLMENT_CATALOG_CASES } from './transaction-fulfillment-catalog.mjs';
@@ -108,7 +109,9 @@ export function buildFulfillmentChainReport({ lifecycle, browser, postgresJSON, 
           ? (catalog && proofs.every((row) => FULFILLMENT_CATALOG_CASES[row.caseKey]) ? '真实岗位 API 与 PostgreSQL 读回' : '真实岗位 API、PostgreSQL 因果读回及桌面终态核对')
           : '本批次无已核定步骤结果',
         observed: failures.length ? failures.map((row) => `${caseLabel(row.caseKey)} · ${row.error.slice(0, 1400)}`).join('\n')
-          : proofs.length ? proofs.map(row => `${caseLabel(row.caseKey)}：${row.requestIDs.length} 条请求关联日志；${FULFILLMENT_BRANCH_CASES[row.caseKey] ? '来源、预期状态、数量金额和库存对账见该案例的原始读回。' : JSON.stringify(row.readback)}`).join('；')
+          : proofs.length ? proofs.map(row => FULFILLMENT_BRANCH_CASES[row.caseKey]
+            ? `${caseLabel(row.caseKey)} · 关联 ${row.requestIDs.length} 条请求日志，数量、金额和库存对账见原始读回。`
+            : describeFulfillmentCase(caseLabel(row.caseKey), row.requestIDs.length, row.readback)).join('\n')
             : '本批次没有可归属本环节的执行结果，详见批次问题与原始回执。',
         evidence: proofs.length || failures.length ? [{ path: 'report.md', label: '案例、步骤、实测结果与范围' }, { path: 'execution.json', label: '来源 ID、数量、金额与逐请求证据' }] : [],
       };
@@ -152,7 +155,7 @@ export function buildFulfillmentChainReport({ lifecycle, browser, postgresJSON, 
       ...allFlows.flatMap(flow => flow.browserReadback.map(row => ({ path: row.screenshot, label: `${caseLabel(flow.key)}：${row.key || '来源与结果'}截图` })))],
     createEdit: [], mobileActions: [],
     pages: allFlows.flatMap(flow => flow.browserReadback.map(row => ({ key: `${flow.key}-${row.key || 'readback'}`, title: `${caseLabel(flow.key)} ${row.key || '来源与结果'}`, roleKey: row.role, status: 'passed' }))),
-    lineage: browser.flows.filter(({ passed }) => passed).map(flow => ({ stage: caseLabel(flow.key), record: flow.orderNo, proof: `来源 ${JSON.stringify(flow.ids)}；订单 ${flow.readback.orderQuantity}，生产 ${flow.readback.completedQuantity}，出货 ${flow.readback.shippedQuantity}；3 笔结清。` })),
+    lineage: browser.flows.filter(({ passed }) => passed).map(flow => ({ stage: caseLabel(flow.key), record: flow.orderNo, proof: `${describeFulfillmentReadback(flow.ids)}。订单 ${flow.readback.orderQuantity}，生产 ${flow.readback.completedQuantity}，出货 ${flow.readback.shippedQuantity}，3 笔结清。` })),
     printing: { templates: [] }, pdfValidation: { templates: [] },
   };
   validateBusinessChainReport(report);
@@ -193,7 +196,7 @@ export function fulfillmentBusinessReport({ lifecycle, browser, report }) {
     '| 协同与事实 | 收付款任务完成后仍为 APPROVED 且无核销；显式过账才生成核销。重复执行过账不增加核销。 |',
     '| 返工 | 皮套不合格先阻断转序；批准原岗位返工后原批取消、建立带来源和异常编号的返工子批；执行重放无重复批次；子批重新检验合格后继续后续交付结算。原不合格检验完整保留。 |', '',
     '| 案例 | 关键来源 ID（原始读回见 execution.json） |', '| --- | --- |');
-  for (const flow of browser.flows) lines.push(`| ${caseLabel(flow.key)} | ${Object.entries(flow.ids).map(([key, id]) => `${key}=#${id}`).join('；')} |`);
+  for (const flow of browser.flows) lines.push(`| ${caseLabel(flow.key)} | ${describeFulfillmentReadback(flow.ids)} |`);
   lines.push('', '| 自动门禁 | 实测 |', '| --- | --- |',
     `| PostgreSQL 回归 | ${lifecycle.postgres.pass}/${lifecycle.postgres.run}，跳过 ${lifecycle.postgres.skip}，失败 ${lifecycle.postgres.fail} |`,
     `| 日志与 Trace 合同 | ${lifecycle.observability.pass}/${lifecycle.observability.run}，跳过 ${lifecycle.observability.skip} |`,

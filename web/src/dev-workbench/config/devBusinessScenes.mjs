@@ -1,13 +1,15 @@
 import { DEV_FLOW_DEFAULT_SCENE as PRODUCTION_SCENE, DEV_STATUS_FLOWS_ROUTE } from './devRoutes.mjs'
 import { buildFulfillmentSubflow } from './devFulfillmentSubflow.mjs'
-import { buildFulfillmentRelations } from './devFulfillmentRelations.mjs'
+import { buildFulfillmentRelations, CUTTING_START } from './devFulfillmentRelations.mjs'
 import { businessChainRoleLabel } from './devBusinessChainNodeCatalog.mjs'
 import { WorkflowTaskDiscoveryCatalog } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
 
 export { PRODUCTION_SCENE }
+export const ACTION_MAPPING_PANEL = { value: 'mapping', label: '动作对应表' }
 export const SCENE_PANELS = [
   { value: 'roles', label: '岗位分工' },
   { value: 'model', label: '全部步骤' },
+  ACTION_MAPPING_PANEL,
 ]
 const unique = (items) => [...new Set(items)]
 const objectSectionKey = (nodeKey) => `source-${nodeKey}`
@@ -17,9 +19,30 @@ const pack = 'packaging_confirmation:posts_fact:packaging_execution'
 const release = 'effective_bom:creates_source:production_order'
 const contract = 'outsourcing_order:posts_fact:outsourcing_issue'
 
-// A scene orders reading references. Only registered actions and their rules
-// define what the ERP can do. Branches are optional, never inserted as prerequisites.
-function productionSections(node, stage) {
+export const CUTTING_START_ID = `transition:${CUTTING_START.machineKey}/${CUTTING_START.transitionKey}`
+
+// 订单履约里的实际发料由加工合同处理。确认外发裁片则是独立的在制批次开工转换。
+function cuttingStart(catalog) {
+  const { machineKey, transitionKey } = CUTTING_START
+  const flow = catalog.flows.find((item) => item.key === machineKey)
+  const rule = flow.transitions.find((item) => item.key === transitionKey)
+  const state = (key) => flow.states.find((item) => item.key === key).label
+  return {
+    id: CUTTING_START_ID,
+    label: '确认外发裁片',
+    source: flow.label,
+    chainKey: PRODUCTION_SCENE,
+    roles: [businessChainRoleLabel(catalog, 'warehouse')],
+    input: state(rule.from),
+    result: state(rule.to),
+    condition: rule.guard,
+    action: rule.action,
+    sourceRefs: rule.sourceRefs,
+    transition: CUTTING_START,
+  }
+}
+
+function productionSections(node, stage, catalog) {
   const step = (key, label) => node(`step:${key}`, label)
   const part = (key, substep) => node(`action:${key}:${substep}`)
   const incoming = () => [
@@ -49,7 +72,7 @@ function productionSections(node, stage) {
       part(contract, 'create'),
       part(contract, 'post'),
       stage('cutting_issue', 'plan'),
-      stage('cutting_issue', 'issue', '确认外发裁片'),
+      cuttingStart(catalog),
       stage('cutting_return'),
       stage('cutting_quality', 'inspect', '裁片检验'),
       stage('cutting_quality', 'continue', '裁片合格后移交车缝'),
@@ -174,6 +197,8 @@ export function planReviewActions(section) {
 // These effects and grouped approval steps are documented by the production
 // commands, outside the atomic connection check. Bind both endpoints explicitly.
 const productionHandoffs = [
+  ['stage:cutting_issue/plan', CUTTING_START_ID, '已分派'],
+  [CUTTING_START_ID, 'stage:cutting_return/', '已外发'],
   [`action:${release}:release`, 'step:released_production_order:posts_fact:wip_batch', '自动触发'],
   [`action:${stockIn}:post`, 'step:production_completion:posts_fact:finished_goods_lot', '同时入账'],
   ['step:production_exception_decision:starts_process:production_exception_process',
@@ -371,7 +396,7 @@ export function buildBusinessScenes(catalog, library) {
     }
     const sections =
       chain.key === PRODUCTION_SCENE
-        ? productionSections(node, stage)
+        ? productionSections(node, stage, catalog)
         : [...bySource.values()].map((item) => ({ ...item, hint: `${item.rows.length} 个动作` }))
     const handoffs = new Map()
     for (const item of sections) {

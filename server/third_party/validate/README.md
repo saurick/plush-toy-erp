@@ -4,9 +4,9 @@
 
 <!-- dev-docs:overview -->
 
-| 要查什么 | 位置与用途 |
+| 查阅事项 | 位置与用途 |
 | --- | --- |
 | 校验注解 | `validate.proto` 定义可加在消息、字段和单选项上的规则 |
-| 定义怎样进入生成 | `server/Makefile` 的 Protobuf 入口把 `third_party` 加入搜索路径 |
+| 定义与生成入口 | `server/Makefile` 的 Protobuf 入口把 `third_party` 加入搜索路径 |
 
 服务端 `Makefile` 的 Protobuf 生成命令通过 `--proto_path=./third_party` 解析该定义。

@@ -19,6 +19,8 @@ const (
 	FieldAdminUserID = "admin_user_id"
 	// FieldAuthVersion holds the string denoting the auth_version field in the database.
 	FieldAuthVersion = "auth_version"
+	// FieldClientLabel holds the string denoting the client_label field in the database.
+	FieldClientLabel = "client_label"
 	// FieldIssuedAt holds the string denoting the issued_at field in the database.
 	FieldIssuedAt = "issued_at"
 	// FieldExpiresAt holds the string denoting the expires_at field in the database.
@@ -41,6 +43,7 @@ var Columns = []string{
 	FieldSessionKey,
 	FieldAdminUserID,
 	FieldAuthVersion,
+	FieldClientLabel,
 	FieldIssuedAt,
 	FieldExpiresAt,
 	FieldRevokedAt,
@@ -66,6 +69,8 @@ var (
 	AdminUserIDValidator func(int) error
 	// AuthVersionValidator is a validator for the "auth_version" field. It is called by the builders before save.
 	AuthVersionValidator func(int64) error
+	// ClientLabelValidator is a validator for the "client_label" field. It is called by the builders before save.
+	ClientLabelValidator func(string) error
 	// RevokeReasonValidator is a validator for the "revoke_reason" field. It is called by the builders before save.
 	RevokeReasonValidator func(string) error
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
@@ -97,6 +102,11 @@ func ByAdminUserID(opts ...sql.OrderTermOption) OrderOption {
 // ByAuthVersion orders the results by the auth_version field.
 func ByAuthVersion(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAuthVersion, opts...).ToFunc()
+}
+
+// ByClientLabel orders the results by the client_label field.
+func ByClientLabel(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldClientLabel, opts...).ToFunc()
 }
 
 // ByIssuedAt orders the results by the issued_at field.

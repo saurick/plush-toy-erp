@@ -1,11 +1,6 @@
 import React from 'react'
 import FilterChip from '@/common/components/navigation/FilterChip.jsx'
-import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
-import { TRACKING_ATTENTION_OPTIONS, TRACKING_SCOPE_OPTIONS } from '../../utils/workflowTrackingFilters.mjs'
-
-export function WorkflowTrackingScopeFilter({ value, onChange }) {
-  return <FilterChipGroup aria-label="跟踪范围" value={value} options={TRACKING_SCOPE_OPTIONS} onChange={onChange} />
-}
+import { TRACKING_ATTENTION_OPTIONS } from '../../utils/workflowTrackingFilters.mjs'
 
 export function WorkflowTrackingAttentionFilter({ value, onChange, disabled, removable = true, counts, countError = false }) {
   const showCounts = counts !== undefined

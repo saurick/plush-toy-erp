@@ -185,7 +185,7 @@ func TestBusinessProgressMaterialTaskUsesRequirementLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	found := false
-	for _, record := range detail.Sections["tasks"] {
+	for _, record := range detail.Sections.Tasks {
 		found = found || record.ID == task.ID
 	}
 	if !found {
@@ -193,7 +193,7 @@ func TestBusinessProgressMaterialTaskUsesRequirementLine(t *testing.T) {
 	}
 	q.ID = other.ID
 	detail, err = uc.Detail(ctx, q)
-	if err != nil || len(detail.Sections["tasks"]) != 0 {
+	if err != nil || len(detail.Sections.Tasks) != 0 {
 		t.Fatalf("unrelated order must not inherit material task: %+v %v", detail, err)
 	}
 }
@@ -244,7 +244,7 @@ func TestBusinessProgressPaginationFactsAndVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(detail.Sections["lines"]) != 1 || len(detail.Sections["tasks"]) != 1 || detail.Sections["lines"][0].Note != "已出货 6" || detail.Sections["lines"][0].ProductID != f.productID {
+	if len(detail.Sections.Lines) != 1 || len(detail.Sections.Tasks) != 1 || detail.Sections.Lines[0].Note != "已出货 6" || detail.Sections.Lines[0].ProductID != f.productID {
 		t.Fatalf("detail=%+v", detail)
 	}
 	q.ID = 0
@@ -303,7 +303,7 @@ func TestBusinessProgressMixedUnitsAndIndependentProduction(t *testing.T) {
 	f.client.ProductionOrderItem.Create().SetRouteCode(biz.ProductionWIPRoutePlushSewHandV1).SetProductionOrderID(closed.ID).SetLineNo(2).SetProductID(f.productID).SetUnitID(f.unitID).SetPlannedQuantity(decimal.NewFromInt(10)).SetSalesOrderItemID(otherSalesLine.ID).SaveX(ctx)
 	q.Access.Sales = true
 	detail, err = uc.Detail(ctx, q)
-	if err != nil || detail.Row.Customer != "多客户 · 查看明细" || len(detail.Sections["lines"]) != 2 || detail.Sections["lines"][0].ProductID != f.productID || !strings.Contains(detail.Sections["lines"][1].Note, otherSales.OrderNo) {
+	if err != nil || detail.Row.Customer != "多客户 · 查看明细" || len(detail.Sections.Lines) != 2 || detail.Sections.Lines[0].ProductID != f.productID || !strings.Contains(detail.Sections.Lines[1].Note, otherSales.OrderNo) {
 		t.Fatalf("multi-customer=%+v err=%v", detail, err)
 	}
 	q.ID = 0
@@ -328,7 +328,7 @@ func TestBusinessProgressMixedUnitsAndIndependentProduction(t *testing.T) {
 	}
 	q.ID = closed.ID
 	detail, err = uc.Detail(ctx, q)
-	if err != nil || detail.Row.Customer != "" || detail.Sections["lines"][1].Note != "已关联销售明细" {
+	if err != nil || detail.Row.Customer != "" || detail.Sections.Lines[1].Note != "已关联销售明细" {
 		t.Fatalf("restricted source identity=%+v err=%v", detail, err)
 	}
 }
@@ -387,7 +387,7 @@ func TestBusinessProgressCompletionReworkAndWIPPermission(t *testing.T) {
 		t.Fatalf("unlinked count must survive pagination: %#v err=%v", board, err)
 	}
 	detail, err := uc.Detail(ctx, q)
-	if err != nil || detail.Row.CompletedQuantity == nil || *detail.Row.CompletedQuantity != "6" || len(detail.Sections["batches"]) == 0 {
+	if err != nil || detail.Row.CompletedQuantity == nil || *detail.Row.CompletedQuantity != "6" || len(detail.Sections.Batches) == 0 {
 		t.Fatalf("completion=%+v err=%v", detail, err)
 	}
 	f.client.InventoryLot.UpdateOneID(*completion.LotID).SetStatus(biz.InventoryLotRejected).SaveX(ctx)
@@ -407,12 +407,12 @@ func TestBusinessProgressCompletionReworkAndWIPPermission(t *testing.T) {
 	q.Access.Tasks = true
 	q.TaskVisibility = &biz.WorkflowTaskVisibilityScope{StandaloneAllowAllOwnerRoles: true}
 	detail, err = uc.Detail(ctx, q)
-	if err != nil || len(detail.Sections["tasks"]) == 0 {
+	if err != nil || len(detail.Sections.Tasks) == 0 {
 		t.Fatalf("formal production tasks absent: %+v %v", detail, err)
 	}
 	q.Access.WIP = false
 	detail, err = uc.Detail(ctx, q)
-	if err != nil || detail.Row.CompletedQuantity != nil || detail.Row.CurrentOperation != "" || detail.Row.OperationCount != 0 || detail.Sections["batches"] != nil {
+	if err != nil || detail.Row.CompletedQuantity != nil || detail.Row.CurrentOperation != "" || detail.Row.OperationCount != 0 || detail.Sections.Batches != nil {
 		t.Fatalf("restricted=%+v err=%v", detail, err)
 	}
 }

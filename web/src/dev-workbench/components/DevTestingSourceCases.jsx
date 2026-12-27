@@ -28,9 +28,9 @@ import '../styles/dev-testing-simplicity.css'
 const rulesById = new Map(BUSINESS_RULES.map((rule) => [rule.id, rule]))
 const chains = DEV_FLOW_STATE_CATALOG.businessChains
 
-function RuleReference({ rule, label = rule.label }) {
+function RuleReference({ rule }) {
   const query = new URLSearchParams({ view: 'coverage', coverage: 'rules', rule: rule.id })
-  return <DevReadingLink to={`${DEV_TESTING_ROUTE}?${query}`} fromLabel="链路用例">{label}</DevReadingLink>
+  return <DevReadingLink to={`${DEV_TESTING_ROUTE}?${query}`} fromLabel="链路用例">{rule.label}</DevReadingLink>
 }
 
 function NamedCases({ query, onSearch }) {
@@ -61,7 +61,7 @@ function NamedCases({ query, onSearch }) {
               </li>
             ))}
           </ul>
-          <RuleReference rule={rule} label="查看规则与执行结果" />
+          <p>{rule.standard}</p>
         </section>
       ))}
     </WorkbenchSection>
@@ -69,7 +69,7 @@ function NamedCases({ query, onSearch }) {
 }
 
 const ruleColumns = [
-  { title: '业务规则', key: 'rule', width: 210, render: (_, rule) => <RuleReference rule={rule} /> },
+  { title: '业务规则', dataIndex: 'label', width: 210 },
   { title: '预期要求', dataIndex: 'standard' },
 ]
 

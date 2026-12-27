@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { DevPageRefresh } from '../../components/DevPageHeader.jsx'
 import { WorkbenchFacts, WorkbenchSection, WorkbenchSurface, WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
 import CustomerConfigImpact from './CustomerConfigImpact.jsx'
@@ -6,6 +7,7 @@ import { PackageValidationChecks } from './ReviewEvidence.jsx'
 
 export function ValidationPanel({
   route,
+  controlsHost,
   dryRunState,
   onReload,
 }) {
@@ -15,14 +17,15 @@ export function ValidationPanel({
 
   return (
     <div className="erp-dev-customer-task">
-      <WorkbenchToolbar surface tools={<DevPageRefresh label="重读报告" loading={dryRunState.status === 'loading'} onClick={onReload} />}>
-        <span role="heading" aria-level={2}><strong>配置预检与本地验证</strong></span>
-        <WorkbenchFacts items={[
-          { label: '工作区结构检查', value: `${checks.length} 项 · 阻塞 ${blocked} 项` },
-          { label: '样本试跑范围', value: '本机样本报告' },
-        ]}
-        />
-      </WorkbenchToolbar>
+      {controlsHost && createPortal(
+        <WorkbenchToolbar tools={<DevPageRefresh label="重读报告" loading={dryRunState.status === 'loading'} onClick={onReload} />}>
+          <WorkbenchFacts items={[
+            { label: '工作区结构检查', value: `${checks.length} 项 · 阻塞 ${blocked} 项` },
+            { label: '样本试跑范围', value: '本机样本报告' },
+          ]}
+          />
+        </WorkbenchToolbar>, controlsHost
+      )}
       <WorkbenchSurface className="erp-workbench-stack">
         <WorkbenchSection flat aria-label="配置预检与本地验证" data-dev-customer-view="本地验证">
           <section>

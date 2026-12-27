@@ -41,6 +41,7 @@ function read(path, signal) {
 function AttemptContents({ attempt, detail }) {
   const operationId = detail.operationId || attempt.operationId
   const hasResults = detail.batch && detail.link === chainAuditArtifactURL(detail.batch, 'test-results.json')
+  const examples = detail.rpcExamples
   return (
     <>
       {detail.note ? <p>{detail.note}</p> : null}
@@ -50,11 +51,12 @@ function AttemptContents({ attempt, detail }) {
       {detail.counts ? <p>已执行 {detail.counts.executed ?? '未记录'} · 通过 {detail.counts.passed ?? '未记录'} · 失败 {detail.counts.failed ?? '未记录'}</p> : null}
       {detail.batch ? <p>报告批次 <code>{detail.batch}</code></p> : null}
       {operationId ? <p>操作回执 <code>{operationId}</code></p> : null}
-      {detail.rpcExamples ? (
+      {examples ? (
         <section className="erp-dev-reading-section">
           <h3>接口样例明细</h3>
-          {detail.rpcExamples.diagnosis ? <p>{detail.rpcExamples.diagnosis}</p> : null}
-          <pre>{JSON.stringify(detail.rpcExamples, null, 2)}</pre>
+          {examples.diagnosis ? <p>{examples.diagnosis}</p> : null}
+          <p>共 {examples.counts.total} 项 · 通过 {examples.counts.passed} · 失败 {examples.counts.failed} · 跳过 {examples.counts.skipped} · 缺少结果 {examples.counts.missing}</p>
+          {examples.digest && <p>回执校验值 <code>{examples.digest}</code></p>}
         </section>
       ) : null}
       {detail.steps?.length ? (

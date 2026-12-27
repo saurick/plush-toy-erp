@@ -308,7 +308,7 @@ export default function PurchaseReceiptExceptionRecordsModal({
         title: '退货单号',
         dataIndex: 'return_no',
         width: 180,
-        render: (value) => <BusinessCopyField label="退货单号" value={value} revealOnHover>{value || '—'}</BusinessCopyField>,
+        render: (value) => <BusinessCopyField label="退货单号" value={value}>{value || '—'}</BusinessCopyField>,
       },
       { title: '状态', dataIndex: 'status', width: 100, render: statusTag },
       {
@@ -343,7 +343,7 @@ export default function PurchaseReceiptExceptionRecordsModal({
         title: '调整单号',
         dataIndex: 'adjustment_no',
         width: 180,
-        render: (value) => <BusinessCopyField label="调整单号" value={value} revealOnHover>{value || '—'}</BusinessCopyField>,
+        render: (value) => <BusinessCopyField label="调整单号" value={value}>{value || '—'}</BusinessCopyField>,
       },
       { title: '状态', dataIndex: 'status', width: 100, render: statusTag },
       {

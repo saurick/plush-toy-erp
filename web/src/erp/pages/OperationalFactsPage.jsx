@@ -390,13 +390,6 @@ export function OperationalFactWorkspace({
       (record) => record.id === detailRecordID
     ) ||
     null
-  const detailSourceRoute = visibleDetailRecord
-    ? businessSourceRouteFor(
-        visibleDetailRecord.source_type,
-        visibleDetailRecord.source_id,
-        { keyword: visibleDetailRecord.source_no, source: 'finance-fact' }
-      )
-    : ''
 
   const loadProcessOrders = useCallback(async ({ signal }) => {
     const data = await listAllProductionOrders(
@@ -1004,9 +997,6 @@ export function OperationalFactWorkspace({
     open: Boolean(visibleDetailRecord),
     record: visibleDetailRecord,
     onClose: closeProductionDetail,
-    actions: detailSourceRoute && canOpenRelatedPath(detailSourceRoute) ? (
-      <Button onClick={() => navigate(detailSourceRoute)}>查看来源单据</Button>
-    ) : null,
   } : null
   const renderTable = (onChange) => (
     <BusinessDataTable
@@ -1980,13 +1970,6 @@ export function OperationalFactWorkspace({
         description="当前弹窗只用于查看记录；如需编辑草稿、确认、结清、取消、返工或继续办理，请使用列表上方的当前操作区。"
         open={Boolean(visibleDetailRecord)}
         record={visibleDetailRecord}
-        extraActions={
-          detailSourceRoute && canOpenRelatedPath(detailSourceRoute) ? (
-            <Button onClick={() => navigate(detailSourceRoute)}>
-              查看来源单据
-            </Button>
-          ) : null
-        }
         title={`${activeConfig.title}详情`}
         onClose={() => setDetailRecord(null)}
       />}

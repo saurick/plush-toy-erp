@@ -129,6 +129,8 @@ type AdminManageRepo interface {
 	ChangeAdminLifecycle(ctx context.Context, change *AdminLifecycleChange) (updated *AdminUser, releasedTaskCount int, err error)
 	ResetAdminPasswordWithAudit(ctx context.Context, reset *AdminPasswordReset) (*AdminUser, error)
 	ChangeAdminPasswordWithAudit(ctx context.Context, change *AdminPasswordChange) error
+	ListActiveAdminSessions(ctx context.Context, current *AuthClaims) ([]AdminLoginSession, error)
+	RevokeOtherAdminSessionsWithAudit(ctx context.Context, current *AuthClaims) (int, error)
 	RecordRuntimeAuditEvent(ctx context.Context, event *RuntimeAuditEventCreate) error
 	ListRuntimeAuditEvents(ctx context.Context, filter RuntimeAuditEventListFilter) (RuntimeAuditEventListResult, error)
 }
@@ -557,6 +559,7 @@ var auditActions = map[string]auditAction{
 	"admin_user.revoked":                {"账号正式注销", "high"},
 	"admin_user.password.reset":         {"密码重置", "high"},
 	"admin_user.password.change":        {"自行修改密码", "normal"},
+	AuditRevokeOtherSessions:            {"退出其他登录", "warning"},
 	"role.permissions.set":              {"角色权限变更", "high"},
 	"role.settings.set":                 {"岗位设置变更", "high"},
 	"role.navigation.set":               {"岗位菜单布局变更", "warning"},
@@ -608,6 +611,8 @@ func runtimeAuditSummary(event RuntimeAuditEvent) string {
 		return actor + " 重置了 " + target + " 的密码"
 	case "admin_user.password.change":
 		return actor + " 修改了自己的密码"
+	case AuditRevokeOtherSessions:
+		return actor + " 退出了本账号的其他登录，保留本次登录"
 	case "admin_user.disabled.set":
 		if boolValue(after["disabled"]) {
 			return actor + " 禁用了 " + target

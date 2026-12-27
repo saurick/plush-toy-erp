@@ -39,7 +39,7 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
   }, [savedTableScroll])
 
   const captureSourceContext = () => ({ visualizationTableScroll: tableViewport.current?.scrollLeft })
-  const specification = useVisualizationSpecification(captureSourceContext)
+  const specification = useVisualizationSpecification()
   const reading = {
     fromLabel: '图形目录',
     directoryDestination: isVisualizationReference,
@@ -146,7 +146,7 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
           />
         )}
       </WorkbenchSection>
-      <DevVisualizationSpecification {...specification.drawer} reading={reading} />
+      <DevVisualizationSpecification {...specification.drawer} />
     </>
   )
 }

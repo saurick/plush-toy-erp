@@ -12,6 +12,7 @@ import {
   ApartmentOutlined,
   AppstoreOutlined,
   BarChartOutlined,
+  BranchesOutlined,
   DatabaseOutlined,
   FileSearchOutlined,
   HistoryOutlined,
@@ -35,6 +36,7 @@ import {
 } from '@ant-design/icons'
 import { Alert, Button, Dropdown, Grid, Layout, Menu, Space, Tag, Tooltip, Typography } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { resolveTrackingRoute } from '../utils/workflowTrackingFilters.mjs'
 import { getWorkbenchSummaryOptions } from '../utils/workbenchSummary.mjs'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import WorkflowTaskBusinessWorkspace from './workflow/WorkflowTaskBusinessWorkspace.jsx'
@@ -118,6 +120,7 @@ import {
 } from '../utils/currentNavigationEntry.mjs'
 import { getAdminAccountName } from '../utils/adminIdentity.mjs'
 import { getHistoryCenterSources } from '../utils/historyRecordCatalog.mjs'
+import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { hasActionPermission } from '../utils/masterDataOrderView.mjs'
 import {
   CUSTOMER_RUNTIME_GATE,
@@ -179,10 +182,18 @@ function SplitMenuGrip({ onDragPage }) {
   )
 }
 
+const trackingPath = '/erp/task-board?tracking=visible'
+const workCenterMenuHints = {
+  'global-dashboard': '查看待办数量和业务汇总',
+  'task-board': '办理任务和审批，在任务查询查看经办人和处理记录',
+  'work-tracking': '流程追溯查审批记录，异常跟踪查处理进度',
+  'business-dashboard': '进入业务追溯核对交期、生产进度和实际出货量',
+}
 const navIconRegistry = {
   'workspace-home': <HomeOutlined aria-hidden />,
   'global-dashboard': <HomeOutlined aria-hidden />,
   'task-board': <ScheduleOutlined aria-hidden />,
+  'work-tracking': <BranchesOutlined aria-hidden />,
   'business-dashboard': <BarChartOutlined aria-hidden />,
   'module:master': <DatabaseOutlined aria-hidden />,
   'module:sales': <ShoppingOutlined aria-hidden />,
@@ -1061,10 +1072,16 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     pathname: location.pathname,
   })
 
+  // 工作跟踪是已授权任务入口的另一种视图，沿用任务页和任务读取权限。
+  const trackingVisible = !shouldUseProductCoreNavigation &&
+    hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ) &&
+    sidebarVisibleSections.some(({ items }) => items.some(({ key }) => key === 'task-board'))
   const showSplitMenuGrip = splitOpen && wideDesktop === true
   const menuItems = useMemo(() => {
     const buildMenuLeaf = (item) => {
       const taskEntry = item.path === '/erp/task-board' && taskCount.enabled
+      const hint = workCenterMenuHints[item.key]
+      const countDescription = taskEntry ? navigationCountDescription(taskCount) : null
       const icon = navIconRegistry[item.sidebarKey || item.key] || (
         <AppstoreOutlined aria-hidden />
       )
@@ -1093,22 +1110,24 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
             ) : null}
           </span>
         ),
-        title: taskEntry
-          ? `${item.label} · ${navigationCountDescription(taskCount)}`
-          : item.label,
+        title: [item.label, countDescription, hint].filter(Boolean).join(' · '),
         'aria-label': item.label,
         'aria-description': [
-          taskEntry ? navigationCountDescription(taskCount) : null,
+          countDescription,
+          hint,
           splitOpen ? '点击在当前栏打开' : null,
           showSplitMenuGrip ? '拖动六点手柄可指定打开的栏' : null,
         ].filter(Boolean).join('；') || undefined,
       }
     }
+    const menuLeaves = (items) => items.flatMap((item) => trackingVisible && item.key === 'task-board'
+      ? [buildMenuLeaf(item), buildMenuLeaf({ key: 'work-tracking', label: '工作跟踪', path: trackingPath })]
+      : [buildMenuLeaf(item)])
     const buildMenuGroup = (section) => ({
       type: 'group',
       key: `group-${section.key || section.title}`,
       label: section.title,
-      children: section.items.map(buildMenuLeaf),
+      children: menuLeaves(section.items),
     })
 
     if (!useRoleGuidedNavigation) {
@@ -1124,7 +1143,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
         type: 'group',
         key: 'group-role-dashboards',
         label: '工作中心',
-        children: roleGuidedNavigation.dashboardItems.map(buildMenuLeaf),
+        children: menuLeaves(roleGuidedNavigation.dashboardItems),
       })
     }
     if (roleGuidedNavigation.primaryItems.length > 0) {
@@ -1149,6 +1168,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     taskCount,
     splitOpen,
     showSplitMenuGrip,
+    trackingVisible,
   ])
 
   const sidebarNavigationEntry = splitOpen && activeSplitSide === 'right' && splitRightLocation
@@ -1158,9 +1178,12 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     sidebarNavigationEntry.entry?.sidebarParentPath || sidebarNavigationEntry.menuPath
   )
 
+  const sidebarParams = new URLSearchParams((splitOpen && activeSplitSide === 'right' && splitRightLocation || location).search)
+  const isTrackingMenu = trackingVisible && currentSidebarPath === '/erp/task-board' &&
+    resolveTrackingRoute(sidebarParams).workTracking
   const selectedKeys =
     sidebarNavigationEntry.matched && currentSidebarPath
-      ? [currentSidebarPath]
+      ? [isTrackingMenu ? trackingPath : currentSidebarPath]
       : []
   const hideCurrentEntryPageHead = hasSelfContainedBusinessPageHead(
     currentEntry?.path
@@ -1224,9 +1247,12 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     }
   }, [currentPageShouldRedirect, location, pageUIState])
 
+  // 待处理入口与侧栏按同一责任范围计数。读取失败时保留跳转，避免把未知数量当作零。
+  const desktopTodoCount = taskCount.error ? null : taskCount.count ?? undefined
   const outletContext = useMemo(
     () => ({
       adminProfile,
+      desktopTodoCount,
       workflowTaskNavigation: taskNavigation,
       allowedMenuPaths,
       visibleMenuPaths,
@@ -1241,6 +1267,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     }),
     [
       adminProfile,
+      desktopTodoCount,
       taskNavigation,
       allowedMenuPaths,
       visibleMenuPaths,
@@ -1340,6 +1367,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
   }
 
   const handleModuleMenuNavigate = (key) => {
+    if (trackingVisible && key === trackingPath) return handleNavigate(trackingPath)
     const items = useRoleGuidedNavigation
       ? [
           ...roleGuidedNavigation.dashboardItems,

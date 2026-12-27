@@ -16,6 +16,10 @@ const delivery = (key) => chainStep('delivery_to_settlement', key)
 const finance = (key) => chainStep('finance_payment_and_reversal', key)
 const productionChecks = Object.freeze(['production-completion'])
 const wip = (key) => ({ ...transition('fact.production_wip_batch', key), verificationRuleIds: productionChecks })
+export const CUTTING_START = Object.freeze({
+  ...wip('PLANNED->OUTSOURCED'),
+  permissionKeys: [PermissionCode.OUTSOURCING_MATERIAL_ISSUE_CREATE],
+})
 const quality = (key) => transition('fact.quality_inspection', key)
 const advance = {
   register: [finance('payment_order:starts_process:finance_payment_process')],
@@ -48,8 +52,9 @@ const issueMaterials = {
   condition: '按加工合同和仓库范围核对发料，不代表工序已开工。',
   sourceRefs: ['server/internal/biz/fulfillment_tasks.go'],
 }
+const assignmentWithOutsourcing = { ...assignment, sourceCondition: 'outsourced_execution' }
 const processing = {
-  route: [assignment],
+  route: [assignmentWithOutsourcing],
   internal: [
     wip('PLANNED->IN_PROGRESS'),
     wip('IN_PROGRESS->WAITING_QUALITY'),
@@ -150,7 +155,7 @@ export const FULFILLMENT_RELATION_REFS = Object.freeze({
   cutting_issue: {
     create: [sales('effective_bom:creates_source:production_order')],
     release: [production('released_production_order:posts_fact:wip_batch')],
-    plan: [assignment],
+    plan: [assignmentWithOutsourcing],
     contract: [chainStep('outsourcing_to_inventory', 'outsourcing_order:posts_fact:outsourcing_issue')],
     issue: [issueMaterials],
   },

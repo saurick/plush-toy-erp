@@ -15,6 +15,15 @@ import {
 } from "./lib/markdown-links.mjs";
 import { MARKDOWN_OVERVIEW_MARKER } from "../../web/src/common/components/markdown/anchors.mjs";
 import { parseDevDocsDiagram } from "../../web/src/dev-workbench/components/devDocsDiagram.mjs";
+import { inspectLibrary } from "../docs/check-document-sync.mjs";
+import {
+  checkReview,
+  createDocumentInspector,
+  generatorFingerprint,
+  publicDocumentStatus,
+  readVerification,
+  SYNC_RECEIPT,
+} from "../docs/document-sync.mjs";
 import {
   DOCUMENT_INVENTORY_PATH,
   isCoreWorkbenchDocumentPath,
@@ -153,6 +162,117 @@ test("document inventory does not retain missing Markdown paths", () => {
     [],
     `docs/文档清单.md contains missing Markdown paths:\n${missing.join("\n")}`,
   );
+});
+
+test("文档核对覆盖全部准入正文，确定失效阻断，关联变化单列复核", () => {
+  const entries = inspectLibrary(ROOT_DIR);
+  const docs = listInventoryDocuments(fs.readFileSync(INVENTORY_PATH, "utf8"));
+  assert.deepEqual(entries.map((e) => e.file), docs.filter((e) => !e.bookmark && isWorkbenchDocumentPath(e.path)).map((e) => e.path));
+  assert.deepEqual(entries.filter((e) => e.state === "blocked"), []);
+  assert.equal(entries.find((e) => e.file === "server/docs/api.md").kind, "mixed");
+  assert.equal(entries.find((e) => e.file === "docs/manuals/业务使用手册.md").kind, "generated");
+  assert.equal(entries.find((e) => e.file === "server/docs/database/README.md").state, "unverified");
+  assert.ok(entries.some((e) => e.kind === "authored" && e.state === "unbound"));
+  for (const row of entries.filter((e) => e.state === "review")) {
+    console.log("人工复核", row.file, row.heading || row.reason);
+  }
+});
+
+function syncFixture(t) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "plush-doc-sync-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const put = (file, source) => {
+    const dest = path.join(root, file);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, source);
+    return dest;
+  };
+  return { root, put };
+}
+
+test("章节内容和关联实现按内容核对，改时间或无关章节不能替代复核", (t) => {
+  const { root, put } = syncFixture(t);
+  const key = "server/internal/biz/item.go";
+  const file = put(key, "package biz");
+  const source = '# 说明\n<a id="intro"></a>\n## 正文\n需要审批\n## 附记\n无';
+  const contract = { anchor: "intro", sources: [key] };
+  const inspect = (text = source) => checkReview(root, text, contract);
+  assert.equal(inspect().state, "review");
+  contract.reviewed = inspect().fingerprint;
+  assert.equal(inspect().state, "unchanged");
+  const second = "server/internal/biz/another.go";
+  put(second, "package biz");
+  const forSources = (sources) => checkReview(root, source, { ...contract, sources }).fingerprint;
+  assert.equal(forSources([key, second, key]), forSources([second, key]));
+  assert.equal(inspect(source.replace("审批", "核对")).state, "review");
+  assert.equal(inspect(source.replace("附记", "参考")).state, "unchanged");
+  assert.equal(inspect(source.replace("intro", "other")).state, "blocked");
+  const time = fs.statSync(file).mtime;
+  put(key, "package dev");
+  fs.utimesSync(file, time, time);
+  assert.equal(inspect().state, "review");
+  fs.unlinkSync(file);
+  assert.equal(inspect().state, "blocked");
+  fs.symlinkSync(put("private/stub.go", "package biz"), file);
+  assert.equal(inspect().state, "blocked");
+  fs.unlinkSync(file);
+  put(key, "package biz");
+  assert.equal(inspect().state, "unchanged");
+  assert.equal(JSON.stringify(publicDocumentStatus(inspect())).includes("item.go"), false);
+});
+
+test("文档只读准入正文与真实代码链接，忽略示例，缺章、删文件或链接替身不得报一致", (t) => {
+  const { root, put } = syncFixture(t);
+  const doc = "docs/guide.md";
+  const next = "docs/next.md";
+  const approved = new Set([doc, next]);
+  const inspect = (src) => {
+    put(doc, src);
+    return createDocumentInspector({ root, approved })(doc, src);
+  };
+  const src = "# 使用\n[去向](next.md#入口)";
+  const target = put(next, "# 入口");
+  assert.equal(inspect(src).state, "unbound");
+  assert.equal(inspect(src + "\n~~~\n[示例](missing.md)\n~~~").state, "unbound");
+  const linked = src + "\n[实现](../web/src/demo.jsx)";
+  assert.equal(inspect(linked).state, "blocked");
+  put("web/src/demo.jsx", "export default 1");
+  assert.equal(inspect(linked).state, "review");
+  put(next, "# 替换");
+  assert.equal(inspect(src).state, "blocked");
+  fs.unlinkSync(target);
+  assert.equal(inspect(src).state, "blocked");
+  fs.symlinkSync(put("private/source.md", "# 入口"), target);
+  assert.equal(inspect(src).state, "blocked");
+  assert.throws(() => createDocumentInspector({ root, approved })("docs/private/x.md", "# 内容"));
+});
+
+test("混合文档只按同版生成区判断，过期和失败回执不能沿用，缺证、篡改及恢复分开处理", (t) => {
+  const { root, put } = syncFixture(t);
+  const file = "server/docs/api.md";
+  const src = "# 接口\n人工解释\n<!-- BEGIN GENERATED RPC FIELD CONTRACTS -->\n字段\n<!-- END GENERATED RPC FIELD CONTRACTS -->";
+  put(file, src);
+  const go = "server/internal/conf/shape.go";
+  put(go, "package conf");
+  const verified = { status: "passed", ...generatorFingerprint(root, "api") };
+  function inspect(source, proof) {
+    put(file, source);
+    return createDocumentInspector({ root, approved: new Set([file]), verification: { api: proof } })(file, source);
+  }
+  assert.equal(inspect(src).state, "unverified");
+  assert.equal(inspect(src, verified).state, "verified");
+  assert.equal(inspect(src, { ...verified, status: "failed" }).state, "blocked");
+  assert.equal(inspect(src.replace("人工解释", "使用条件"), verified).state, "review");
+  assert.equal(inspect(src.replace("字段", "旧字段"), verified).state, "blocked");
+  assert.equal(inspect(src.replace("BEGIN", "MISSING"), verified).state, "blocked");
+  put(go, "package edited");
+  assert.equal(inspect(src, verified).state, "review");
+  put(go, "package conf");
+  assert.equal(inspect(src, verified).state, "verified");
+  put(SYNC_RECEIPT, "invalid");
+  assert.equal(readVerification(root), null);
+  const reader = createDocumentInspector({ root, approved: new Set([file]), verification: { api: verified } });
+  assert.equal(reader(file, src + "异版").state, "unverified");
 });
 
 test("workbench Markdown matches the maintained inventory and keeps controlled material separate", () => {

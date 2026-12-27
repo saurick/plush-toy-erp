@@ -1,22 +1,16 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Alert, Input, Space } from 'antd'
-import { useLocation } from 'react-router-dom'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
-import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import AppTable from '@/common/components/table/AppTable.jsx'
-import { AUTH_SESSION_CHANGED_EVENT, getLoginPath, getToken } from '@/common/auth/auth'
-import { BUSINESS_ROUTE_PATHS } from '@/common/consts/businessRoutePaths.mjs'
+import { AUTH_SESSION_CHANGED_EVENT, getToken } from '@/common/auth/auth'
 import { RpcErrorCode } from '@/common/consts/errorCodes.js'
-import { ProductionOrderStatus } from '@/common/consts/statuses.generated.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import {
   PRODUCTION_ORDER_STATUS_META,
   PRODUCTION_WIP_STATUS_META,
   currentProductionWipOperation,
 } from '@/erp/utils/productionReadback.mjs'
-import { devERPFrontendURL, DEV_FLOW_EXPLORER_ROUTE } from '../../config/devRoutes.mjs'
 import { readProductionOrderReadback, readProductionSupplyReceipt } from './productionMaterialReadback.mjs'
-import { PURCHASE_RECEIPT_SOURCE } from './purchaseReceiptEvidence.mjs'
 
 const idle = { status: 'idle' }
 const emptyFields = { order: '', receipt: '' }
@@ -45,17 +39,7 @@ const columns = [
   { title: '已领及已发', dataIndex: 'issued_quantity', align: 'right' },
 ]
 
-function ERPLink({ path, params, children }) {
-  return (
-    <ToolbarButton href={`${path}?${new URLSearchParams(params)}`} target="_blank" rel="noopener noreferrer">
-      {children}
-    </ToolbarButton>
-  )
-}
-
-function WipReadback({ order, wip, error }) {
-  const canLinkToProcess = wip?.initialized &&
-    [ProductionOrderStatus.RELEASED, ProductionOrderStatus.CLOSED].includes(order.status)
+function WipReadback({ wip, error }) {
   const notConnected = [RpcErrorCode.JSONRPC_UNKNOWN_URL, RpcErrorCode.UNKNOWN_METHOD].includes(error?.code)
   return (
     <section className="erp-dev-reading-section" aria-label="在制批次与工序">
@@ -63,28 +47,18 @@ function WipReadback({ order, wip, error }) {
       {error ? (
         <Alert type="warning" showIcon message={notConnected ? 'ERP 在制查询尚未接通。' : getActionErrorMessage(error, '读取在制批次与工序')} />
       ) : wip ? (
-        <>
-          {canLinkToProcess && (
-            <Space wrap>
-              <ERPLink path={BUSINESS_ROUTE_PATHS.productionProgress} params={{ display: 'process', source_type: 'PRODUCTION_ORDER', source_id: order.id }}>
-                打开 ERP 工序进度
-              </ERPLink>
-              <span>需在制生产和生产记录读取权限</span>
-            </Space>
-          )}
-          <AppTable
-            size="small"
-            rowKey="id"
-            columns={[
+        <AppTable
+          size="small"
+          rowKey="id"
+          columns={[
               { title: '批次', dataIndex: 'batch_no' },
               { title: '工序', key: 'operation', render: (_, batch) => currentProductionWipOperation(wip, batch)?.process_name_snapshot ?? '待核对' },
               { title: '状态', dataIndex: 'status', render: (status) => PRODUCTION_WIP_STATUS_META[status]?.label ?? '待核对' },
             ]}
-            dataSource={wip.batches}
-            pagination={false}
-            locale={{ emptyText: '当前生产单未读到在制批次' }}
-          />
-        </>
+          dataSource={wip.batches}
+          pagination={false}
+          locale={{ emptyText: '当前生产单未读到在制批次' }}
+        />
       ) : <p>生产单状态待核对。</p>}
     </section>
   )
@@ -98,7 +72,7 @@ function ReadbackDetail({ result }) {
         <h3>生产单 · {order.order_no}</h3>
         <Space wrap>
           <span>{PRODUCTION_ORDER_STATUS_META[order.status]?.label ?? '状态待核对'} · 单据版本 {order.version}</span>
-          <ERPLink path={BUSINESS_ROUTE_PATHS.productionOrders} params={{ production_order_id: order.id }}>打开原生产单</ERPLink>
+          <span>生产单 #{order.id}</span>
         </Space>
         <p>齐套与工序分别读取，可能反映不同时间的状态。</p>
       </section>
@@ -126,20 +100,12 @@ function ReadbackDetail({ result }) {
           </>
         ) : <p>物料齐套仅在生产单处于已发布状态时可核对。</p>}
       </section>
-      <WipReadback order={order} wip={wip} error={wipError} />
+      <WipReadback wip={wip} error={wipError} />
       {supplyError && <Alert type="warning" showIcon message={supplyError} />}
       {supply && (
         <section className="erp-dev-reading-section" aria-label="采购入库流水">
           <h3>采购入库流水 · {supply.receipt.receipt_no}</h3>
-          <Space wrap>
-            <ERPLink path={BUSINESS_ROUTE_PATHS.purchaseReceipts} params={{ receipt_id: supply.receipt.id }}>打开原收货单</ERPLink>
-            <ERPLink
-              path={BUSINESS_ROUTE_PATHS.inventory}
-              params={{ view: 'txns', source_type: PURCHASE_RECEIPT_SOURCE, source_id: supply.receipt.id }}
-            >
-              查看原入库流水
-            </ERPLink>
-          </Space>
+          <span>收货单 #{supply.receipt.id}</span>
           {supply.rows.length > 0 ? (
             <ul>
               {supply.rows.map((row) => (
@@ -158,7 +124,7 @@ function ReadbackDetail({ result }) {
   )
 }
 
-function ReadbackForm() {
+export default function ProductionMaterialReadback() {
   const orderInput = useId()
   const receiptInput = useId()
   const pending = useRef(null)
@@ -251,31 +217,10 @@ function ReadbackForm() {
       {result.status === 'login' && (
         <Space wrap role="alert">
           <span>登录后可查询当前账号可见的单据。</span>
-          <ToolbarButton href={getLoginPath()} target="_blank" rel="noopener noreferrer">请先登录 ERP</ToolbarButton>
         </Space>
       )}
       {result.status === 'error' && <Alert type="error" showIcon message={result.message} />}
       {result.status === 'ready' && <ReadbackDetail result={result} />}
     </Space>
-  )
-}
-
-export default function ProductionMaterialReadback({ open, onClose, onAfterOpenChange }) {
-  const { search } = useLocation()
-  const erpPort = import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT
-  const standalone = erpPort || import.meta.env.PLUSH_STANDALONE_WORKBENCH
-  const erpExplorer = erpPort ? devERPFrontendURL(
-    new URL(`${DEV_FLOW_EXPLORER_ROUTE}${search}`, window.location.origin), erpPort
-  ) : ''
-
-  return (
-    <AppPanel title="核对同一张生产单" open={open} width="min(860px, 100vw)" destroyOnHidden onClose={onClose} afterOpenChange={onAfterOpenChange}>
-      {open && (standalone ? (
-        <section className="erp-dev-reading-section">
-          <p>{erpExplorer ? '请在已登录的 ERP 开发站核对生产单、齐套和工序。' : '当前控制台未连接到 ERP 开发站。请在 ERP 开发站打开建模工作台核对。'}</p>
-          {erpExplorer && <ToolbarButton href={erpExplorer} target="_blank" rel="noopener noreferrer">在 ERP 开发站核对</ToolbarButton>}
-        </section>
-      ) : <ReadbackForm />)}
-    </AppPanel>
   )
 }

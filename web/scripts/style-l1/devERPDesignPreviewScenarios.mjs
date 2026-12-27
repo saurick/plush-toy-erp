@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect } from 'playwright/test'
 import { chooseUIDesignMode, chooseUIDesignReading } from './devUIDesignNavigation.mjs'
-import { chooseSelectOption } from './selectControlActions.mjs'
 
 const design = '/__dev/ui-design'
 const frameSelector = 'iframe.erp-dev-erp-design-frame'
@@ -50,6 +49,29 @@ async function assertNoHorizontalOverflow(scope) {
   if (dimensions.content > dimensions.viewport + 1) {
     throw new Error(`预览发生横向溢出 ${JSON.stringify(dimensions)}`)
   }
+}
+
+async function verifyCalendarYearPreview(page, mode, path) {
+  const route = new URL(path, page.url())
+  route.searchParams.set('layout', 'calendar')
+  route.searchParams.set('month', '2026-04')
+  route.searchParams.set('day', '2026-04-23')
+  const erp = route.pathname + route.search
+  await page.goto(new URL(`${design}?${new URLSearchParams({ page: mode, erp })}`, page.url()).href)
+  if (mode === 'desktop') {
+    await expect(openFrame(page).getByRole('tablist', { name: '待办显示方式' })).toHaveClass(/erp-navigation-tabs--boxed/u)
+  }
+  const calendar = openFrame(page).getByRole('region', { name: '待办日历' })
+  const idle = calendar.locator('.workflow-task-calendar__agenda[aria-busy="false"]')
+  await calendar.locator('[data-date="2026-04-23"][aria-pressed="true"]').waitFor()
+  await idle.waitFor()
+  await expect(calendar.getByRole('alert')).toHaveCount(0)
+  await button(calendar, '2026年4月，选择年份').click()
+  await button(calendar, '2025年').click()
+  await calendar.locator('[data-date^="2025-04-"][aria-pressed="true"]').waitFor()
+  await idle.waitFor()
+  await expect(calendar.getByRole('alert')).toHaveCount(0)
+  await expect(calendar.locator('.workflow-task-calendar__heading')).toContainText('到期 ·')
 }
 
 export function createDevERPDesignPreviewScenarios({ assert }) {
@@ -130,9 +152,14 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
         await form.getByLabel(/入库单号/u).fill(receiptNo)
         await form.getByPlaceholder('填写送货备注').fill(note)
         await form.getByRole('spinbutton', { name: '第1条实点数量', exact: true }).fill('2')
+        const sourcePath = await frame.locator('#root').getAttribute('data-erp-path')
         await button(frame, /保存到货并送检/u).click()
         await frame.getByText('到货已登记，已生成待检记录；检验通过后由仓库确认入库', { exact: true }).first().waitFor()
 
+        const confirmation = frame.getByRole('status').filter({ hasText: '到货已登记' })
+        await expect(confirmation).toContainText(receiptNo)
+        assert.equal(await frame.locator('#root').getAttribute('data-erp-path'), sourcePath)
+        await button(frame, '打开采购收货单').click()
         await frame.locator('#root[data-erp-path^="/erp/warehouse/inbound?"]').waitFor({ state: 'attached', timeout: 10000 })
         const row = frame.locator('.erp-business-module-table-card tbody tr').filter({ hasText: receiptNo })
         await expect(row).toContainText(/收货\s*2\b/u, { timeout: 10000 })
@@ -160,6 +187,11 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
         ])
         await at(frame, '/erp/dashboard')
         await frame.getByText('演示管理员', { exact: true }).first().waitFor()
+        const work = frame.locator('.erp-admin-menu > .ant-menu-item-group').first()
+        await expect(work.locator('.ant-menu-item-group-title')).toHaveText('工作中心')
+        await expect(work.getByRole('menuitem')).toHaveCount(4)
+        assert.deepEqual(await work.getByRole('menuitem').evaluateAll((items) =>
+          items.map((item) => item.getAttribute('aria-label'))), ['工作概览', '任务管理', '工作跟踪', '进度看板'])
         await frame.getByText('财务管理', { exact: true }).first().waitFor()
         await frame.getByText('SO-STYLE-L1', { exact: true }).first().waitFor()
         const requests = observeFrameRequests(page)
@@ -178,8 +210,9 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
           isolatedIndexedDB: true,
         })
         await frame.getByText('销售管理', { exact: true }).first().click()
-        await frame.getByText('销售订单', { exact: true }).first().click()
         await at(frame, '/erp/sales/project-orders/sales-orders')
+        await frame.getByRole('heading', { name: '销售订单（SO）', exact: true }).waitFor()
+        assert.equal(await frame.getByRole('tab', { name: '销售订单', exact: true }).count(), 0)
         await frame.getByText('SO-STYLE-L1', { exact: true }).first().waitFor()
         await frame.getByText('采购管理', { exact: true }).first().click()
         await at(frame, purchase)
@@ -216,6 +249,7 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
         assert.equal(blocked.unknown > 0, true)
         assert.equal(blocked.print, 403)
         assert.equal(blocked.popup, null)
+        await verifyCalendarYearPreview(page, 'desktop', '/erp/task-board?mode=todo')
         assert.deepEqual(requests, [])
         assert.equal(await page.locator('iframe').count(), 1)
       },
@@ -228,11 +262,11 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
       async verify(page) {
         const readme = page.locator('.erp-dev-docs-markdown')
         const entries = readme.getByRole('table').filter({
-          has: page.getByRole('columnheader', { name: '要操作什么', exact: true }),
+          has: page.getByRole('columnheader', { name: '操作对象', exact: true }),
         })
         const frame = openFrame(page)
         for (const [title, route, role, target] of [
-          ['生产订单', '/erp/production/orders', 'tab', '生产订单'],
+          ['生产订单', '/erp/production/orders', 'tab', '生产订单（MO）'],
           ['任务管理', '/erp/task-board', 'heading', '任务管理'],
           ['模板打印中心', '/erp/print-center', 'heading', '模板打印中心'],
         ]) {
@@ -281,8 +315,7 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
             width
           )
           await frame.getByTestId('mobile-role-nav-workbench').click()
-          const summaryView = frame.getByRole('radio', { name: '业务汇总', exact: true })
-          await frame.locator('label').filter({ has: summaryView }).click()
+          await tab(frame, '销售订单汇总').click()
           await frame.getByText('SO-STYLE-L1 · 暗色客户', { exact: true }).waitFor()
           await tab(frame, '材料汇总').click()
           await frame.getByRole('region', { name: '用料核对' }).getByText('示例短毛绒').waitFor()
@@ -366,14 +399,12 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
           await tab(frame, /^已办/u).click()
           await button(frame, arrivalTask).waitFor()
         }
-        const roles = page.getByRole('combobox', {
-          name: '预览岗位',
-          exact: true,
-        })
-        await chooseSelectOption(roles, { label: '品质' })
+        await button(page, /^预览岗位：/u).click()
+        await button(page.getByRole('dialog', { name: '选择预览岗位' }), '品质').click()
         await at(frame, '/m/quality/tasks')
         await frame.getByTestId('mobile-role-nav-mine').waitFor()
         assert.equal(location(page).get('role'), 'quality')
+        await verifyCalendarYearPreview(page, 'mobile-tasks', '/m/quality/tasks')
         assert.deepEqual(requests, [])
       },
     },

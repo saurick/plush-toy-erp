@@ -1,3 +1,24 @@
+// 预览页和配置检查共用执行边界。未声明开关不能证明已明确关闭。
+export function inspectExtensionExecution(item) {
+  return {
+    previewOnly: item?.status === "preview_only",
+    disabled: item?.runtimeEnabled === false,
+    unbound: item?.handler == null && item?.module == null,
+  };
+}
+
+// 只返回首个违规字段的位置，前端不需要读取或展示该字段的内容。
+export function forbiddenCustomerPayloadPath(value, currentPath = "customerPackage") {
+  if (!value || typeof value !== "object") return null;
+  for (const key of Object.keys(value)) {
+    const path = `${currentPath}.${key}`;
+    if (customerPackageSchema.forbiddenPayloadKeys.includes(key)) return path;
+    const nested = forbiddenCustomerPayloadPath(value[key], path);
+    if (nested) return nested;
+  }
+  return null;
+}
+
 export const customerPackageSchema = Object.freeze({
   schemaKey: "customer-package-schema-v1",
   status: "draft_schema",

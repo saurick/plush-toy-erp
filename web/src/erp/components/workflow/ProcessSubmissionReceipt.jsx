@@ -6,7 +6,7 @@ import useWorkflowTaskBusinessResult from '../../hooks/useWorkflowTaskBusinessRe
 import { notification } from '@/common/utils/antdApp'
 import { AUTH_SESSION_CHANGED_EVENT } from '@/common/auth/auth'
 import { getWorkflowTracking } from '../../api/workflowApi.mjs'
-import { submittedProcessRef, trackingHandoff, trackingResponsibilityParts, trackingURL } from '../../utils/workflowTracking.mjs'
+import { submittedProcessRef, trackingHandoff, trackingResponsibilityParts } from '../../utils/workflowTracking.mjs'
 import WorkflowResponsibilities from './WorkflowResponsibilities.jsx'
 
 function ReceiptContent({ result, loadProcess, noticeKey }) {
@@ -30,7 +30,7 @@ function ReceiptContent({ result, loadProcess, noticeKey }) {
       if (controller.signal.aborted) return null
       if (!ref) throw new Error('missing process receipt')
       const detail = await getWorkflowTracking(ref, { signal: controller.signal })
-      return { ref, summary: detail.summary }
+      return { summary: detail.summary }
     }
     read().then(
       (value) => { if (!controller.signal.aborted) setState(value) },
@@ -42,15 +42,11 @@ function ReceiptContent({ result, loadProcess, noticeKey }) {
       window.removeEventListener('storage', onStorage)
     }
   }, [result, loadProcess, reload, noticeKey])
-  const ref = state?.ref || submittedProcessRef(result)
   if (state?.closed) return null
   return (
     <Space direction="vertical" size={8}>
       <span role="status">{!state ? '正在读取实际去向…' : state.failed ? '提交已成功，流转进度暂时无法读取。' : <>当前去向：{state.summary.current_tasks.length ? <WorkflowResponsibilities items={state.summary.current_tasks.map(trackingResponsibilityParts)} /> : trackingHandoff(state.summary)}</>}</span>
-      <Space>
-        {state?.failed ? <Button size="small" onClick={() => setReload((value) => value + 1)}>重新读取进度</Button> : null}
-        <Button size="small" disabled={!ref} href={ref ? trackingURL(ref) : undefined}>打开任务管理</Button>
-      </Space>
+      {state?.failed && <Button size="small" onClick={() => setReload((value) => value + 1)}>重新读取进度</Button>}
     </Space>
   )
 }

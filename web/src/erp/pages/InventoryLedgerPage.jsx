@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  AuditOutlined,
   DownOutlined,
   EditOutlined,
   SendOutlined,
@@ -757,7 +756,7 @@ export default function InventoryLedgerPage() {
     }
     return [
       ...warehouseOptions,
-      { value: selectedID, label: `仓库 #${selectedID}（未启用）` },
+      { value: selectedID, label: '所选仓库（资料待核对）' },
     ]
   }, [warehouseID, warehouseOptions])
   const inventoryLotOptions = useMemo(
@@ -1415,17 +1414,6 @@ export default function InventoryLedgerPage() {
                       {inventoryPostPresentation.label}
                     </Button>
                   </Popconfirm>
-                ) : null}
-                {currentOperation.status === InventoryOperationStatus.SUBMITTED &&
-                canApproveInventoryOperation && !outletContext?.taskBusiness ? (
-                  <Button
-                    icon={<AuditOutlined aria-hidden="true" />}
-                    className="erp-action-button"
-                    size="small"
-                    onClick={() => navigate('/erp/task-board')}
-                  >
-                    去任务中心审批
-                  </Button>
                 ) : null}
                 {currentOperationCanCancel && !outletContext?.taskBusiness ? (
                   <Button

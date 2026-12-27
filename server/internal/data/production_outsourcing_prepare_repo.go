@@ -54,6 +54,9 @@ func (r *productionOrderRepo) PrepareProductionOutsourcing(ctx context.Context, 
 	if !ent.IsNotFound(err) {
 		return nil, err
 	}
+	if err := requireProductionSchedulingNotRejected(ctx, client, preflight.ProductionOrderID); err != nil {
+		return nil, err
+	}
 	batch, err := client.ProductionWIPBatch.Get(ctx, in.BatchID)
 	if err != nil {
 		return nil, err

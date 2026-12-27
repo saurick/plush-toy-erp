@@ -1,3 +1,5 @@
+import { withIntegrationLegend } from './devIntegrationLegend.mjs'
+import { PURCHASE_RECEIPT_STEPS } from '../../common/consts/purchaseReceiptSteps.mjs'
 import { RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
 import { databaseDictionaryTable, readDocumentedForeignKeys, readDocumentedTableFields } from './devDatabaseDictionary.mjs'
 import { integrationLabelWidth, withIntegrationLayouts } from './devIntegrationDiagramLayout.mjs'
@@ -51,9 +53,7 @@ export function buildRequestSequence(title, lanes, messages, outcomes) {
   return layoutRequestSequence({
     key: 'sequence',
     title,
-    legend: outcomes
-      ? '实线：调用消息　虚线：返回消息　窄条：事务处理区间　点消息查看边界'
-      : '自动生成 · 实线表示调用，虚线表示成功响应。点消息可查方法。候选按层汇总，实际执行取决于分支。',
+    description: outcomes ? '' : '候选按层汇总，实际执行取决于分支。',
     lanes: lanes.map((label) => ({ label })),
     messages: messages.map((message, index) => ({
       ...message, key: `message-${index + 1}`, number: index + 1,
@@ -80,7 +80,7 @@ export function layoutRequestSequence(sequence, compact = false) {
   const step = compact ? 40 : 55
   const first = compact ? 94 : 108
   const lifeEnd = first + (sequence.messages.length - 1) * step + (compact ? 24 : 36)
-  return {
+  return withIntegrationLegend({
     ...sequence,
     width: business ? (compact ? 780 : 1080) + extension : centers.at(-1) + (compact ? 68 : 100),
     height: lifeEnd + (compact ? 18 : 61),
@@ -94,7 +94,7 @@ export function layoutRequestSequence(sequence, compact = false) {
       x: (compact ? 636 : 936) + extension,
       y: compact ? 230 + index * 49 : 303 + index * 59,
     })),
-  }
+  })
 }
 
 const messages = [
@@ -188,7 +188,6 @@ sourceTitle: table.title,
 from: foreign.parent,
 to: node.key,
 label: cardinality,
-tone: 'schema',
       detail: `${node.key}.${foreign.column} 是 Ent 字典登记的关联字段，指向 ${foreign.parent}.id。字段${foreign.nullable ? '可空' : '非空'}，基数按来源端、目标端读取。${reversal}数据库约束由迁移和实库核对。`,
       document: node.document,
 anchor: node.anchor,
@@ -202,7 +201,6 @@ sourceTitle: node.sourceTitle,
 from: 'purchase_receipts',
 to: finance.key,
 label: '逻辑来源引用',
-tone: 'finance',
 dashed: true,
     detail: '采购入库衍生的应付通过 source_type = PURCHASE_RECEIPT 和 source_id 指向入库单。该来源关联由领域读取，不是该表到采购入库单的外键。',
     document: finance.document,
@@ -217,8 +215,7 @@ route: entityRoutes['finance_facts.source'],
 width: 1330,
 height: 1019,
     title: '采购、质量、库存与财务 · Ent Schema 关系',
-    description: '8 个业务数据实体 · 默认适应全图，切到 100% 可滚动读字段 · 点击字段或关系查依据',
-    legend: 'PK：主键　FK：Ent 字典关联字段，数据库约束以迁移和实库为准　?：可空　实线：Schema 关系　虚线：逻辑来源　基数按来源 : 目标表达',
+    nodeNames: { source: '采购单据', inventory: '入库与库存', quality: '质量检验', finance: '财务事实' },
     nodes,
 relations,
   }, { verticalRanksep: 60, preserveHorizontal: true })
@@ -228,28 +225,29 @@ const lineageNodes = [
   { key: 'purchase_order', label: '采购单与采购行', copy: '来源单据 · 数量与单价', tone: 'source', detail: '采购行是材料与数量的正式来源，采购承诺可据此生成收货资料，并提供单价和结算条件。正式入库和财务事实各自由其实际办理产生。', chain: 'purchase_order', rpc: `purchase_order.${RpcMethod.purchase_order.GET_PURCHASE_ORDER}`, sources: ['server/internal/biz/purchase_order.go', 'docs/business/页面来源生成入口规则.md'] },
   { key: 'purchase_receipt', label: '采购入库单与行', copy: '来源单据 · receipt_id', tone: 'source', detail: '入库单聚合记录实际收货。明细通过 receipt_id 归属本单，登记了正式采购来源时使用 purchase_order_item_id。', chain: 'purchase_receipt', rpc: `purchase.${RpcMethod.purchase.GET_PURCHASE_RECEIPT}`, sources: [purchaseReceipt, warehouseDoc] },
   { key: 'purchase_quality', label: '质检与拒收处置', copy: '检查结果 · 合格或让步', tone: 'quality', detail: '合格或允许让步的行可以确认入库。待检、拒收未结等仍待处置，建立应付时再次检查是否有未决行。', chain: 'purchase_quality', sources: [warehouseDoc, purchaseReceipt, financeSource] },
-  { key: 'purchase_inbound', label: '正式入库确认', copy: '受控动作 · 按可入库行过账', tone: 'quality', detail: '在锁定入库单的事务内按权限、仓库范围、采购余量和质检逐行核对，只处理本次可入库且尚未过账的行。', chain: 'purchase_accepted', rpc: receiptRPC, sources: [purchaseReceipt, warehouseDoc] },
+  { key: 'purchase_inbound', label: '正式入库确认', copy: '受控动作 · 按可入库行过账', tone: 'quality', detail: '在锁定收货单的事务内核对权限、仓库范围、采购余量和质检结果。', step: PURCHASE_RECEIPT_STEPS.post.key, rpc: receiptRPC, sources: [purchaseReceipt, warehouseDoc] },
   { key: 'purchase_lot', label: '不可变库存流水', copy: '库存事实 · source_line_id', tone: 'inventory', detail: '入库写 IN 流水并更新库存余额。source_id / source_line_id 对应原入库单和行，重复确认不产生同一行的第二笔 IN。纠正沿正式反向流水或调整办理。', chain: 'purchase_lot', rpc: inventoryRPC(RpcMethod.inventory.LIST_INVENTORY_TXNS), sources: [purchaseReceipt, 'server/internal/data/model/schema/inventory_txn.go', warehouseDoc] },
   { key: 'inventory_read', label: '库存数量读回', copy: '结果读回 · 仓库与批次', tone: 'finance', detail: '通过库存查询按对象和仓库读库存余额，按适用批次和来源查流水。业务事实采用实际过账的收货数量。', chain: 'purchase_lot', rpc: inventoryRPC(RpcMethod.inventory.LIST_INVENTORY_BALANCES), sources: ['server/internal/service/jsonrpc_inventory.go', warehouseDoc] },
-  { key: 'purchase_payable_draft', label: '生成采购应付草稿', copy: '受控动作 · 按净入库额', tone: 'quality', detail: '单头已有真实入库、供应商有效，且各行完成入库或拒收处置后，才从入库单生成应付草稿。金额按实际入库行及有效退货和调整计算。', chain: 'purchase_payable_draft', rpc: financeRPC(RpcMethod.operational_fact.CREATE_PAYABLE_FROM_PURCHASE_RECEIPT), sources: [financeSource, financeDoc] },
-  { key: 'payable_posting', label: '财务独立确认过账', copy: '受控动作 · 校验草稿版本', tone: 'quality', detail: '财务核对草稿后经独立过账动作确认。服务端按实体版本、权限和状态检查，生成草稿的动作不会触发财务过账。', chain: 'purchase_payable', rpc: financeRPC(RpcMethod.operational_fact.POST_FINANCE_FACT), sources: [financePosting, financeDoc] },
+  { key: 'purchase_payable_draft', label: '生成采购应付草稿', copy: '受控动作 · 按净入库额', tone: 'quality', detail: '供应商须有效，且至少一行已有真实入库流水。', step: 'purchase_lot:creates_fact_draft:purchase_payable_draft', rpc: financeRPC(RpcMethod.operational_fact.CREATE_PAYABLE_FROM_PURCHASE_RECEIPT), sources: [financeSource, financeDoc] },
+  { key: 'payable_posting', label: '财务独立确认过账', copy: '受控动作 · 校验草稿版本', tone: 'quality', detail: '财务核对草稿后经独立过账动作确认。服务端按实体版本、权限和状态检查，生成草稿的动作不会触发财务过账。', step: 'purchase_payable_draft:posts_fact:purchase_payable', rpc: financeRPC(RpcMethod.operational_fact.POST_FINANCE_FACT), sources: [financePosting, financeDoc] },
   { key: 'purchase_payable', label: '财务事实读回', copy: '结果读回 · POSTED', tone: 'finance', detail: '按正式财务读取权限查状态、来源入库单、金额与结算条件。POSTED 表示采购应付已过账，后续付款和核销另有记录。', chain: 'purchase_payable', rpc: financeRPC(RpcMethod.operational_fact.GET_FINANCE_FACT), sources: ['server/internal/service/jsonrpc_operational_fact_finance.go', financeDoc] },
 ]
 
 const lineageRelations = [
-  { from: 'purchase_order', to: 'purchase_receipt', label: '采购行来源', tone: 'schema', detail: '已登记的采购订单明细通过 purchase_order_item_id 关联收货行。', sources: [purchaseReceipt] },
-  { from: 'purchase_receipt', to: 'purchase_inbound', label: '单据与行', tone: 'inventory', detail: '入库确认以收货单和逐行明细为输入。', sources: [purchaseReceipt] },
-  { from: 'purchase_quality', to: 'purchase_inbound', label: '质量门禁', tone: 'quality', dashed: true, detail: '当前逐行正式质检结果决定本次是否允许入库。', sources: [purchaseReceipt, warehouseDoc] },
-  { from: 'purchase_inbound', to: 'purchase_lot', label: '写入库存事实', tone: 'inventory', detail: '仅受控事务中的本次合格实收行写入库存流水。', sources: [purchaseReceipt] },
-  { from: 'purchase_lot', to: 'inventory_read', label: '数量核对', tone: 'inventory', detail: '库存流水和余额提供可查的数量依据。', sources: [warehouseDoc] },
-  { from: 'purchase_receipt', to: 'purchase_payable_draft', label: '逻辑来源引用', tone: 'finance', dashed: true, detail: '应付通过 source_type 与 source_id 追到原入库单，金额按已入库行及有效差额计算。', sources: [financeSource] },
-  { from: 'purchase_inbound', to: 'purchase_payable_draft', label: '至少一行已入库', tone: 'finance', dashed: true, detail: '至少一行真实入库是建应付的必要前提。存在未办结行时继续阻断建草稿。', sources: [financeSource, financeDoc] },
-  { from: 'purchase_quality', to: 'purchase_payable_draft', label: '拒收处置完成', tone: 'finance', dashed: true, detail: '拒收行须有已完成的退厂或适用处置证据，不能因有合格行已入库而略过。', sources: [financeSource, financeDoc] },
-  { from: 'purchase_payable_draft', to: 'payable_posting', label: '财务核对', tone: 'finance', detail: '应付草稿进入财务核对，由获授权人员独立确认过账。', sources: [financePosting, financeDoc] },
-  { from: 'payable_posting', to: 'purchase_payable', label: '显式确认过账', tone: 'finance', detail: '过账动作成功后可读取 POSTED 财务事实及正式来源。', sources: [financePosting, financeDoc] },
+  { from: 'purchase_order', to: 'purchase_receipt', label: '采购行来源', detail: '已登记的采购订单明细通过 purchase_order_item_id 关联收货行。', sources: [purchaseReceipt] },
+  { from: 'purchase_receipt', to: 'purchase_inbound', label: '单据与行', detail: '入库确认以收货单和逐行明细为输入。', sources: [purchaseReceipt] },
+  { from: 'purchase_quality', to: 'purchase_inbound', label: '质量门禁', dashed: true, detail: '当前逐行正式质检结果决定本次是否允许入库。', sources: [purchaseReceipt, warehouseDoc] },
+  { from: 'purchase_inbound', to: 'purchase_lot', label: '写入库存事实', detail: '仅受控事务中的本次合格实收行写入库存流水。', sources: [purchaseReceipt] },
+  { from: 'purchase_lot', to: 'inventory_read', label: '数量核对', detail: '库存流水和余额提供可查的数量依据。', sources: [warehouseDoc] },
+  { from: 'purchase_receipt', to: 'purchase_payable_draft', label: '逻辑来源引用', dashed: true, detail: '应付通过 source_type 与 source_id 追到原入库单，金额按已入库行及有效差额计算。', sources: [financeSource] },
+  { from: 'purchase_inbound', to: 'purchase_payable_draft', label: '至少一行已入库', dashed: true, detail: '至少一行真实入库是建应付的必要前提。存在未办结行时继续阻断建草稿。', sources: [financeSource, financeDoc] },
+  { from: 'purchase_quality', to: 'purchase_payable_draft', label: '拒收处置完成', dashed: true, detail: '拒收行须有已完成的退厂或适用处置证据，不能因有合格行已入库而略过。', sources: [financeSource, financeDoc] },
+  { from: 'purchase_payable_draft', to: 'payable_posting', label: '财务核对', detail: '应付草稿进入财务核对，由获授权人员独立确认过账。', sources: [financePosting, financeDoc] },
+  { from: 'payable_posting', to: 'purchase_payable', label: '显式确认过账', detail: '过账动作成功后可读取 POSTED 财务事实及正式来源。', sources: [financePosting, financeDoc] },
 ].map((edge) => ({ ...edge, key: `${edge.from}:${edge.to}` }))
 
 export const PURCHASE_LINEAGE = {
+  nodeNames: { source: '采购单据', quality: '检查与办理', inventory: '库存事实', finance: '结果读回' },
   stages: [
     { label: '单据与检查结果', columns: [['purchase_order', 'purchase_receipt', 'purchase_quality']] },
     { label: '领域动作与事实', columns: [['purchase_inbound', 'purchase_payable_draft'], ['purchase_lot', 'payable_posting']] },

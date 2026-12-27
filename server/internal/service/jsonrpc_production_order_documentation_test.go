@@ -140,6 +140,9 @@ func TestProductionOrderDocumentedRequestsAndResponseProjections(t *testing.T) {
 		biz.PermissionPMCPlanRead, biz.PermissionPMCPlanCreate, biz.PermissionPMCPlanUpdate,
 		biz.PermissionWorkflowTaskRead, biz.PermissionWorkflowTaskComplete,
 	)
+	// 月度核对由可查看工单的财务岗位查询，其他示例仍以计划岗位办理。
+	activateOperationalFactTestCustomerConfig(t, d, customerConfigPublishParamsWithRevisionAndModuleState(t, customerConfigPublishParams(t), "production-cost-read", "production", "enabled"))
+	planner := d.adminReader
 	ctx := workflowJSONRPCAdminContext()
 	var itemID int
 	run := func(method string, orderID, version int) *v1.JsonrpcResult {
@@ -182,7 +185,6 @@ func TestProductionOrderDocumentedRequestsAndResponseProjections(t *testing.T) {
 
 	created := run("create_production_order", 0, 0)
 	orderID := jsonRPCInt(t, jsonRPCNestedMap(t, created, "production_order"), "id")
-	run("get_production_order", orderID, 1)
 	run("list_production_orders", orderID, 1)
 	run("list_production_order_reference_options", orderID, 1)
 	saved := run("save_production_order", orderID, 1)
@@ -190,6 +192,13 @@ func TestProductionOrderDocumentedRequestsAndResponseProjections(t *testing.T) {
 	released := run("release_production_order", orderID, version)
 	version = jsonRPCInt(t, jsonRPCNestedMap(t, released, "production_order"), "version")
 	itemID = int(released.Data.AsMap()["production_order_items"].([]any)[0].(map[string]any)["id"].(float64))
+	d.adminReader = stubAdminAccountReader{admin: workflowJSONRPCAdmin([]string{biz.FinanceRoleKey}, biz.PermissionFinanceReportRead, biz.PermissionPMCPlanRead, biz.PermissionProductionWIPRead)}
+	reviewed := run("get_production_order", orderID, version).Data.AsMap()
+	d.adminReader = planner
+	rows := jsonRPCList(t, reviewed, "material_review")
+	if len(rows) != 1 || rows[0].(map[string]any)["difference"] != nil {
+		t.Fatal("pending order must not show a variance")
+	}
 	preparation := run("get_production_order_preparation", orderID, version).Data.AsMap()
 	if preparation["state"] != biz.ProductionPreparationUnknown || preparation["unknown_reason"] != "INVENTORY_NOT_VISIBLE" {
 		t.Fatalf("production order read must not grant warehouse inventory access: %#v", preparation)

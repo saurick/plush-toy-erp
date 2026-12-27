@@ -8,7 +8,7 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizontalOverflow, customerRuntimeEffectiveSession }) {
   const scenarios = ['light', 'dark'].map((themeMode) => ({
     name: `task-tracking-filters-${themeMode}`,
-    path: '/erp/task-board?tracking=started',
+    path: '/erp/task-board?tracking=started&view=flow',
     auth: 'admin',
     themeMode,
     viewport: { width: 1920, height: 1080 },
@@ -25,6 +25,7 @@ export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizonta
         const body = route.request().postDataJSON()
         if (body.method !== 'list_tracking') return route.fallback()
         const p = body.params || {}
+        assert.equal(p.record_type, 'flow')
         const facets = rows.filter((row) => {
           const day = new Date(row.started_at * 1000 + 8 * 3600000).toISOString().slice(0, 10)
           return (!p.source_type || row.source_type === p.source_type) && (!p.owner_role_key || row.current_tasks.some((task) => task.owner_role_key === p.owner_role_key)) && (!p.attention || p.attention === 'overdue' && row.id === 801) && (!p.keyword || `${row.source_no} ${row.id === 801 ? '长耳小熊 STYLE-801' : ''}`.includes(p.keyword)) && (!p.date_from || day >= p.date_from) && (!p.date_to || day <= p.date_to)
@@ -41,13 +42,15 @@ export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizonta
       const controls = page.locator('.erp-workflow-tracking-controls')
       await panel.getByText('SO-FILTER-801', { exact: true }).waitFor()
       const navigation = page.getByRole('tablist', { name: '任务范围', exact: true })
-      assert.deepEqual((await navigation.locator('[role="tab"]').allTextContents()).map((text) => text.trim()), ['待我处理', '待我审批', '风险任务', '任务查询'])
+      assert.equal(await navigation.count(), 0)
+      await page.getByRole('menuitem', { name: '工作跟踪', exact: true }).waitFor()
       const trackingNavigation = page.getByRole('tablist', { name: '跟踪内容', exact: true })
-      assert.deepEqual((await trackingNavigation.locator('[role="tab"]').allTextContents()).map((text) => text.trim()), ['流程进度', '单项跟进', '异常跟踪'])
+      assert.deepEqual((await trackingNavigation.locator('[role="tab"]').allTextContents()).map((text) => text.trim()), ['流程追溯', '异常跟踪'])
       assert.equal(await page.getByRole('combobox', { name: '跟踪范围', exact: true }).count(), 0)
       const scopeBox = await trackingNavigation.boundingBox()
       const controlsBox = await controls.boundingBox()
-      assert.ok(scopeBox.x + scopeBox.width <= controlsBox.x && Math.abs(scopeBox.y - controlsBox.y) <= 1, 'tracking tabs and search toolbar share the desktop row')
+      assert.ok(scopeBox.y + scopeBox.height <= controlsBox.y + 1, '跟踪内容页签在操作区上方')
+      assert.equal(await controls.locator('.erp-business-operation-panel [aria-label="跟踪范围"]').count(), 1)
       await page.screenshot({ path: path.join(outputDir, `task-tracking-tabs-${themeMode}-4k.png`) })
       const filterTrigger = controls.getByRole('button', { name: /^筛选/ })
       const filterDialog = page.getByRole('dialog', { name: '筛选条件', exact: true })
@@ -64,17 +67,18 @@ export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizonta
         }
       }
       const states = controls.getByRole('group', { name: '流转状态', exact: true })
-      const scopes = controls.getByRole('group', { name: '跟踪范围', exact: true })
+      const scopes = controls.locator('[aria-label="跟踪范围"]')
       const attention = controls.getByRole('group', { name: '关注事项', exact: true })
       const search = controls.getByPlaceholder('搜单号、任务、产品')
-      await states.getByRole('button', { name: '全部状态，共 2 条', exact: true }).waitFor()
+      await states.getByRole('button', { name: '全部，共 2 条', exact: true }).waitFor()
       assert.deepEqual(await states.locator('.erp-filter-chip__count').allTextContents(), ['2', '1', '1'])
       const list = panel.getByRole('region', { name: '流程记录', exact: true })
       const before = await list.boundingBox()
       await openFilters()
       await waitForFiniteAnimations(page)
-      assert.deepEqual(await scopes.getByRole('button').allTextContents(), ['相关流程', '我发起的', '我参与的'])
+      assert.deepEqual(await scopes.locator('label').allTextContents(), ['全部相关', '我发起的', '我参与的'])
       assert.equal(await filterDialog.getByRole('group', { name: /跟踪范围|关注事项/u }).count(), 0)
+      assert.equal(await filterDialog.getByText('事项类型', { exact: true }).count(), 0)
       const after = await list.boundingBox()
       assert.ok(Math.abs(before.y - after.y) < 1, 'opening filters must not push the tracking list down')
       await page.keyboard.press('Escape')
@@ -90,7 +94,12 @@ export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizonta
         return captured.postDataJSON().params
       }
       const choose = async (label, option) => {
-        if (label === '跟踪范围' || label === '关注事项') {
+        if (label === '跟踪范围') {
+          await closeFilters()
+          await scopes.getByText(option, { exact: true }).click()
+          return
+        }
+        if (label === '关注事项') {
           await closeFilters()
           await controls.getByRole('group', { name: label, exact: true }).getByRole('button', { name: option, exact: true }).click()
           return
@@ -114,7 +123,7 @@ export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizonta
       const searchBefore = await search.boundingBox()
       const searchNode = await search.elementHandle()
       const scopeNode = await scopes.elementHandle()
-      const participated = scopes.getByRole('button', { name: '我参与的', exact: true })
+      const participated = scopes.getByRole('radio', { name: '我参与的', exact: true })
       await change(() => participated.press('Space'), (p) => p.scope === 'participated')
       await expect(participated).toBeFocused()
       assert.ok(await search.evaluate((node, original) => node === original, searchNode), '切换范围保留搜索节点')
@@ -130,7 +139,7 @@ export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizonta
       await change(async () => { await search.fill('小熊'); await search.press('Enter') }, (p) => p.keyword === '小熊')
       await change(() => choose('跟踪范围', '我参与的'), (p) => p.scope === 'participated' && !p.status && !p.owner_role_key && !p.keyword)
       await change(() => choose('流转状态', '已结束'), (p) => p.scope === 'participated' && p.status === 'completed')
-      await states.getByRole('button', { name: '全部状态，共 2 条', exact: true }).waitFor()
+      await states.getByRole('button', { name: '全部，共 2 条', exact: true }).waitFor()
       assert.deepEqual(await states.locator('.erp-filter-chip__count').allTextContents(), ['2', '1', '1'])
       await change(() => choose('单据类型', '采购订单'), (p) => p.source_type === 'purchase_order')
       await panel.getByText('PO-FILTER-802', { exact: true }).waitFor()
@@ -195,7 +204,9 @@ export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizonta
       await change(() => choose('跟踪范围', '我参与的'), (p) => p.status === 'completed' && p.source_type === 'purchase_order' && !p.date_from)
       await expect(attention.getByRole('button', { name: '只看逾期', exact: true })).toBeDisabled()
       const trackingLink = page.url()
-      await navigation.getByRole('tab', { name: '待我处理', exact: true }).click()
+      const tasksMenu = page.getByRole('menuitem', { name: '任务管理', exact: true })
+      await tasksMenu.click()
+      await expect(navigation.getByRole('tab', { name: '待我处理', exact: true })).toHaveAttribute('aria-selected', 'true')
       const openTracking = page.getByRole('button', { name: '查流程与异常', exact: true })
       assert.equal(await openTracking.count(), 0, '待我处理没有跨单入口')
       await navigation.getByRole('tab', { name: '任务查询', exact: true }).click()
@@ -209,12 +220,14 @@ export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizonta
       await page.waitForTimeout(400)
       assert.equal(await search.inputValue(), '', 'a pending search must not move into another tab')
       assert.equal(new URL(page.url()).searchParams.get('track_search_participated'), null)
-      await page.getByRole('button', { name: '返回任务查询', exact: true }).click()
+      await tasksMenu.click()
       const allTasks = navigation.getByRole('tab', { name: '任务查询', exact: true })
+      await allTasks.click()
       await expect(allTasks).toHaveAttribute('aria-selected', 'true')
       await expect(allTasks).toBeFocused()
       assert.equal(new URL(page.url()).searchParams.has('tracking'), false)
       await navigation.getByRole('tab', { name: '待我处理', exact: true }).click()
+      await expect(navigation.getByRole('tab', { name: '待我处理', exact: true })).toHaveAttribute('aria-selected', 'true')
       const taskSearch = page.getByPlaceholder('搜单号、产品、物料')
       await taskSearch.fill('订单甲')
       await taskSearch.press('Enter')
@@ -280,19 +293,19 @@ export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizonta
       await filterDialog.getByRole('button', { name: '清除环节范围', exact: true }).click()
       await page.waitForFunction(() => !new URLSearchParams(location.search).has('stage_key'))
       await filterDialog.getByRole('note', { name: '来源环节范围', exact: true }).waitFor({ state: 'detached' })
-      await change(() => page.goto(new URL('/erp/task-board?tracking=visible&track_source_type=sales_order&track_source_id=1', page.url()).href), (p) => p.scope === 'visible' && p.source_type === 'sales_order' && p.source_id === 1)
+      await change(() => page.goto(new URL('/erp/task-board?tracking=visible&view=flow&track_source_type=sales_order&track_source_id=1', page.url()).href), (p) => p.scope === 'visible' && p.source_type === 'sales_order' && p.source_id === 1)
       await panel.getByText('SO-FILTER-801', { exact: true }).waitFor()
-      assert.deepEqual((await trackingNavigation.locator('[role="tab"]').allTextContents()).map((text) => text.trim()), ['流程进度', '单项跟进', '异常跟踪'])
+      assert.deepEqual((await trackingNavigation.locator('[role="tab"]').allTextContents()).map((text) => text.trim()), ['流程追溯', '异常跟踪'])
       assert.equal(new URL(page.url()).searchParams.get('tracking'), 'visible')
       await page.setViewportSize({ width: 320, height: 844 })
       await waitForFiniteAnimations(page)
       const sourceScopeBox = await trackingNavigation.boundingBox()
       assert.ok(sourceScopeBox.x >= 0 && sourceScopeBox.x + sourceScopeBox.width <= 320, JSON.stringify(sourceScopeBox))
       await change(() => choose('跟踪范围', '我发起的'), (p) => p.scope === 'started' && p.source_id === 1)
-      await change(() => choose('跟踪范围', '相关流程'), (p) => p.scope === 'visible' && p.source_id === 1)
+      await change(() => choose('跟踪范围', '全部相关'), (p) => p.scope === 'visible' && p.source_id === 1)
       await change(() => controls.getByRole('button', { name: '清除单据范围', exact: true }).click(), (p) => p.scope === 'visible' && !p.source_id && !p.source_type)
       await change(() => choose('跟踪范围', '我参与的'), (p) => p.scope === 'participated' && !p.source_id)
-      assert.equal(await trackingNavigation.getByText('相关流程', { exact: true }).count(), 0)
+      assert.equal(await trackingNavigation.getByText('全部相关', { exact: true }).count(), 0)
       await assertNoHorizontalOverflow(page)
     },
   }))
@@ -300,7 +313,7 @@ export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizonta
   return scenarios.flatMap((scenario) => [scenario, {
     ...scenario,
     name: `task-tracking-source-clear-${scenario.themeMode}`,
-    path: '/erp/task-board?tracking=visible&track_source_type=sales_order&track_source_id=1',
+    path: '/erp/task-board?tracking=visible&view=flow&track_source_type=sales_order&track_source_id=1',
     verify: async (page) => {
       const panel = page.locator('.erp-workflow-tracking-panel')
       const controls = page.locator('.erp-workflow-tracking-controls')
@@ -314,12 +327,12 @@ export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizonta
         return captured.postDataJSON().params
       }
       const chooseScope = async (label) => {
-        const choices = controls.getByRole('group', { name: '跟踪范围', exact: true })
-        await choices.getByRole('button', { name: label, exact: true }).click()
+        const choices = controls.locator('[aria-label="跟踪范围"]')
+        await choices.getByText(label, { exact: true }).click()
       }
       await panel.getByText('SO-FILTER-801', { exact: true }).waitFor()
       await change(() => chooseScope('我发起的'), (params) => params.scope === 'started' && params.source_type === 'sales_order' && params.source_id === 1)
-      await change(() => chooseScope('相关流程'), (params) => params.scope === 'visible' && params.source_type === 'sales_order' && params.source_id === 1)
+      await change(() => chooseScope('全部相关'), (params) => params.scope === 'visible' && params.source_type === 'sales_order' && params.source_id === 1)
       await page.setViewportSize({ width: 320, height: 844 })
       await waitForFiniteAnimations(page)
       const clear = controls.getByRole('button', { name: '清除单据范围', exact: true })
@@ -333,8 +346,9 @@ export function createTaskTrackingFilterScenarios({ outputDir, assertNoHorizonta
       await panel.getByText('PO-FILTER-802', { exact: true }).waitFor()
       await assertNoHorizontalOverflow(page)
       await page.setViewportSize({ width: 1440, height: 900 })
-      await page.getByRole('button', { name: '返回任务查询', exact: true }).press('Enter')
+      await page.getByRole('menuitem', { name: '任务管理', exact: true }).press('Enter')
       const allTasks = page.getByRole('tab', { name: '任务查询', exact: true })
+      await allTasks.click()
       await expect(allTasks).toHaveAttribute('aria-selected', 'true')
       await expect(allTasks).toBeFocused()
       assert.equal(new URL(page.url()).searchParams.has('tracking'), false)

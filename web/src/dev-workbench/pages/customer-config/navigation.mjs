@@ -2,35 +2,24 @@ import { DEFAULT_DEV_CUSTOMER_CONFIG_PAGE_KEY } from '../../config/devCustomerCo
 import { CUSTOMER_CHAIN_REVIEW_KEYS, customerChainReviewSteps } from '../../config/devCustomerChainReview.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../../config/devFlowStateCatalog.mjs'
 
+import {
+  CUSTOMER_CONFIG_REVIEW_TABS, CUSTOMER_EXTENSION_VIEW, REVIEW_TASK, VALIDATION_TASK, RELEASE_TASK,
+  REVIEW_FIELDS, REVIEW_DECLARATIONS, REVIEW_FLOW, REVIEW_EXTENSIONS, REVIEW_IMPACT,
+} from '../../config/devCustomerConfigRoute.mjs'
+
+export {
+  CUSTOMER_CONFIG_REVIEW_TABS, REVIEW_TASK, VALIDATION_TASK, RELEASE_TASK,
+  REVIEW_FIELDS, REVIEW_DECLARATIONS, REVIEW_FLOW, REVIEW_EXTENSIONS, REVIEW_IMPACT,
+}
 const VIEW_PREFLIGHT = 'preflight'
 const VIEW_IMPORT = 'import'
-const IMPORT_ACTION_RELEASE = 'release'
-export const REVIEW_TASK = 'review'
-export const VALIDATION_TASK = 'validation'
-export const RELEASE_TASK = 'release'
-export const REVIEW_FIELDS = 'fields'
-export const REVIEW_DECLARATIONS = 'declarations'
-export const REVIEW_FLOW = 'flow'
-export const REVIEW_EXTENSIONS = 'extensions'
 export const DETAIL_PREVIEW = 'preview'
 export const DETAIL_EVIDENCE = 'evidence'
 export const DETAIL_RELATIONS = 'relations'
 export const DETAIL_STRATEGY = 'strategy'
 
-export const CUSTOMER_CONFIG_TASKS = Object.freeze([
-  { value: REVIEW_TASK, label: '配置与差异' },
-  { value: VALIDATION_TASK, label: '校验与影响' },
-  { value: RELEASE_TASK, label: '发布交接' },
-])
-
-export const CUSTOMER_CONFIG_REVIEW_TABS = Object.freeze([
-  { value: REVIEW_FIELDS, label: '配置字段' },
-  { value: REVIEW_DECLARATIONS, label: '配置声明' },
-  { value: REVIEW_FLOW, label: '流程与策略' },
-  { value: REVIEW_EXTENSIONS, label: '扩展登记' },
-])
-
-const reviewSections = new Set(CUSTOMER_CONFIG_REVIEW_TABS.map(({ value }) => value))
+const sections = new Map([...CUSTOMER_CONFIG_REVIEW_TABS, CUSTOMER_EXTENSION_VIEW].map((item) => [item.value, item]))
+const reviewSections = new Set([REVIEW_FIELDS, REVIEW_DECLARATIONS, REVIEW_FLOW, REVIEW_EXTENSIONS])
 const reviewDetails = new Set([DETAIL_PREVIEW, DETAIL_EVIDENCE, DETAIL_STRATEGY])
 
 function single(params, key) {
@@ -40,19 +29,28 @@ function single(params, key) {
 
 export function resolveCustomerConfigLocation(input) {
   const params = new URLSearchParams(input)
+  const review = single(params, 'review')
   const requestedView = single(params, 'view')
   const requestedSection = single(params, 'section')
   const requestedAction = single(params, 'action')
   const requestedDetail = single(params, 'detail')
-  const activeTask = requestedView === VIEW_IMPORT
-    ? (requestedAction === IMPORT_ACTION_RELEASE ? RELEASE_TASK : VALIDATION_TASK)
+  // 显式发布批次和整包校验深链优先。无参数入口与侧栏统一进入影响分析。
+  const legacyImpact = requestedView === VIEW_IMPORT && requestedSection === REVIEW_IMPACT && !requestedAction
+  const activeTask = requestedView === VIEW_IMPORT && !legacyImpact
+    ? (requestedAction === RELEASE_TASK ? RELEASE_TASK : VALIDATION_TASK)
     : REVIEW_TASK
-  // 旧链接把声明作为核对页的详情，统一落到独立页签。
   const legacyDeclarations = activeTask === REVIEW_TASK && requestedDetail === 'export'
-  const activeSection = legacyDeclarations ? REVIEW_DECLARATIONS
-    : requestedView === VIEW_PREFLIGHT && reviewSections.has(requestedSection)
-      ? requestedSection
-      : REVIEW_FIELDS
+  const fieldLink = ['field', 'fieldQuery', 'fieldScope', 'baseline'].some((key) => params.has(key))
+  function resolveSection() {
+    if (activeTask !== REVIEW_TASK) return activeTask
+    if (legacyDeclarations) return REVIEW_DECLARATIONS
+    if (legacyImpact) return REVIEW_IMPACT
+    if (requestedView === VIEW_PREFLIGHT && reviewSections.has(requestedSection)) return requestedSection
+    if (!requestedView && [REVIEW_IMPACT, REVIEW_EXTENSIONS].includes(review)) return review
+    if (requestedView || requestedDetail || fieldLink) return REVIEW_FIELDS
+    return REVIEW_IMPACT
+  }
+  const activeSection = resolveSection()
   const legacyEvidenceLink = requestedView === VIEW_PREFLIGHT &&
     (!params.has('section') || ['package', 'evidence'].includes(requestedSection))
   const legacyDetail = requestedView === 'assets'
@@ -69,16 +67,7 @@ export function resolveCustomerConfigLocation(input) {
   ) {
     params.set('customer', DEFAULT_DEV_CUSTOMER_CONFIG_PAGE_KEY)
   }
-  const hasReviewSection = activeSection !== REVIEW_FIELDS
-  const view = activeTask !== REVIEW_TASK
-    ? VIEW_IMPORT
-    : hasReviewSection ? VIEW_PREFLIGHT : ''
-  const action = activeTask === RELEASE_TASK
-    ? IMPORT_ACTION_RELEASE
-    : ''
-  setOptional(params, 'view', view)
-  setOptional(params, 'section', hasReviewSection ? activeSection : '')
-  setOptional(params, 'action', action)
+  setSection(params, activeSection)
   setOptional(params, 'detail', activeDetail)
   const requestedReleaseBatch = single(params, 'release')
   const selectedField = single(params, 'field')
@@ -118,16 +107,20 @@ function setOptional(params, key, value) {
   else params.delete(key)
 }
 
+function setSection(params, section) {
+  const entry = sections.get(section)
+  if (!entry) throw new Error('Unknown customer configuration section')
+  const target = new URLSearchParams(entry.search)
+  for (const key of ['view', 'section', 'action', 'review']) params.delete(key)
+  for (const [key, value] of target) params.set(key, value)
+}
+
 export function customerConfigTaskSearch(input, task, section = REVIEW_FIELDS) {
-  if (!CUSTOMER_CONFIG_TASKS.some((item) => item.value === task)) {
+  if (![REVIEW_TASK, VALIDATION_TASK, RELEASE_TASK].includes(task)) {
     throw new Error('Unknown customer configuration task')
   }
-  if (!reviewSections.has(section)) throw new Error('Unknown customer configuration section')
   const params = new URLSearchParams(input)
-  const showReviewSection = task === REVIEW_TASK && section !== REVIEW_FIELDS
-  setOptional(params, 'view', task !== REVIEW_TASK ? VIEW_IMPORT : showReviewSection ? VIEW_PREFLIGHT : '')
-  setOptional(params, 'section', showReviewSection ? section : '')
-  setOptional(params, 'action', task === RELEASE_TASK ? IMPORT_ACTION_RELEASE : '')
+  setSection(params, task === REVIEW_TASK ? section : task)
   params.delete('detail')
   return resolveCustomerConfigLocation(params).canonicalSearch
 }

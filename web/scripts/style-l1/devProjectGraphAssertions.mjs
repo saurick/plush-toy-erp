@@ -17,6 +17,7 @@ import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMo
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { measureDiagramFit } from './diagramFitMeasurements.mjs'
 import { verifyRPCContractReviewTable, verifyRPCContractReviewWorkspace } from './devRPCContractReviewAssertions.mjs'
+import { installMissingCoverage } from './devTestingOverviewAssertions.mjs'
 import { verifyIntegrationArchitecture } from './devIntegrationArchitectureAssertions.mjs'
 
 const integrationScenarios = readIntegrationScenarios(readFileSync(new URL('../../../server/docs/api.md', import.meta.url), 'utf8'))
@@ -110,18 +111,22 @@ export async function verifyIntegrationNavigation(page, { assert, assertNoHorizo
   await expect(secondary).toHaveCount(0)
 
   await access.click()
-  await expect(secondary.getByRole('tab')).toHaveText(['接入指引', '接入验证'])
-  await expect(guide).toHaveAttribute('aria-selected', 'true')
-  await expect(main.getByRole('tabpanel', { name: '接入指引', exact: true })).toBeVisible()
+  await expect(secondary.getByRole('tab')).toHaveText(['接入验证', '接入指引'])
+  await expect(evidence).toHaveAttribute('aria-selected', 'true')
+  await expect(main.getByRole('tabpanel', { name: '接入验证', exact: true })).toBeVisible()
+  await expect(main.getByRole('cell', { name: 'HTTP 准入', exact: true })).toBeVisible()
   const headerBox = await header.boundingBox()
   const secondaryBox = await secondary.boundingBox()
   assert(secondaryBox.y >= headerBox.y + headerBox.height, '子视图位于页头下方的正文中')
   const primaryBox = await primary.boundingBox()
-  await guide.press('ArrowRight')
+  await evidence.press('ArrowRight')
+  await expect(guide).toBeFocused()
+  await expect(guide).toHaveAttribute('aria-selected', 'true')
+  await expect(access).toHaveAttribute('aria-selected', 'true')
+  await expect(main.getByRole('tabpanel', { name: '接入指引', exact: true })).toBeVisible()
+  await guide.press('ArrowLeft')
   await expect(evidence).toBeFocused()
   await expect(evidence).toHaveAttribute('aria-selected', 'true')
-  await expect(access).toHaveAttribute('aria-selected', 'true')
-  await expect(main.getByRole('tabpanel', { name: '接入验证', exact: true })).toBeVisible()
   const evidencePrimaryBox = await primary.boundingBox()
   assert(Object.keys(primaryBox).every((key) => Math.abs(primaryBox[key] - evidencePrimaryBox[key]) <= 1), '切换子视图时主导航位置稳定')
 
@@ -403,30 +408,39 @@ export async function verifyIntegrationContent(page, { assert, assertNoHorizonta
 
   await access.click()
   const categories = main.getByRole('tablist', { name: '接入核对内容', exact: true })
+  await expect(categories).toHaveClass(/erp-navigation-tabs--boxed/u)
   await categories.getByRole('tab', { name: '接入指引', exact: true }).click()
-  const guide = main.getByRole('region', { name: '从领域合同到页面接入', exact: true })
+  const guide = main.getByRole('region', { name: '接入核对清单', exact: true })
   await expect(guide.getByRole('listitem')).toHaveCount(6)
-  await expect(guide.getByRole('link', { name: '查看项目文档', exact: true })).toHaveAttribute('href', /\/__dev\/docs\?path=.*#/u)
+  await expect(guide.getByRole('link', { name: '查看接入规范', exact: true })).toHaveAttribute('href', /\/__dev\/docs\?path=.*#/u)
   for (const name of ['定位生成合同', '声明输入和错误', '提交与幂等', '读回业务事实', '绑定验证证据', '更新文档与入口']) {
-    const trigger = guide.getByRole('button', { name: `查看接线细节 · ${name}`, exact: true })
-    await trigger.click()
-    const details = page.getByRole('dialog', { name, exact: true })
-    await expect(details.getByText('完成标准', { exact: true })).toBeVisible()
-    await expect(details.getByRole('link', { name: '查看正式资料', exact: true })).toHaveAttribute('href', /\/__dev\/docs\?path=.*#/u)
-    if (name === '定位生成合同') {
-      await details.getByRole('link', { name: '查看正式资料', exact: true }).click()
-      await page.waitForURL((url) => url.pathname === '/__dev/docs' && decodeURIComponent(url.hash) === '#接口目录与字段提取')
+    const details = guide.getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) })
+    await expect(details).toContainText('证明材料')
+    await expect(details).toContainText('完成标准')
+    await expect(details.locator('button')).toHaveCount(0)
+    await expect(details.getByRole('link', { name: `正式资料 · ${name}`, exact: true })).toHaveAttribute('href', /\/__dev\/docs\?path=.*#/u)
+    const heading = {
+      定位生成合同: '接口目录与字段提取',
+      读回业务事实: 'responsibilities-across-business-chains',
+      绑定验证证据: '模拟消费者与接入验证',
+    }[name]
+    if (heading) {
+      const link = details.getByRole('link', { name: `正式资料 · ${name}`, exact: true })
+      await link.click()
+      await page.waitForURL((url) => url.pathname === DEV_DOCS_ROUTE && decodeURIComponent(url.hash.slice(1)) === heading)
+      await expect(page.locator('.erp-dev-docs-document').getByRole('heading', {
+        name: name === '读回业务事实' ? /业务链职责分工/u : heading,
+      })).toBeVisible()
       await page.goBack()
       await expect(details).toBeVisible()
+      await expect(link).toBeFocused()
     }
-    await details.getByRole('button', { name: '关闭接线细节', exact: true }).click()
-    await expect(details).toBeHidden()
-    await expect(trigger).toBeFocused()
+    await expect(page.getByRole('dialog', { name, exact: true })).toHaveCount(0)
   }
 
   await categories.getByRole('tab', { name: '接入验证', exact: true }).click()
   const evidencePanel = main.getByRole('tabpanel', { name: '接入验证', exact: true })
-  const evidence = evidencePanel.getByRole('region', { name: '接入场景与运行证据', exact: true })
+  const evidence = evidencePanel.getByRole('region', { name: '模拟接入验证', exact: true })
   await expect(evidence).toBeVisible()
   await expect(evidencePanel.getByRole('region', { name: '请求场景回放', exact: true })).toHaveCount(0)
   await expect(evidence.getByRole('region', { name: '门禁整体证据' })).toHaveCount(0)
@@ -445,6 +459,8 @@ export async function verifyIntegrationContent(page, { assert, assertNoHorizonta
 }
 
 export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizontalOverflow }) {
+  // 通过质量验证导航返回接口变更时，空工作区也应能查阅。
+  await installMissingCoverage(page)
   await verifyIntegrationNavigation(page, { assert, assertNoHorizontalOverflow })
   await verifyIntegrationContent(page, { assert, assertNoHorizontalOverflow })
   const inventory = page.getByRole('region', { name: '接口清单', exact: true })
@@ -518,56 +534,52 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   const guideTab = accessTabs.getByRole('tab', { name: '接入指引', exact: true })
   const evidenceTab = accessTabs.getByRole('tab', { name: '接入验证', exact: true })
   const guide = page.locator('.erp-dev-integration__guide')
-  const guideStatus = guide.getByRole('table').filter({ has: page.getByRole('columnheader', { name: '核对层次', exact: true }) })
-  const guideChoices = guide.getByRole('table').filter({ has: page.getByRole('columnheader', { name: '接入情况', exact: true }) })
-  const guideMaterials = page.locator('main section.erp-dev-integration__materials').first()
+  const checklist = guide.getByRole('region', { name: '接入核对清单' })
+  const boundary = guide.getByRole('region', { name: '当前接入范围' })
   const checkGuideMaterials = async () => {
-    await guideMaterials.waitFor()
-    assert.equal(await guideMaterials.locator('details, summary').count(), 0)
-    await guideMaterials.getByRole('heading', { name: '接入边界图', exact: true }).waitFor()
+    await expect(checklist.getByRole('listitem')).toHaveCount(6)
+    await expect(guide.locator('details, summary, table')).toHaveCount(0)
+    await expect(boundary).toContainText('当前没有合作方业务写入')
+    await expect(guide.getByRole('heading', { name: '接入边界图', exact: true })).toBeVisible()
   }
   assert.equal(await inventoryTab.getAttribute('aria-selected'), 'true')
   assert.equal(await guide.count(), 0)
   await verifySlidingMotion(page, assert, '.erp-dev-workspace-tool-views', 2)
+  await expect(evidenceTab).toHaveAttribute('aria-selected', 'true')
+  await guideTab.click()
   await checkGuideMaterials()
-  await guideChoices.waitFor()
   assert.equal(await inventory.count(), 0, '指引页不混放接口清单')
-  assert.equal(await guideChoices.locator('tbody tr').count(), 3)
-  for (const name of ['已有实现', '模拟验证', '真实接入']) {
-    assert.equal(await guideStatus.getByRole('cell', { name, exact: true }).isVisible(), true, '当前状态默认可核对')
-  }
-  const relation = guideMaterials.getByRole('region', { name: '接入关系', exact: true })
   const guideLocation = page.url()
-  for (const [source, name, section] of [
-    [guideStatus, '正式 API 合同', '代表性接口合同与系统接入边界'],
-    [guideStatus, '合作方只读合同', '合作方身份与订单只读边界'],
-    [guideStatus, '既有用例和运行证据', '模拟消费者与接入验证'],
-    [relation, '合作方合同', '合作方身份与订单只读边界'],
+  for (const [name, section, path] of [
+    ['接口与重试合同', '代表性接口合同与系统接入边界', 'server/docs/api.md'],
+    ['合作方合同', '合作方身份与订单只读边界', 'server/docs/api.md'],
+    ['接入方式与实施条件', '接入方式选择--integration-selection', 'docs/engineering/跨层公共契约与生成规范.md'],
+    ['未实施的接入设计示例', '接入关系展示--integration-relationships', 'docs/engineering/跨层公共契约与生成规范.md'],
   ]) {
-    const link = source.getByRole('link', { name, exact: true })
+    const link = boundary.getByRole('link', { name, exact: true })
     const target = new URL(await link.getAttribute('href'), guideLocation)
-    assert.equal(target.pathname, DEV_DOCS_ROUTE, '复制或在新标签打开也进入文档阅读器')
-    assert.equal(target.searchParams.get('path'), 'server/docs/api.md')
+    assert.equal(target.pathname, DEV_DOCS_ROUTE)
+    assert.equal(target.searchParams.get('path'), path)
     assert.equal(decodeURIComponent(target.hash.slice(1)), section)
     await link.click()
     await page.waitForURL(target.href)
-    await page.locator('.erp-dev-docs-document').getByRole('heading', { name: section, exact: true }).waitFor()
+    const document = page.locator('.erp-dev-docs-document')
+    await expect(document.getByRole('heading', { name: new RegExp(`^${section.split('--')[0]}`, 'u') })).toBeVisible()
+    if (name === '接入方式与实施条件') {
+      for (const status of ['已有实现', '模拟验证', '真实接入']) {
+        await expect(document.getByRole('cell', { name: status, exact: true })).toBeVisible()
+      }
+      await expect(document.getByRole('table').filter({ hasText: '接入情况' }).locator('tbody tr')).toHaveCount(3)
+      await expect(document).toContainText('不作为当前完成条件')
+      await expect(document).toContainText('直接调用已有 API')
+    }
     await page.goBack()
-    await guideChoices.waitFor()
+    await checklist.waitFor()
     assert.equal(page.url(), guideLocation)
-    assert.equal(await guideTab.getAttribute('aria-selected'), 'true', '引用文档返回后保留接入指引')
+    await expect(guideTab).toHaveAttribute('aria-selected', 'true')
+    await expect(link).toBeFocused()
   }
-  await guide.getByText('不作为当前完成条件', { exact: false }).waitFor()
-  await guide.getByRole('heading', { name: '接入方式选择', exact: true }).waitFor()
-  await guide.getByText('直接调用已有 API', { exact: false }).waitFor()
-  await expect(guide.getByRole('link', { name: '登记与验收说明' })).toHaveAttribute('href', /integration-selection/u)
   await expect(page.getByLabel('接入关系展示示例', { exact: true })).toHaveCount(0)
-  await guide.getByRole('link', { name: '未实施的接入设计示例' }).click()
-  await expect(page.locator('.erp-dev-docs-document').getByRole('heading', { name: /接入关系展示/u })).toBeVisible()
-  await page.goBack()
-  await guideChoices.waitFor()
-  assert.equal(await guideChoices.isVisible(), true, '进入指引页直接展示选择规则')
-  assert.equal(await guide.getByRole('link', { name: '查看正式接入规范', exact: true }).count(), 0)
   assert(await guide.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), '指引内容不横向溢出')
   await assertNoHorizontalOverflow(page, '接入指引页签')
   await verifySlidingMotion(page, assert, '.erp-dev-workspace-tool-views', 0, true)
@@ -590,12 +602,12 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   assert.equal(new URL(page.url()).searchParams.get('q'), 'CANCEL')
   assert.equal(new URL(page.url()).searchParams.get('domain'), 'sales_order')
   await page.reload()
-  await guide.getByRole('heading', { name: '接入方式选择', exact: true }).waitFor()
+  await checklist.waitFor()
   assert.equal(await guideTab.getAttribute('aria-selected'), 'true')
   await page.goBack()
   await expect(cancel).toContainText('取消销售订单')
   await page.goForward()
-  await guideChoices.waitFor()
+  await checklist.waitFor()
   await inventoryTab.click()
   await expect(cancel).toContainText('取消销售订单')
   assert.equal(await search.inputValue(), 'CANCEL')
@@ -643,7 +655,9 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   await search.press('Enter')
   await waitRows(1)
   const read = inventory.locator('tbody tr[data-row-key="sales_order.get_sales_order"]')
-  await read.getByText('未登记', { exact: true }).waitFor()
+  await expect(inventory.getByRole('table', { name: '接口清单', exact: true })).toBeVisible()
+  await expect(read.getByText('查询', { exact: true })).toBeVisible()
+  await read.getByText('需岗位授权', { exact: true }).waitFor()
   const invalidPermissions = permissionRelationshipFixture()
   invalidPermissions.permissions = [null]
   await page.route(`**${DEV_PERMISSION_RELATIONSHIPS_API}`, (route) => route.fulfill({ json: invalidPermissions }))
@@ -652,7 +666,7 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   await read.getByText('读取失败', { exact: true }).waitFor()
   await installIntegrationWorkspaceMock(page)
   await commonTools.getByRole('button', { name: /重试权限读取$/u }).click()
-  await read.getByText('未登记', { exact: true }).waitFor()
+  await read.getByText('需岗位授权', { exact: true }).waitFor()
   await accessTab.click()
   await evidenceTab.click()
   await page.waitForURL((url) => url.searchParams.get('view') === 'evidence')
@@ -783,7 +797,10 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   assert.equal(new URL(page.url()).searchParams.get('format'), 'curl', '刷新后恢复请求格式')
   await verifySlidingMotion(page, assert, '.erp-dev-integration__detail-tabs', 2)
   await expect(productionDetail.getByText('按正式合同鉴权 · 未关联实际适配器')).toBeVisible()
-  await expect(productionDetail.getByRole('link', { name: '查看接入边界与鉴权规则' })).toHaveAttribute('href', /view=guide&node=access/u)
+  const accessInfo = productionDetail.locator('[data-integration-section="access"]')
+  await expect(accessInfo.locator('a[href]')).toHaveCount(0)
+  await expect(accessInfo.locator('p').first()).toContainText('按正式合同鉴权')
+  await expect(productionDetail).toBeVisible()
   await expect(productionDetail.getByRole('columnheader', { name: '接入情况' })).toHaveCount(0)
   assert.equal(new URL(page.url()).searchParams.get('q'), 'production_order.get_production_order')
   await productionDetail.getByRole('button', { name: '关闭接口合同', exact: true }).click()
@@ -824,7 +841,9 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   await saveDetail.waitFor({ state: 'hidden' })
   assert.equal(await search.inputValue(), 'production_order.save_production_order', '收起详情保留筛选')
   await search.fill('workflow.urge_task')
+  await expect(search).toBeFocused()
   await search.press('Enter')
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'workflow.urge_task')
   await waitRows(1)
   await inventory.locator('tr[data-row-key="workflow.urge_task"]').click()
   const indexedDetail = methodDetail(page, /workflow\.urge_task/u)
@@ -887,12 +906,23 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   await page.getByRole('heading', { name: '接入边界图', exact: true }).waitFor()
   await diagram.locator('[data-mermaid-node-id="rpc"]').waitFor()
   await waitForMermaidFit(page, diagram)
+  await expect(diagram.locator('[data-mermaid-node-id="fact"]')).toHaveCount(0)
+  await diagram.locator('[data-mermaid-node-id="usecase"]').click()
+  await expect(diagram.locator('[data-mermaid-node-id="fact"]')).toBeVisible()
+  await expect(diagram.locator('[data-mermaid-node-id="rpc"]')).toHaveCount(0)
   await diagram.locator('[data-mermaid-node-id="access"]').click()
   await page.reload()
   await diagram.locator('[data-mermaid-node-id="access"][aria-pressed="true"]').waitFor()
   await waitForMermaidFit(page, diagram)
   await assertMermaidFits(diagram, assert)
-  await expect(guideMaterials.getByText(/合作方独立登录，只读当前绑定单位的授权订单/u)).toBeVisible()
+  await expect(guide.getByText(/合作方独立登录，只读当前绑定单位的授权订单/u)).toBeVisible()
+  const full = guide.getByRole('link', { name: '查看完整关系图' })
+  await full.click()
+  await expect(page.getByRole('region', { name: '关系总图', exact: true }).locator('[data-graph-node]')).toHaveCount(6)
+  await expect(page.getByRole('heading', { name: '身份与数据授权', exact: true })).toBeVisible()
+  await page.goBack()
+  await expect(full).toBeFocused()
+  await expect(diagram.locator('[data-mermaid-node-id="access"][aria-pressed="true"]')).toBeVisible()
   await tabs.getByRole('tab', { name: '架构与数据', exact: true }).click()
   const architectureTabs = page.getByRole('tablist', { name: '架构与数据', exact: true })
   const sourceAddress = page.url()
@@ -964,10 +994,11 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   await assertNoHorizontalOverflow(page, '接口清单、缺口、失败与恢复')
   await verifyIntegrationFilters(page, assert, assertNoHorizontalOverflow)
   await accessTab.click()
+  await guideTab.click()
   await checkGuideMaterials()
-  await guide.getByRole('link', { name: '登记与验收说明', exact: true }).waitFor()
+  await boundary.getByRole('link', { name: '接入方式与实施条件', exact: true }).waitFor()
   assert.equal(await guide.getByRole('link', { name: '查看正式接入规范', exact: true }).count(), 0)
-  await guideChoices.waitFor()
+  await checklist.waitFor()
   assert.equal(await guideTab.getAttribute('aria-selected'), 'true', '规则原位阅读时保留接入指引')
   const reads = []
   const recordReads = (request) => {
@@ -975,7 +1006,7 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   }
   page.on('request', recordReads)
   await page.reload()
-  await guideChoices.waitFor()
+  await checklist.waitFor()
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   assert.equal(reads.length, 0, '直接打开接入指引不读取接口权限与门禁')
   await inventoryTab.click()
@@ -989,12 +1020,12 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   await inventory.locator('.ant-pagination-item-2').click()
   await page.waitForURL((url) => url.searchParams.get('page') === '2')
   await accessTab.click()
-  await guideChoices.waitFor()
+  await checklist.waitFor()
   await inventoryTab.click()
   await inventory.waitFor()
   assert.equal(new URL(page.url()).searchParams.get('page'), '2', '页签切换保留接口分页')
   await accessTab.click()
-  await guideChoices.waitFor()
+  await checklist.waitFor()
   let pendingPermission
   const delayPermission = (route) => {
     pendingPermission = route
@@ -1015,7 +1046,7 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
   await pendingPermission.fulfill({ json: permissionRelationshipFixture() })
   await permissionSource.getByText('权限登记读取于', { exact: false }).waitFor()
   await accessTab.click()
-  await guideChoices.waitFor()
+  await checklist.waitFor()
   await page.evaluate((api) => {
     const original = window.fetch
     window.__integrationCancellation = { original, signal: null }
@@ -1034,7 +1065,7 @@ export async function verifyIntegrationWorkspace(page, { assert, assertNoHorizon
     delete window.__integrationCancellation
   })
   await page.unroute(`**${DEV_PERMISSION_RELATIONSHIPS_API}`, delayPermission)
-  await guideChoices.waitFor()
+  await checklist.waitFor()
   await assertNoHorizontalOverflow(page, '4K 接入指引与分页恢复')
   await waitForFiniteAnimations(page, { selector: '.erp-dev-workspace-tool-views' })
   assert.equal(await guideTab.getAttribute('aria-selected'), 'true')
@@ -1111,6 +1142,7 @@ async function verifySystemArchitecture(page, { assert, assertNoHorizontalOverfl
   const inspector = page.getByRole('region', { name: '节点关系说明', exact: true })
   await verifyVisibleProjectGraphTools(summary, assert)
   await assertProjectGraphFits(summary, assert)
+  await expect(summary.locator('[data-graph-node="web"]')).toBeVisible()
   await summary.locator('[data-graph-node="application"]').click()
   await inspector.getByRole('heading', { name: 'Go 业务服务', exact: true }).waitFor()
   await inspector.getByRole('heading', { name: /^节点依据\s*\d+/u }).waitFor()

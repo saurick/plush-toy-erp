@@ -21,6 +21,7 @@ export default function BackupRetentionPanel({ retention, stale, selectedKey, on
   return (
     <WorkbenchSection flat aria-label="备份保留记录">
       <WorkbenchRecordList
+        aria-label="备份保留记录清单"
         filters={(
           <>
             {retentionUnverified ? (

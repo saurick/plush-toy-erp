@@ -131,3 +131,24 @@ test('用料审核按提交时 BOM 净用量核对，跨部位精确合计并隔
   const precise = materialReviewRows({ items, sources: [{ ...part, unit_usage: '0.000001', production_quantity: '0.000001' }] })
   assert.equal(precise[0].net, '0.000000000001')
 })
+
+test('材料耗量按订单行汇总含损耗用量，缺少一项不能按零计算', async () => {
+  const { materialProductUsage } = await import('./engineeringMaterialSummary.mjs')
+  const rows = materialProductUsage([
+    { sales_order_item_id: 4, total_usage: '1.005' }, { sales_order_item_id: 4, total_usage: '0.01' },
+    { sales_order_item_id: 5, total_usage: '1' }, { sales_order_item_id: 5, total_usage: null },
+  ])
+  assert.deepEqual(rows.map((row) => row.quantity), ['1.015', null])
+})
+
+test('材料采购对照仅取有效同单位采购行，分单分币种保留，金额权限独立', async () => {
+  const { materialPurchaseLines } = await import('./engineeringMaterialSummary.mjs')
+  const source = (id, status, unit = 1) => ({
+    order: { id, lifecycle_status: status, currency: id === 1 ? 'CNY' : 'USD', purchase_order_no: `P${id}` },
+    lines: [{ id, material_id: 11, unit_id: unit, purchase_order_id: id, line_status: 'open', purchased_quantity: '3.5', unit_price: '10', amount: '35' }],
+  })
+  const sources = [source(1, 'approved'), source(2, 'closed'), source(3, 'canceled'), source(4, 'approved', 5)]
+  assert.deepEqual(materialPurchaseLines(sources, true).get('11:1').map((row) => row.currency), ['CNY', 'USD'])
+  assert.deepEqual(materialPurchaseLines(sources, false).get('11:5'), [{ id: 4, orderNo: 'P4', quantity: '3.5' }])
+  assert.throws(() => materialPurchaseLines([sources[0], sources[0]], true))
+})

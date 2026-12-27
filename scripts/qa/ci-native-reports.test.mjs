@@ -95,8 +95,27 @@ test("Go JUnit retains failing packages, unfinished tests and skips without fabr
   assert.match(report, /tests="4" failures="2" skipped="1"/u);
   assert.match(report, /parent\/leaf &amp; x/u);
   assert.doesNotMatch(report, /name="parent"/u);
+  assert.match(report, /type="run" message="测试未取得结束记录/u);
+  assert.match(report, /type="package" message="包构建或执行失败/u);
   assert.throws(() => goJUnit(""), /no tests/u);
   assert.throws(() => goJUnit("not-json"));
+});
+
+test("父用例无终态不能用子用例通过替代，失败包与子用例不重复计数", () => {
+  const events = [
+    { Package: "p", Test: "TestParent", Action: "run" },
+    { Package: "p", Test: "TestParent/sub", Action: "pass" },
+    { Package: "q", Test: "TestOther", Action: "fail", Output: "internal-body" },
+    { Package: "q", Action: "fail" },
+  ];
+  const report = goJUnit(events.map(JSON.stringify).join("\n"));
+  assert.match(report, /tests="3" failures="2" skipped="0"/u);
+  assert.match(report, /name="TestParent"[^>]*><failure type="run"/u);
+  assert.match(report, /name="TestOther"[^>]*><failure type="fail" message="测试未通过/u);
+  assert.doesNotMatch(report, /internal-body|package build or execution/u);
+  const skipped = goJUnit([...events, { Package: "p", Test: "TestParent", Action: "skip" }].map(JSON.stringify).join("\n"));
+  assert.match(skipped, /tests="3" failures="1" skipped="1"/u);
+  assert.match(skipped, /name="TestParent"[^>]*><skipped\/>/u);
 });
 
 test("coverage percentage can be published after the bounded test gate without rerunning tests", (t) => {

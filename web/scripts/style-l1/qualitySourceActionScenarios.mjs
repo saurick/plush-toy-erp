@@ -169,6 +169,12 @@ effectiveSession: customerRuntimeEffectiveSession,
         const inspection = { id: 9790, inspection_no: 'QI-COMPACT-STYLE', source_type: 'SHIPMENT', source_id: 1, inspection_type: 'FINISHED_GOODS', subject_type: 'PRODUCT', subject_id: 1, inventory_lot_id: 401, warehouse_id: 1, unit_id: 1, unit_name: '个', status: 'PASSED', result: 'PASS' }
         await page.route('**/rpc/quality', async (route) => {
           const { id, method, params = {} } = route.request().postDataJSON()
+          if (method === 'correct_quality_inspection_result') {
+            assert.equal(params.id, inspection.id)
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({
+              quality_inspection: { ...inspection, id: 9791, inspection_no: params.correction_inspection_no, correction_of_inspection_id: inspection.id, status: 'SUBMITTED' },
+            }) } })
+          }
           if (method !== 'list_quality_worklist') return route.fallback()
           await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(stylePaginatedRpcData([inspection], 'quality_inspections', params)) } })
         })
@@ -184,6 +190,15 @@ effectiveSession: customerRuntimeEffectiveSession,
         await modal.screenshot({ path: path.join(outputDir, 'quality-correction-compact.png') })
         await modal.getByRole('button', { name: '返回办理', exact: true }).click()
         await modal.waitFor({ state: 'hidden' })
+        const sourceURL = page.url()
+        await clickSelectionAction(page, '发起纠正复检')
+        await modal.getByLabel('复检单号', { exact: true }).fill('QI-CORRECTION-9791')
+        await modal.getByLabel('纠正原因', { exact: true }).fill('校准后复核')
+        await modal.getByRole('button', { name: '发起复检', exact: true }).click()
+        await page.getByRole('status').filter({ hasText: 'QI-CORRECTION-9791' }).waitFor()
+        assert.equal(page.url(), sourceURL)
+        await page.getByRole('button', { name: '打开复检单', exact: true }).click()
+        await page.waitForURL((url) => url.searchParams.get('quality_inspection_id') === '9791')
       },
     },
     ...[{ name: 'quality-evidence-history-desktop', width: 3840, height: 2160 }, { name: 'quality-evidence-history-narrow', width: 1280, height: 900 }].map((viewport) => {
@@ -2185,7 +2200,13 @@ viewport: { width: viewport.width, height: viewport.height },
               'shipment-finished-goods-quality-create-modal-desktop.png'
             ),
           })
+          const sourceURL = page.url()
           await modal.getByRole('button', { name: '生成检验草稿' }).click()
+          const notice = page.getByRole('status').filter({ hasText: '已生成客户出货验货草稿' })
+          await notice.waitFor()
+          assert.equal(page.url(), sourceURL)
+          assert.ok((await notice.innerText()).includes(createParams[0].inspection_no))
+          await page.getByRole('button', { name: '打开检验草稿', exact: true }).click()
           await page.waitForURL(
             /quality-inspections\?quality_inspection_id=944/u
           )

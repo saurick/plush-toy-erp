@@ -6,7 +6,7 @@ import SearchInput from '@/common/components/SearchInput'
 import { WorkbenchToolbar } from '../WorkbenchPattern.jsx'
 import { TASK_HANDLING_FILTERS } from '../../config/devTaskHandling.mjs'
 
-export default function TaskHandlingFilters({ values, onChange, onClear, rulesAction, examplesAction }) {
+export default function TaskHandlingFilters({ values, onChange, onClear, examplesAction }) {
   const hasFilters = values.q || values.examples || TASK_HANDLING_FILTERS.some(({ key }) => values[key])
 
   return (
@@ -28,7 +28,6 @@ export default function TaskHandlingFilters({ values, onChange, onClear, rulesAc
           >
             清空筛选
           </ToolbarButton>
-          {rulesAction}
           {examplesAction}
         </>
       )}

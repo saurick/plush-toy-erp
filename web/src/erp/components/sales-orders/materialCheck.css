@@ -88,6 +88,16 @@
 }
 
 @media (max-width: 767px) {
+  .workflow-material-check__scroll {
+    max-block-size: min(36dvh, 340px);
+    overflow-y: auto;
+  }
+
+  .workflow-material-check thead {
+    position: sticky;
+    top: 0;
+  }
+
   .workflow-material-check__unit {
     display: inline;
     font-size: var(--erp-font-caption);

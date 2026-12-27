@@ -74,6 +74,54 @@ export function selectLayoutPlan(files) {
   return { layoutRoutes: [...routes].sort(), layoutDensity };
 }
 
+export const CONSERVATIVE_LAYOUT_ROUTES = Object.freeze(
+  [...new Set([...LAYOUT_SAMPLES, ...owners.map(([, route]) => route)])].sort(),
+);
+export const LAYOUT_CONSERVATIVE_FULL_SENTINEL = "CONSERVATIVE_FULL";
+export const LAYOUT_RANGE_PATTERN = /^(?:[0-9a-f]{40}|HEAD\^)\.\.\.?HEAD$/u;
+
+export function resolvePlanLayout(plan) {
+  const changedFiles = plan?.changedFiles;
+  if (!Array.isArray(changedFiles) || changedFiles.some((file) => typeof file !== "string" || !file)) {
+    throw new Error("布局检查缺少有效的 CI 变更清单");
+  }
+  const mode = plan?.layoutMode;
+  if (mode === "conservative-full") {
+    if (
+      plan.layoutRange !== null &&
+      plan.layoutRange !== undefined &&
+      plan.layoutRange !== LAYOUT_CONSERVATIVE_FULL_SENTINEL
+    ) {
+      throw new Error("保守全量布局模式的 layoutRange 不合法");
+    }
+    return Object.freeze({
+      layoutRoutes: [...CONSERVATIVE_LAYOUT_ROUTES],
+      layoutDensity: true,
+    });
+  }
+  if (mode !== "cumulative") {
+    throw new Error("布局检查缺少有效的累计布局模式（layoutMode）");
+  }
+  if (
+    typeof plan.layoutRange !== "string" ||
+    !LAYOUT_RANGE_PATTERN.test(plan.layoutRange)
+  ) {
+    throw new Error("布局检查缺少合法的累计布局范围（layoutRange）");
+  }
+  const layoutFiles = plan.layoutChangedFiles;
+  if (!Array.isArray(layoutFiles) || layoutFiles.some((file) => typeof file !== "string" || !file)) {
+    throw new Error("布局检查缺少有效的累计布局变更清单");
+  }
+  const layoutSet = new Set(layoutFiles);
+  if (layoutSet.size !== layoutFiles.length) {
+    throw new Error("累计布局变更清单包含重复路径");
+  }
+  if (changedFiles.some((file) => !layoutSet.has(file))) {
+    throw new Error("累计布局变更清单未完整覆盖本次推送变更");
+  }
+  return selectLayoutPlan(layoutFiles);
+}
+
 export function selectLayoutRoutes(files) {
   return selectLayoutPlan(files).layoutRoutes;
 }

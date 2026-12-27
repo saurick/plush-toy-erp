@@ -11,7 +11,8 @@ import { workflowTaskActionInput } from "../../web/src/erp/utils/workflowTaskAct
 import { getEngineeringMaterialTaskContext } from "../../web/src/erp/utils/engineeringMaterialTask.mjs";
 import { advanceSalesOrderLifecycleThroughProcess } from "./manual-acceptance-source-data.mjs";
 import { prepareManualAcceptanceEngineering } from "./manual-acceptance-engineering-data.mjs";
-import { login, navigate, closePage, settleRPCPage, businessURL, selectRow, pageAction, openDesktopTaskRow, openMobileTaskDetail, openMobileTaskList, dropRealResponse, faultEvidence, captureFailure, clickRPC } from "./transaction-browser-ui.mjs";
+import { selectProductionReferences } from "./transaction-production-shipment-browser.mjs";
+import { businessFormPage, selectOption, login, navigate, closePage, settleRPCPage, businessURL, selectRow, pageAction, openDesktopTaskRow, openMobileTaskDetail, openMobileTaskList, dropRealResponse, faultEvidence, captureFailure, clickRPC } from "./transaction-browser-ui.mjs";
 
 const require = createRequire(new URL("../../web/package.json", import.meta.url));
 const { chromium, expect } = require("playwright/test");
@@ -59,7 +60,33 @@ export function assertSourceOrderEvidence(report) {
   assert.deepEqual(report.engineering.map(entry => entry.surface), ["desktop", "mobile"]);
   assert.ok(report.engineering.every(entry => entry.preparationSurface === "desktop"));
   for (const entry of report.engineering) {
-    for (const key of ["passed", "staleSourceRejected", "permissionDenied", "rejectReasonRequired", "rejectedResubmitted", "approvalOrdered", "financeRecovered", "replayExact", "changedReviewRejected", "purchaseSourceVerified", "factsUnchanged"]) assert.equal(entry[key], true, `engineering.${entry.surface}.${key}`);
+    for (const key of ["passed", "staleSourceRejected", "permissionDenied", "rejectReasonRequired", "rejectedResubmitted", "revisionFromTask", "originalPreserved", "approvalOrdered", "financeRecovered", "replayExact", "changedReviewRejected", "purchaseSourceVerified", "factsUnchanged"]) assert.equal(entry[key], true, `engineering.${entry.surface}.${key}`);
+    const { orderID, taskID, previous, current, taskStatus } = entry.revision;
+    for (const id of [orderID, taskID, previous, current]) assert.ok(Number.isSafeInteger(id) && id > 0);
+    assert.notEqual(previous, current);
+    assert.equal(taskStatus, "done");
+    if (entry.surface === "desktop") {
+      const intake = entry.intake;
+      assert.ok(intake && intake.unlinked && intake.engineeringDone);
+      for (const id of [intake.lineID, intake.productID, intake.bomID, intake.approvedBOM, intake.productionID]) {
+        assert.ok(Number.isSafeInteger(id) && id > 0);
+      }
+      assert.equal(intake.orderID, orderID);
+      assert.notEqual(intake.bomID, intake.approvedBOM);
+      assert.deepEqual(intake.planned, { lineID: intake.lineID, productID: intake.productID, bomID: intake.approvedBOM, quantity: 2 });
+    }
+    if (entry.surface === "mobile") {
+      for (const row of entry.approvalTasks) {
+        assert.ok(Number.isSafeInteger(row.taskID) && row.taskID > 0)
+        assert.equal(row.group, `engineering_material_${row.actor}_review`)
+      }
+      assert.deepEqual(entry.approvalTasks.map(row => [row.actor, row.requestID, row.status]), [
+        ["boss", previous, "ready"], ["boss", current, "ready"],
+        ["finance", current, "ready"], ["finance", current, "done"],
+      ]);
+      assert.notEqual(entry.approvalTasks[0].taskID, entry.approvalTasks[1].taskID);
+      assert.equal(entry.approvalTasks[2].taskID, entry.approvalTasks[3].taskID);
+    }
     assert.equal(entry.purchaseOrders, 1);
     assert.equal(entry.financeFault.injected, true);
     assert.equal(entry.financeFault.backendCode, 0);
@@ -77,7 +104,7 @@ async function run(options) {
   let activePage;
   try {
     report.identity = await client.verify();
-    for (const actor of ["admin", "sales", "purchase", "warehouse", "boss", "finance", "engineering"]) await client.login(actor);
+    for (const actor of ["admin", "sales", "purchase", "warehouse", "boss", "finance", "engineering", "pmc"]) await client.login(actor);
     report.frontendIdentity = await client.verifyFrontend();
     const prefix = `SIM-E2E-${options.runID.toUpperCase()}`;
     if (!client.query(`SELECT to_json(count(*)) FROM customers WHERE code='${prefix}-CUS'`)) await prepareTransactionFixture(client, options);
@@ -439,18 +466,111 @@ async function run(options) {
       await activePage.screenshot({ path: path.join(options.outputDir, `${flow.key}.png`), fullPage: false });
       flow.passed = true;
     }
+    const openEngineeringTask = async (task, orderNo) => {
+      const editor = await getPage("engineering", false);
+      await navigate(editor, `${options.baseURL}/erp/task-board`);
+      const search = editor.getByPlaceholder("搜单号、产品、物料", { exact: true });
+      await search.fill(orderNo);
+      await search.press("Enter");
+      await openDesktopTaskRow(editor, task, orderNo);
+      await editor.locator(".erp-task-action-drawer:visible #erp-task-action-step-action-tab").click();
+      return editor;
+    };
+    const firstOrder = async (entry, label, engineeringMaterial) => {
+      const page = await getPage("sales", false);
+      await navigate(page, options.baseURL + BUSINESS_ROUTE_PATHS.salesOrders);
+      await pageAction(page, /^新建订单$/u);
+      const form = await businessFormPage(page, "新建销售订单");
+      const field = (scope, name) => scope.getByLabel(name, { exact: true });
+      const option = async (owner, input, keyword) => {
+        if (await input.getAttribute("aria-expanded") !== "true") {
+          await input.locator("xpath=ancestor::div[contains(@class,'ant-select-selector')][1]").click();
+        }
+        await input.fill(keyword);
+        const match = owner.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({ hasText: keyword });
+        await expect(match).toHaveCount(1);
+        await match.click();
+      };
+      const unit = client.query(`SELECT to_json(name) FROM units WHERE id=${product.default_unit_id}`);
+      assert.ok(unit);
+      const productName = "模拟新款毛绒小熊";
+      await field(form, "订单号（自动）").fill(`${label}-SO`);
+      await option(page, field(form, "客户"), `${prefix}-CUS`);
+      await selectOption(page, field(form, "币种"), "人民币（CNY）");
+      await option(page, form.getByRole("combobox", { name: "付款方式", exact: true }), "银行转账");
+      await field(form, "付款周期(天)").fill("0");
+      await selectOption(page, field(form, "计税方式"), "不计税");
+      await selectOption(page, field(form, "报价是否含运费"), "报价含运费");
+      await formAction(form, "添加订货明细").click();
+      await field(form, "订货产品名称").fill(productName);
+      await selectOption(page, field(form, "单位"), unit);
+      await field(form, "订单数量").fill("2");
+      await field(form, "单价").fill("3.5");
+      const saved = await clickRPC(page, "save_sales_order_with_items", () => formAction(form, "保存草稿").click());
+      const order = saved.sales_order;
+      const [line] = saved.sales_order_items;
+      assert.equal(order.customer_id, customer.id);
+      assert.equal(line.requested_product_name, productName);
+      assert.ok(!line.product_id && !line.bom_id);
+      entry.intake = { orderID: order.id, lineID: line.id, unlinked: true };
+      const draft = await openSource(configs.sales, order);
+      await clickRPC(draft, configs.sales.execute, () => pageAction(draft, configs.sales.submit));
+      await closeReceipt(draft);
+      const tasks = async () => (await client.rpc("admin", "workflow", "list_tasks", { source_type: "sales_order", source_id: order.id, limit: 100 })).tasks;
+      const pending = (await tasks()).filter(task => task.task_status_key === "ready");
+      assert.equal(pending.length, 1);
+      await taskAction(pending[0], order.order_no, false, "complete");
+      assert.equal((await read(configs.sales, order.id)).lifecycle_status, "active");
+      const engineering = (await tasks()).filter(task => task.owner_role_key === "engineering" && task.task_status_key === "ready");
+      assert.equal(engineering.length, 1);
+      const editor = await openEngineeringTask(engineering[0], order.order_no);
+      const bom = editor.locator(".erp-bom-editor:visible");
+      await expect(bom).toBeVisible();
+      await formAction(editor, "新建产品").filter({ visible: true }).click();
+      const productForm = editor.locator('[data-business-editor-pane="product"] [data-business-form-page]');
+      await expect(productForm).toHaveAttribute("aria-busy", "false");
+      await field(productForm, "产品编号（自动）").fill(`${label}-PROD`);
+      await field(productForm, "产品名称").fill(productName);
+      await selectOption(editor, field(productForm, "默认单位"), unit);
+      const created = await clickRPC(editor, "create_product", () => formAction(editor, "保存产品").filter({ visible: true }).click());
+      assert.equal(created.product.default_unit_id, line.unit_id);
+      entry.intake.productID = created.product.id;
+      await formAction(bom, "添加物料").click();
+      await option(editor, bom.getByRole("combobox", { name: "物料名称 1", exact: true }), engineeringMaterial.code);
+      await field(bom, "部位 1").fill("模拟面料");
+      await field(bom, "片数 1").fill("1");
+      await field(bom, "单位用量 1").fill("1");
+      await field(bom, "损耗 % 1").fill("0");
+      const savedBOM = await clickRPC(editor, "save_bom_with_items", () => formAction(editor, "保存草稿").filter({ visible: true }).click());
+      entry.intake.bomID = savedBOM.bom_version.id;
+      assert.equal(savedBOM.bom_version.items[0].source_snapshot, null);
+      await expect(bom).toHaveAttribute("data-unsaved", "false");
+      await clickRPC(editor, "complete_task_action", () => formAction(editor, "完成工程资料").filter({ visible: true }).click());
+      await settleRPCPage(editor);
+      const task = (await client.rpc("engineering", "workflow", "get_task", { task_id: engineering[0].id })).task;
+      assert.equal(task.task_status_key, "done");
+      const linked = snapshot(configs.sales, order.id).items[0];
+      assert.deepEqual([linked.id, linked.product_id, linked.bom_id], [line.id, created.product.id, savedBOM.bom_version.id]);
+      entry.intake.engineeringDone = true;
+      return order;
+    };
     for (const mobile of [false, true]) {
       const surface = mobile ? "mobile" : "desktop";
       const entry = { surface, preparationSurface: "desktop" };
       report.engineering.push(entry);
       const label = `${prefix}-${mobile ? "M" : "D"}-ENGINEERING`;
       const { material: engineeringMaterial } = await client.rpc("admin", "masterdata", "create_material", { code: `${label}-MAT`, name: "模拟用料审批材料", default_unit_id: material.default_unit_id, supplier_id: supplier.id });
-      const { product: engineeringProduct } = await client.rpc("admin", "masterdata", "create_product", { code: `${label}-PROD`, name: "模拟用料审批产品", default_unit_id: material.default_unit_id });
-      let bom = (await client.rpc("engineering", "bom", "save_bom_with_items", { product_id: engineeringProduct.id, items: [{ material_id: engineeringMaterial.id, unit_id: material.default_unit_id, quantity: "1", loss_rate: "0", position: "模拟面料" }] })).bom_version;
-      bom = (await client.rpc("engineering", "bom", "activate_bom_version", { id: bom.id })).bom_version;
-      const { sales_order: source } = await client.rpc("sales", "sales_order", "save_sales_order_with_items", { order_no: `${label}-SO`, order_date: new Date().toISOString().slice(0, 10), customer_id: customer.id, currency: "CNY", payment_method: "银行转账", payment_term_days: 0, tax_mode: "NONE", freight_terms: "INCLUDED", items: [{ line_no: 1, product_id: engineeringProduct.id, unit_id: material.default_unit_id, ordered_quantity: "2", unit_price: "3.5", amount: "7" }] });
-      await advanceSalesOrderLifecycleThroughProcess({ plan: { backendURL: options.backendURL, runId: options.runID }, record: { order_no: source.order_no, targetStatus: "ACTIVE" }, item: source, token: client.roleTokens().admin, roleTokens: client.roleTokens(), fetchImpl: fetch, report: { steps: [] } });
-      await prepareManualAcceptanceEngineering({ plan: { prefix: "SIM-E2E", productionCandidates: [{ salesOrder: { id: source.id, orderNo: source.order_no } }] }, sourceReport: { referenceRecords: { products: [engineeringProduct], bomVersions: [{ id: bom.id, version: bom.version, productId: engineeringProduct.id, status: "ACTIVE" }] } }, materialMode: "preview", rpc: ({ actor, domain, method, params }) => client.rpc(actor, domain, method, params) });
+      let source;
+      if (!mobile) {
+        source = await firstOrder(entry, label, engineeringMaterial);
+      } else {
+        const { product: engineeringProduct } = await client.rpc("admin", "masterdata", "create_product", { code: `${label}-PROD`, name: "模拟用料审批产品", default_unit_id: material.default_unit_id });
+        let bom = (await client.rpc("engineering", "bom", "save_bom_with_items", { product_id: engineeringProduct.id, items: [{ material_id: engineeringMaterial.id, unit_id: material.default_unit_id, quantity: "1", loss_rate: "0", position: "模拟面料" }] })).bom_version;
+        bom = (await client.rpc("engineering", "bom", "activate_bom_version", { id: bom.id })).bom_version;
+        ({ sales_order: source } = await client.rpc("sales", "sales_order", "save_sales_order_with_items", { order_no: `${label}-SO`, order_date: new Date().toISOString().slice(0, 10), customer_id: customer.id, currency: "CNY", payment_method: "银行转账", payment_term_days: 0, tax_mode: "NONE", freight_terms: "INCLUDED", items: [{ line_no: 1, product_id: engineeringProduct.id, unit_id: material.default_unit_id, ordered_quantity: "2", unit_price: "3.5", amount: "7" }] }));
+        await advanceSalesOrderLifecycleThroughProcess({ plan: { backendURL: options.backendURL, runId: options.runID }, record: { order_no: source.order_no, targetStatus: "ACTIVE" }, item: source, token: client.roleTokens().admin, roleTokens: client.roleTokens(), fetchImpl: fetch, report: { steps: [] } });
+        await prepareManualAcceptanceEngineering({ plan: { prefix: "SIM-E2E", productionCandidates: [{ salesOrder: { id: source.id, orderNo: source.order_no } }] }, sourceReport: { referenceRecords: { products: [engineeringProduct], bomVersions: [{ id: bom.id, version: bom.version, productId: engineeringProduct.id, status: "ACTIVE" }] } }, materialMode: "preview", rpc: ({ actor, domain, method, params }) => client.rpc(actor, domain, method, params) });
+      }
       const getRequest = () => client.rpc("engineering", "sales_order", "get_engineering_material_request", { sales_order_id: source.id });
       const preview = await getRequest();
       assert.equal(preview.status, "SUBMITTED");
@@ -460,8 +580,8 @@ async function run(options) {
       assert.equal(countRequests(), 1);
       entry.staleSourceRejected = true;
       const openMaterial = async actor => {
-        const page = await getPage(actor, mobile && actor !== "engineering");
-        if (mobile && actor !== "engineering") {
+        const page = await getPage(actor, mobile);
+        if (mobile) {
           const current = await getRequest();
           const group = actor === "boss" ? "engineering_material_boss_review" : "engineering_material_finance_review";
           const { tasks } = await client.rpc(actor, "workflow", "list_tasks", {
@@ -478,7 +598,7 @@ async function run(options) {
             await expect(dialog).toBeVisible();
             return { page, dialog, readonlyTask: true };
           }
-          await detail.getByRole("button", { name: "处理任务", exact: true }).click();
+          await page.locator(".mobile-task-flow-header:visible").getByRole("tab", { name: "任务办理", exact: true }).click();
           const dialog = page.getByTestId("mobile-task-action-screen");
           await expect(dialog.locator('.erp-material-task-action__footer')).toBeVisible();
           return { page, dialog, taskForm: true, task };
@@ -488,7 +608,7 @@ async function run(options) {
         await search.fill(source.order_no);
         await search.press("Enter");
         await selectRow(page, source.id);
-        await pageAction(page, actor === "engineering" ? "提交用料汇总" : "审核用料汇总");
+        await pageAction(page, "审核用料汇总");
         const dialog = page.locator('.erp-material-summary-modal:visible');
         await expect(dialog).toBeVisible();
         return { page, dialog };
@@ -521,6 +641,7 @@ async function run(options) {
       const reject = await reviewButton(ui, "reject");
       await reject.click();
       await expect(ui.dialog.getByText("请填写退回原因", { exact: true })).toBeVisible();
+      await expect(ui.page.getByText("请填写退回原因", { exact: true })).toHaveCount(1);
       assert.equal(report.browserRPC.filter(call => call.method === "boss_review_engineering_material_request").length, beforeReject);
       assert.equal((await getRequest()).status, "SUBMITTED");
       await ui.dialog.locator("textarea").fill("模拟退回：补充用料核对说明");
@@ -528,11 +649,40 @@ async function run(options) {
       await closeMaterial(ui);
       assert.equal((await getRequest()).status, "REJECTED");
       entry.rejectReasonRequired = true;
-      await prepareManualAcceptanceEngineering({ plan: { prefix: "SIM-E2E", productionCandidates: [{ salesOrder: { id: source.id, orderNo: source.order_no } }] }, sourceReport: { referenceRecords: { products: [engineeringProduct], bomVersions: [{ id: bom.id, version: bom.version, productId: engineeringProduct.id, status: "ACTIVE" }] } }, materialMode: "preview", rpc: ({ actor, domain, method, params }) => client.rpc(actor, domain, method, params) });
+      const { tasks: revisions } = await client.rpc("engineering", "workflow", "list_tasks", {
+        source_type: "engineering_material_request", source_id: submitted.id, limit: 100,
+      });
+      const pending = revisions.filter(task => task.task_group === "engineering_material_revision" && task.task_status_key === "ready");
+      assert.equal(pending.length, 1);
+      const [revision] = pending;
+      assert.deepEqual(getEngineeringMaterialTaskContext(revision), { orderID: source.id, requestID: submitted.id });
+      const editor = await openEngineeringTask(revision, source.order_no);
+      const beforeRevision = report.browserRPC.length;
+      const revise = editor.locator('button[data-business-action-key="revise-bom"]:visible');
+      await revise.filter({ hasText: "创建修订草稿" }).click();
+      await editor.getByRole("dialog").getByRole("button", { name: "创建并编辑草稿", exact: true }).click();
+      const changedPosition = "模拟面料修订";
+      await editor.locator(".erp-bom-editor:visible").getByLabel("部位 1", { exact: true }).fill(changedPosition);
+      await editor.getByRole("button", { name: "完成工程资料", exact: true }).filter({visible:true}).click();
+      await expect.poll(async () => (await getRequest()).status, { timeout: 15000 }).toBe("SUBMITTED");
+      await settleRPCPage(editor);
+      const calls = report.browserRPC.slice(beforeRevision);
+      assert.equal(calls.filter(row => row.method === "copy_bom_version").length, 1);
+      assert.equal(calls.filter(row => ["submit_engineering_material_request","complete_task_action"].includes(row.method)).length, 0);
+      const oldTask = (await client.rpc("engineering", "workflow", "get_task", { task_id: revision.id })).task;
+      assert.equal(oldTask.task_status_key, "done");
       request = await getRequest();
       assert.equal(request.status, "SUBMITTED");
       assert.notEqual(request.id, submitted.id);
       assert.equal(countRequests(), 2);
+      const oldRequest = await client.rpc("engineering", "sales_order", "get_engineering_material_request", { sales_order_id: source.id, request_id: submitted.id });
+      assert.equal(oldRequest.status, "REJECTED");
+      assert.equal(oldRequest.sources[0].position, "模拟面料");
+      assert.equal(request.sources[0].position, changedPosition);
+      assert.notEqual(request.sources[0].bom_id, oldRequest.sources[0].bom_id);
+      entry.revision = { orderID: source.id, taskID: revision.id, previous: submitted.id, current: request.id, taskStatus: oldTask.task_status_key };
+      entry.revisionFromTask = entry.originalPreserved = true;
+      await editor.screenshot({path:path.join(options.outputDir, `${surface}_engineering_revision.png`),fullPage:false,animations:"disabled"});
       entry.rejectedResubmitted = true;
       ui = await openMaterial("boss");
       const approve = await reviewButton(ui, "approve");
@@ -541,6 +691,7 @@ async function run(options) {
       assert.equal((await getRequest()).status, "BOSS_APPROVED");
       const purchasesBefore = client.query("SELECT to_json(count(*)) FROM purchase_orders");
       ui = await openMaterial("finance");
+      if (ui.taskForm) await ui.dialog.getByRole("radio", { name: "审批通过", exact: true }).check();
       const fault = await dropRealResponse(ui.page, options, "sales_order", "finance_review_engineering_material_request");
       await ui.dialog.getByRole("button", { name: "批准并生成采购订单", exact: true }).click();
       await expect.poll(() => Boolean(fault.state.captured)).toBe(true);
@@ -580,6 +731,28 @@ async function run(options) {
       await settleRPCPage(ui.page);
       await ui.page.screenshot({ path: path.join(options.outputDir, `${surface}_engineering.png`), fullPage: false, animations: "disabled" });
       await closeMaterial(ui);
+      if (!mobile) {
+        const [line] = approved.sources;
+        assert.equal(line.sales_order_item_id, entry.intake.lineID);
+        entry.intake.approvedBOM = line.bom_id;
+        const pmc = await getPage("pmc", false);
+        await navigate(pmc, options.baseURL + BUSINESS_ROUTE_PATHS.productionOrders);
+        await pageAction(pmc, /^新建生产订单$/u);
+        const form = await businessFormPage(pmc, "新建生产订单");
+        await form.getByLabel("生产单号", { exact: true }).fill(`${label}-MO`);
+        await selectProductionReferences(pmc, form, { salesOrder: source, bom: { version: line.bom_version } });
+        await form.getByLabel("计划数量", { exact: true }).fill("2");
+        await settleRPCPage(pmc);
+        const created = await clickRPC(pmc, "create_production_order", () => formAction(form, "创建草稿").click());
+        assert.equal(created.production_order.status, "DRAFT");
+        entry.intake.productionID = created.production_order.id;
+        const plans = client.query(`SELECT json_agg(i) FROM production_order_items i WHERE production_order_id=${entry.intake.productionID}`);
+        assert.equal(plans.length, 1);
+        const [planned] = plans;
+        entry.intake.planned = { lineID: planned.sales_order_item_id, productID: planned.product_id, bomID: planned.bom_header_id, quantity: Number(planned.planned_quantity) };
+        await expect(form).toBeHidden();
+        await pmc.screenshot({path:path.join(options.outputDir, "first_order_planning.png"), animations:"disabled"});
+      }
       assert.deepEqual(facts(), beforeFacts);
       entry.factsUnchanged = entry.passed = true;
     }
@@ -599,16 +772,19 @@ async function run(options) {
     assert.equal(cancel[0].payload.from_status, "confirmed");
     assert.equal(cancel[0].payload.to_status, "canceled");
     const row = auditPage.locator("tr[data-row-key]").filter({ hasText: orderNumber }).filter({ hasText: "已确认 → 已取消" });
-    await row.getByRole("button", { name: "查看详情" }).click();
-    const auditDrawer = auditPage.locator(".erp-audit-detail-drawer");
+    await row.getByText("取消", { exact: true }).click();
+    const auditDrawer = auditPage.locator(".erp-audit-records-page .erp-record-preview");
     await expect(auditDrawer.getByText("模拟取消无事实的未履行合同", { exact: true })).toBeVisible();
     const history = await clickRPC(auditPage, "audit_logs", () => auditDrawer.getByRole("button", { name: "查看该单全部操作" }).click());
     assert.ok(history.events.every(match));
     assert.deepEqual(history.events.map(e => e.event_key).sort(), ["cancel", "confirm", "submit"]);
-    await expect(auditDrawer.getByText("已确认 → 已取消", { exact: false })).toBeVisible();
+    const trail = auditDrawer.getByRole("list", { name: "该单操作记录" });
+    await expect(trail.getByRole("listitem")).toHaveCount(3);
+    await expect(trail.getByRole("listitem").first()).toContainText("已确认 → 已取消");
     await auditPage.screenshot({ path: path.join(options.outputDir, "audit-order-history.png"), animations: "disabled" });
     await auditDrawer.getByRole("button", { name: "返回记录" }).click();
-    await auditDrawer.getByRole("button", { name: "完成" }).click();
+    await auditDrawer.getByRole("button", { name: "关闭详情", exact: true }).click();
+    await expect(auditDrawer).toBeHidden();
     await expect(search).toHaveValue(orderNumber);
     for (const flow of report.flows.filter(flow => !flow.key.endsWith("outsourcing"))) {
       const kind = flow.key.endsWith("sales") ? "sales_order" : "purchase_order";
@@ -623,9 +799,10 @@ async function run(options) {
     await expectFailure("sales", "admin", "audit_logs", { source: "business" }, CODE.PERMISSION_DENIED);
     await navigate(auditPage, businessURL(options, "admin", `history?source=outsourcing_orders&keyword=${encodeURIComponent(orderNumber)}`));
     const historicalRow = auditPage.locator(`tr[data-row-key="outsourcing_orders:${selected.sourceID}"]`);
-    await historicalRow.getByText(orderNumber, { exact: true }).dblclick();
-    const details = auditPage.getByRole("dialog", { name: "委外订单详情", exact: true });
-    const stateData = await clickRPC(auditPage, "list_document_history", () => details.getByRole("button", { name: "状态记录", exact: true }).click());
+    await historicalRow.getByText(orderNumber, { exact: true }).click();
+    const details = auditPage.locator(".erp-record-preview");
+    await expect(details.locator(".ant-descriptions").getByText(orderNumber, { exact: true })).toBeVisible();
+    const stateData = await clickRPC(auditPage, "list_document_history", () => auditPage.locator('[data-business-action-key="history-view-status"]').click());
     assert.deepEqual(stateData.events.map(item => item.event_key), ["cancel", "confirm", "submit"]);
     const records = auditPage.getByRole("list", { name: "单据状态记录" });
     await expect(records.getByRole("listitem")).toHaveCount(3);

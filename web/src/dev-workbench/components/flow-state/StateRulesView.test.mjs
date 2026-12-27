@@ -32,6 +32,8 @@ test('对照表逐项显示当前对象和结果维度的编码与含义', async
   for (const key of ['fact.finance', 'fact.production_wip_batch', 'master.lifecycle', 'fact.finance_credit_note', 'process.node', 'workflow.business_projection']) {
     const flow = catalog.flows.find((item) => item.key === key)
     await harness.render(h(MemoryRouter, null, h(StateRulesView, { catalog, flow, state: null, onSelectState: () => {} })))
+    const tab = [...harness.container.querySelectorAll('[role="tab"]')].find((node) => node.textContent === '状态对照')
+    if (tab) await harness.act(() => tab.click())
     const tables = [...harness.container.querySelectorAll('.erp-state-meanings table')]
     assert(tables.every((table) => !table.closest('details, [hidden]')))
     assert.deepEqual(tables.map((table) => table.getAttribute('aria-label')), [...flow.dimensions.map((d) => d.label), '状态对照'])
@@ -75,7 +77,13 @@ test('工程用料点状态或转换动作分别聚焦三条或一条，保留�
   assert.equal(actionRow.querySelectorAll('button').length, 0)
   await harness.act(() => actionRow.cells[1].click())
   assert.equal(selected.pop(), transition.key)
-  assert.equal(harness.container.querySelectorAll('[data-line-kind="exception"]').length, 1)
+  const toggle = harness.container.querySelector('[data-diagram-legend-action]')
+  const legend = harness.container.querySelector('[aria-label="画布图例"]')
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true')
+  assert.equal(toggle.getAttribute('aria-controls'), legend.id)
+  assert.equal(legend.hidden, false)
+  assert.equal(legend.querySelectorAll('[data-line-kind="exception"]').length, 1)
+  assert.equal(legend.querySelectorAll('[data-line-kind][aria-pressed="true"]').length, 0)
   const action = () => harness.container.querySelector('.edgeLabel[data-graph-edge="BOSS_APPROVED->APPROVED"]')
   await harness.act(() => action().dispatchEvent(new harness.runtimeWindow.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   assert.deepEqual(selected, [transition.key])
@@ -198,4 +206,58 @@ test('规则直接核对完整办理条件，不附加来源文件和路径复�
       }
     }
   }
+})
+
+test('状态流转直接使用分栏，收放、窄栏切换和刷新保留桌面偏好', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { StateRulesView } = await import('./StateRulesView.jsx')
+  const flow = catalog.flows.find(({ key }) => key === 'source.engineering_material_request')
+  const original = globalThis.ResizeObserver
+  let measure
+  globalThis.ResizeObserver = class extends original {
+    constructor(callback) {
+      super(callback)
+      this.callback = callback
+    }
+
+    observe(node) {
+      if (node.matches('.erp-state-split')) measure = this.callback
+      else super.observe(node)
+    }
+  }
+  t.after(() => { globalThis.ResizeObserver = original })
+  const render = () => ui.render(h(StateRulesView, { catalog, flow, onSelectState: () => {} }))
+  const resize = (width) => ui.act(() => measure([{ contentRect: { width } }]))
+  const find = (selector) => ui.container.querySelector(selector)
+  const toggle = () => [...ui.container.querySelectorAll('.erp-state-command button')].find((button) =>
+    ['收起表格', '展开表格', '查看表格', '查看图形'].includes(button.textContent.trim()))
+  const click = () => ui.act(() => toggle().click())
+  await render()
+  await resize(1200)
+  const table = find('[aria-label="表格"]')
+  const handle = find('[role="slider"][aria-label="调整表格宽度"]')
+  assert.equal(handle.getAttribute('aria-valuenow'), '416')
+  assert.equal(handle.getAttribute('aria-controls'), table.id)
+  assert.equal(toggle().getAttribute('aria-controls'), table.id)
+  const showCodes = find('[aria-label="精确转换条件"] input[type="checkbox"]')
+  await ui.act(() => showCodes.click())
+  await click()
+  assert.equal(table.hidden, true)
+  assert.equal(find('[role="slider"][aria-label="调整表格宽度"]'), null)
+  await resize(640)
+  await click()
+  assert.equal(find('[aria-label="图形"]').hidden, true)
+  assert.equal(table.hidden, false)
+  assert.equal(showCodes.checked, true)
+  await resize(1200)
+  assert.equal(table.hidden, true)
+  await click()
+  assert.equal(find('[aria-label="精确转换条件"] input[type="checkbox"]') === showCodes, true)
+  await click()
+  await ui.render(null)
+  await render()
+  assert.equal(toggle().getAttribute('aria-expanded'), 'false')
+  await ui.act(() => find('[data-graph-node="BOSS_APPROVED"]').dispatchEvent(new ui.runtimeWindow.MouseEvent('click', { bubbles: true })))
+  assert.equal(toggle().getAttribute('aria-expanded'), 'true')
+  assert.equal(find('[aria-label="表格"]').hidden, false)
 })

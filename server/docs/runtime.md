@@ -29,7 +29,7 @@ go run ./cmd/server -conf ./configs/dev/config.yaml
 
 说明：
 
-- `make run` 会先构建稳定路径的本地二进制，再启动它。
+- `make run` 检查并复用匹配的本地服务，源码更新后的切换使用 `make dev_restart`。
 - `cmd/server/main.go` 支持自动探测配置路径；未传 `-conf` 时，默认优先找 `configs/dev/config.yaml`。
 
 ## 默认端口
@@ -38,10 +38,7 @@ go run ./cmd/server -conf ./configs/dev/config.yaml
 - 本地开发数据库：`192.168.0.133:5432/plush_erp`
 - PostgreSQL Compose 宿主机映射：`5435`
 
-配置来源：
-
-- `server/configs/dev/config.yaml`
-- `server/configs/prod/config.yaml`
+端口和服务配置的读取顺序见[服务配置说明](config.md#config-loading)。目录参数仅加载 `config.yaml` 和对应本机覆盖，不扫描同目录的样例或角色凭据。
 
 ## HTTP 入口
 
@@ -77,11 +74,7 @@ go run ./cmd/server -conf ./configs/dev/config.yaml
 
 ## 启动依赖
 
-当前服务默认把以下项目视为启动硬依赖：
-
-- PostgreSQL
-
-当前配置里虽然还保留了 `etcd` 字段，但默认代码路径并未实际初始化 etcd 客户端，因此它不是当前运行时的启动硬依赖。
+服务依赖 PostgreSQL。受控开发启动还会检查独立附件存储配置和数据库角色。缺失时按[首次配置](../README.md#首次配置与终端跟随)补齐，再由同一入口重启。
 
 ## 本地开发常用命令
 
@@ -115,6 +108,8 @@ Compose 保留 PostgreSQL healthcheck，业务发布分别读回 health / ready 
 任务管理、岗位任务（含不取数量的续页）、通用任务列表和状态计数、流程跟踪共用 `readWorkflowSnapshot`。同一次读取的权限过滤、计数、分页和关联资料位于只读一致性快照；带关键词时在该事务内使用 `SET LOCAL jit = off`。提交、回滚及取消后恢复连接设置，不改变数据库全局配置。控制台读取复用同一快照入口。
 
 任务管理总数与四个分类使用一次条件聚合。流程跟踪按状态分别聚合任务与流程，两个类型只做一次合并分页，再按本页 ID 读取实体；不重复执行完整的跨来源搜索。来源任务、正式流程和岗位可见性的原有校验保持一致，各消费者明确自己的投影字段。
+
+异常跟踪、业务进度和任务处理链共用[任务与单据的关联查询](../internal/data/workflow_task_source_links.go)。每条 SQL 在调用方划定的任务范围内只筛选一次质检任务，保留任务和质检单各自的编号，供采购、生产、委外和出货四条路径复用。同一质检单可对应多个岗位任务，受影响订单按订单去重。排查慢请求时，分别核对[订单计数和当页订单明细](../internal/data/workflow_exceptions.go)的执行计划，检查是否按质检记录反复扫描全部可见任务。
 
 任务日历按上海自然日分组，只返回月内日期计数、所选范围的数量与不透明校验值，以及当前页任务。PostgreSQL 在数据库内生成 SHA-256 校验值，应用不接收全部任务版本行；SQLite 测试适配器对聚合文本生成同类校验值。范围发生变化时仍从第一页恢复，不把旧页拼接进新范围。
 
@@ -153,7 +148,7 @@ go run ./cmd/backfill-workflow-source-tasks \
 
 ### 任务治理升级边界 / Task Fulfillment Upgrade
 
-| 查什么 | 从哪里看 |
+| 核对项 | 查阅位置 |
 | --- | --- |
 | 成品收仓、包装及出货门禁，任务链分页与委外回货 | [接口与升级规则](api.md#任务治理升级边界--task-fulfillment-upgrade) |
 | 升级后重算来源待办 | [来源任务修复](#来源任务修复) |

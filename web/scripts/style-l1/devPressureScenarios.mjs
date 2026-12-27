@@ -209,6 +209,11 @@ export function createDevPressureScenarios({
         })
         await page.route('**/__dev/api/qa/testing/pressure-reports*', (route) => {
           const id = new URL(route.request().url()).searchParams.get('id')
+          if (id === 'pending-run' || id === 'missing-run') return reply(route, {
+            ...envelope(id),
+            report: null,
+            progress: id === 'pending-run' ? { phase: 'build', status: 'running', updatedAt: report.startedAt, completedSteps: [] } : null,
+          })
           return mode === 'read-error' || (mode === 'selected-read-error' && id === baseline.id) ? reply(route, {}, 409) : reply(route, envelope(id))
         })
       },
@@ -362,6 +367,22 @@ export function createDevPressureScenarios({
         await page.goto(new URL(`/__dev/testing?view=pressure&report=${report.id}`, page.url()).href)
         await toolbar.getByText('10 分钟容量', { exact: true }).waitFor()
         await toolbar.getByText('历史候选 · 工作区已变化', { exact: true }).waitFor()
+        await expect(toolbar.locator('.ant-select-selection-item')).toContainText('容量')
+        await toolbar.locator('.ant-select-clear').click()
+        await panel.getByText('请选择运行报告', { exact: true }).waitFor()
+        for (const [query, expected] of [
+          ['bad.id', '报告链接无效'],
+          ['history-capacity&report=history-baseline', '报告链接无效'],
+          ['missing-run', '未找到指定的压力报告'],
+          ['pending-run', '构建候选 · 最近记录为执行中'],
+          ['other-run', '压力报告读取失败'],
+        ]) {
+          await page.goto(new URL(`/__dev/testing?view=pressure&report=${query}`, page.url()).href)
+          await expect(panel).toContainText(expected)
+          await expect(panel.locator('[aria-label="压力测试关键结果"]')).toHaveCount(0)
+          await expect(reportPicker).toBeVisible()
+          await expect(toolbar).not.toContainText('历史候选 · 工作区已变化')
+        }
         mode = 'empty'
         await page.goto(new URL('/__dev/testing?view=pressure', page.url()).href)
         await panel.getByText('暂无压力报告', { exact: true }).waitFor()

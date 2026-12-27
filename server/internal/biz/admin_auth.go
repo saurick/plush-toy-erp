@@ -75,6 +75,7 @@ func AdminDisplayName(admin *AdminUser) string {
 
 type AdminSession struct {
 	SessionKey   string
+	ClientLabel  string
 	AdminUserID  int
 	AuthVersion  int64
 	IssuedAt     time.Time
@@ -186,9 +187,10 @@ func (uc *AdminAuthUsecase) createSessionToken(
 	if err != nil {
 		return "", time.Time{}, err
 	}
+	label, _ := ctx.Value(loginClientKey{}).(string)
 	if err := uc.repo.CreateAdminSession(ctx, &AdminSession{
 		SessionKey: sessionKey, AdminUserID: admin.ID, AuthVersion: admin.AuthVersion,
-		IssuedAt: now, ExpiresAt: expiresAt,
+		IssuedAt: now, ExpiresAt: expiresAt, ClientLabel: label,
 	}, constraint); err != nil {
 		return "", time.Time{}, err
 	}

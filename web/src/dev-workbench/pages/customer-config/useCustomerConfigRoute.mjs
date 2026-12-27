@@ -10,6 +10,8 @@ import {
   REVIEW_FIELDS,
   REVIEW_FLOW,
   REVIEW_TASK,
+  REVIEW_IMPACT,
+  REVIEW_EXTENSIONS,
   resolveCustomerConfigLocation,
 } from './navigation.mjs'
 
@@ -18,7 +20,7 @@ export function useCustomerConfigRoute() {
   const { state } = useLocation()
   const search = params.toString()
   const route = useMemo(() => resolveCustomerConfigLocation(search), [search])
-  const lastReviewSection = useRef(REVIEW_FIELDS)
+  const lastImpactSection = useRef(REVIEW_IMPACT)
   const customerSearch = new URLSearchParams(
     params.getAll(DEV_CUSTOMER_CONFIG_QUERY_KEY).map((value) => [DEV_CUSTOMER_CONFIG_QUERY_KEY, value])
   ).toString()
@@ -39,26 +41,39 @@ export function useCustomerConfigRoute() {
     const normalized = resolveCustomerConfigLocation(next).canonicalSearch
     if (normalized !== search) setParams(normalized, { ...options, state })
   }
+  const selectSection = (section) => {
+    const next = customerConfigTaskSearch(search, REVIEW_TASK, section)
+    if (next !== search) setParams(next, { state })
+  }
   return {
     ...route,
     overview,
-    navigate: (task) => {
-      if (route.activeTask === REVIEW_TASK) lastReviewSection.current = route.activeSection
-      const next = customerConfigTaskSearch(search, task, lastReviewSection.current)
-      if (next !== search) setParams(next, { state })
+    selectSection,
+    selectView: (view) => {
+      if (route.activeSection !== REVIEW_EXTENSIONS) lastImpactSection.current = route.activeSection
+      selectSection(view === REVIEW_EXTENSIONS ? REVIEW_EXTENSIONS : lastImpactSection.current)
     },
+    navigate: (task) => selectSection(task === REVIEW_TASK ? REVIEW_FIELDS : task),
     selectCustomer: (key) => {
       const next = new URLSearchParams(search)
       next.set('customer', key)
+      lastImpactSection.current = REVIEW_IMPACT
       next.delete('release')
       next.delete('field')
       next.delete('fieldQuery')
+      next.delete('origin')
+      next.delete('item')
+      next.delete('scope')
       if (next.get('baseline') === key) next.delete('baseline')
       setParams(next, { state })
     },
-    selectSection: (section) => {
-      const next = customerConfigTaskSearch(search, REVIEW_TASK, section)
-      if (next !== search) setParams(next, { state })
+    selectImpact: (changes) => {
+      const next = new URLSearchParams(search)
+      for (const [key, value] of Object.entries(changes)) {
+        if (value) next.set(key, value)
+        else next.delete(key)
+      }
+      setParams(resolveCustomerConfigLocation(next).canonicalSearch, { replace: true, state, preventScrollReset: true })
     },
     selectBaseline: (key) => update('baseline', key),
     selectReviewChain: (key, step) => {

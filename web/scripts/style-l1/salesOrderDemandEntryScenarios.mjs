@@ -576,7 +576,7 @@ export function createSalesOrderDemandEntryScenarios(deps) {
       },
       verify: async (page) => {
         await page
-          .getByRole('heading', { name: '销售订单', exact: true })
+          .getByRole('heading', { name: '销售订单（SO）', exact: true })
           .waitFor()
         await page.getByRole('button', { name: '筛选', exact: true }).click()
         const customerFilter = page.getByRole('combobox', {

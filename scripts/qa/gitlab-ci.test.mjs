@@ -143,6 +143,9 @@ test("CI uses the module toolchain and keeps release and Runner pins aligned", (
   );
   assert.match(workflow, /test "\$\(go env GOVERSION\)" = "\$GOTOOLCHAIN"/u);
   assert(dockerfile.includes(`ARG GO_BUILDER_IMAGE=golang:${version}\n`));
+  const makefile = readFileSync(new URL("../../server/Makefile", import.meta.url), "utf8");
+  assert.doesNotMatch(makefile, /^(?:NODE_BUILDER_IMAGE|GO_BUILDER_IMAGE|RUNTIME_BASE_IMAGE)\s*[:?]?=/mu);
+  assert.match(dockerfile, /^ARG RUNTIME_BASE_IMAGE=\S+@sha256:[a-f0-9]{64}$/mu);
   assert(runnerCloudInit.includes(`go_version=${version}\n`));
   assert.equal(
     runnerCloudInit
@@ -161,15 +164,16 @@ test("Node declarations and build images follow the single n version pin", () =>
   for (const name of [".nvmrc", ".node-version"]) {
     assert.equal(existsSync(new URL(`../../${name}`, import.meta.url)), false);
   }
-  for (const name of [
-    "server/Dockerfile",
-    "web/Dockerfile",
-    "server/Makefile",
-  ]) {
+  const pnpm = pkg.packageManager.match(/^pnpm@(\d+\.\d+\.\d+)$/u)[1];
+  assert(runnerCloudInit.includes("pnpm_version=" + pnpm + "\n"));
+  const pins = [...workflow.matchAll(/test "\$\(pnpm --version\)" = "([^"]+)"/gu)];
+  assert(pins.length > 0 && pins.every((match) => match[1] === pnpm));
+  for (const name of ["server/Dockerfile", "web/Dockerfile"]) {
     const source = readFileSync(
       new URL(`../../${name}`, import.meta.url),
       "utf8",
     );
+    assert(source.includes("npm install -g pnpm@" + pnpm + " "), name);
     const imageVersions = [...source.matchAll(/node:(\d+\.\d+\.\d+)/gu)].map(
       (match) => match[1],
     );
@@ -416,6 +420,23 @@ test("PDF jobs share download caches with one serialized release writer", () => 
     1,
   );
   assert.doesNotMatch(yamlJobBlock("prepare"), /pdf_runtime_cache/u);
+});
+
+test("核心分片保存同一提交的动作清单，拒绝脏版本、空清单和失配引用", () => {
+  const job = yamlJobBlock("quality_node_core");
+  assert.match(job, /node scripts\/qa\/business-map[.]mjs --audit > output\/ci\/scene-mapping[.]json/u);
+  assert.match(job, /paths:[\s\S]*- output\/ci\/scene-mapping[.]json/u);
+  const filter = job.match(/jq -e '([^']+)' output\/ci\/scene-mapping[.]json/u)?.[1];
+  assert.ok(filter);
+  const good = { source: { commit: "a".repeat(40), dirty: false }, audit: { problems: [], occurrences: 1 } };
+  const read = (value) => spawnSync("jq", ["-e", filter], {
+    env: { ...process.env, CI_COMMIT_SHA: good.source.commit }, input: JSON.stringify(value),
+  }).status;
+  assert.equal(read(good), 0);
+  for (const bad of [
+    { source: { ...good.source, dirty: true } }, { source: { ...good.source, commit: "b".repeat(40) } },
+    { audit: { ...good.audit, problems: ["missing"] } }, { audit: { ...good.audit, occurrences: 0 } },
+  ]) assert.equal(read({ ...good, ...bad }), 1);
 });
 
 test("GitLab is the canonical CI with one fixed exact-SHA DAG and stable gate", () => {
@@ -1778,6 +1799,8 @@ test("full and MR preserve migration coverage, database diagnostics and cleanup"
   const plan = yamlJobBlock("plan");
   assert.ok(plan.includes('range="$(node scripts/qa/ci-plan.mjs --main-database-range)"'));
   assert.ok(plan.includes('QA_BASE_RANGE="$database_range" bash scripts/qa/db-guard.sh'));
+  assert.ok(plan.includes('layout_range="$(node scripts/qa/ci-plan.mjs --resolve-layout-range --range "$range")"'));
+  assert.ok(plan.includes('--layout-range "$layout_range"'));
   const mr = yamlJobBlock("quality_affected");
   const start = mr.indexOf('export QA_BASE_RANGE="$range" QA_DB_GUARD_RANGE="$range"');
   assert(start > mr.indexOf('range="$(tr'));
@@ -1824,5 +1847,48 @@ esac`,
       if (job === "quality_docs") assert.match(events, /materialize.*install 123.*remove 123.*cleanup/su);
       else assert.doesNotMatch(events, /materialize|install|remove|cleanup/u);
     }
+  }
+});
+
+test("YAML checks select repository inputs without local overrides or build products", (t) => {
+  const cwd = mkdtempSync(path.join(os.tmpdir(), "config-lint-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const env = {
+    PATH: cwd + path.delimiter + process.env.PATH,
+    GIT_OPTIONAL_LOCKS: "0",
+    YAMLLINT_STRICT: "1",
+  };
+  execFileSync("git", ["init", "--quiet"], { cwd, env });
+  for (const file of [".gitignore", "server/.gitignore", "web/.gitignore"]) {
+    const target = path.join(cwd, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, readFileSync(new URL(file, repositoryRoot)));
+  }
+  for (const name of [
+    "server/configs/dev/config.yaml",
+    "server/configs/dev/config.local.yaml",
+    "server/configs/dev/database-roles.local.json",
+    "config/dev-ports.local.env",
+    "deployments/yoyoosun/env/.env.production",
+    "deployments/yoyoosun/env/.env.example",
+    "output/ignored.yaml",
+    "web/pnpm-lock.yaml",
+    "配置 文件.yml",
+  ]) {
+    const target = path.join(cwd, name);
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, "sample: true\n");
+  }
+  const visible = execFileSync("git", ["-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard"],
+    { cwd, env, encoding: "utf8" });
+  assert.match(visible, /env\/\.env\.example/u);
+  assert.doesNotMatch(visible, /\.local\.|\.env\.production|ignored\.yaml/u);
+  writeFileSync(path.join(cwd, "yamllint"), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o700 });
+  for (const all of ["0", "1"]) {
+    const output = execFileSync("bash", [path.join(import.meta.dirname, "yamllint.sh")],
+      { cwd, env: { ...env, YAMLLINT_ALL: all }, encoding: "utf8" });
+    assert.match(output, /server\/configs\/dev\/config\.yaml/u);
+    assert.match(output, /配置 文件\.yml/u);
+    assert.doesNotMatch(output, /\.local\.|ignored\.yaml|pnpm-lock/u);
   }
 });

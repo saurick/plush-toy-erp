@@ -1,6 +1,7 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useState } from 'react'
 import { Button, Tag } from 'antd'
-import { FileTextOutlined } from '@ant-design/icons'
+import { CheckCircleOutlined, ClockCircleOutlined, DownOutlined, RightOutlined, FileTextOutlined, InfoCircleOutlined } from '@ant-design/icons'
+import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import SearchMatch from '@/common/components/SearchMatch'
 import ProductIdentity, { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
 import BusinessProductGallery from '../media/BusinessProductGallery.jsx'
@@ -19,9 +20,11 @@ import {
   progressDue,
   progressIdentityPresentation,
   progressLineStatus,
+  progressMetricDetails,
   progressQuantity,
   progressStatusLabel,
 } from '../../utils/businessProgress.mjs'
+import './progressDetailRecords.css'
 
 export function ProgressProductIdentity({ row, compact = false, children, loadGalleryProducts }) {
   const { adminProfile } = useBusinessPageContext() || {}
@@ -151,10 +154,7 @@ export function ProgressOrderDelivery({ row, onOpenDetails }) {
     <>
       <div className="erp-progress-order-delivery">
         {byLine ? (
-          <>
-            <span>{delivery.text}</span>
-            {onOpenDetails && <Button size="small" type="link" onClick={onOpenDetails}>查看逐款明细</Button>}
-          </>
+          <span>{delivery.text}</span>
         ) : (
           <>
             <span>订购 {progressQuantity(row.ordered_quantity)} {row.unit}</span>
@@ -163,6 +163,9 @@ export function ProgressOrderDelivery({ row, onOpenDetails }) {
             </ProgressMetricHint>
             <span>待交 {row.remaining_quantity == null ? '待核对' : `${progressQuantity(row.remaining_quantity)} ${row.unit}`}</span>
           </>
+        )}
+        {onOpenDetails && (byLine || row.product_count > 1) && (
+          <Button size="small" type="link" data-progress-products onClick={onOpenDetails}>查看逐款明细</Button>
         )}
       </div>
       {percent !== undefined && (
@@ -254,6 +257,112 @@ export function ProgressLineDueDate({ row }) {
 
 export function ProgressLineStatus({ row, snapshotAt }) {
   return <VisualizationStatus status={progressLineStatus(row, snapshotAt)} />
+}
+
+function MaterialNameCell({ record, onOpen, expanded }) {
+  const name = record.label || '未记录物料名称'
+  return (
+    <td>
+      {onOpen ? (
+        <button
+          type="button"
+          className="erp-material-production-summary"
+          aria-label={`${name}的生产单领料 ${record.number}`}
+          aria-expanded={expanded}
+          data-progress-material-id={record.id}
+          onClick={() => onOpen(record)}
+        >
+          {expanded ? <DownOutlined /> : <RightOutlined />}<span>{name}</span>
+        </button>
+      ) : <span>{name}</span>}
+      <span className="erp-material-unit-inline">（{record.unit || '单位未填'}）</span>
+      <span className="erp-material-code-inline">{record.number || '未记录编码'}</span>
+      {record.material_replaced && <Tag>已换料</Tag>}
+    </td>
+  )
+}
+
+export function ProgressMaterials({ data, inline, onOpen, savedPending, onFilter, expandedID, renderDetail }) {
+  const { row, access, sections, has_more: more } = data
+  const [pendingOnly, setPendingOnly] = useState(Boolean(savedPending))
+  const rows = sections.materials
+  const pending = rows.filter((record) => record.status === 'PENDING')
+  const filtered = pendingOnly && pending.length > 0
+  const metric = progressMetricDetails(row, 'materials', access)
+  const adjusted = rows.some((r) => progressQuantity(r.original_quantity) !== progressQuantity(r.quantity))
+  if (!rows.length) return inline ? null : <p className="erp-progress-hint">{metric.value}</p>
+  return (
+    <section className="erp-material-progress" aria-label="领料明细">
+      {(!inline || pending.length > 0) && (
+        <div className="erp-material-progress-tools">
+          {pending.length > 0 ? (
+            <FilterChipGroup
+              aria-label="筛选当前领料明细"
+              value={filtered ? 'pending' : 'all'}
+              options={[
+                { value: 'all', label: more.materials ? '已显示' : '全部', count: rows.length },
+                { value: 'pending', label: '未领齐', count: pending.length },
+              ]}
+              onChange={(value) => {
+                setPendingOnly(value === 'pending')
+                onFilter?.(value === 'pending')
+              }}
+            />
+          ) : <strong>{metric.value}</strong>}
+          {!inline && (
+            <ProgressMetricHint row={row} metric={metric}>
+              <InfoCircleOutlined /> 核对口径
+            </ProgressMetricHint>
+          )}
+        </div>
+      )}
+      {pending.length > 0 && <p className="erp-progress-hint">未领齐不代表库存缺料。</p>}
+      {more.materials && <p className="erp-progress-hint">共 {row.material_total} 项，已显示前 100 项。筛选仅在这 100 项内生效。</p>}
+      <table className="erp-progress-grid erp-progress-materials" aria-label="逐项领料核对" data-table-lines="appearance">
+        <thead>
+          <tr>
+            <th>物料<span className="erp-material-code-inline"> / 编码</span></th>
+            <th className="erp-material-code">物料编码</th>
+            <th className="erp-progress-amount">{adjusted ? '现计划' : '原计划'}</th>
+            <th className="erp-progress-amount">已领</th>
+            <th className="erp-material-unit">单位</th>
+            <th className="erp-material-result">状态</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(filtered ? pending : rows).map((record) => {
+            const planned = progressQuantity(record.quantity)
+            const original = progressQuantity(record.original_quantity)
+            const waiting = record.status === 'PENDING'
+            const open = Number.isSafeInteger(record.parent_id) && record.parent_id > 0 ? onOpen : null
+            const expanded = Boolean(open && expandedID === record.id)
+            return (
+              <React.Fragment key={record.id}>
+                <tr data-pending={waiting || undefined}>
+                  <MaterialNameCell record={record} onOpen={open} expanded={expanded} />
+                  <td className="erp-material-code">{record.number || '未记录编码'}</td>
+                  <td className="erp-progress-amount">
+                    {planned}
+                    {planned !== original && <small>原计划 {original}</small>}
+                  </td>
+                  <td className="erp-progress-amount"><strong>{progressQuantity(record.issued_quantity)}</strong></td>
+                  <td className="erp-material-unit">{record.unit || '未填'}</td>
+                  <td className="erp-material-result">
+                    {waiting ? <ClockCircleOutlined aria-hidden="true" /> : <CheckCircleOutlined aria-hidden="true" />} {progressStatusLabel(record.status)}
+                  </td>
+                </tr>
+                {expanded && (
+                  <tr className="erp-material-production-detail">
+                    <td colSpan={6}>{renderDetail(record)}</td>
+                  </tr>
+                )}
+              </React.Fragment>
+            )
+          })}
+        </tbody>
+      </table>
+    </section>
+  )
 }
 
 export function ProgressAttention({ row, access, compact = false, waiting = false, suffix, onOpenTask, showOwnerWithoutTasks = true }) {

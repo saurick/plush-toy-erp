@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { PURCHASE_RECEIPT_STEPS } from '../../common/consts/purchaseReceiptSteps.mjs'
 import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 import { buildBusinessChainDesignLibrary } from './devBusinessChainDesign.mjs'
 import { checkBusinessPath, inspectConnection } from './devBusinessComposition.mjs'
@@ -29,7 +30,6 @@ test('示例从规范读取方向、分流与回路，缺少条件、错误回�
   assert.equal(changed('补料入库（复查）→ 核对齐套', '补料入库（复查）→ 领料').size, 0)
   assert.equal(changed('（可领）→ 领料。', '').size, 0)
   assert.deepEqual(rules.get('reference').paths, [{ from: '到货记录', label: '追溯来源', to: '原采购订单' }])
-  assert.deepEqual(rules.get('exception-return').paths.map(({ to }) => to), ['重新检验', '原批终止'])
   assert.deepEqual(rules.get('supply').paths.map(({ to }) => to), ['齐套核对'])
   assert.deepEqual(rules.get('correction').paths.map(({ from }) => from), ['已过账入库'])
   const inputs = rules.get('join').paths
@@ -38,13 +38,43 @@ test('示例从规范读取方向、分流与回路，缺少条件、错误回�
   ])
 })
 
+test('异常回接只返回原检验环节，报废终点与正常出口分开，缺路或错误回接拒绝整表', () => {
+  const example = rules.get('exception-return')
+  assert.deepEqual(example.paths, [
+    { from: '成品检验', label: '合格', to: '待入库' },
+    { from: '成品检验', label: '不合格', to: '异常处置' },
+    { from: '异常处置', label: '返工后', to: '成品检验' },
+    { from: '异常处置', label: '报废', to: '原批终止' },
+  ])
+  const parse = (text) => readBusinessConnectionRules(markdown.replace(example.example, text))
+  for (const wrong of [
+    '异常处置（返工后）→ 重新检验。异常处置（报废）→ 原批终止。',
+    example.example.replace('成品检验（不合格）→ 异常处置。', ''),
+    example.example.replace('不合格', '合格'),
+    example.example.replace('异常处置（返工后）', '其他处置（返工后）'),
+    example.example.replace('返工后）→ 成品检验', '返工后）→ 重新检验'),
+    example.example.replace('报废', '返工后'),
+    example.example.replace('原批终止', '待入库'),
+    example.example.replace('原批终止', '成品检验'),
+    `${example.example}原批终止（继续）→ 成品检验。`,
+  ]) assert.equal(parse(wrong).size, 0, wrong)
+  const renamed = parse(example.example.replaceAll('成品检验', '质量检验')).get('exception-return')
+  assert.equal(renamed.paths[2].to, renamed.paths[0].from)
+})
+
 test('采购正常接续、引用与跨链分支按定义解释，未登记的动作不生成规则通过结论', () => {
   const arrival = 'step:purchase_approval:creates_fact_draft:purchase_receipt'
   const inspection = 'step:purchase_receipt:creates_fact_draft:purchase_quality'
   const accepted = 'step:purchase_quality:posts_fact:purchase_accepted'
   const { edges } = checkBusinessPath(library, [arrival, inspection, accepted], rules)
   assert.equal(edges[0].matched, true)
-  assert.deepEqual(edges[0].ruleCheck.missing.map(({ label }) => label), ['接续条件'])
+  const { condition } = PURCHASE_RECEIPT_STEPS.inspect
+  assert.equal(edges[0].ruleCheck.checks.find(({ key }) => key === 'condition').value, condition)
+  assert.deepEqual(edges[0].ruleCheck.missing.map(({ label }) => label), condition ? [] : ['接续条件'])
+  const missing = checkBusinessConnectionRule(rules, library, {
+    relation: { from: arrival, to: inspection, evidence: { via: '采购到货实点记录', step: { label: '逐行待检', sourceRefs: ['fixture'] } } },
+  })
+  assert.deepEqual(missing.missing.map(({ label }) => label), ['接续条件'])
   assert.equal(edges[0].ruleCheck.checks.find(({ key }) => key === 'result').value, '采购到货实点记录')
   assert.deepEqual(edges[1].ruleCheck.missing, [])
   assert.equal(inspectConnection(library, 'node:purchase_receipt', inspection, undefined, rules).ruleCheck.rule.key, 'reference')

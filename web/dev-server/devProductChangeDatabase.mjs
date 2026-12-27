@@ -22,8 +22,12 @@ export function productChangeStateDirectory(env = process.env) {
     path.join(env.XDG_STATE_HOME || path.join(homedir(), '.local/state'), 'plush-workbench', 'changes'))
 }
 
+export function productChangeRuntimeFile(env = process.env) {
+  return env.PLUSH_WORKBENCH_CHANGE_DSN_FILE || path.join(productChangeStateDirectory(env), 'runtime.dsn')
+}
+
 async function readConnection() {
-  const file = process.env.PLUSH_WORKBENCH_CHANGE_DSN_FILE || path.join(productChangeStateDirectory(), 'runtime.dsn')
+  const file = productChangeRuntimeFile()
   try {
     const stat = await lstat(file)
     if (!stat.isFile() || stat.mode % 0o100 !== 0 || stat.size > 4096) throw new ProductChangeError('unavailable')
@@ -137,6 +141,7 @@ export function createProductChangeStore({ readDsn = readConnection } = {}) {
   }
 
   return {
+    checkIdentity: () => withDatabase(() => true),
     list: () => withDatabase(async (client) => {
       const { rows } = await client.query('SELECT id, content FROM workbench_changes.records ORDER BY id DESC')
       return rows.map(recordRow)

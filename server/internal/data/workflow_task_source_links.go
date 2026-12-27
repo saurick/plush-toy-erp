@@ -1,8 +1,11 @@
 package data
 
-// Source relations are shared by order progress and task-chain reads. Only
-// persisted foreign keys link records; workflow payloads never supply identity.
-const workflowTaskSourceLinksCTE = `finance_task_sources AS (
+// Only persisted foreign keys link records; workflow payloads never supply identity.
+// Materialize the two keys once so the four inspection paths cannot rescan
+// all visible tasks for each matching inspection in a nested loop.
+const workflowTaskSourceLinksCTE = `quality_source_tasks AS MATERIALIZED (
+ SELECT id,source_id FROM visible_tasks WHERE lower(source_type)='quality_inspection'
+), finance_task_sources AS (
  SELECT t.id AS task_id,COALESCE(p.source_type,original.source_type) AS source_type,COALESCE(p.source_id,original.source_id) AS source_id
  FROM visible_tasks t JOIN finance_payments p ON lower(t.source_type)='finance_payment' AND t.source_id=p.id
  LEFT JOIN finance_payments original ON original.id=p.refund_of_payment_id
@@ -20,8 +23,8 @@ const workflowTaskSourceLinksCTE = `finance_task_sources AS (
  SELECT x.task_id,f.source_id,f.source_line_id,FALSE FROM (
   SELECT t.id AS task_id,t.source_id AS fact_id FROM visible_tasks t WHERE lower(t.source_type)='outsourcing_fact'
   UNION ALL
-  SELECT t.id,q.source_id FROM visible_tasks t JOIN quality_inspections q ON t.source_id=q.id
-  WHERE lower(t.source_type)='quality_inspection' AND q.source_type='OUTSOURCING_FACT'
+  SELECT t.id,q.source_id FROM quality_source_tasks t JOIN quality_inspections q ON t.source_id=q.id
+  WHERE q.source_type='OUTSOURCING_FACT'
   UNION ALL
   SELECT x.task_id,x.source_id FROM finance_task_sources x WHERE x.source_type='outsourcing_fact'
  ) x JOIN outsourcing_facts f ON f.id=x.fact_id AND f.source_type='OUTSOURCING_ORDER'
@@ -49,8 +52,8 @@ const workflowTaskSourceLinksCTE = `finance_task_sources AS (
  JOIN production_facts c ON f.source_type='PRODUCTION_FACT' AND f.source_id=c.id
  WHERE f.fact_type='REWORK' AND c.source_type='PRODUCTION_ORDER' AND c.fact_type='FINISHED_GOODS_RECEIPT'
  UNION
- SELECT t.id,b.production_order_item_id FROM visible_tasks t JOIN quality_inspections q
- ON lower(t.source_type)='quality_inspection' AND t.source_id=q.id JOIN production_wip_batches b ON b.id=q.production_wip_batch_id
+ SELECT t.id,b.production_order_item_id FROM quality_source_tasks t JOIN quality_inspections q
+ ON t.source_id=q.id JOIN production_wip_batches b ON b.id=q.production_wip_batch_id
  UNION
  SELECT x.task_id,b.production_order_item_id FROM outsourcing_task_contracts x
  JOIN outsourcing_orders o ON o.id=x.order_id JOIN production_wip_batches b ON b.id=o.source_wip_batch_id
@@ -68,8 +71,8 @@ purchase_task_orders AS (
  ON lower(t.source_type)='purchase_receipt' AND t.source_id=r.receipt_id
  JOIN purchase_order_items pi ON pi.id=r.purchase_order_item_id
  UNION
- SELECT t.id,pi.purchase_order_id FROM visible_tasks t JOIN quality_inspections q
- ON lower(t.source_type)='quality_inspection' AND t.source_id=q.id
+ SELECT t.id,pi.purchase_order_id FROM quality_source_tasks t JOIN quality_inspections q
+ ON t.source_id=q.id
  JOIN purchase_receipt_items r ON r.id=q.purchase_receipt_item_id JOIN purchase_order_items pi ON pi.id=r.purchase_order_item_id
  UNION
  SELECT t.id,pi.purchase_order_id FROM visible_tasks t JOIN purchase_rejection_dispositions d
@@ -102,8 +105,8 @@ task_sources AS (
  SELECT t.id, 'orders', s.sales_order_id FROM visible_tasks t
  JOIN shipments s ON lower(t.source_type) IN ('shipment','shipments') AND t.source_id=s.id WHERE s.sales_order_id IS NOT NULL
  UNION
- SELECT t.id,'orders',s.sales_order_id FROM visible_tasks t
- JOIN quality_inspections q ON lower(t.source_type)='quality_inspection' AND t.source_id=q.id
+ SELECT t.id,'orders',s.sales_order_id FROM quality_source_tasks t
+ JOIN quality_inspections q ON t.source_id=q.id
  JOIN shipments s ON q.source_type='SHIPMENT' AND q.inspection_type='FINISHED_GOODS' AND s.id=q.source_id
  WHERE s.sales_order_id IS NOT NULL
  UNION

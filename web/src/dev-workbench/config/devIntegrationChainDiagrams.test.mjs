@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import { integrationOperations, integrationPageFlows, operationDiagram, operationSearch } from './devIntegrationOperations.mjs'
+import { parseDevDocsDiagram } from '../components/devDocsDiagram.mjs'
+import { readVisualizationGuideSection } from './devVisualization.mjs'
 import { RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
 import { buildIntegrationERD } from './devIntegrationArchitecture.mjs'
 import { BUSINESS_CHAIN_GROUPS, DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
-import { DEV_DEPLOYMENT_TOPOLOGY, DEV_SYSTEM_ARCHITECTURE_SUMMARY } from './devSystemArchitecture.mjs'
+import { DEV_DEPLOYMENT_TOPOLOGY, DEV_SYSTEM_ARCHITECTURE_SOURCES, DEV_SYSTEM_ARCHITECTURE_SUMMARY } from './devSystemArchitecture.mjs'
 import { renderIntegrationArchitectureSvg } from './devIntegrationArchitectureSvg.mjs'
 import { integrationLabelWidth, preferredIntegrationDirection } from './devIntegrationDiagramLayout.mjs'
 import {
@@ -16,9 +18,7 @@ import {
 } from './devIntegrationChainDiagrams.mjs'
 import {
   buildIntegrationSystemDiagram,
-  INTEGRATION_SYSTEM_QUESTIONS,
   INTEGRATION_SYSTEM_VIEWS,
-  integrationSystemHref,
   resolveIntegrationSystemView,
 } from './devIntegrationSystemViews.mjs'
 
@@ -65,6 +65,12 @@ function checkReferences(references) {
   assert(references.length)
   for (const reference of references) {
     const [file, line] = reference.split(/[:#]/u)
+    if (reference.includes('.go#')) {
+      const source = readFileSync(new URL(file, root), 'utf8')
+      const names = [...source.matchAll(/^func (?:\(\w+ \*?(\w+)\) )?(\w+)\(/gmu)]
+        .map(([, receiver, name]) => [receiver, name].filter(Boolean).join('.'))
+      assert(names.includes(line), reference)
+    }
     assert(existsSync(new URL(file, root)), reference)
     if (/^\d+$/u.test(line)) {
       assert(Number(line) > 0 && Number(line) <= readFileSync(new URL(file, root), 'utf8').split('\n').length, reference)
@@ -105,37 +111,100 @@ test('system architecture views keep the registered overview, topology, and busi
     checkReferences(diagram.sourceInfo.references)
     const svg = renderIntegrationArchitectureSvg(diagram)
     assert.doesNotMatch(svg, /NaN|Infinity|undefined/u)
+    assert(!Object.hasOwn(diagram, 'purchaseLinks') && !Object.hasOwn(diagram, 'evidence'))
+    for (const key of diagram.sourceInfo.sourceKeys) {
+      assert(diagram.sourceInfo.description.includes(DEV_SYSTEM_ARCHITECTURE_SOURCES[key].label))
+    }
     for (const node of diagram.nodes) {
-      if (node.drilldown) {
-        assert(diagrams.get(node.drilldown.view).nodes.some(({ key }) => key === node.drilldown.node))
-      }
+      assert(node.detail && node.sourceKeys.length)
+      assert(node.sourceKeys.every((key) => DEV_SYSTEM_ARCHITECTURE_SOURCES[key]?.label))
+      assert(!Object.hasOwn(node, 'drilldown') && !Object.hasOwn(node, 'purchaseLinks'))
     }
   }
   const overview = diagrams.get('overview')
-  assert.deepEqual(overview.nodes.filter(({ key }) => key !== 'web').map(({ key }) => key),
+  assert.deepEqual(overview.nodes.map(({ key }) => key),
     DEV_SYSTEM_ARCHITECTURE_SUMMARY.nodes.map(({ id }) => id))
   assert.equal(overview.relations.some(({ from, to }) => [from, to].includes('workbench')), false)
-  assert(overview.relations.some(({ from, to }) => from === 'web' && to === 'application'))
+  assert.deepEqual(overview.relations.map(({ from, to, label }) => ({ from, to, label })), DEV_SYSTEM_ARCHITECTURE_SUMMARY.edges)
+  assert.deepEqual(overview.relations.filter(({ from }) => ['desktop', 'mobile', 'web'].includes(from))
+    .map(({ from, to }) => [from, to]), [['desktop', 'web'], ['mobile', 'web'], ['web', 'application']])
   assert.deepEqual(diagrams.get('deployment').relations.map(({ from, to, label }) => ({ from, to, label })), DEV_DEPLOYMENT_TOPOLOGY.edges)
   const business = diagrams.get('business')
   assert.deepEqual(business.relations.filter(({ to }) => to === 'fact').map(({ from }) => from), ['inventory'])
   assert.equal(business.relations.find(({ from, to }) => from === 'process' && to === 'biz')?.kind, 'conditional')
 })
 
-test('architecture questions deep-link to the same graph nodes and validate view-scoped selection', () => {
+test('双扩展分区独立，受控接入只到领域用例，控制台与 CLI 只读同源投影', () => {
+  const diagram = buildIntegrationSystemDiagram('extensions')
+  assert.equal(diagram.title, '六层业务内核、内外双扩展与同源投影')
+  assert.deepEqual(diagram.groups.map(({ label }) => label),
+    ['六层业务内核', '对内配置漏斗', '对外三档防腐接入', 'SSOT 双界面单向投影'])
+  for (const node of diagram.nodes) {
+    assert(node.sourceKeys.length && node.sourceKeys.every((key) => DEV_SYSTEM_ARCHITECTURE_SOURCES[key]))
+    const groups = diagram.groups.filter(({ x, y, width, height }) =>
+      node.x >= x && node.y >= y && node.x + node.width <= x + width && node.y + node.height <= y + height)
+    assert.equal(groups.length, 1, node.key)
+  }
+  const from = (id) => diagram.relations.filter((edge) => edge.from === id).map(({ to }) => to)
+  for (const id of ['partner', 'adapter', 'executor']) assert.deepEqual(from(id), ['gateway'])
+  assert.deepEqual(from('gateway'), ['usecase'])
+  assert.deepEqual(from('access'), ['runtime'])
+  assert.deepEqual(from('runtime'), ['usecase'])
+  assert.deepEqual(diagram.relations.filter(({ to }) => to === 'ledgers').map((edge) => edge.from), ['usecase'])
+  assert.deepEqual(diagram.relations.filter(({ dashed }) => dashed).map(({ key }) => key),
+    ['package>variant', 'package>access', 'variant>runtime'])
+  assert.deepEqual(from('catalog'), ['docs', 'harness'])
+  assert.deepEqual([...from('docs'), ...from('harness')], [])
+})
+
+test('外部接入的支持范围与架构文档一致，画布和导出都直接标明状态', () => {
+  const architecture = readFileSync(new URL('docs/architecture/README.md', root), 'utf8')
+  const section = readVisualizationGuideSection(architecture, 'six-layers')
+  const { integration } = parseDevDocsDiagram(section.split('```erp-diagram')[1].split('```')[0])
+  const diagram = buildIntegrationSystemDiagram('extensions')
+  const svg = renderIntegrationArchitectureSvg(diagram)
+  assert.equal(integration.paths.direct.state, 'existing')
+  assert.equal(integration.paths.adapter.state, 'example')
+  assert(integration.evidence.some(({ summary }) => summary.includes('外部执行待实施')))
+  for (const [key, state] of [['partner', '已有'], ['adapter', '设计示例'], ['executor', '待实施']]) {
+    const node = diagram.nodes.find((item) => item.key === key)
+    assert(node.label.includes(state))
+    assert(node.sourceKeys.includes('integration'))
+    assert(svg.includes(node.label))
+  }
+})
+
+test('采购血缘定位到实际办理步骤，生成草稿沿用正式条件，库存与财务结果仍指向事实', () => {
+  const chain = DEV_FLOW_STATE_CATALOG.businessChains.find(({ key }) => key === PURCHASE_INTEGRATION_CHAIN)
+  const { nodes } = buildIntegrationChainDiagram(PURCHASE_INTEGRATION_CHAIN, 'lineage', documents)
+  const byKey = new Map(nodes.map((node) => [node.key, node]))
+  for (const [key, action] of [['purchase_inbound', 'InventoryUsecase.PostPurchaseReceipt'],
+    ['purchase_payable_draft', 'OperationalFactUsecase.CreatePayableFromPurchaseReceipt'],
+    ['payable_posting', 'OperationalFactUsecase.PostFinanceFact']]) {
+    const edge = chain.edges.find((item) => item.action === action)
+    const node = byKey.get(key)
+    assert.equal(node.step, edge.stepKey)
+    assert.equal(node.chain, undefined)
+    assert(node.detail.includes(edge.condition))
+  }
+  assert.match(byKey.get('purchase_payable_draft').detail, /缺价.*结算快照完整.*净额为正/u)
+  for (const key of ['purchase_lot', 'purchase_payable']) assert.equal(byKey.get(key).chain, key)
+})
+
+test('系统架构只按层级和本图节点定位，旧问题地址不改变阅读方式', () => {
   const selection = (search) => resolveIntegrationSystemView(new URLSearchParams(search))
-  assert.deepEqual(selection(''), { view: 'overview', reading: 'layers', node: '' })
-  assert.deepEqual(selection('systemView=backend&systemNode=workflow'), { view: 'backend', reading: 'layers', node: '' })
-  assert.deepEqual(selection('systemView=unknown&systemReading=questions&systemReading=layers'), {
-    view: 'overview', reading: 'layers', node: '',
-  })
-  for (const question of INTEGRATION_SYSTEM_QUESTIONS) {
-    const href = new URL(integrationSystemHref('systemReading=questions&systemNode=invalid', question), 'http://localhost')
-    assert.equal(href.pathname, '/__dev/integration')
-    assert.equal(href.searchParams.get('architectureTab'), 'system')
-    assert.deepEqual(resolveIntegrationSystemView(href.searchParams), {
-      view: question.view, reading: 'questions', node: question.node,
-    })
+  assert.deepEqual(selection(''), { view: 'overview', node: '' })
+  assert.deepEqual(selection('systemView=backend&systemNode=workflow'), { view: 'backend', node: '' })
+  assert.deepEqual(selection('systemView=unknown&systemReading=questions'), { view: 'overview', node: '' })
+  assert.deepEqual(selection('systemView=business&systemNode=workflow&systemReading=questions'), { view: 'business', node: 'workflow' })
+  assert.deepEqual(selection('systemView=business&systemView=deployment&systemNode=workflow'), { view: 'overview', node: '' })
+  assert.deepEqual(selection('systemView=business&systemNode=workflow&systemNode=fact'), { view: 'business', node: '' })
+  assert.deepEqual(INTEGRATION_SYSTEM_VIEWS.map(({ value }) => value),
+    ['overview', 'backend', 'business', 'extensions', 'deployment', 'delivery'])
+  for (const { value: view } of INTEGRATION_SYSTEM_VIEWS) {
+    for (const { key: node } of buildIntegrationSystemDiagram(view).nodes) {
+      assert.deepEqual(selection({ systemView: view, systemNode: node }), { view, node })
+    }
   }
 })
 

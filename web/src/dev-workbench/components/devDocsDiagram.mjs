@@ -34,9 +34,10 @@ function checkList(value, path, checkItem, limit = MAX_LIST_ITEMS) {
 }
 
 function checkLayer(layer, path) {
-  checkObject(layer, path, ['title', 'summary'], ['emphasis', 'group', 'examples', 'boundary'])
+  checkObject(layer, path, ['title', 'summary'], ['emphasis', 'group', 'extension', 'examples', 'boundary'])
   checkText(layer.title, `${path}.title`)
   checkText(layer.summary, `${path}.summary`)
+  if (Object.hasOwn(layer, 'extension')) checkText(layer.extension, `${path}.extension`)
   if (Object.hasOwn(layer, 'boundary')) checkText(layer.boundary, `${path}.boundary`)
   if (Object.hasOwn(layer, 'emphasis') && typeof layer.emphasis !== 'boolean') {
     invalid(`${path}.emphasis`, '需要布尔值')
@@ -67,7 +68,7 @@ function checkTitledSummary(value, path) {
 }
 
 function checkArchitectureIntegration(integration, layers) {
-  checkObject(integration, 'integration', ['title', 'paths', 'entry', 'usecase', 'targetLayer', 'evidence'])
+  checkObject(integration, 'integration', ['title', 'paths', 'client', 'entry', 'usecase', 'targetLayer', 'evidence'])
   checkText(integration.title, 'integration.title')
   const keys = ['direct', 'adapter']
   checkObject(integration.paths, 'integration.paths', keys)
@@ -79,6 +80,9 @@ function checkArchitectureIntegration(integration, layers) {
     for (const field of fields) checkText(value[field], `${path}.${field}`)
     if (!['existing', 'example'].includes(value.state)) invalid(`${path}.state`, '需要 existing 或 example')
   }
+  const clientFields = ['direct', 'sdk', 'status']
+  checkObject(integration.client, 'integration.client', clientFields)
+  for (const field of clientFields) checkText(integration.client[field], `integration.client.${field}`)
   checkTitledSummary(integration.entry, 'integration.entry')
   checkTitledSummary(integration.usecase, 'integration.usecase')
   checkList(integration.evidence, 'integration.evidence', checkTitledSummary)

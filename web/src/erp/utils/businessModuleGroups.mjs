@@ -1,5 +1,6 @@
 import {
   businessModuleDefinitions,
+  ORDER_TITLES,
   businessNavigationSections,
 } from '../config/businessModules.mjs'
 import { hasActionPermission } from './masterDataOrderView.mjs'
@@ -8,7 +9,7 @@ import { canReadProductionExceptionDecisions, canReadProductionProcess } from '.
 import { resolveWarehouseView } from './warehouseViews.mjs'
 
 const productionTabs = [
-  { key: 'production-orders', label: '生产订单', path: '/erp/production/orders' },
+  { key: 'production-orders', label: ORDER_TITLES.production_order, path: '/erp/production/orders' },
   { key: 'production-execution', label: '生产执行', path: '/erp/production/progress', search: '?display=process' },
   { key: 'production-progress', label: '生产记录', path: '/erp/production/progress' },
   { key: 'production-exceptions', label: '异常处理', path: '/erp/production/exceptions' },

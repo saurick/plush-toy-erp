@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import { spawn } from 'node:child_process'
-import { composeArgs, notificationEnv, observabilityHealth, prepareSmtpPassword, provisionAlerts, provisionDashboard, provisionDatasources, registeredLogSources, renderAlloyConfig, renderDockgeCompose, supplementalLogSources, validateBindAddress, verifyTraceDatasources } from './observability.mjs'
+import { composeArgs, describeObservabilityHealth, notificationEnv, observabilityHealth, prepareSmtpPassword, provisionAlerts, provisionDashboard, provisionDatasources, registeredLogSources, renderAlloyConfig, renderDockgeCompose, supplementalLogSources, traceHealthSummary, validateBindAddress, verifyTraceDatasources } from './observability.mjs'
 
 const root = new URL('../', import.meta.url).pathname
 const template = fs.readFileSync(new URL('../server/deploy/compose/prod/observability/alloy.alloy', import.meta.url), 'utf8')
@@ -52,8 +52,59 @@ test('status probes distinguish component failure and downtime from quiet log pe
   const env = { LOKI_PORT: 3110, ALLOY_PORT: 12346, GRAFANA_BIND_ADDR: '127.0.0.1', GRAFANA_PORT: 3130 }
   const checks = await observabilityHealth(env, async (url) => ({ ok: !url.endsWith('/-/healthy') }))
   assert.deepEqual(checks, { loki: true, alloyReady: true, alloyHealthy: false, grafana: true })
+  assert.match(describeObservabilityHealth(checks), /Loki 正常.*Alloy 就绪 正常.*Alloy 组件 检查未通过.*Grafana 正常/u)
+  assert.match(describeObservabilityHealth({}), /未检查/u)
   const down = await observabilityHealth(env, async () => { throw new Error('connection refused') })
   assert(Object.values(down).every((value) => value === false))
+})
+
+test('日志工作台状态命令分离人读提示和结构化输出，不掩盖单项故障', async (t) => {
+  const temporary = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'plush-log-status-')))
+  t.after(() => fs.rmSync(temporary, { recursive: true, force: true }))
+  const runtime = path.join(temporary, 'output/dev-workbench/observability')
+  fs.mkdirSync(runtime, { recursive: true })
+  fs.mkdirSync(path.join(temporary, 'scripts'))
+  fs.symlinkSync(path.join(root, 'scripts/deploy'), path.join(temporary, 'scripts/deploy'), 'dir')
+  const cli = path.join(temporary, 'scripts/observability.mjs')
+  fs.copyFileSync(path.join(root, 'scripts/observability.mjs'), cli)
+  fs.writeFileSync(path.join(temporary, 'docker'), '#!/bin/sh\nfor arg do last=$arg; done\n[ "$last" = ps ] || exit 9\necho simulated-containers\n', { mode: 0o700 })
+  let fail = false
+  const server = http.createServer((req, res) => {
+    res.writeHead(fail && req.url === '/-/healthy' ? 503 : 200)
+    res.end()
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise((resolve) => server.close(resolve)))
+  const { port } = server.address()
+  fs.writeFileSync(path.join(runtime, '.env'), `LOKI_PORT=${port}\nALLOY_PORT=${port}\nGRAFANA_PORT=${port}\nGRAFANA_BIND_ADDR=127.0.0.1\n`)
+  const run = (...args) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [cli, '--status', ...args], {
+      cwd: temporary, env: { ...process.env, PATH: `${temporary}:${process.env.PATH}` },
+    })
+    let stdout = '', stderr = ''
+    child.stdout.on('data', (chunk) => { stdout += chunk })
+    child.stderr.on('data', (chunk) => { stderr += chunk })
+    child.once('error', reject)
+    child.once('close', (code) => resolve({ code, stdout, stderr }))
+  })
+  const human = await run()
+  assert.equal(human.code, 0, human.stderr)
+  assert.match(human.stderr, /日志存储 Loki 正常/u)
+  assert.match(human.stdout, /simulated-containers/u)
+  const machine = await run('--json')
+  assert.equal(machine.code, 0, machine.stderr)
+  assert.deepEqual(JSON.parse(machine.stdout), JSON.parse(human.stdout.trim().split('\n').at(-1)))
+  fail = true
+  const failed = await run('--json')
+  assert.equal(failed.code, 1)
+  assert.equal(JSON.parse(failed.stdout).health.alloyHealthy, false)
+  assert.match(failed.stderr, /健康检查未通过/u)
+  fs.writeFileSync(path.join(temporary, 'docker'), '#!/bin/sh\necho private-diagnostic >&2\nexit 1\n')
+  const unavailable = await run('--json')
+  assert.equal(unavailable.code, 1)
+  assert.equal(unavailable.stdout, '')
+  assert.match(unavailable.stderr, /无法读取日志容器状态/u)
+  assert.doesNotMatch(unavailable.stderr, /private-diagnostic/u)
 })
 
 test('Alloy healthcheck detects component and downstream faults independently of log traffic', { timeout: 10_000 }, async (t) => {
@@ -97,12 +148,16 @@ test('Trace readiness checks the plugin response and does not accept a reachable
   const env = { GRAFANA_ADMIN_USER: 'admin', GRAFANA_ADMIN_PASSWORD: 'test-private-password', GRAFANA_BIND_ADDR: '127.0.0.1', GRAFANA_PORT: '3130' }
   const config = provisionDatasources(['local-dev', 'demo-133'], { 'local-dev': { name: 'local-jaeger' }, 'demo-133': { name: 'demo-jaeger' } })
   const calls = []
-  await verifyTraceDatasources(env, config, async (url, options) => {
+  const checked = await verifyTraceDatasources(env, config, async (url, options) => {
     calls.push(url)
     assert.ok(options.headers.Authorization.startsWith('Basic '))
     return { ok: true, json: async () => ({ status: 'OK' }) }
   })
   assert.equal(calls.length, 2)
+  assert.match(traceHealthSummary(checked), /已核对 2 个追踪数据源/u)
+  const none = await verifyTraceDatasources(env, { datasources: [] }, assert.fail)
+  assert.equal(none, 0)
+  assert.match(traceHealthSummary(none), /未配置.*未检查/u)
   assert.ok(calls.every((url) => url.endsWith('/health')))
   for (const response of [{ ok: false, json: async () => ({ message: 'test-private-password' }) }, { ok: true, json: async () => ({ status: 'ERROR' }) }]) {
     await assert.rejects(verifyTraceDatasources(env, config, async () => response), (error) => {

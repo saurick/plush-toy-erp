@@ -146,7 +146,7 @@ path: '/erp/purchase/material-bom',
         await page.getByRole('button', { name: '更多新建方式', exact: true }).click()
         const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: /从 Excel 新建/u }).click()])
         await chooser.setFiles({ name: '筛选模拟BOM.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: createBOMImportWorkbookFixture({ grouped: true, unmatchedProduct: true }) })
-        const picker = page.getByRole('dialog', { name: '从 Excel 新建 BOM', exact: true })
+        const picker = page.getByRole('dialog', { name: '从 Excel 新建物料清单（BOM）', exact: true })
         await picker.locator('.ant-table-row').first().waitFor()
         await assertImportPickerGeometry(page, picker, 'bom-excel-filter')
         await assertImportFilterPrompt(page, picker, 'BOM 待处理筛选', '筛选待处理项', ['全部部位'])

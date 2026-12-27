@@ -189,7 +189,7 @@ func (d *jsonrpcDispatcher) outsourcingOrderErrorResult(ctx context.Context, err
 	case errors.Is(err, biz.ErrSourceOrderStateInvalid):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "委外合同当前状态不允许此操作，请刷新后核对可办理的操作"}
 	case errors.Is(err, biz.ErrSourceOrderNormalCloseIncomplete):
-		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "委外合同尚未全部回货或完成工序验收；若确定不再履行剩余数量，请改用短关闭并填写原因"}
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "请逐行核对材料发料量、产品净回货量和工序验收。确定不再履行剩余数量时，请提前关闭并填写原因"}
 	case errors.Is(err, biz.ErrOutsourcingOrderIncomplete):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "加工合同信息不完整，请补齐甲乙方信息、预计回货日期、加工项目、数量及单价，并核对金额后再提交或确认"}
 	case errors.Is(err, biz.ErrBadParam):
@@ -200,7 +200,7 @@ func (d *jsonrpcDispatcher) outsourcingOrderErrorResult(ctx context.Context, err
 	case errors.Is(err, biz.ErrOutsourcingOrderItemNotFound):
 		return &v1.JsonrpcResult{Code: errcode.ResourceNotFound.Code, Message: "委外合同明细不存在"}
 	case errors.Is(err, biz.ErrOutsourcingOrderFactDependency):
-		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "委外合同仍有未结清的发料或回货记录；关闭前请完成或取消草稿，取消合同前请先取消或冲正相关记录"}
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "请先核对委外发料、回货及检验处置。正常关闭前须处理草稿和拒收，取消合同前须取消或冲正相关记录"}
 	case errors.Is(err, biz.ErrProductionWIPOutsourcingSourceDependency):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "委外合同已关联在制批次，完成相关生产办理前不能取消、关闭或改写"}
 	case errors.Is(err, biz.ErrSupplierNotFound):

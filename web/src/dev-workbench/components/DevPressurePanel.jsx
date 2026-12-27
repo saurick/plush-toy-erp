@@ -592,7 +592,10 @@ export default function DevPressurePanel({ section }) {
   const inDrawer = useDevTestingReading()
   const [revision, setRevision] = useState(0)
   const reportQuery = searchParams.get('report')
-  const requested = isDevPressureReportID(reportQuery) ? reportQuery : ''
+  // 未指定才使用最近批次。错误的定位仍允许重新选择，但不得借用最近一批的结果。
+  const invalidSelection = searchParams.getAll('report').length > 1 ||
+    (Boolean(reportQuery) && !isDevPressureReportID(reportQuery))
+  const requested = !invalidSelection && reportQuery ? reportQuery : ''
   const requestedPhase = searchParams.get('pressurePhase')
   const reportCleared = reportQuery === ''
   const current = state?.requested === requested && state?.revision === revision ? state : null
@@ -611,27 +614,28 @@ export default function DevPressurePanel({ section }) {
   useEffect(() => {
     const controller = new AbortController()
     readDevPressureReports({ id: requested, signal: controller.signal }).then(
-      ({ reports: directory, report, invalidCount }) => {
-        if (!controller.signal.aborted) setState({ requested, revision, directory, report, invalidCount })
+      ({ reports: directory, report, invalidCount, progress }) => {
+        if (!controller.signal.aborted) setState({ requested, revision, directory, report, invalidCount, progress })
       },
-      () => {
+      (error) => {
         if (!controller.signal.aborted) {
-          setState((previous) => ({ requested, revision, error: true, directory: previous?.directory || [] }))
+          setState((previous) => ({ requested, revision, error: true, directory: error.reports || previous?.directory || [] }))
         }
       }
     )
     return () => controller.abort()
   }, [requested, revision])
 
-  const report = reportCleared ? null : current?.report
+  const report = reportCleared || invalidSelection ? null : current?.report
+  const progress = requested && !report && current?.progress
   const directory = state?.directory || []
-  const options = directory.map((item) => ({
+  const reportListed = directory.some(({ id }) => id === report?.id)
+  const options = (report && !reportListed ? [report, ...directory] : directory).map((item) => ({
     value: item.id,
-    label: `${formatDevTimestamp(item.completedAt)} · ${item.profile === 'capacity' ? '容量' : '短档'} · ${pressureScaleLabel(item.dataScale)} · ${DEV_PRESSURE_STATUS[item.status].label}`,
+    label: `${formatDevTimestamp(item.completedAt)} · ${item.profile === 'capacity' ? '容量' : '短档'} · ${pressureScaleLabel(item.dataScale ?? item.dataset?.dataScale)} · ${DEV_PRESSURE_STATUS[item.status].label}`,
   }))
   const reportStatus = report && DEV_PRESSURE_STATUS[report.status]
   const freshness = report && DEV_PRESSURE_FRESHNESS[report.freshness]
-  const reportListed = options.some(({ value }) => value === report?.id)
   const Body = inDrawer ? 'div' : WorkbenchSurface
   return (
     <div className="erp-dev-pressure-panel" aria-label="核心业务压力测试" aria-busy={loading}>
@@ -650,7 +654,7 @@ export default function DevPressurePanel({ section }) {
             label="报告"
             id="dev-pressure-report"
             aria-label="选择运行报告"
-            value={reportCleared ? undefined : requested || report?.id || undefined}
+            value={report?.id}
             options={options}
             onChange={selectReport}
             placeholder="选择运行报告"
@@ -716,14 +720,20 @@ export default function DevPressurePanel({ section }) {
         {current?.invalidCount ? (
           <p className="erp-dev-pressure-note">{current.invalidCount} 份记录无效，原始文件保留在执行端。</p>
         ) : null}
+        {invalidSelection && <Alert showIcon type="warning" message="报告链接无效，请重新选择运行报告" />}
         {loading ? <Skeleton active paragraph={{ rows: 2 }} /> : current.error ? (
-          <Alert showIcon type="error" message="压力报告读取失败" />
-        ) : report ? (
+          <Alert showIcon type="error" message="压力报告读取失败" description="请重新读取或选择其他批次，当前未展示上次结果。" />
+        ) : invalidSelection ? null : report ? (
           <PressureReport
             report={report}
             requestedPhase={requestedPhase}
             onPhaseChange={(key) => updateReportView('pressurePhase', key)}
           />
+        ) : progress ? (
+          <p className="erp-dev-pressure-note" role="status">
+            {DEV_PRESSURE_PHASES[progress.phase]} · {{ running: '最近记录为执行中', completed: '已结束，等待报告', failed: '运行失败，尚无完整报告' }[progress.status]}
+            {' · '}<DevTimestamp value={progress.updatedAt} action="更新于" />。可重新读取核对结果。
+          </p>
         ) : (
           <p className="erp-dev-pressure-note" role="status">
             {reportCleared && options.length ? '请选择运行报告' : requested ? '未找到指定的压力报告' : '暂无压力报告'}

@@ -61,7 +61,7 @@ export function createGlobalSurfaceScenarios({
         await page.waitForLoadState('networkidle')
         // 模块懒加载和表格挂载可能晚于网络空闲。先核对实际结果面，再测量两道间距。
         const resultSurface = page.locator('.erp-admin-outlet').locator(
-          '.erp-workbench-inbox:visible, .erp-business-data-table-card:visible, .erp-progress-list-panel:visible, [data-page-area="content"]:visible'
+          '.erp-business-data-table-card:visible, .erp-progress-list-panel:visible, [data-page-area="content"]:visible'
         ).first()
         await resultSurface.waitFor({ state: 'visible', timeout: 12000 })
         await waitForFiniteAnimations(page)

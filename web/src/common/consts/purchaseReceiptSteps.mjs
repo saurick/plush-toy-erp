@@ -43,6 +43,7 @@ export const PURCHASE_RECEIPT_STEPS = Object.freeze({
   }),
   inspect: action(inbound, receipt, 'creates_fact_draft', inspection, '自动建立逐行待检 IQC', {
     domain: 'quality',
+    condition: '登记到货实点时按收货行生成待检记录。检验结论和仓库入库另行办理。',
   }),
   post: action(inbound, accepted, 'posts_fact', inventory, '仓库确认本次合格行入库', {
     domain: 'inventory',

@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import React, { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
@@ -203,7 +203,13 @@ export default function DevWorkbenchRoutes() {
 }
 
 // 查阅原文和单条回执时保留来源路由，关闭后恢复原来的定位。
+const ModelReviewPage = React.lazy(() => import('./pages/model-review/ModelReviewPage.jsx'))
+
 function WorkbenchContent({ location }) {
+  // 查阅独立的规则、事实与用例后仍能返回未发布的方案；离开控制台即释放。
+  const modelSession = useRef(null)
+  const selection = resolveDevWorkspaceTool(location.pathname, location.search, location.hash)
+  if (selection?.view.review) return <ModelReviewPage tool={selection.tool} view={selection.view.review} />
   return (
     <Routes location={location}>
       <Route index element={<Navigate to={DEV_PRODUCT_ENGINEERING_ROUTE} replace />} />
@@ -230,7 +236,7 @@ function WorkbenchContent({ location }) {
         path="permission-relationships"
         element={<DevPermissionRelationshipsPage />}
       />
-      <Route element={<BusinessMapNavigation />}>
+      <Route element={<BusinessMapNavigation session={modelSession} />}>
         <Route path="status-flows" element={<DevFlowStateObservatoryPage />} />
         <Route path="flow-explorer" element={<DevFlowExplorerPage />} />
       </Route>

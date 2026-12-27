@@ -55,7 +55,7 @@ const EVENT_PRESENTATIONS = Object.freeze({
   escalate_to_pmc: {
     marker: 'escalate',
     categoryLabel: '责任流转',
-    label: '已升级至 PMC',
+    label: '已升级至计划人员（PMC）',
     tone: 'warning',
   },
   escalate_to_boss: {

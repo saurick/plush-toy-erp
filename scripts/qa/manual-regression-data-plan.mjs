@@ -209,7 +209,7 @@ export function buildManualRegressionDataPlan() {
       {
         id: "review-pass-1-runtime-contract-and-fixture-unit-tests",
         command:
-          "node --test web/src/erp/utils/adminProfileSync.test.mjs scripts/qa/formal-frontend-customer-config-boundary.test.mjs scripts/qa/yoyoosun-customer-closure.test.mjs scripts/qa/manual-regression-data-plan.test.mjs",
+          "node --test web/src/erp/utils/adminProfileSync.test.mjs web/src/erp/utils/adminProfileProjection.test.mjs web/src/erp/utils/adminProfileRuntime.test.mjs web/src/erp/utils/adminProfileAccess.test.mjs web/src/erp/utils/adminProfileNavigation.test.mjs web/src/erp/utils/adminProfileLayoutContract.test.mjs scripts/qa/formal-frontend-customer-config-boundary.test.mjs scripts/qa/yoyoosun-customer-closure.test.mjs scripts/qa/manual-regression-data-plan.test.mjs",
       },
       {
         id: "review-pass-2-data-isolation-and-browser-regression",

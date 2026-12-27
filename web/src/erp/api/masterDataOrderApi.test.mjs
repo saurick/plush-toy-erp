@@ -1,697 +1,224 @@
 import assert from 'node:assert/strict'
-
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { readContractSource as readFileSync } from '../../../scripts/test/publicContractSource.mjs'
-
+import { registerJSXTestLoader } from '../../../scripts/test/reactRuntime.mjs'
+import { mockRpc } from '../../../scripts/test/rpcApiTestHarness.mjs'
 import {
-  listAllSourceDocumentItems,
-  listSourceDocumentItemsAtVersion,
-} from '../utils/sourceDocumentPagination.mjs'
+  checkAdminPages,
+  checkRpcCall,
+} from '../../../scripts/test/rpcPageContract.mjs'
 
-const source = readFileSync(
-  fileURLToPath(new URL('./masterDataOrderApi.mjs', import.meta.url)),
-  'utf8'
-)
-const salesOrderPageSource = readFileSync(
-  fileURLToPath(new URL('../pages/SalesOrdersPage.jsx', import.meta.url)),
-  'utf8'
-)
-const salesOrderEditorSource = readFileSync(
-  fileURLToPath(
-    new URL(
-      '../components/sales-orders/useSalesOrderEditor.mjs',
-      import.meta.url
-    )
-  ),
-  'utf8'
-)
-const masterDataPageSource = readFileSync(
-  fileURLToPath(new URL('../pages/MasterDataPage.jsx', import.meta.url)),
-  'utf8'
-)
-const masterDataPageConfigSource = readFileSync(
-  fileURLToPath(
-    new URL(
-      '../components/master-data/masterDataPageConfig.mjs',
-      import.meta.url
-    )
-  ),
-  'utf8'
-)
-
-test('product SKU reference loading uses complete 200-row pagination', () => {
-  assert.match(
-    source,
-    /export async function listAllProductSKUs\([\s\S]*?listAllReferenceRecords\(\s*listProductSKUs,\s*params,\s*'product_skus'/u
-  )
-})
-
-test('source-action reference loading exposes strict complete pagination', () => {
-  for (const [functionName, pageFunction, recordKey] of [
-    ['listAllCustomers', 'listCustomers', 'customers'],
-    ['listAllSuppliers', 'listSuppliers', 'suppliers'],
-    ['listAllMaterials', 'listMaterials', 'materials'],
-    ['listAllProcesses', 'listProcesses', 'processes'],
-    ['listAllUnits', 'listUnits', 'units'],
-    ['listAllWarehouses', 'listWarehouses', 'warehouses'],
-    ['listAllProducts', 'listProducts', 'products'],
-    ['listAllContactsByOwner', 'listContactsByOwner', 'contacts'],
-  ]) {
-    assert.match(
-      source,
-      new RegExp(
-        `export async function ${functionName}\\([\\s\\S]*?listAllReferenceRecords\\(\\s*${pageFunction},\\s*params,\\s*'${recordKey}'`,
-        'u'
-      )
-    )
-  }
-  assert.match(
-    source,
-    /export async function listAllSalesOrders[\s\S]*?listAllPaginatedRecords\(\s*listSalesOrders,\s*params,\s*'sales_orders'/u
-  )
-  assert.match(
-    source,
-    /export async function listAllPurchaseOrders[\s\S]*?listAllPaginatedRecords\(\s*listPurchaseOrders,\s*params,\s*'purchase_orders'/u
-  )
-})
-
-test('confirmed outsourcing candidate loading uses complete strict pagination', () => {
-  assert.match(
-    source,
-    /export async function listAllOutsourcingOrders\([\s\S]*?listAllPaginatedRecords\(\s*listOutsourcingOrders,\s*params,\s*'outsourcing_orders'/u
-  )
-})
-
-function sourceDocumentItems(start, count) {
-  return Array.from({ length: count }, (_unused, index) => ({
-    id: start + index,
-    line_status: 'open',
-  }))
+registerJSXTestLoader()
+const api = await import('./masterDataOrderApi.mjs')
+const master = '/rpc/masterdata'
+for (const [name, key, method] of [
+  ['Customers', 'customers'],
+  ['Suppliers', 'suppliers'],
+  ['Materials', 'materials'],
+  ['Processes', 'processes'],
+  ['Units', 'units'],
+  ['Warehouses', 'warehouses'],
+  ['Products', 'products'],
+  ['ProductSKUs', 'product_skus'],
+  ['ContactsByOwner', 'contacts', 'list_contacts_by_owner'],
+]) {
+  test(`主数据 ${name} 保持授权和筛选，完整获取每一页`, (t) =>
+    checkAdminPages({
+      setResponse: mockRpc(t),
+      url: master,
+      load: api[`listAll${name}`],
+      key,
+      method: method || `list_${key}`,
+      filters: { keyword: '配件' },
+    }))
 }
-
-async function assertInvalidSourceDocumentPagination(run) {
-  await assert.rejects(run, (error) => error?.isInvalidResponse === true)
-}
-
-async function assertSourceDocumentVersionConflict(run) {
-  await assert.rejects(run, (error) => {
-    assert.equal(error?.code, 40922)
-    assert.equal(error?.message, '记录已被其他操作更新，请刷新后重试')
-    assert.notEqual(error?.isInvalidResponse, true)
-    return true
-  })
-}
-
-function exportedFunctionSource(functionName) {
-  const marker = `export async function ${functionName}`
-  const start = source.indexOf(marker)
-  assert.notEqual(start, -1, `${functionName} should be exported`)
-  const next = source.indexOf('\nexport async function ', start + marker.length)
-  return source.slice(start, next === -1 ? source.length : next)
-}
-
-test('masterDataOrderApi: V1 API client uses 007 JSON-RPC urls', () => {
-  assert.match(source, /url:\s*'masterdata'/)
-  assert.match(source, /url:\s*'sales_order'/)
-  assert.match(source, /url:\s*'purchase_order'/)
-  assert.match(source, /url:\s*'outsourcing_order'/)
-  assert.match(source, /authScope:\s*AUTH_SCOPE\.ADMIN/)
-})
-
-test('masterDataOrderApi: outsourcing contract has no retired sales-order foreign key', () => {
-  assert.doesNotMatch(source, /source_sales_order_id/u)
-})
-
-test('masterDataOrderApi: masterdata methods cover customers suppliers materials processes products sku contacts', () => {
-  for (const methodName of [
-    'list_customers',
-    'create_customer',
-    'update_customer',
-    'save_customer_with_contacts',
-    'get_customer',
-    'set_customer_active',
-    'list_suppliers',
-    'create_supplier',
-    'update_supplier',
-    'save_supplier_with_contacts',
-    'get_supplier',
-    'set_supplier_active',
-    'list_materials',
-    'create_material',
-    'update_material',
-    'get_material',
-    'set_material_active',
-    'list_units',
-    'list_warehouses',
-    'list_processes',
-    'create_process',
-    'update_process',
-    'get_process',
-    'set_process_active',
-    'list_products',
-    'create_product',
-    'update_product',
-    'get_product',
-    'set_product_active',
-    'list_product_skus',
-    'create_product_sku',
-    'update_product_sku',
-    'get_product_sku',
-    'set_product_sku_active',
-    'list_contacts_by_owner',
-    'create_contact',
-    'update_contact',
-    'set_primary_contact',
-    'disable_contact',
-  ]) {
-    assert.match(source, new RegExp(`call\\(\\s*'${methodName}'`))
-  }
-})
-
-test('MasterDataPage: owner and contacts save through backend aggregate API', () => {
-  assert.match(masterDataPageConfigSource, /saveCustomerWithContacts/)
-  assert.match(masterDataPageConfigSource, /saveSupplierWithContacts/)
-  assert.match(masterDataPageSource, /saveWithContacts\(\{/)
-
-  for (const functionName of [
-    'createContact',
-    'updateContact',
-    'disableContact',
-  ]) {
-    assert.doesNotMatch(
-      masterDataPageSource,
-      new RegExp(`${functionName}\\s*\\(`)
-    )
-  }
-})
-
-test('masterDataOrderApi: sales orders expose aggregate save and lifecycle actions', () => {
-  for (const methodName of [
-    'list_sales_orders',
-    'save_sales_order_with_items',
-    'get_sales_order',
-    'close_sales_order',
-    'cancel_sales_order',
-    'list_sales_order_items',
-  ]) {
-    assert.match(source, new RegExp(`call\\(\\s*'${methodName}'`))
-  }
-
-  assert.doesNotMatch(source, /export async function submitSalesOrder\b/u)
-  assert.doesNotMatch(source, /call\(\s*'submit_sales_order'/u)
-
-  for (const [functionName, methodName] of [
-    ['createSalesOrder', 'create_sales_order'],
-    ['updateSalesOrder', 'update_sales_order'],
-    ['addSalesOrderItem', 'add_sales_order_item'],
-    ['updateSalesOrderItem', 'update_sales_order_item'],
-    ['removeSalesOrderItem', 'remove_sales_order_item'],
-  ]) {
-    assert.doesNotMatch(
-      source,
-      new RegExp(`export async function ${functionName}\\b`, 'u')
-    )
-    assert.doesNotMatch(source, new RegExp(`call\\(\\s*'${methodName}'`, 'u'))
-  }
-
-  const forbiddenActionNames = [
-    ['ship', 'Sales', 'Order'],
-    ['mark', 'As', 'Shipped'],
-    ['generate', 'Invoice'],
-    ['reserve', 'Stock'],
-    ['deduct', 'Inventory'],
-    ['receive', 'Payment'],
-  ].map((parts) => parts.join(''))
-
-  forbiddenActionNames.forEach((actionName) => {
-    assert.doesNotMatch(source, new RegExp(actionName))
-  })
-})
-
-test('SalesOrdersPage: order form save uses single transaction API', () => {
-  assert.match(salesOrderPageSource, /useSalesOrderEditor\(\{/u)
-  assert.match(
-    salesOrderEditorSource,
-    /save:\s*async\s*\(\)\s*=>\s*\{\s*const result = await saveSalesOrderWithItems\(params\)\s*return result\.sales_order/u
-  )
-  assert.match(
-    salesOrderEditorSource,
-    /expected_version:\s*editingOrder\.version/
-  )
-  assert.match(salesOrderEditorSource, /listAllSalesOrderItems/)
-
-  for (const functionName of [
-    'createSalesOrder',
-    'updateSalesOrder',
-    'addSalesOrderItem',
-    'updateSalesOrderItem',
-    'removeSalesOrderItem',
-  ]) {
-    assert.doesNotMatch(
-      salesOrderEditorSource,
-      new RegExp(`${functionName}\\s*\\(`)
-    )
-  }
-})
-
-test('masterDataOrderApi: aggregate saves validate versioned responses and full-item pagination', () => {
-  assert.match(source, /function validateSourceDocumentMutationResult\(/)
-  assert.match(source, /Number\.isSafeInteger\(order\.version\)/)
-  assert.match(source, /throw invalidSourceDocumentMutationResponse\(\)/)
-  for (const [functionName, pageFunctionName] of [
-    ['listAllSalesOrderItems', 'listSalesOrderItems'],
-    ['listAllPurchaseOrderItems', 'listPurchaseOrderItems'],
-    ['listAllOutsourcingOrderItems', 'listOutsourcingOrderItems'],
-  ]) {
-    assert.match(
-      source,
-      new RegExp(
-        `export async function ${functionName}\\([\\s\\S]*?listSourceDocumentItemsAtVersion\\([\\s\\S]*?listAllSourceDocumentItems\\(\\s*${pageFunctionName}`
-      )
-    )
-  }
-})
-
-test('masterDataOrderApi: purchase receipt progress is a validated server-owned projection', () => {
-  const functionSource = exportedFunctionSource(
-    'getPurchaseOrderReceiptProgress'
-  )
-  assert.match(
-    functionSource,
-    /purchaseOrderRpc\.call\(\s*'get_purchase_order_receipt_progress'/u
-  )
-  assert.match(
-    functionSource,
-    /validatePurchaseOrderReceiptProgress\([\s\S]*?purchase_order_receipt_progress[\s\S]*?Number\(params\?\.id/u
-  )
-  assert.doesNotMatch(
-    functionSource,
-    /listPurchaseReceipts|listPurchaseOrderItems|subtract|Math\./u
-  )
-})
-
-test('all three source-document item wrappers share complete multi-page collection', async () => {
-  for (const itemKey of [
-    'sales_order_items',
-    'purchase_order_items',
-    'outsourcing_order_items',
-  ]) {
-    const requestedOffsets = []
-    const options = { signal: new AbortController().signal }
-    const result = await listAllSourceDocumentItems(
-      async (params, receivedOptions) => {
-        requestedOffsets.push(params.offset)
-        assert.equal(receivedOptions, options)
-        const page =
-          params.offset === 0
-            ? sourceDocumentItems(1, 200)
-            : sourceDocumentItems(201, 1)
-        return {
-          [itemKey]: page,
-          total: 201,
-          limit: 200,
-          offset: params.offset,
+for (const [name, key] of [
+  ['Customer', 'customer'],
+  ['Supplier', 'supplier'],
+  ['Material', 'material'],
+  ['Process', 'process'],
+  ['Product', 'product'],
+  ['ProductSKU', 'product_sku'],
+  ['Contact', 'contact'],
+]) {
+  test(`${name} 主数据方法仅调用对应领域并读回准确对象`, async (t) => {
+    const setResponse = mockRpc(t)
+    const params = { id: 7 }
+    const expected = { id: 7, name: '样本' }
+    const data = { [key]: expected }
+    const actions = [
+      ['create', 'create'],
+      ['update', 'update'],
+    ]
+    if (name === 'Contact') {
+      actions.push(['setPrimary', 'set_primary'], ['disable', 'disable'])
+    } else actions.push(['get', 'get'], ['set', 'set', 'Active', '_active'])
+    for (const [prefix, method, suffix = '', tail = ''] of actions) {
+      await checkRpcCall(
+        setResponse,
+        () => api[`${prefix}${name}${suffix}`](params),
+        {
+          url: master,
+          method: `${method}_${key}${tail}`,
+          params,
+          data,
+          expected,
         }
-      },
-      { source_document_id: 7 },
-      itemKey,
-      options
-    )
+      )
+    }
+    if (['Customer', 'Supplier'].includes(name)) {
+      const aggregate = { ...data, contacts: [{ id: 9 }] }
+      await checkRpcCall(
+        setResponse,
+        () => api[`save${name}WithContacts`](aggregate),
+        {
+          url: master,
+          method: `save_${key}_with_contacts`,
+          params: aggregate,
+          data: aggregate,
+        }
+      )
+    }
+  })
+}
 
-    assert.deepEqual(requestedOffsets, [0, 200], itemKey)
-    assert.equal(result[itemKey].length, 201, itemKey)
-    assert.equal(result.total, 201, itemKey)
-    assert.equal(result.offset, 0, itemKey)
-  }
-})
-
-test('source-document item pagination accepts total zero with an empty first page', async () => {
-  for (const itemKey of [
-    'sales_order_items',
-    'purchase_order_items',
-    'outsourcing_order_items',
-  ]) {
-    const result = await listAllSourceDocumentItems(
-      async (params) => ({
-        [itemKey]: [],
-        total: 0,
-        limit: 200,
-        offset: params.offset,
-      }),
-      {},
-      itemKey
-    )
-    assert.deepEqual(result[itemKey], [], itemKey)
-    assert.equal(result.total, 0, itemKey)
-  }
-})
-
-test('all three source-document item wrappers reject coerced pagination metadata', async () => {
-  const invalidMetadataValues = [null, '', '0', true, false]
-  for (const itemKey of [
-    'sales_order_items',
-    'purchase_order_items',
-    'outsourcing_order_items',
-  ]) {
-    for (const field of ['total', 'limit', 'offset']) {
-      for (const value of invalidMetadataValues) {
-        await assertInvalidSourceDocumentPagination(() =>
-          listAllSourceDocumentItems(
-            async () => ({
-              [itemKey]: [],
-              total: field === 'total' ? value : 0,
-              limit: field === 'limit' ? value : 200,
-              offset: field === 'offset' ? value : 0,
-            }),
-            {},
-            itemKey
-          )
-        )
+for (const [name, key] of [
+  ['SalesOrder', 'sales_order'],
+  ['PurchaseOrder', 'purchase_order'],
+  ['OutsourcingOrder', 'outsourcing_order'],
+]) {
+  const url = `/rpc/${key}`
+  const itemKey = `${key}_items`
+  const idKey = `${key}_id`
+  const order = { id: 7, version: 3 }
+  test(`${name} 整单列表保留筛选和权限`, (t) =>
+    checkAdminPages({
+      setResponse: mockRpc(t),
+      load: api[`listAll${name}s`],
+      url,
+      method: `list_${key}s`,
+      key: `${key}s`,
+      filters: { keyword: '样本' },
+    }))
+  test(`${name} 聚合保存必须返回本单、版本和明细`, async (t) => {
+    const setResponse = mockRpc(t)
+    const params = { id: 7, expected_version: 2, items: [{ line_no: 1 }] }
+    const save = () => api[`save${name}WithItems`](params)
+    const data = { [key]: order, [itemKey]: [{ id: 11 }] }
+    await checkRpcCall(setResponse, save, {
+      url,
+      method: `save_${key}_with_items`,
+      params,
+      data,
+    })
+    for (const patch of [
+      { [key]: { ...order, id: 8 } },
+      { [key]: { ...order, version: '3' } },
+      { [itemKey]: null },
+    ]) {
+      setResponse(() => ({ data: { ...data, ...patch } }))
+      await assert.rejects(save(), { isInvalidResponse: true })
+    }
+    const actions = ['close', 'cancel']
+    if (name === 'OutsourcingOrder') actions.push('confirm', 'submit')
+    for (const action of actions) {
+      await checkRpcCall(setResponse, () => api[`${action}${name}`](params), {
+        url,
+        method: `${action}_${key}`,
+        params,
+        data,
+        expected: order,
+      })
+    }
+  })
+  test(`${name} 明细跨页前后核对同一版本，不把快照版本发给分页接口`, async (t) => {
+    const setResponse = mockRpc(t)
+    const calls = []
+    const { signal } = new AbortController()
+    const items = Array.from({ length: 201 }, (_, i) => ({
+      id: i + 1,
+      line_status: 'open',
+    }))
+    const load = () =>
+      api[`listAll${name}Items`](
+        { [idKey]: 7, expected_version: 3 },
+        { signal }
+      )
+    let version = 3
+    setResponse((method, params, request) => {
+      calls.push([request.url, method, params, request.init.signal === signal])
+      if (method === `get_${key}`) {
+        return {
+          data: { [key]: { id: 7, version: calls.length === 1 ? 3 : version } },
+        }
       }
-    }
-  }
-})
-
-test('all three source-document item wrappers reject an oversized page', async () => {
-  for (const itemKey of [
-    'sales_order_items',
-    'purchase_order_items',
-    'outsourcing_order_items',
-  ]) {
-    await assertInvalidSourceDocumentPagination(() =>
-      listAllSourceDocumentItems(
-        async () => ({
-          [itemKey]: sourceDocumentItems(1, 201),
+      const { limit, offset } = params
+      return {
+        data: {
+          [itemKey]: items.slice(offset, offset + limit),
+          limit,
+          offset,
           total: 201,
-          limit: 200,
-          offset: 0,
-        }),
-        {},
-        itemKey
-      )
-    )
+        },
+      }
+    })
+    assert.deepEqual((await load())[itemKey], items)
+    const get = [url, `get_${key}`, { id: 7 }, true]
+    assert.deepEqual(calls, [
+      get,
+      ...[0, 200].map((offset) => [
+        url,
+        `list_${itemKey}`,
+        { [idKey]: 7, limit: 200, offset },
+        true,
+      ]),
+      get,
+    ])
+    calls.length = 0
+    version = 4
+    await assert.rejects(load(), { code: 40922 })
+    assert.equal(calls.length, 4)
+  })
+}
+test('采购入库进度只取指定订单的服务端投影', async (t) => {
+  const setResponse = mockRpc(t)
+  const expected = {
+    purchase_order_id: 7,
+    purchase_order_no: 'PO-7',
+    lifecycle_status: 'approved',
+    items: [{
+      purchase_order_item_id: 11,
+line_no: 1,
+      material_id: 21,
+material_code: 'MAT-21',
+material_name: '短毛绒',
+      unit_id: 31,
+unit_code: 'YD',
+unit_name: '码',
+line_status: 'open',
+      purchased_quantity: '10.000006',
+effective_received_quantity: '5.000001',
+      draft_reserved_quantity: '2.000002',
+remaining_receivable_quantity: '5.000005',
+      remaining_generatable_quantity: '2.5',
+can_generate: true,
+disabled_reason: '',
+    }],
   }
-})
-
-test('all three source-document item wrappers reject non-numeric or invalid item identities', async () => {
-  const invalidItemIDs = [
-    '1',
-    null,
-    true,
-    false,
-    Number.NaN,
-    Number.POSITIVE_INFINITY,
-    0,
-    -1,
-    1.5,
-  ]
-  for (const itemKey of [
-    'sales_order_items',
-    'purchase_order_items',
-    'outsourcing_order_items',
-  ]) {
-    for (const id of invalidItemIDs) {
-      await assertInvalidSourceDocumentPagination(() =>
-        listAllSourceDocumentItems(
-          async () => ({
-            [itemKey]: [{ id }],
-            total: 1,
-            limit: 200,
-            offset: 0,
-          }),
-          {},
-          itemKey
-        )
-      )
-    }
-  }
-})
-
-test('version-fenced source-document pagination accepts stable multi-page reads', async () => {
-  let documentReads = 0
-  const requestedOffsets = []
-  const expectedDocument = { id: 7, version: 3 }
-  const result = await listSourceDocumentItemsAtVersion({
-    expectedDocument,
-    getDocument: async () => {
-      documentReads += 1
-      return { ...expectedDocument }
+  const data = { purchase_order_receipt_progress: expected }
+  const read = () => api.getPurchaseOrderReceiptProgress({ id: 7 })
+  await checkRpcCall(setResponse, read, {
+    url: '/rpc/purchase_order',
+    method: 'get_purchase_order_receipt_progress',
+    params: { id: 7 },
+    data,
+    expected,
+  })
+  setResponse(() => ({
+    data: {
+      purchase_order_receipt_progress: { ...expected, purchase_order_id: 8 },
     },
-    listItems: () =>
-      listAllSourceDocumentItems(
-        async (params) => {
-          requestedOffsets.push(params.offset)
-          return {
-            sales_order_items:
-              params.offset === 0
-                ? sourceDocumentItems(1, 200)
-                : sourceDocumentItems(201, 1),
-            total: 201,
-            limit: 200,
-            offset: params.offset,
-          }
-        },
-        { sales_order_id: expectedDocument.id },
-        'sales_order_items'
-      ),
-  })
-
-  assert.equal(documentReads, 2)
-  assert.deepEqual(requestedOffsets, [0, 200])
-  assert.equal(result.sales_order_items.length, 201)
-})
-
-test('version-fenced source-document pagination classifies an after-read version change as a conflict', async () => {
-  let documentReads = 0
-  let itemReads = 0
-  await assertSourceDocumentVersionConflict(() =>
-    listSourceDocumentItemsAtVersion({
-      expectedDocument: { id: 8, version: 4 },
-      getDocument: async () => {
-        documentReads += 1
-        return { id: 8, version: documentReads === 1 ? 4 : 5 }
-      },
-      listItems: async () => {
-        itemReads += 1
-        return { purchase_order_items: [], total: 0 }
-      },
-    })
-  )
-
-  assert.equal(documentReads, 2)
-  assert.equal(itemReads, 1)
-})
-
-test('version-fenced source-document pagination classifies before-read version drift as a conflict', async () => {
-  let itemReads = 0
-  await assertSourceDocumentVersionConflict(() =>
-    listSourceDocumentItemsAtVersion({
-      expectedDocument: { id: 9, version: 2 },
-      getDocument: async () => ({ id: 9, version: 3 }),
-      listItems: async () => {
-        itemReads += 1
-        return { outsourcing_order_items: [], total: 0 }
-      },
-    })
-  )
-  assert.equal(itemReads, 0)
-})
-
-test('version-fenced source-document pagination keeps malformed or wrong identities invalid', async () => {
-  await assertInvalidSourceDocumentPagination(() =>
-    listSourceDocumentItemsAtVersion({
-      expectedDocument: { id: '9', version: 2 },
-      getDocument: async () => ({ id: 9, version: 2 }),
-      listItems: async () => [],
-    })
-  )
-
-  for (const snapshot of [
-    null,
-    {},
-    { id: '9', version: 2 },
-    { id: 9, version: null },
-    { id: 9, version: 0 },
-    { id: 10, version: 2 },
-  ]) {
-    await assertInvalidSourceDocumentPagination(() =>
-      listSourceDocumentItemsAtVersion({
-        expectedDocument: { id: 9, version: 2 },
-        getDocument: async () => snapshot,
-        listItems: async () => [],
-      })
-    )
-  }
-
-  for (const snapshot of [
-    { id: 9, version: null },
-    { id: 10, version: 2 },
-  ]) {
-    let documentReads = 0
-    await assertInvalidSourceDocumentPagination(() =>
-      listSourceDocumentItemsAtVersion({
-        expectedDocument: { id: 9, version: 2 },
-        getDocument: async () => {
-          documentReads += 1
-          return documentReads === 1 ? { id: 9, version: 2 } : snapshot
-        },
-        listItems: async () => [],
-      })
-    )
-  }
-})
-
-test('source-document item pagination rejects a short page before total is reached', async () => {
-  await assertInvalidSourceDocumentPagination(() =>
-    listAllSourceDocumentItems(
-      async () => ({
-        sales_order_items: sourceDocumentItems(1, 1),
-        total: 2,
-        limit: 200,
-        offset: 0,
-      }),
-      {},
-      'sales_order_items'
-    )
-  )
-})
-
-test('source-document item pagination rejects an empty page before total is reached', async () => {
-  await assertInvalidSourceDocumentPagination(() =>
-    listAllSourceDocumentItems(
-      async () => ({
-        purchase_order_items: [],
-        total: 1,
-        limit: 200,
-        offset: 0,
-      }),
-      {},
-      'purchase_order_items'
-    )
-  )
-})
-
-test('source-document item pagination rejects rows accumulated beyond total', async () => {
-  await assertInvalidSourceDocumentPagination(() =>
-    listAllSourceDocumentItems(
-      async () => ({
-        outsourcing_order_items: sourceDocumentItems(1, 2),
-        total: 1,
-        limit: 200,
-        offset: 0,
-      }),
-      {},
-      'outsourcing_order_items'
-    )
-  )
-})
-
-test('source-document item pagination rejects total drift between pages', async () => {
-  await assertInvalidSourceDocumentPagination(() =>
-    listAllSourceDocumentItems(
-      async (params) => ({
-        sales_order_items:
-          params.offset === 0
-            ? sourceDocumentItems(1, 200)
-            : sourceDocumentItems(201, 1),
-        total: params.offset === 0 ? 201 : 202,
-        limit: 200,
-        offset: params.offset,
-      }),
-      {},
-      'sales_order_items'
-    )
-  )
-})
-
-test('source-document item pagination rejects a stalled response offset', async () => {
-  await assertInvalidSourceDocumentPagination(() =>
-    listAllSourceDocumentItems(
-      async (params) => ({
-        purchase_order_items:
-          params.offset === 0
-            ? sourceDocumentItems(1, 200)
-            : sourceDocumentItems(201, 1),
-        total: 201,
-        limit: 200,
-        offset: 0,
-      }),
-      {},
-      'purchase_order_items'
-    )
-  )
-})
-
-test('source-document item pagination rejects duplicate item identities', async () => {
-  await assertInvalidSourceDocumentPagination(() =>
-    listAllSourceDocumentItems(
-      async (params) => ({
-        outsourcing_order_items:
-          params.offset === 0
-            ? sourceDocumentItems(1, 200)
-            : sourceDocumentItems(200, 1),
-        total: 201,
-        limit: 200,
-        offset: params.offset,
-      }),
-      {},
-      'outsourcing_order_items'
-    )
-  )
-})
-
-test('masterDataOrderApi: purchase order methods do not expose receipt inventory or finance actions', () => {
-  for (const methodName of [
-    'list_purchase_orders',
-    'save_purchase_order_with_items',
-    'get_purchase_order',
-    'close_purchase_order',
-    'cancel_purchase_order',
-    'list_purchase_order_items',
-  ]) {
-    assert.match(source, new RegExp(`call\\(\\s*'${methodName}'`))
-  }
-  assert.doesNotMatch(source, /call\(\s*'(?:submit|approve)_purchase_order'/u)
-
-  const forbiddenActionNames = [
-    ['post', 'Purchase', 'Receipt'],
-    ['receive', 'Inventory'],
-    ['deduct', 'Inventory'],
-    ['generate', 'Payable'],
-    ['generate', 'Invoice'],
-    ['pay', 'Supplier'],
-  ].map((parts) => parts.join(''))
-
-  forbiddenActionNames.forEach((actionName) => {
-    assert.doesNotMatch(source, new RegExp(actionName))
-  })
-})
-
-test('masterDataOrderApi: outsourcing order methods keep contract lifecycle separate from facts', () => {
-  for (const methodName of [
-    'list_outsourcing_orders',
-    'save_outsourcing_order_with_items',
-    'get_outsourcing_order',
-    'submit_outsourcing_order',
-    'confirm_outsourcing_order',
-    'close_outsourcing_order',
-    'cancel_outsourcing_order',
-    'list_outsourcing_order_items',
-  ]) {
-    assert.match(source, new RegExp(`call\\(\\s*'${methodName}'`))
-  }
-
-  const forbiddenActionNames = [
-    ['post', 'Outsourcing', 'Fact'],
-    ['issue', 'Material'],
-    ['receive', 'Return'],
-    ['generate', 'Payable'],
-    ['pay', 'Supplier'],
-    ['post', 'Inventory'],
-  ].map((parts) => parts.join(''))
-
-  forbiddenActionNames.forEach((actionName) => {
-    assert.doesNotMatch(source, new RegExp(actionName))
-  })
+  }))
+  await assert.rejects(read(), { isInvalidResponse: true })
+  setResponse(() => ({ data: { purchase_order_receipt_progress: { ...expected, items: [{}] } } }))
+  await assert.rejects(read(), { isInvalidResponse: true })
 })

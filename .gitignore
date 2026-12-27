@@ -17,7 +17,12 @@ server/configs/dev/database-roles.local.json
 web/node_modules/
 web/build/
 web/.vite-cache/
-web/.env.development.local
+web/.env.local
+web/.env.*.local
+deployments/*/env/.env
+deployments/*/env/.env.*
+!deployments/*/env/.env.example
+deployments/*/env/*.env
 web/tmp/
 
 server/bin/

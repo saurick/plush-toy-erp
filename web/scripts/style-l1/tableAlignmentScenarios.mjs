@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { openBusinessTableTool } from './businessTableTools.mjs'
-import { businessModuleDefinitions } from '../../src/erp/config/businessModules.mjs'
+import { BOM_VERSION_LABEL, businessModuleDefinitions } from '../../src/erp/config/businessModules.mjs'
 import { assertLineItemGrouping } from './lineItemGroupingAssertions.mjs'
 import { assertVisibleBusinessFormControlHeight } from './inputControlAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -70,6 +70,7 @@ async function measureTables(page) {
       ]
         .filter(visible)
         .map((content) => centerOffset(content.closest('td'), content)),
+      materialColumns: [...document.querySelectorAll('#material-table .erp-material-sheet__table thead th')].map((cell) => cell.textContent.trim()),
       material: [
         ...document.querySelectorAll(
           '#material-table .erp-material-sheet__table tr.ant-table-row'
@@ -122,13 +123,16 @@ function assertCommonAlignment(evidence) {
 function assertAligned(evidence) {
   assertCommonAlignment(evidence)
   assert(evidence.bodyAlignment.length > 20, 'expected real table rows')
-  assert.equal(evidence.material[0][1].text, '1')
-  assert.equal(evidence.material[0][1].align, 'left')
-  assert.equal(evidence.material[0][2].text, '黑色毛绒')
-  assert.equal(evidence.material[0][2].align, 'left')
-  assert.equal(evidence.material[0][4].align, 'left')
-  assert.equal(evidence.material[0][5].align, 'left')
-  assert.equal(evidence.material[0][6].align, 'right')
+  const column = (label) => {
+    const index = evidence.materialColumns.findIndex((name) => name.startsWith(label))
+    assert(index >= 0, JSON.stringify(evidence.materialColumns))
+    return evidence.material[0][index]
+  }
+  assert.equal(column('序号').text, '1')
+  assert.equal(column('序号').align, 'left')
+  assert.equal(column('材料品名').text, '黑色毛绒')
+  for (const label of ['材料品名', '规格', '单位']) assert.equal(column(label).align, 'left')
+  assert.equal(column('总用数量').align, 'right')
 }
 
 export function createTableAlignmentScenarios({
@@ -160,9 +164,9 @@ export function createTableAlignmentScenarios({
       const calculationBasis = materialSheet.locator(
         '.erp-material-sheet__help'
       )
-      assert.equal(await calculationBasis.getAttribute('open'), null)
-      await calculationBasis.locator('summary').click()
-      assert.notEqual(await calculationBasis.getAttribute('open'), null)
+      assert.equal(await calculationBasis.locator('summary').count(), 0)
+      assert(await calculationBasis.getByRole('heading', { name: '用料计算与采购生成依据' }).isVisible())
+      assert(await calculationBasis.locator('ol').isVisible(), '用料依据直接显示')
       assert.match(
         await calculationBasis.textContent(),
         /生产数量：订单数量加船头样数量/u
@@ -227,11 +231,14 @@ export function createTableAlignmentScenarios({
       const firstRow = page.locator('#business-table tr[data-row-key="1"]')
       await firstRow.getByRole('checkbox').check()
       assert.equal(await page.locator('#selection-count').textContent(), '1')
-      await firstRow
-        .locator('.erp-business-table-copyable-cell')
-        .first()
-        .hover()
-      await firstRow.getByRole('button', { name: '复制字段值' }).first().click()
+      const copy = firstRow.getByRole('button', { name: '复制字段值' }).first()
+      await page.mouse.move(0, 0)
+      assert.ok(await copy.evaluate((button) => {
+        const style = getComputedStyle(button)
+        return button.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+          style.pointerEvents !== 'none' && !button.closest(':hover, :focus-within')?.matches('.erp-business-table-copyable-cell')
+      }), '无需悬停或聚焦就能找到复制按钮')
+      await copy.click()
       assert.equal(await page.locator('#selection-count').textContent(), '1')
       await firstRow.getByText('黑色毛绒', { exact: true }).dblclick()
       assert.equal(
@@ -291,29 +298,27 @@ export function createTableAlignmentScenarios({
         '单位'
       )
 
-      await page
-        .locator('#material-table .ant-table-row-expand-icon')
-        .first()
-        .click()
-      await page.locator('#material-table .erp-material-parts').waitFor()
+      const openParts = materialSheet.getByRole('button', { name: '查看黑色毛绒部位用量' })
+      await openParts.click()
+      const parts = page.getByRole('dialog', { name: '黑色毛绒 · 部位用量' })
+      await parts.locator('.erp-material-parts').waitFor()
       const expanded = await measureTables(page)
       assert(expanded.bodyAlignment.every((cell) => cell.vertical === 'middle'))
-      await assertTableSemanticAlignment(page.locator('#material-table'), {
+      await assertTableSemanticAlignment(parts, {
         scenarioName: `global-table-alignment-${mode}-parts`,
         tableSelector: '.erp-material-parts',
         expected: {
           '产品 / 订单行': 'left',
-          BOM: 'left',
+          [BOM_VERSION_LABEL]: 'left',
           部位: 'left',
           片数: 'right',
           单位用量: 'right',
           '加工 / 备注': 'left',
         },
       })
-      await page
-        .locator('#material-table .ant-table-row-expand-icon')
-        .first()
-        .click()
+      await parts.locator('.ant-modal-close').press('Escape')
+      await parts.waitFor({ state: 'hidden' })
+      await openParts.and(page.locator(':focus')).waitFor()
       await page
         .getByRole('textbox', { name: '编辑数量', exact: true })
         .fill('435')

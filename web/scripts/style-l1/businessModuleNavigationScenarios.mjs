@@ -609,11 +609,14 @@ export function createBusinessModuleNavigationScenarios({
       verify: async (page) => {
         const nav = moduleTabs(page)
         await nav
-          .getByRole('tab', { name: '生产订单', exact: true, selected: true })
+          .getByRole('tab', { name: '生产订单（MO）', exact: true, selected: true })
           .waitFor()
         assert.deepEqual(await nav.getByRole('tab').allTextContents(), [
-          '生产订单',
+          '生产订单（MO）',
+          '生产执行',
           '生产记录',
+          '异常处理',
+          '月度成本',
         ])
         const search = page.getByPlaceholder(
           BUSINESS_SEARCH_SCOPES.production.placeholder,
@@ -629,12 +632,12 @@ export function createBusinessModuleNavigationScenarios({
             { exact: true }
           )
           .waitFor()
-        await switchTab(page, '生产订单')
+        await switchTab(page, '生产订单（MO）')
         await search.waitFor()
         assert.equal(await search.inputValue(), '模块生产查询')
         assert.equal(page.url(), queryURL)
         await verifyModuleMotion(page, '生产记录')
-        await verifyModuleMotion(page, '生产订单', true)
+        await verifyModuleMotion(page, '生产订单（MO）', true)
         await page
           .locator('.erp-admin-sider [role="menuitem"]')
           .filter({ hasText: /^财务管理$/u })
@@ -743,7 +746,7 @@ export function createBusinessModuleNavigationScenarios({
           requestFinished()
         }
         await page.route('**/rpc/production_order', delayedHandler)
-        await switchTab(page, '生产订单')
+        await switchTab(page, '生产订单（MO）')
         await Promise.race([
           started,
           new Promise((_, reject) =>

@@ -1,28 +1,20 @@
 import React, { useRef } from 'react'
-import { CheckCircleFilled, CloseOutlined } from '@ant-design/icons'
-import AppPanel from '@/common/components/layout/AppPanel'
+import { CheckCircleFilled } from '@ant-design/icons'
+import MobileBottomSheet from '../overlay/MobileBottomSheet.jsx'
 import './mobileMenu.css'
 
-export default function MobilePicker({ title, open, options, value, onChange, onClose, optionIcon }) {
+export default function MobilePicker({ title, open, options, value, onChange, onClose, optionIcon, focusTriggerAfterClose }) {
   const selected = useRef(null)
   return (
-    <AppPanel
+    <MobileBottomSheet
       title={title}
       open={open}
-      standalone
-      width={560}
-      destroyOnHidden
+      focusTriggerAfterClose={focusTriggerAfterClose}
       onClose={onClose}
       afterOpenChange={(visible) => {
         if (!visible) return
         selected.current?.focus({ preventScroll: true })
         selected.current?.scrollIntoView({ block: 'nearest' })
-      }}
-      closeIcon={false}
-      extra={<button type="button" className="mobile-picker-close" aria-label="关闭" onClick={onClose}><CloseOutlined /></button>}
-      styles={{
-        header: { textAlign: 'center', padding: '14px 8px 3px 52px' },
-        body: { padding: '6px 12px max(12px, env(safe-area-inset-bottom))', overscrollBehavior: 'contain' },
       }}
     >
       {options.map((item) => {
@@ -43,6 +35,6 @@ export default function MobilePicker({ title, open, options, value, onChange, on
           </button>
         )
       })}
-    </AppPanel>
+    </MobileBottomSheet>
   )
 }

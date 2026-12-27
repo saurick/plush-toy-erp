@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 import {
@@ -98,16 +98,22 @@ export function findBrokenLocalMarkdownLinks({
   rootDir,
   sourceFiles,
   ignoredPrefixes = [],
+  inspectTarget,
+  anchorIdsByFile = new Map(),
 }) {
-  const resolvedRoot = path.resolve(rootDir);
+  const resolvedRoot = realpathSync(rootDir);
   const broken = [];
-  const anchorIdsByFile = new Map();
 
   for (const sourceFile of sourceFiles) {
     if (sourceIsIgnored(sourceFile, ignoredPrefixes)) {
       continue;
     }
-    const markdown = readFileSync(path.join(resolvedRoot, sourceFile), "utf8");
+    const source = path.resolve(resolvedRoot, sourceFile);
+    if (!source.startsWith(resolvedRoot + path.sep) || !existsSync(source) || realpathSync(source) !== source) {
+      broken.push(`${sourceFile} (invalid source)`);
+      continue;
+    }
+    const markdown = readFileSync(source, "utf8");
     for (const rawTarget of markdownLinkTargets(markdown)) {
       const resolved = resolveLocalMarkdownLink({
         rootDir: resolvedRoot,
@@ -120,7 +126,9 @@ export function findBrokenLocalMarkdownLinks({
       const relative = path.relative(resolvedRoot, resolved);
       const escapesRoot =
         relative === ".." || relative.startsWith(`..${path.sep}`);
-      if (escapesRoot || !existsSync(resolved)) {
+      // The reader may only follow targets admitted to the same document library.
+      if (!escapesRoot && inspectTarget && !inspectTarget(relative)) continue;
+      if (escapesRoot || !existsSync(resolved) || realpathSync(resolved) !== resolved) {
         broken.push(`${sourceFile} -> ${rawTarget}`);
         continue;
       }

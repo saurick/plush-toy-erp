@@ -212,33 +212,29 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
   const legendPanel = editor.getByRole('complementary', { name: '画布图例', exact: true })
   await expect(legendPanel).toBeVisible()
   const currentLegend = legendPanel.locator('[data-current-legend]')
-  await expect(currentLegend.locator('[data-line-kind="exception"]')).toBeVisible()
+  await expect(currentLegend.locator('[data-path-meaning="exception"]')).toBeVisible()
   await expect(currentLegend.locator('[data-line-kind="pending"]')).toHaveCount(0)
   await expect(legendPanel.locator('[data-complete-legend]')).toHaveCount(0)
   const visual = await editor.evaluate((root) => {
     const legend = root.querySelector('[data-current-legend]')
     const icon = (element) => element.querySelector('[data-node-type-icon] svg')?.getAttribute('data-icon')
-    const systemFace = (element) => element.querySelector('.erp-chain-design__system-face')
-    const cutCorners = (face) => {
-      const path = face?.getAttribute('d')
-      return path ? (path.match(/ L /gu)?.length || 0) + Number(path.endsWith(' Z')) : 0
-    }
+    const dataFace = (element) => element.querySelector('.erp-chain-design__data-face')
     const types = [...legend.querySelectorAll('[data-type]')].map((item) => ({
       type: item.dataset.type,
       icon: icon(item),
-      terminal: item.dataset.legendOutline === 'capsule',
+      terminal: item.dataset.legendOutline === 'end',
       label: item.textContent.trim(),
     }))
     const outlines = [...legend.querySelectorAll('[data-type]')].map((item) => [item.dataset.type, item.dataset.legendOutline])
     const iconsByType = {
       task: 'user',
-      business_action: 'activity',
+      business_action: 'user',
       document: 'object',
-      record: 'file-done',
+      record: 'object',
       master: 'store',
       group: 'group',
-      result: 'flag',
-      rule: 'branches',
+      result: 'object',
+      rule: 'annotation',
       system: 'service',
     }
     const expectedIcon = (type, terminal) => type === 'result' && terminal ? 'end' : iconsByType[type]
@@ -256,7 +252,8 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
         name: element.getAttribute('aria-label'),
         color: getComputedStyle(line).stroke,
         dash: getComputedStyle(line).strokeDasharray,
-        arrow: marker ? getComputedStyle(document.getElementById(marker).querySelector('path')).fill : isLegend ? getComputedStyle(element.querySelector('svg g path')).fill : null,
+        arrow: marker ? getComputedStyle(document.getElementById(marker).querySelector('path'))[element.dataset.wireKind === 'main' ? 'fill' : 'stroke'] : null,
+        kind: element.dataset.wireKind,
         labelColor: label ? getComputedStyle(label).fill : isLegend ? getComputedStyle(element).color : null,
         label: label?.textContent.trim() || (isLegend ? element.querySelector('span').textContent.trim() : null),
       }
@@ -265,7 +262,7 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
       types: types.map((entry) => ({ ...entry, expected: expectedIcon(entry.type, entry.terminal) })),
       outlines,
       nodes: [...root.querySelectorAll('[data-design-node]')].map((node) => {
-        const face = systemFace(node)
+        const face = dataFace(node)
         const faceStyle = face && getComputedStyle(face)
         return {
           matches: matchesLegend(node),
@@ -275,17 +272,28 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
           terminal: node.hasAttribute('data-terminal'),
           title: node.querySelector('strong').textContent.trim(),
           background: faceStyle?.fill || getComputedStyle(node.querySelector('.erp-chain-design__node-body')).backgroundColor,
-          cutCorners: cutCorners(face),
+          fold: / Z M .* V .* H /u.test(face?.getAttribute('d')),
           exception: node.hasAttribute('data-exception-node'),
-          stroke: faceStyle?.stroke,
-          dash: faceStyle?.strokeDasharray,
+          border: getComputedStyle(node.querySelector('.erp-chain-design__node-body')).borderTopStyle,
+          stroke: getComputedStyle(node.querySelector('.erp-chain-design__node-body')).borderTopColor,
         }
       }),
       libraryMatches: [...root.querySelectorAll('.erp-chain-design__library-item')].every(matchesLegend),
       exceptions: [...root.querySelectorAll('[data-design-edge="exception"]')].map(edge),
       normal: edge(root.querySelector('[data-wire-kind="main"]')),
-      legendText: getComputedStyle(legend.querySelector('[data-line-kind="main"]')).color,
-      legendException: edge(legend.querySelector('[data-line-kind="exception"]')),
+      legendException: getComputedStyle(legend.querySelector('[data-path-meaning="exception"] svg > path')).stroke,
+      pathSamples: [...legend.querySelectorAll('[data-path-meaning]')].map((item) => {
+        const paths = [...root.querySelectorAll(`[data-path-kind="${item.dataset.pathMeaning}"] .erp-chain-design__edge`)]
+        const sample = (line, head, conditional) => [
+          getComputedStyle(line).stroke, getComputedStyle(line).strokeDasharray, getComputedStyle(head).fill === 'none', conditional,
+        ].join('/')
+        const actual = [...item.querySelectorAll('svg')].map((svg) => sample(
+          svg.querySelector('path'), svg.querySelector('g path'), svg.querySelectorAll(':scope > path').length > 1,
+        ))
+        const expected = paths.map((line) => sample(line,
+          document.getElementById(line.getAttribute('marker-end').slice(5, -1)).querySelector('path'), line.hasAttribute('marker-start')))
+        return { actual: actual.sort(), expected: [...new Set(expected)].sort(), count: Number(item.dataset.count), lines: paths.length }
+      }),
     }
   })
   assert(visual.types.every((type) => type.icon && type.icon === type.expected && type.label), '每种类型保留图标和中文说明')
@@ -293,15 +301,21 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
   assert(visual.libraryMatches, '节点库和分支入口使用同一套类型图标')
   assert(new Set(visual.nodes.map((node) => node.background)).size > 1, '节点仍以业务领域区分底色')
   assert(visual.exceptions.length > 0, '采购链路包含可核对的异常分支')
-  const exceptionColor = visual.legendException.color
+  for (const { actual, expected, count, lines } of visual.pathSamples) {
+    assert(lines > 0)
+    assert.equal(count, lines)
+    assert.deepEqual(actual, expected, '路径图例按实际颜色、线型、箭头和条件标记去重')
+  }
+  const exceptionColor = visual.legendException
   const shown = visual.outlines
   const expected = visual.nodes.map(({ type, outline }) => [type, outline])
   assert.deepEqual(shown.map((pair) => pair.join()).sort(), [...new Set(expected.map((pair) => pair.join()))].sort(), '逐一匹配画布类型与轮廓且无重复')
-  await expect(currentLegend.locator('[data-legend-outline="capsule"] [data-node-outline="capsule"]')).toHaveCSS('border-radius', '999px')
-  assert(visual.nodes.every((node) => node.cutCorners === (node.type === 'system' ? 4 : 0)), '画布只有系统处理节点使用四角浅切')
+  await expect(currentLegend.locator('[data-legend-outline="end"] [data-notation-mark="end"]')).toHaveAttribute('stroke-width', '3')
+  assert(visual.nodes.every((node) => node.fold === (node.outline === 'object')), '数据对象显示折角')
   const systemNodes = visual.nodes.filter((node) => node.type === 'system')
-  assert(systemNodes.some((node) => !node.exception && node.dash === 'none'), '系统处理主线保留实线')
-  assert(systemNodes.some((node) => node.exception && node.dash === '9px, 6px' && node.stroke !== 'none' && node.stroke !== exceptionColor), '异常系统节点沿浅切边框保留橙色虚线')
+  assert(systemNodes.every((node) => node.border === 'solid' && node.outline === 'rounded'))
+  assert(systemNodes.some((node) => node.exception) && systemNodes.some((node) => !node.exception))
+  assert(new Set(systemNodes.map((node) => node.stroke)).size > 1, '拒绝和普通命令保持相同活动轮廓，颜色辅助区分')
   const rejection = '查看连线：采购订单审批 → 驳回采购订单'
   const rejectedProcess = '查看连线：驳回采购订单 → 采购订单审批驳回结束'
   const rejectedOrder = '查看连线：驳回采购订单 → 采购审批拒绝 · 本次结束'
@@ -310,11 +324,12 @@ async function assertNodeAndEdgeVisualSemantics(editor, assert) {
   ], '驳回出口保留条件标签，登记终点按实际关系标注引用与接续')
   assert(visual.exceptions.every((edge) => edge.color === exceptionColor && edge.arrow === exceptionColor), '每条异常线路及箭头与图例同色')
   assert.equal(visual.exceptions.find(({ name }) => name === rejection).labelColor, exceptionColor, '驳回出口胶囊文字与图例同色')
-  assert.equal(visual.legendException.label, '异常分支')
-  assert.equal(visual.legendException.arrow, exceptionColor, '异常图例箭头与线条同色')
-  assert.equal(visual.legendException.labelColor, visual.legendText, '图例名称使用公共正文色，线条单独呈现关系颜色')
+  await expect(currentLegend.locator('[data-path-meaning="exception"]')).toContainText('异常分支')
   assert.notEqual(exceptionColor, visual.normal.color, '异常线路颜色与正常线路区分')
-  assert(visual.exceptions.every((edge) => edge.dash === '8px, 3px, 3px, 3px'), '异常线路保留虚线，不只依赖颜色')
+  assert.deepEqual(visual.exceptions.map(({ kind, dash }) => [kind, dash]), [
+    ['main', 'none'], ['main', 'none'], ['directedAssociation', '1px, 4px'],
+  ], '驳回按登记顺序终止，关联的业务结果不触发另一条顺序流')
+  await expect(editor.getByRole('button', { name: rejection }).locator('.erp-chain-design__edge')).toHaveAttribute('marker-start', /-conditional/u)
   assert.equal(visual.normal.dash, 'none', '正常线路保留实线')
   assert.equal(visual.normal.arrow, visual.normal.color, '正常箭头不被异常配色污染')
   for (const name of [rejectedProcess, rejectedOrder]) {
@@ -409,10 +424,10 @@ async function assertChainDesignNavigation(page, editor, assert) {
     await controls
       .locator('button')
       .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
-    ['切换画布为纵向布局', '适应画布全图', '适配画布宽度', '缩小画布', '放大画布', '重置画布为 100%', '隐藏图例', '导出当前范围', '全屏探索'],
+    ['查看图形规范', '切换画布为纵向布局', '适应画布全图', '适配画布宽度', '缩小画布', '放大画布', '重置画布为 100%', '隐藏图例', '导出当前范围', '全屏探索'],
     '画布沿用 Mermaid 的工具顺序，比例为独立显示'
   )
-  const controlSize = await controls.locator('button').first().boundingBox()
+  const controlSize = await fit.boundingBox()
   assert.equal(controlSize.width, 32)
   assert.equal(controlSize.height, 32)
   const positions = () =>
@@ -552,6 +567,13 @@ async function assertChainDesignNavigation(page, editor, assert) {
     ),
     '适配宽度完整保留横向内容，纵向从图的顶部开始'
   )
+  // 720px 高时销售链路可能正好容纳全部节点。只收窄可用高度，确认适配宽度仍保留原比例并能继续平移。
+  const widthScale = await zoom.textContent()
+  await page.setViewportSize({ width: 1920, height: 600 })
+  await expect(fitWidth).toHaveAttribute('aria-pressed', 'true')
+  await expect(zoom).toHaveText(widthScale)
+  const shortBounds = await canvas.boundingBox()
+  assert(shortBounds.height < widthBounds.height)
   assert(
     await nodes.evaluateAll(
       (items, bounds) =>
@@ -559,7 +581,7 @@ async function assertChainDesignNavigation(page, editor, assert) {
           (item) =>
             item.getBoundingClientRect().bottom > bounds.y + bounds.height
         ),
-      widthBounds
+      shortBounds
     ),
     '长图按宽度适配时允许纵向超出视口'
   )

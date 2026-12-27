@@ -428,7 +428,7 @@ export function createDevUIFeedbackScenarios({ assert, assertNoHorizontalOverflo
         for (const [title, chapter] of [
           ['Toast 与反馈选择', '反馈持续时间的取舍'],
           ['提交与恢复', '保留上下文与确认结果'],
-          ['关闭与焦点', '什么时候需要关闭保护'],
+          ['关闭与焦点', '关闭保护的触发条件'],
         ]) {
           await directory.getByRole('button', { name: title, exact: true }).click()
           await page.getByRole('heading', { name: title, exact: true }).waitFor()

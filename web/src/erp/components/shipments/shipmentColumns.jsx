@@ -240,7 +240,7 @@ export function buildShipmentColumns({ salesOrdersByID }) {
         return (
           <BusinessCellStack
             primary={[record.carrier_name, record.transport_method].filter(Boolean).join(' ')}
-            secondary={trackingNo ? <BusinessCopyField label="物流单号" value={trackingNo} revealOnHover /> : null}
+            secondary={trackingNo ? <BusinessCopyField label="物流单号" value={trackingNo} /> : null}
           />
         )
       },

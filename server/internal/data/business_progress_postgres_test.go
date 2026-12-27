@@ -46,12 +46,12 @@ func TestBusinessDocumentSearchPostgresProgress(t *testing.T) {
 	}
 	q.ID = so.ID
 	detail, err := uc.Detail(ctx, q)
-	if err != nil || len(detail.Sections["production"]) != 1 || len(detail.Sections["tasks"]) != 1 || detail.Sections["lines"][0].Date != "2026-09-24" || detail.Sections["lines"][0].ProductID != product.ID {
+	if err != nil || len(detail.Sections.Production) != 1 || len(detail.Sections.Tasks) != 1 || detail.Sections.Lines[0].Date != "2026-09-24" || detail.Sections.Lines[0].ProductID != product.ID {
 		t.Fatalf("detail=%+v err=%v", detail, err)
 	}
 	byRole := biz.BusinessProgressQuery{View: "orders", ID: so.ID, Access: q.Access, TaskVisibility: q.TaskVisibility, TaskRole: "pmc", TaskStatus: "open"}
 	page, err := uc.Tasks(ctx, byRole)
-	if err != nil || page.Total != 1 || len(page.Rows) != 1 || page.Rows[0].Number != detail.Sections["tasks"][0].Number {
+	if err != nil || page.Total != 1 || len(page.Rows) != 1 || page.Rows[0].Number != detail.Sections.Tasks[0].Number {
 		t.Fatalf("order task page=%+v err=%v", page, err)
 	}
 	byRole.Offset = 100

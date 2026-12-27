@@ -14,7 +14,8 @@ import Empty from '@/common/components/empty/AppEmpty.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import { WorkbenchSection, WorkbenchSurface, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
-import { CHAT_EFFORTS, filterAgentTasks, roleColumns } from '../config/devProjectSkillsRoles.mjs'
+import { DevDocumentReferenceLink } from './DevReadingNavigation.jsx'
+import { CHAT_EFFORTS, NODE_RULES_REFERENCE, filterAgentTasks, roleColumns } from '../config/devProjectSkillsRoles.mjs'
 import '../styles/dev-project-skills-roles.css'
 
 const entries = [
@@ -71,6 +72,13 @@ function EntryRoutes({ roles, rulesRef, onReturn }) {
           </tbody>
         </table>
         <dl className="erp-dev-skills-roles__notice">
+          <dt>单一写入者</dt><dd>{roles.boundaryRule}</dd>
+          <dt>跨会话复核</dt>
+          <dd>
+            交接同版差异、测试回执与实页证据，由接收方独立只读复核。业务节点按
+            <DevDocumentReferenceLink path={NODE_RULES_REFERENCE.path} headingId={NODE_RULES_REFERENCE.headingId}>业务节点驱动规范</DevDocumentReferenceLink>
+            核对输入、条件、执行、提交与输出。用 CLI Harness <code>{NODE_RULES_REFERENCE.command}</code> 查节点分类、连线规则和业务链。
+          </dd>
           <dt>网页选档</dt><dd>{roles.webRule}发送前核实目标、模型、档位和速度。</dd>
           <dt>联合裁定</dt><dd>{roles.jointRule}</dd>
         </dl>
@@ -232,7 +240,7 @@ export default function DevProjectSkillsRoles({ roles, params, updateQuery, onRe
         <WorkbenchSection
           flat
           title="协作分工"
-          description={<span role="status">{tasks.length} 项</span>}
+          description={<span role="status">{tasks.length} 项 · Codex 与 Gemini（Antigravity）均可统筹全场景，独立完成高保真原型与可视化。</span>}
           tools={
             <>
               <FilterChipGroup aria-label="选择分工视图" options={views} value={view} onChange={switchView} />

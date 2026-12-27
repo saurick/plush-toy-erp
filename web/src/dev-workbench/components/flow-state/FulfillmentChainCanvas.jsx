@@ -191,7 +191,7 @@ export default function FulfillmentChainCanvas({ onSelectStage, onOpenException,
           notation="dependency"
           connectionLegend={connections}
           title="订单履约总图"
-          heading={{ counts: '实线为阅读顺序，虚线为约定分支。选择环节查看办理依据。' }}
+          heading={{ counts: `${connections.nodes.length} 个环节 · ${connections.edges.length} 条关系` }}
           layout="fluid"
           directionBreakpoint={fulfillmentWideWidth}
           initialViewport={saved.current}

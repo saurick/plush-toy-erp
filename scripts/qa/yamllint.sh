@@ -10,13 +10,13 @@ print_help() {
   检查 YAML 语法与风格。
   - 传入参数：仅检查指定 YAML 文件
   - 不传参数：默认只检查变更 YAML（基线模式）
-  - 设置 YAMLLINT_ALL=1：全量扫描仓库 YAML
+  - 设置 YAMLLINT_ALL=1：检查受 Git 跟踪的 YAML 和未忽略的新 YAML
 
 环境变量:
   SKIP_YAMLLINT=1   跳过检查
   YAMLLINT_STRICT=1 未安装 yamllint 时阻断
-  YAMLLINT_ALL=1    全量扫描仓库 YAML
-  QA_BASE_RANGE=... 指定 diff 范围（例：origin/master...HEAD）
+  YAMLLINT_ALL=1    排除忽略项和依赖锁文件
+  QA_BASE_RANGE=... 指定 diff 范围（例：origin/main...HEAD）
 USAGE
 }
 
@@ -56,54 +56,42 @@ is_yaml_ignored() {
   esac
 }
 
+yaml_paths=('*.yml' '*.yaml')
+list_candidates() {
+  if [[ $# -gt 0 ]]; then
+    printf '%s\0' "$@"
+  elif [[ "${YAMLLINT_ALL:-0}" == "1" ]]; then
+    git --no-optional-locks ls-files -z --cached --others --exclude-standard -- "${yaml_paths[@]}"
+  else
+    local range="${QA_BASE_RANGE:-}" upstream
+    if [[ -z "$range" ]] && upstream="$(git rev-parse --abbrev-ref --symbolic-full-name "@{upstream}" 2>/dev/null)"; then
+      range="${upstream}...HEAD"
+    fi
+    if [[ -n "$range" ]]; then
+      git --no-optional-locks -c diff.autoRefreshIndex=false diff --name-only -z "$range" -- "${yaml_paths[@]}"
+    fi
+    git --no-optional-locks -c diff.autoRefreshIndex=false diff --name-only -z -- "${yaml_paths[@]}"
+    git --no-optional-locks -c diff.autoRefreshIndex=false diff --cached --name-only -z -- "${yaml_paths[@]}"
+    git --no-optional-locks ls-files -z --others --exclude-standard -- "${yaml_paths[@]}"
+  fi
+}
+
+# Keep Git failures visible and preserve paths containing spaces or non-ASCII characters.
+candidates="$(mktemp)"
+trap 'rm -f "$candidates"' EXIT
+list_candidates "$@" | LC_ALL=C sort -zu >"$candidates"
 targets=()
-if [[ $# -gt 0 ]]; then
-  for f in "$@"; do
-    [[ -f "$f" ]] || continue
-    if is_yaml_ignored "$f"; then
-      continue
-    fi
+while IFS= read -r -d '' f; do
+  f="${f#./}"
+  [[ ! -L "$f" ]] || {
+    echo "[qa:yamllint] 拒绝链接文件: $f" >&2
+    exit 1
+  }
+  [[ -f "$f" ]] || continue
+  if ! is_yaml_ignored "$f"; then
     targets+=("$f")
-  done
-elif [[ "${YAMLLINT_ALL:-0}" == "1" ]]; then
-  while IFS= read -r -d '' f; do
-    rel="${f#./}"
-    if is_yaml_ignored "$rel"; then
-      continue
-    fi
-    targets+=("$rel")
-  done < <(find . -type f \( -name '*.yml' -o -name '*.yaml' \) -print0)
-else
-  files=()
-  range="${QA_BASE_RANGE:-}"
-  if [[ -z "$range" ]] && git rev-parse --abbrev-ref --symbolic-full-name "@{upstream}" >/dev/null 2>&1; then
-    upstream="$(git rev-parse --abbrev-ref --symbolic-full-name "@{upstream}")"
-    range="${upstream}...HEAD"
   fi
-
-  if [[ -n "$range" ]]; then
-    while IFS= read -r f; do
-      [[ -n "$f" ]] && files+=("$f")
-    done < <(git --no-optional-locks -c diff.autoRefreshIndex=false diff --exit-code --name-only "$range")
-  fi
-
-  while IFS= read -r f; do
-    [[ -n "$f" ]] && files+=("$f")
-  done < <(git --no-optional-locks -c diff.autoRefreshIndex=false diff --exit-code --name-only)
-
-  while IFS= read -r f; do
-    [[ -n "$f" ]] && files+=("$f")
-  done < <(git --no-optional-locks -c diff.autoRefreshIndex=false diff --exit-code --name-only --cached)
-
-  while IFS= read -r f; do
-    [[ "$f" == *.yml || "$f" == *.yaml ]] || continue
-    [[ -f "$f" ]] || continue
-    if is_yaml_ignored "$f"; then
-      continue
-    fi
-    targets+=("$f")
-  done < <(printf "%s\n" "${files[@]}" | sort -u)
-fi
+done <"$candidates"
 
 if [[ "${#targets[@]}" -eq 0 ]]; then
   echo "[qa:yamllint] 未发现可检查 YAML，跳过"
@@ -115,6 +103,6 @@ if [[ -f "$ROOT_DIR/.yamllint" ]]; then
   yamllint_args+=(-c "$ROOT_DIR/.yamllint")
 fi
 
-yamllint "${yamllint_args[@]}" "${targets[@]}"
+yamllint "${yamllint_args[@]}" -- "${targets[@]}"
 
-echo "[qa:yamllint] 通过"
+echo "[qa:yamllint] 通过（${#targets[@]} 个文件）"

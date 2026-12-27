@@ -77,6 +77,11 @@ func (r *operationalFactRepo) SubmitProductionException(ctx context.Context, in 
 	if err != nil || order.Status != biz.ProductionOrderStatusReleased {
 		return nil, biz.ErrProductionExceptionInvalidState
 	}
+	if in.DecisionType == biz.ProductionExceptionOverIssue {
+		if err := requireProductionSchedulingNotRejected(ctx, tx.client, in.ProductionOrderID); err != nil {
+			return nil, err
+		}
+	}
 	if err := validateProductionExceptionSource(ctx, tx.client, in); err != nil {
 		return nil, err
 	}
@@ -232,6 +237,9 @@ func (r *operationalFactRepo) decideProductionException(
 			return nil, biz.ErrProductionExceptionApprovalAmount
 		}
 		if row.DecisionType == biz.ProductionExceptionOverIssue {
+			if err := requireProductionSchedulingNotRejected(ctx, tx.client, row.ProductionOrderID); err != nil {
+				return nil, err
+			}
 			if err := validateProductionOverIssueApprovalCapacity(ctx, tx.client, row, approved); err != nil {
 				return nil, err
 			}

@@ -93,13 +93,15 @@ export function workbenchPaymentSummaryScenario(session) {
       const scope = (dateText) => filters.getByText(dateText ? `${dateText} · 仅已入账` : '仅已入账', { exact: true })
       const amount = (currency, direction) => region.getByRole('button', { name: new RegExp(`^查看 ${currency} ${direction}明细`, 'u') })
       const currencyRow = (currency) => region.locator(`tr[data-row-key="${currency}"] td`)
-      const selector = (label) => region.locator('.ant-select').filter({ has: page.getByRole('combobox', { name: label }) })
-      const type = selector('汇总类型')
+      const type = region.getByRole('button', { name: /^汇总类型：/u })
       const period = region.getByRole('button', { name: /^统计期间：/u })
       const periodControl = filters.locator('.erp-filter-date-control')
       const select = async (control, option) => {
-        await control.locator('.ant-select-selector').click()
-        await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').getByText(option, { exact: true }).click()
+        await control.click()
+        const picker = page.getByRole('dialog', { name: '选择汇总类型' })
+        await picker.getByRole('button', { name: option, exact: true }).click()
+        await expect(control).toHaveAccessibleName(`汇总类型：${option}`)
+        await expect(picker).toBeHidden()
       }
       const rangeDialog = page.getByRole('dialog', { name: '选择收付日期范围' })
       const months = rangeDialog.getByRole('group', { name: /^\d{4} 年 \d+ 月$/u })
@@ -133,8 +135,8 @@ export function workbenchPaymentSummaryScenario(session) {
       }
 
       await expect(scope(`收付日期：${monthStart} 至 ${today}`)).toBeVisible()
-      await expect(currencyRow('CNY')).toHaveText(['CNY', '31.25', '23', '10.023456', '1'])
-      await expect(currencyRow('USD')).toHaveText(['USD', '5.00', '1', '0.00', '0'])
+      await expect(currencyRow('CNY')).toHaveText(['CNY', '31.25', '23', '10.023456', '1', '21.226544'])
+      await expect(currencyRow('USD')).toHaveText(['USD', '5.00', '1', '0.00', '0', '5.00'])
       await expect(amount('USD', '付款')).toHaveCount(0)
       assertSummaryCall(monthStart, today)
       const typeBox = await type.boundingBox()
@@ -154,6 +156,7 @@ export function workbenchPaymentSummaryScenario(session) {
       for (const [title, ascending, descending] of [
         ['币种', defaultOrder, ['USD', 'JPY', 'HKD', 'CNY']],
         ['已入账收款', ['USD', 'CNY', 'JPY', 'HKD'], ['HKD', 'JPY', 'CNY', 'USD']],
+        ['收付净额', ['USD', 'CNY', 'HKD', 'JPY'], ['JPY', 'HKD', 'CNY', 'USD']],
         ['收款笔数', ['USD', 'HKD', 'JPY', 'CNY'], ['CNY', 'HKD', 'JPY', 'USD']],
         ['已入账付款', ['JPY', 'USD', 'HKD', 'CNY'], ['CNY', 'HKD', 'JPY', 'USD']],
         ['付款笔数', ['JPY', 'USD', 'CNY', 'HKD'], ['HKD', 'CNY', 'JPY', 'USD']],
@@ -215,14 +218,11 @@ export function workbenchPaymentSummaryScenario(session) {
       await expect(period).toBeFocused()
       await choosePreset('今天')
       await expect(scope(`收付日期：${today}`)).toBeVisible()
-      await expect(currencyRow('CNY')).toHaveText(['CNY', '26.25', '21', '10.023456', '1'])
+      await expect(currencyRow('CNY')).toHaveText(['CNY', '26.25', '21', '10.023456', '1', '16.226544'])
       assertSummaryCall(today, today)
       const restoreMonth = region.getByRole('button', { name: '恢复本月', exact: true })
-      const iconStyle = (icon) => icon.evaluate((node) => {
-        const { width, height } = node.getBoundingClientRect()
-        return { shape: node.closest('[data-icon]').getAttribute('data-icon'), width, height, color: getComputedStyle(node).color }
-      })
-      assert.deepEqual(await iconStyle(restoreMonth.locator('svg')), await iconStyle(type.locator('.ant-select-clear svg')), '期间与汇总类型下拉使用同一清除图标')
+      await expect(restoreMonth.locator('svg')).toBeVisible()
+      await expect(type).toHaveAccessibleName('汇总类型：收付款汇总')
       const beforeReset = await periodControl.boundingBox()
       const beforeResetCalls = calls.length
       await restoreMonth.hover()
@@ -232,7 +232,7 @@ export function workbenchPaymentSummaryScenario(session) {
       await expect(period).toBeFocused()
       await expect(restoreMonth).toHaveCount(0)
       await expect(rangeDialog).toBeHidden()
-      await expect(currencyRow('CNY')).toHaveText(['CNY', '31.25', '23', '10.023456', '1'])
+      await expect(currencyRow('CNY')).toHaveText(['CNY', '31.25', '23', '10.023456', '1', '21.226544'])
       assertSummaryCall(monthStart, today)
       assert.equal(calls.length, beforeResetCalls + 1, '恢复本月只发出一次汇总请求')
       const afterReset = await periodControl.boundingBox()
@@ -245,11 +245,11 @@ export function workbenchPaymentSummaryScenario(session) {
       await expect(region.getByRole('button', { name: '查看全部历史' })).toHaveCount(0)
       await region.getByRole('button', { name: '重新加载' }).click()
       await expect(scope(`收付日期：${lastMonthStart} 至 ${lastMonthEnd}`)).toBeVisible()
-      await expect(currencyRow('CNY')).toHaveText(['CNY', '11.00', '1', '0.00', '0'])
+      await expect(currencyRow('CNY')).toHaveText(['CNY', '11.00', '1', '0.00', '0', '11.00'])
       assertSummaryCall(lastMonthStart, lastMonthEnd)
 
       await choosePreset('本月')
-      await expect(currencyRow('CNY')).toHaveText(['CNY', '31.25', '23', '10.023456', '1'])
+      await expect(currencyRow('CNY')).toHaveText(['CNY', '31.25', '23', '10.023456', '1', '21.226544'])
       const beforeCustom = calls.length
       await openPeriod()
       await expect(months).toHaveCount(2)
@@ -273,11 +273,11 @@ export function workbenchPaymentSummaryScenario(session) {
       await expect(period).toBeFocused()
       await expect(period).toHaveAccessibleName(`统计期间：${lastMonthEnd} 至 ${monthStart}`)
       await expect(scope()).toBeVisible()
-      await expect(currencyRow('CNY')).toHaveText(['CNY', '13.00', '2', '0.00', '0'])
+      await expect(currencyRow('CNY')).toHaveText(['CNY', '13.00', '2', '0.00', '0', '13.00'])
       assertSummaryCall(lastMonthEnd, monthStart)
       await select(type, '销售订单汇总')
       await select(type, '收付款汇总')
-      await expect(currencyRow('CNY')).toHaveText(['CNY', '13.00', '2', '0.00', '0'])
+      await expect(currencyRow('CNY')).toHaveText(['CNY', '13.00', '2', '0.00', '0', '13.00'])
 
       await page.setViewportSize({ width: 320, height: 560 })
       const controlBoxes = await Promise.all([type, periodControl, scope()].map((control) => control.boundingBox()))
@@ -328,7 +328,7 @@ export function workbenchPaymentSummaryScenario(session) {
       await expect(period).toBeFocused()
       await expect(period).toHaveAccessibleName('统计期间：全部历史')
       await expect(scope()).toBeVisible()
-      await expect(currencyRow('CNY')).toHaveText(['CNY', '42.25', '24', '17.023456', '2'])
+      await expect(currencyRow('CNY')).toHaveText(['CNY', '42.25', '24', '17.023456', '2', '25.226544'])
       assertSummaryCall()
       const allAmount = amount('CNY', '付款')
       await allAmount.click()

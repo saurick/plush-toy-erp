@@ -19,7 +19,7 @@ const response = (id, name = `任务 ${id}`) => ({
 
 async function mountLinkedTask(t, handler, overrides = {}) {
   const ui = await createReactTestHarness(t)
-  const setHandler = installRpcCallHarness((cleanup) => t.after(cleanup))
+  const setHandler = installRpcCallHarness((cleanup) => t.after(cleanup), { allowLateResponse: true })
   const calls = []
   setHandler((method, params, options) => {
     assert.equal(method, 'get_task')

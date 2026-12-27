@@ -1,9 +1,11 @@
+import { sha256 } from 'js-sha256'
 import { getBusinessDocumentSectionKey, getBusinessDocumentTypeKey } from '../erp/config/businessModules.mjs'
 import { WorkCenterPaginationPolicy } from '../common/consts/policies.generated.mjs'
 import { WorkflowTaskAttention, WorkflowTaskBoardSort, WorkflowTaskStatus } from '../common/consts/statuses.generated.mjs'
 import { getWorkflowTaskIdentity } from '../erp/utils/workflowTaskIdentity.mjs'
 import { workflowTaskDocumentKey } from '../erp/utils/workflowTaskBoardContract.mjs'
 import { isWorkflowApprovalTask } from '../erp/utils/workflowTaskActionContract.mjs'
+import { unixSecondsToBusinessDate } from '../erp/utils/businessDate.mjs'
 
 const TASK_BOARD_LANE_KEYS = Object.freeze([
   'actionable',
@@ -264,6 +266,43 @@ export function matchesWorkflowTaskMockListFilters(task, params, snapshotAt) {
     (!params.source_section || params.source_section === 'all' || getBusinessDocumentSectionKey(task.source_type) === params.source_section)
 }
 
+// 两端先按各自的岗位和筛选条件取候选，再从同一批待办计算月统计和当天明细。
+export function buildWorkflowTaskCalendarMock({ candidates, params, snapshotAt }) {
+  const { calendar_month: month, calendar_selection: selection, limit } = params
+  const days = {}
+  let overdue = 0
+  let undated = 0
+  const selected = candidates.filter((task) => {
+    if (!UNSETTLED_TASK_STATUS_KEYS.has(taskStatus(task))) return false
+    const day = unixSecondsToBusinessDate(taskDueAt(task))
+    const late = isTaskOverdue(task, snapshotAt)
+    if (day.startsWith(`${month}-`)) days[day] = (days[day] || 0) + 1
+    if (late) overdue += 1
+    if (!day) undated += 1
+    if (selection === 'overdue') return late
+    if (selection === 'undated') return !day
+    return day === selection
+  })
+  const revision = sha256(JSON.stringify(selected.map((task) => [task.id, task.version, task.due_at])))
+  const restarted = params.calendar_revision && params.calendar_revision !== revision
+  const offset = restarted ? 0 : normalizeOffset(params.calendar_offset)
+  return {
+    calendar: {
+      month,
+      selection,
+      days,
+      overdue,
+      undated,
+      revision,
+      offset,
+      limit,
+      total: selected.length,
+      snapshot_at: snapshotAt,
+      items: selected.slice(offset, offset + limit),
+    },
+  }
+}
+
 export function buildWorkflowTaskBoardMock({
   tasks = [],
   params = {},
@@ -305,6 +344,9 @@ export function buildWorkflowTaskBoardMock({
       }
       return compareTaskIDDescending(a, b)
     })
+  if (params.calendar_month) {
+    return buildWorkflowTaskCalendarMock({ candidates: filteredTasks, params, snapshotAt: normalizedSnapshotAt })
+  }
   if (params.progress_view) {
     const open = filteredTasks.filter((task) => UNSETTLED_TASK_STATUS_KEYS.has(taskStatus(task)))
     const lanes = {

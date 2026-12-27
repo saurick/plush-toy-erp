@@ -1,6 +1,6 @@
-import React from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
-import { LeftOutlined, RightOutlined, ReloadOutlined } from '@ant-design/icons'
+import { DownOutlined, LeftOutlined, RightOutlined, ReloadOutlined } from '@ant-design/icons'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import { WorkflowTaskStatus } from '../../../common/consts/statuses.generated.mjs'
@@ -8,9 +8,13 @@ import useWorkflowTaskCalendarData from '../../hooks/useWorkflowTaskCalendarData
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
 import {
   calendarMonthDays,
+  calendarYearPage,
   defaultTaskCalendarDate,
   shiftCalendarMonth,
+  TASK_CALENDAR_MAX_YEAR,
+  TASK_CALENDAR_MIN_YEAR,
   TASK_CALENDAR_PAGE_SIZE,
+  TASK_CALENDAR_YEARS_PER_PAGE,
   taskCalendarSelectionMode,
 } from '../../utils/workflowTaskCalendar.mjs'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
@@ -24,6 +28,127 @@ import WorkflowTaskReason from './WorkflowTaskReason.jsx'
 import { WorkflowTaskSource } from './WorkflowTaskCopy.jsx'
 import { usePageLoadFeedback } from '../PageLoadFeedback.jsx'
 import './workflowTaskCalendar.css'
+
+function CalendarMonth({ state, today, children }) {
+  const year = Number(state.month.slice(0, 4))
+  const title = `${year}年${Number(state.month.slice(5))}月`
+  const [years, setYears] = useState(null)
+  const trigger = useRef(null)
+  const selectedYear = useRef(null)
+  const wasChoosing = useRef(false)
+  const choosing = Boolean(years)
+
+  useLayoutEffect(() => {
+    if (choosing) selectedYear.current?.focus({ preventScroll: true })
+    else if (wasChoosing.current) trigger.current?.focus({ preventScroll: true })
+    wasChoosing.current = choosing
+  }, [choosing])
+
+  const changeMonth = (amount) => {
+    const month = shiftCalendarMonth(state.month, amount)
+    state.change({ month, selection: defaultTaskCalendarDate(month, today) })
+  }
+  const chooseYear = (nextYear) => {
+    setYears(null)
+    if (nextYear !== year) changeMonth((nextYear - year) * 12)
+  }
+
+  return (
+    <div className="workflow-task-calendar__month">
+      <div className="workflow-task-calendar__dates" inert={choosing ? '' : undefined}>
+        <div className="workflow-task-calendar__toolbar">
+          <Button
+            type="text"
+            className="workflow-task-calendar__previous"
+            aria-label="上个月"
+            icon={<LeftOutlined />}
+            disabled={state.month === `${TASK_CALENDAR_MIN_YEAR}-01`}
+            onClick={() => changeMonth(-1)}
+          />
+          <button
+            type="button"
+            ref={trigger}
+            className="workflow-task-calendar__year-trigger"
+            aria-label={`${title}，选择年份`}
+            aria-expanded={choosing}
+            onClick={() => setYears(calendarYearPage(year))}
+          >
+            <strong aria-live="polite">{title}</strong>
+            <DownOutlined aria-hidden="true" />
+          </button>
+          <div className="workflow-task-calendar__navigation">
+            <Button
+              type="text"
+              aria-label="下个月"
+              icon={<RightOutlined />}
+              disabled={state.month === `${TASK_CALENDAR_MAX_YEAR}-12`}
+              onClick={() => changeMonth(1)}
+            />
+            <Button
+              type="text"
+              className="workflow-task-calendar__today"
+              onClick={() => state.change({ month: today.slice(0, 7), selection: today })}
+            >
+              今天
+            </Button>
+          </div>
+        </div>
+        {children}
+      </div>
+      {years && (
+        <div
+          className="workflow-task-calendar__year-picker"
+          role="group"
+          aria-label="选择年份"
+          onKeyDownCapture={(event) => {
+            if (event.key !== 'Escape') return
+            event.stopPropagation()
+            setYears(null)
+          }}
+        >
+          <div className="workflow-task-calendar__year-heading">
+            <strong>选择年份</strong>
+            <Button type="text" autoInsertSpace={false} onClick={() => setYears(null)}>取消</Button>
+          </div>
+          <div className="workflow-task-calendar__years">
+            {years.map((value) => (
+              <button
+                key={value}
+                type="button"
+                className="workflow-task-calendar__year"
+                ref={value === year ? selectedYear : null}
+                aria-pressed={value === year}
+                onClick={() => chooseYear(value)}
+              >
+                <span>{value}年</span>
+              </button>
+            ))}
+          </div>
+          <div className="workflow-task-calendar__year-pages">
+            <Button
+              type="text"
+              icon={<LeftOutlined aria-hidden="true" />}
+              disabled={years[0] === TASK_CALENDAR_MIN_YEAR}
+              onClick={() => setYears(calendarYearPage(years[0] - 1))}
+            >
+              前{TASK_CALENDAR_YEARS_PER_PAGE}年
+            </Button>
+            <span aria-live="polite">{years[0]} – {years.at(-1)}</span>
+            <Button
+              type="text"
+              icon={<RightOutlined aria-hidden="true" />}
+              iconPosition="end"
+              disabled={years.at(-1) === TASK_CALENDAR_MAX_YEAR}
+              onClick={() => setYears(calendarYearPage(years.at(-1) + 1))}
+            >
+              后{TASK_CALENDAR_YEARS_PER_PAGE}年
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function WorkflowTaskCalendarContent({
   state,
@@ -47,13 +172,6 @@ export function WorkflowTaskCalendarContent({
     enabled: active,
   })
 
-  const changeMonth = (amount) => {
-    const month = shiftCalendarMonth(state.month, amount)
-    state.change({
-      month,
-      selection: defaultTaskCalendarDate(month, today),
-    })
-  }
   const moreLabel = hasMore ? `继续加载 · 已显示 ${items.length} / ${calendar.total} 项` : ''
   const dayTitle =
     state.selection === 'overdue'
@@ -67,39 +185,7 @@ export function WorkflowTaskCalendarContent({
       aria-label="待办日历"
     >
       {(!mobile || mode === 'date') && (
-        <div className="workflow-task-calendar__month">
-          <div className="workflow-task-calendar__toolbar">
-            <Button
-              type="text"
-              className="workflow-task-calendar__previous"
-              aria-label="上个月"
-              icon={<LeftOutlined />}
-              disabled={state.month === '1900-01'}
-              onClick={() => changeMonth(-1)}
-            />
-            <strong aria-live="polite">
-              {Number(state.month.slice(0, 4))}年{Number(state.month.slice(5))}
-              月
-            </strong>
-            <div className="workflow-task-calendar__navigation">
-              <Button
-                type="text"
-                aria-label="下个月"
-                icon={<RightOutlined />}
-                disabled={state.month === '9998-12'}
-                onClick={() => changeMonth(1)}
-              />
-              <Button
-                type="text"
-                className="workflow-task-calendar__today"
-                onClick={() =>
-                  state.change({ month: today.slice(0, 7), selection: today })
-                }
-              >
-                今天
-              </Button>
-            </div>
-          </div>
+        <CalendarMonth state={state} today={today}>
           <div className="workflow-task-calendar__week" aria-hidden="true">
             {['一', '二', '三', '四', '五', '六', '日'].map((day) => (
               <span key={day}>{day}</span>
@@ -142,7 +228,7 @@ export function WorkflowTaskCalendarContent({
               )
             )}
           </div>
-        </div>
+        </CalendarMonth>
       )}
       <div className="workflow-task-calendar__agenda" aria-busy={loading}>
         <div className="workflow-task-calendar__heading">

@@ -12,6 +12,7 @@ import {
   progressMetricDetails,
   progressDeliveryDetails,
   progressStatusLabel,
+  progressTaskStatus,
   progressProductLine,
   progressQuantity,
   progressStages,
@@ -152,6 +153,10 @@ test('progress responses reject missing, malformed and duplicate records instead
   }
   const detail = progressFixtureData({ id: 1 }, { detail: true })
   assert.equal(requireProgressDetail(detail), detail)
+  const production = progressFixtureData({ id: 1, view: 'production' }, { detail: true })
+  assert.equal(requireProgressDetail(production), production)
+  assert.throws(() => requireProgressDetail({ ...detail, sections: { ...detail.sections, lines: production.sections.lines } }))
+  assert.throws(() => requireProgressDetail({ ...production, sections: { ...production.sections, lines: detail.sections.lines } }))
   assert.throws(() =>
     requireProgressDetail({ ...detail, sections: { tasks: [{}] } })
   )
@@ -159,6 +164,27 @@ test('progress responses reject missing, malformed and duplicate records instead
     requireProgressDetail({ ...detail, sections: { secret: [] } })
   )
 })
+test('领料接口必须返回结构化的计划与已领，不能使用备注推算', () => {
+  const detail = progressFixtureData({ id: 1 }, { detail: true })
+  const record = detail.sections.materials[0]
+  const read = (materials) => requireProgressDetail({ ...detail, sections: { ...detail.sections, materials } })
+  assert.equal(read([{ ...record, issued_quantity: '0' }]).sections.materials[0].issued_quantity, '0')
+  for (const patch of [
+    { quantity: null }, { issued_quantity: undefined, note: '已领 1' }, { original_quantity: '' },
+    { issued_quantity: '1.2345678' }, { status: 'unknown' }, { parent_id: 0 }, { material_replaced: null },
+  ]) assert.throws(() => read([{ ...record, ...patch }]), /进度数据暂不可用/u)
+  assert.throws(() => read([record, record]), /进度数据暂不可用/u)
+  assert.throws(() => requireProgressDetail({ ...detail, access: { ...detail.access, production: false } }))
+})
+
+test('任务清单保留待办影响，结束后只显示实际结果', () => {
+  const task = { task_group: 'handoff_shipment_quality' }
+  assert.equal(progressTaskStatus({ ...task, status: 'ready' }).label, '出货放行')
+  assert.equal(progressTaskStatus({ ...task, status: 'blocked' }).label, '出货放行 · 受阻')
+  assert.equal(progressTaskStatus({ ...task, status: 'done' }).label, '已完成')
+  assert.equal(progressTaskStatus({ task_group: 'handoff_purchase_price', status: 'ready' }).label, '应付结算')
+})
+
 test('quantities use facts, preserve mixed units and never equate closure to completion', () => {
   const row = progressFixtureRow()
   assert.deepEqual(progressDelivery(row), {

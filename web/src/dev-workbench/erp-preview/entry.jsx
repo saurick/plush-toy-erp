@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { HelmetProvider } from 'react-helmet-async'
 import { IDBFactory } from 'fake-indexeddb'
+import { EmbeddedWorkCenter } from '../../erp/components/WorkCenterSecondaryTabs.jsx'
 import { persistAuth, logout, getToken } from '../../common/auth/auth.js'
 import { installAdminRpcMocks } from '../../../scripts/style-l1/adminRpcMocks.mjs'
 import sampleImage from '../../../../scripts/qa/fixtures/plush-products/cloud_bear.jpg?inline'
@@ -191,7 +192,9 @@ async function boot() {
     root.render(
       <HelmetProvider key={++mountCount}>
         <AppAlertProvider>
-          <RouterProvider router={router} />
+          <EmbeddedWorkCenter.Provider value>
+            <RouterProvider router={router} />
+          </EmbeddedWorkCenter.Provider>
         </AppAlertProvider>
       </HelmetProvider>
     )

@@ -529,7 +529,7 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	addMenu(PermissionFinanceReconciliationRead, "reconciliation", "reconciliation", "对账管理", "reconciliation-list", "对账列表和详情", permissionControlPage, "允许进入并查看", permissionMethods("operational_fact", "list_finance_facts", "get_finance_fact"), businessUsageConditions)
 	addMenu(PermissionFinanceReconciliationConfirm, "reconciliation", "reconciliation-actions", "对账动作", "confirm-reconciliation", "从已过账财务记录生成、确认、完成或取消单笔核对", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "create_reconciliation_from_finance_fact", "post_finance_fact", "settle_finance_fact", "cancel_finance_fact"), businessUsageConditions)
 	add(PermissionFinanceReportRead,
-		menuPermissionSurface("production-monthly-cost", "production-monthly-cost", "月度成本", "monthly-cost-trial", "选择工单并试算月度成本", permissionControlPage, "允许进入并试算", nil, append(append([]string{}, businessUsageConditions...), "还须具备生产计划或在制读取权限")),
+		menuPermissionSurface("production-monthly-cost", "production-monthly-cost", "月度成本", "monthly-cost-trial", "选择工单并试算月度成本", permissionControlPage, "允许试算及核对工单用料", permissionMethods("production_order", "get_production_order"), append(append([]string{}, businessUsageConditions...), "还须具备生产计划或在制读取权限")),
 		menuPermissionSurface("finance-month-end-check", "finance-month-end-check", "月末检查", "month-end-check", "查看月末检查和交接事项", permissionControlPage, "允许进入并查看", nil, append(append([]string{}, businessUsageConditions...), "关联单据和收付款沿用各自读取权限")),
 	)
 	financePaymentReadMethods := append(

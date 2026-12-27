@@ -17,6 +17,8 @@ type productionWIPJSONRPCRepo struct {
 	aggregate  *biz.ProductionWIPAggregate
 	err        error
 	actionCall *biz.ProductionWIPCommand
+	scope      biz.WarehouseDataScope
+	actionErr  error
 }
 
 func TestProductionWIPPackagingAssignExecutionPermissionBoundary(t *testing.T) {
@@ -44,16 +46,47 @@ func TestProductionWIPPackagingAssignExecutionPermissionBoundary(t *testing.T) {
 	}
 }
 
-func (r *productionWIPJSONRPCRepo) GetProductionWIP(context.Context, int) (*biz.ProductionWIPAggregate, error) {
+func TestWarehousePackagingScopeFollowsCurrentRole(t *testing.T) {
+	aggregate := productionWIPJSONRPCAggregate()
+	aggregate.Operations[0].OperationCode = biz.ProductionWIPOperationPackaging
+	repo := &productionWIPJSONRPCRepo{aggregate: aggregate}
+	admin := workflowJSONRPCAdmin([]string{biz.WarehouseRoleKey}, biz.PermissionProductionWIPRead, biz.PermissionWarehousePackagingExecute)
+	d := newProductionWIPJSONRPCTestDispatcher(t, repo, admin)
+	roles := &receiptWarehouseScopeAdminRepo{memAdminManageRepoForData: newMemAdminManageRepoForData()}
+	d.adminManageUC = biz.NewAdminManageUsecase(roles, log.NewStdLogger(io.Discard), nil)
+	for _, scope := range []biz.WarehouseDataScope{{Mode: biz.DataScopeModeAssigned, WarehouseIDs: []int{7}}, {Mode: biz.DataScopeModeNone}} {
+		roles.scope = scope
+		_, read, readErr := d.handleProductionWIP(workflowJSONRPCAdminContext(), "get_production_wip", "read-scope", mustJSONRPCStruct(t, map[string]any{"production_order_id": 1}))
+		if readErr != nil || read.Code != 0 || repo.scope.Mode != scope.Mode || len(repo.scope.WarehouseIDs) != len(scope.WarehouseIDs) {
+			t.Fatalf("incorrect get scope: %+v code=%d err=%v", repo.scope, read.Code, readErr)
+		}
+		repo.scope = biz.WarehouseDataScope{}
+		repo.actionErr = biz.ErrDataScopeForbidden
+		_, res, err := d.handleProductionWIP(workflowJSONRPCAdminContext(), "execute_production_wip_action", "scope", mustJSONRPCStruct(t, map[string]any{
+			"action": biz.ProductionWIPActionAssignExecution, "production_order_id": 1, "production_wip_batch_id": 201, "expected_version": 3,
+			"execution_mode": biz.ProductionWIPExecutionInHouse, "idempotency_key": "warehouse-pack-scope",
+		}))
+		if err != nil || res.Code != errcode.PermissionDenied.Code || repo.scope.Mode != scope.Mode || repo.scope.Allows(8) || repo.scope.Allows(7) != scope.Allows(7) {
+			t.Fatalf("scope=%+v forwarded=%+v code=%d err=%v", scope, repo.scope, res.Code, err)
+		}
+	}
+}
+
+func (r *productionWIPJSONRPCRepo) GetProductionWIP(ctx context.Context, _ int) (*biz.ProductionWIPAggregate, error) {
+	r.scope, _ = biz.WarehouseDataScopeFromContext(ctx)
 	return r.aggregate, r.err
 }
 
-func (r *productionWIPJSONRPCRepo) ApplyProductionWIPCommand(_ context.Context, in *biz.ProductionWIPCommand) (*biz.ProductionWIPAggregate, error) {
+func (r *productionWIPJSONRPCRepo) ApplyProductionWIPCommand(ctx context.Context, in *biz.ProductionWIPCommand) (*biz.ProductionWIPAggregate, error) {
 	if in != nil {
 		copy := *in
 		copy.Splits = append([]biz.ProductionWIPSplit(nil), in.Splits...)
 		copy.OutsourcingAllocations = append([]biz.ProductionWIPOutsourcingAllocationInput(nil), in.OutsourcingAllocations...)
 		r.actionCall = &copy
+		r.scope, _ = biz.WarehouseDataScopeFromContext(ctx)
+	}
+	if r.actionErr != nil {
+		return nil, r.actionErr
 	}
 	return r.aggregate, r.err
 }
@@ -118,6 +151,7 @@ func newProductionWIPJSONRPCTestDispatcher(t *testing.T, repo *productionWIPJSON
 	dispatcher := &jsonrpcDispatcher{
 		log:              log.NewHelper(log.With(logger, "module", "service.jsonrpc.production_wip.test")),
 		adminReader:      stubAdminAccountReader{admin: admin},
+		adminManageUC:    newAllWarehouseScopeAdminUsecase(),
 		productionWIPUC:  biz.NewProductionWIPUsecase(repo),
 		customerConfigUC: biz.NewCustomerConfigUsecase(newServiceCustomerConfigRepo()),
 	}

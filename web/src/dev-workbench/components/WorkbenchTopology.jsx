@@ -65,10 +65,16 @@ function Connections({ edges, vertical }) {
   )
 }
 
-export default function WorkbenchTopology({ title, nodes, edges, selected, onSelect, columns = DEFAULT_TOPOLOGY_COLUMNS, compact = false }) {
+export default function WorkbenchTopology({
+  title, ariaLabel = title, nodes, edges, selected, onSelect,
+  columns = DEFAULT_TOPOLOGY_COLUMNS,
+  compact = false,
+  notation = 'topology',
+  connectionLabels = { main: '有向连接', exception: '中断或停止' },
+}) {
   const connections = {
     nodes: Object.entries(nodes).map(([key, node]) => ({ key, label: node.label })),
-    labels: { main: '有向连接', exception: '中断或停止' },
+    labels: connectionLabels,
     minPlotWidth: compact ? 680 : 980,
     edges: edges.map((edge) => ({
       ...edge,
@@ -101,14 +107,14 @@ export default function WorkbenchTopology({ title, nodes, edges, selected, onSel
       data-vertical={direction === 'TB'}
       data-compact={compact || undefined}
       role="group"
-      aria-label={title}
+      aria-label={ariaLabel}
     >
       <Connections edges={connections.edges} vertical={direction === 'TB'} />
       {stations}
     </div>
   )
   return (
-    <DiagramViewer notation="topology" renderer={WorkbenchDiagramCanvas} connectionLegend={connections} title={title} layout="fluid" directionBreakpoint={compact ? 660 : 0}>
+    <DiagramViewer notation={notation} renderer={WorkbenchDiagramCanvas} connectionLegend={connections} title={title} layout="fluid" directionBreakpoint={compact ? 660 : 0}>
       {draw}
     </DiagramViewer>
   )

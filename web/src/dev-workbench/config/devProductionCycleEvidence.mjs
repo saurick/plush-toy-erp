@@ -1,3 +1,6 @@
+import { CUTTING_START_ID } from './devBusinessScenes.mjs'
+import { cycleEvidence } from './devFlowProposal.mjs'
+
 // Report row numbers identify the exercise. They are not proof of an ERP write.
 // Select the registered action using the observed method, batch action and inspection gate.
 const methods = {
@@ -13,6 +16,7 @@ const methods = {
   create_production_completion_from_order: 'action:wip_batch:posts_fact:production_completion:create',
   create_production_rework_from_completion: 'step:finished_goods_lot:creates_fact_draft:production_rework',
   post_outsourcing_fact: 'action:outsourcing_order:posts_fact:outsourcing_issue:post',
+  create_outsourcing_material_issue_from_order: 'action:outsourcing_order:posts_fact:outsourcing_issue:create',
   submit_production_exception: 'step:production_exception_decision:starts_process:production_exception_process',
   execute_production_exception_process:
     'step:production_exception_execution_task:calls_domain_command:production_exception_execution',
@@ -49,7 +53,7 @@ function wipRef(row, action) {
   if (row === 9)
     { return {
       ASSIGN_EXECUTION: 'stage:cutting_issue/plan',
-      START_OPERATION: 'stage:cutting_issue/issue',
+      START_OPERATION: CUTTING_START_ID,
       RECEIVE_OUTSOURCING_RETURN: 'stage:cutting_return/',
     }[action] }
   const stage = row === 10 ? 'sewing_execute' : 'handwork_execute'
@@ -63,7 +67,8 @@ function resolveBinding(step) {
   const has = (method) => step.operations.some((item) => item.method === method && item.code === 0)
   if (step.blocked) return { status: '页面拦截', id: 'stage:cutting_return/' }
   if (step.operations.some((item) => item.code !== 0))
-    { return { status: '拒绝在制改量', id: methods.adjust_production_order_plan } }
+    { return row === 12 && step.operations.some((call) => call.method === 'adjust_production_order_plan' && call.code !== 0)
+      ? { status: '拒绝在制改量', id: methods.adjust_production_order_plan } : { status: '请求未通过' } }
   if (has('adjust_production_order_plan') && step.reviewAction === 'submit' && step.role === 'pmc') {
     return { id: 'step:released_production_order:creates_source:production_plan_request', status: '原计划有效，待审批' }
   }
@@ -142,6 +147,34 @@ export function bindCycleStep(group, step) {
   return { row, status: id && !row ? '地图未关联' : status || (!row ? '待核对' : '') }
 }
 
+// The exercise uses rows 3/4 for both the initial read and the read after replenishment.
+// Only a successful receipt for this production order starts the second occurrence.
+export function bindCycleOccurrences(groups, steps) {
+  const posted = new Set()
+  return steps.map((step) => {
+    const { id } = resolveBinding(step)
+    const matches = groups.filter((group) => cycleEvidence([step], group.key).length)
+    const linked = id === recheck && posted.has(step.orderID)
+      ? groups.find((group) => group.key === 'short')
+      : matches.length === 1 ? matches[0] : undefined
+    const binding = bindCycleStep(linked, step)
+    if (step.orderID && linked?.key === 'short' && binding.row?.id === methods.post_purchase_receipt) {
+      posted.add(step.orderID)
+    }
+    // One screenshot may cover both a draft and a posting. Keep the checkpoint
+    // once, but retain each distinct action supported by its own successful request.
+    const actions = new Map()
+    if (binding.row && !step.blocked && step.operations.every((call) => call.code === 0)) {
+      for (const call of step.operations) {
+        const action = bindCycleStep(linked, { ...step, operations: [call] })
+        if (action.row) actions.set(action.row, action.status)
+      }
+    }
+    if (binding.row) actions.set(binding.row, binding.status)
+    return { step, linked, actions, ...binding }
+  })
+}
+
 // A condition points to observations, not to a new transaction. A rejected change
 // cannot serve as proof of a recalculation or a successful approval.
 export function compareDrawing(item, observed) {
@@ -152,9 +185,10 @@ export function compareDrawing(item, observed) {
     return verdict('直接改量被拒绝，剩余需求重算待定', select((s) => s.rows.includes(12)))
   }
   if (item.target) {
-    const entries = observed.filter(({ linked, row, step }) =>
+    const entries = observed.filter(({ linked, row, step, actions }) =>
       linked?.key === item.section && !!step.orderID && !step.blocked &&
-      step.operations.every((call) => call.code === 0) && (!item.ref || item.ref === row?.id))
+      step.operations.length > 0 && step.operations.every((call) => call.code === 0) &&
+      (!item.ref || item.ref === row?.id || (actions && [...actions.keys()].some((action) => action.id === item.ref))))
     // A readiness query can return shortage, no visibility, or sufficient stock.
     // Only a visible result can support either outcome of the decision.
     if (item.kind === 'condition') {
@@ -209,6 +243,8 @@ export function compareDrawing(item, observed) {
 // The exercise revisits the same actions in different sections. Resolve both keys
 // so an original receipt cannot stand in for the replacement batch.
 export function productionCycleExamples(scene) {
+  // The case describes expected balances. Only the isolated run can supply observations.
+  const stock = (balance, entries, text) => ({ balance, entries, expected: text(balance) })
   return [
     ['release', methods.release_production_order, '发布 100 只毛绒熊的生产单。'],
     ['prepare', recheck, 'PMC 看不到库存，交仓库核对。辅布需 110 条，可领 80 条，缺 30 条。'],
@@ -219,15 +255,17 @@ export function productionCycleExamples(scene) {
     ['short', recheck, '回到原生产单复查，缺口为 0 条。再领 30 条。'],
     ['hand', 'stage:handwork_execute/internal', '主布委外，裁片验收后车缝、检验和手工完工。'],
     ['return', postings[15], '余下 10 条辅布退回原仓原批，单独记账。'],
-    ['receive', receipt, '原批收仓 100 只，核对成品检验和抽检结果。'],
-    ['rework', methods.create_production_rework_from_completion, '按原收仓单登记 3 只返工，结存仍为 100 只。'],
-    ['rework', methods.confirm_production_rework_handover, '仓库核对原仓、原批和实物，结存仍为 100 只。'],
-    ['rework', rework, '生产确认后扣回一次，结存 97 只。'],
-    ['exception', methods.execute_production_exception_process, '补制批复检失败。业务提案、老板审批后另批补制，不再扣回。'],
-    ['rework', receipt, '新批复检合格，补收入库 3 只，结存恢复到 100 只。'],
+    ['receive', receipt, stock(100, 1, (n) => `原批通过成品检验和抽检后，收仓 ${n} 只。`)],
+    ['rework', methods.create_production_rework_from_completion, stock(100, 1, (n) => `按原收仓单登记 3 只返工，结存仍为 ${n} 只。`)],
+    ['rework', methods.confirm_production_rework_handover, stock(100, 1, (n) => `仓库核对原仓、原批和实物，结存仍为 ${n} 只。`)],
+    ['rework', rework, stock(97, 2, (n) => `生产确认后扣回一次，结存 ${n} 只。`)],
+    ['exception', methods.execute_production_exception_process, stock(97, 2, (n) => `补制批复检失败。业务提案、老板审批后另批补制，不再扣回，结存仍为 ${n} 只。`)],
+    ['rework', receipt, stock(100, 3, (n) => `新批复检合格，补收入库 3 只，结存恢复到 ${n} 只。`)],
     ['pack', pack.COMPLETE_OPERATION, '原批 97 只、补制批 3 只分别包装待发。到此为止，未出货。'],
-  ].map(([key, id, expected]) => {
+  ].map(([key, id, example]) => {
     const section = scene.sections.find((item) => item.key === key)
-    return { section, row: section.rows.find((item) => item.id === id), expected }
+    const row = section?.rows.find((item) => item.id === id)
+    if (!row) throw new Error(`整单案例未找到登记动作 ${key} / ${id}`)
+    return { section, row, ...(typeof example === 'string' ? { expected: example } : example) }
   })
 }

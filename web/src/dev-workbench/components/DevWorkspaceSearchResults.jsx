@@ -80,7 +80,7 @@ export default function DevWorkspaceSearchResults({ query, close }) {
   const chains = library.chains.filter(({ label }) => matches(label)).map(({ value, label }) => ({
     key: value, label, to: devFlowExplorerChainURL(value),
   }))
-  const nodes = filterBusinessChainEntries(library, { search: term, view: 'all' })
+  const nodes = filterBusinessChainEntries(library, { search: term, view: 'directory' })
     .flatMap(({ nodes }) => nodes)
     .slice(0, RESULT_LIMIT)
     .map((node) => ({

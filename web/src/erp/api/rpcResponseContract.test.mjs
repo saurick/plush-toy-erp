@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict'
-import test, { after } from 'node:test'
+import test from 'node:test'
 import { registerJSXTestLoader } from '../../../scripts/test/reactRuntime.mjs'
-import { installRpcCallHarness } from '../../../scripts/test/rpcApiTestHarness.mjs'
+import { mockRpc } from '../../../scripts/test/rpcApiTestHarness.mjs'
 
 registerJSXTestLoader()
 const attachmentApi = await import('./attachmentApi.mjs')
 const inventoryApi = await import('./inventoryApi.mjs')
 const purchaseApi = await import('./purchaseApi.mjs')
 const inventoryReadApi = await import('../../common/api/inventoryReadApi.mjs')
-const purchaseReceiptReadApi = await import('../../common/api/purchaseReceiptReadApi.mjs')
-const setRpcResponse = installRpcCallHarness(after)
+const purchaseReceiptReadApi =
+  await import('../../common/api/purchaseReceiptReadApi.mjs')
 const invalidResponse = (error) => error.isInvalidResponse === true
 
-test('attachment reads distinguish an empty list from a missing or malformed list', async () => {
+test('attachment reads distinguish an empty list from a missing or malformed list', async (t) => {
+  const setRpcResponse = mockRpc(t)
   setRpcResponse(async () => ({ data: { attachments: [] } }))
   assert.deepEqual(await attachmentApi.listBusinessAttachments(), [])
   for (const response of [
@@ -29,7 +30,8 @@ test('attachment reads distinguish an empty list from a missing or malformed lis
   }
 })
 
-test('attachment writes and downloads require an identified result', async () => {
+test('attachment writes and downloads require an identified result', async (t) => {
+  const setRpcResponse = mockRpc(t)
   for (const execute of [
     attachmentApi.downloadBusinessAttachment,
     attachmentApi.withdrawBusinessAttachment,
@@ -48,7 +50,8 @@ test('attachment writes and downloads require an identified result', async () =>
   )
 })
 
-test('inventory list pages preserve legitimate empty results and reject missing pagination', async () => {
+test('inventory list pages preserve legitimate empty results and reject missing pagination', async (t) => {
+  const setRpcResponse = mockRpc(t)
   for (const [load, key] of [
     [inventoryApi.listInventoryBalances, 'inventory_balances'],
     [inventoryApi.listInventoryLots, 'inventory_lots'],
@@ -72,16 +75,49 @@ test('inventory list pages preserve legitimate empty results and reject missing 
   }
 })
 
-test('shared receipt reads preserve formal RPC filters, cancellation and ERP entry points', async () => {
-  assert.equal(inventoryApi.listInventoryTxns, inventoryReadApi.listInventoryTxns)
-  assert.equal(purchaseApi.listPurchaseReceipts, purchaseReceiptReadApi.listPurchaseReceipts)
-  assert.equal(purchaseApi.getPurchaseReceipt, purchaseReceiptReadApi.getPurchaseReceipt)
+test('shared receipt reads preserve formal RPC filters, cancellation and ERP entry points', async (t) => {
+  const setRpcResponse = mockRpc(t)
+  assert.equal(
+    inventoryApi.listInventoryTxns,
+    inventoryReadApi.listInventoryTxns
+  )
+  assert.equal(
+    purchaseApi.listPurchaseReceipts,
+    purchaseReceiptReadApi.listPurchaseReceipts
+  )
+  assert.equal(
+    purchaseApi.getPurchaseReceipt,
+    purchaseReceiptReadApi.getPurchaseReceipt
+  )
 
   const { signal } = new AbortController()
   const calls = [
-    [inventoryReadApi.listInventoryTxns, '/rpc/inventory', 'list_inventory_txns', { source_type: 'PURCHASE_RECEIPT', source_id: 7, txn_type: 'IN', limit: 20 }, { inventory_txns: [], total: 0, offset: 0, limit: 20 }],
-    [purchaseReceiptReadApi.listPurchaseReceipts, '/rpc/purchase', 'list_purchase_receipts', { keyword: 'PBR-7', limit: 20 }, { purchase_receipts: [{ id: 7 }] }],
-    [purchaseReceiptReadApi.getPurchaseReceipt, '/rpc/purchase', 'get_purchase_receipt', { id: 7 }, { purchase_receipt: { id: 7 } }],
+    [
+      inventoryReadApi.listInventoryTxns,
+      '/rpc/inventory',
+      'list_inventory_txns',
+      {
+        source_type: 'PURCHASE_RECEIPT',
+        source_id: 7,
+        txn_type: 'IN',
+        limit: 20,
+      },
+      { inventory_txns: [], total: 0, offset: 0, limit: 20 },
+    ],
+    [
+      purchaseReceiptReadApi.listPurchaseReceipts,
+      '/rpc/purchase',
+      'list_purchase_receipts',
+      { keyword: 'PBR-7', limit: 20 },
+      { purchase_receipts: [{ id: 7 }] },
+    ],
+    [
+      purchaseReceiptReadApi.getPurchaseReceipt,
+      '/rpc/purchase',
+      'get_purchase_receipt',
+      { id: 7 },
+      { purchase_receipt: { id: 7 } },
+    ],
   ]
   for (const [read, domain, method, params, data] of calls) {
     setRpcResponse(async (actualMethod, actualParams, { url, init }) => {
@@ -91,11 +127,15 @@ test('shared receipt reads preserve formal RPC filters, cancellation and ERP ent
       assert.equal(init.signal, signal)
       return { data }
     })
-    assert.deepEqual(await read(params, { signal }), data.purchase_receipt || data)
+    assert.deepEqual(
+      await read(params, { signal }),
+      data.purchase_receipt || data
+    )
   }
 })
 
-test('inventory operation reads and writes cannot return silent null receipts', async () => {
+test('inventory operation reads and writes cannot return silent null receipts', async (t) => {
+  const setRpcResponse = mockRpc(t)
   for (const execute of [
     inventoryApi.createInventoryOperation,
     inventoryApi.saveInventoryOperationDraft,

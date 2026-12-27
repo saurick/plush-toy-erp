@@ -138,7 +138,7 @@ export function measureDiagramFit(root = document) {
       checkControls(viewport, region)
       if (sheet) compare(viewport, viewport.querySelectorAll(sheet), `${region}/sheet`, true)
       if (viewport.querySelector('.erp-chain-design__neighbors-content') && sheet) continue
-      const svg = viewport.querySelectorAll('.erp-markdown-mermaid__canvas > svg, .erp-integration-diagram__drawing > svg, .erp-dev-relations-plot__content > svg, .erp-scene__wires, .erp-dev-chain__wires, .erp-chain-design__lines:not(.erp-chain-design__neighbor-lines), .erp-infra-lines, .erp-task-pool, .erp-rule-example, .erp-dev-testing-process-map__connections, .erp-doc-diagram__exchange-connector')
+    const svg = viewport.querySelectorAll('.erp-markdown-mermaid__canvas > svg, .erp-integration-diagram__drawing > svg, .erp-dev-relations-plot__content > svg, .erp-model-plot, .erp-scene__wires, .erp-dev-chain__wires, .erp-chain-design__lines:not(.erp-chain-design__neighbor-lines), .erp-infra-lines, .erp-task-pool, .erp-rule-example, .erp-dev-testing-process-map__connections, .erp-doc-diagram__exchange-connector')
       const cards = nodes ? [...viewport.querySelectorAll(nodes)] : []
       const items = [...cards, ...[...svg].flatMap(ink)]
       if (!items.length && figure.querySelector('[data-diagram-zoom-action="fit-all"]:disabled')) continue

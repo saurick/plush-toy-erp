@@ -215,7 +215,7 @@ export function createSalesOrderImportScenarios(deps) {
       },
       verify: async (page) => {
         await page
-          .getByRole('heading', { name: '销售订单', exact: true })
+          .getByRole('heading', { name: '销售订单（SO）', exact: true })
           .waitFor()
         const input = page.locator('[data-sales-order-import-input]')
         await page.waitForFunction(
@@ -558,7 +558,7 @@ export function createSalesOrderImportScenarios(deps) {
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
         await page
-          .getByRole('heading', { name: '销售订单', exact: true })
+          .getByRole('heading', { name: '销售订单（SO）', exact: true })
           .waitFor()
         assert.equal(
           await page

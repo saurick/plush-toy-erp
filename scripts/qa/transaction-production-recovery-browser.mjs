@@ -9,7 +9,7 @@ import { BUSINESS_ROUTE_PATHS as ROUTES } from '../../web/src/erp/utils/masterDa
 import { PRODUCTION_WIP_ROUTE_CODE } from '../../web/src/erp/utils/productionWipModel.mjs';
 import { createTransactionClient, prepareTransactionFixture, prepareTransactionProductionSource } from './transaction-real-backend-fixture.mjs';
 import { qualityFlow } from './transaction-real-backend-browser.mjs';
-import { productionShipmentFlow, searchReference } from './transaction-production-shipment-browser.mjs';
+import { openDesktopOutsourcingIssue, openProductionPostReview, productionShipmentFlow, selectProductionReferences } from './transaction-production-shipment-browser.mjs';
 import { login, navigate, selectRow, pageAction, modal, selectOption, clickRPC, closePage, captureFailure, settleRPCPage } from './transaction-browser-ui.mjs';
 
 const require = createRequire(new URL('../../web/package.json', import.meta.url));
@@ -66,10 +66,7 @@ async function createOrdinaryIssue(page, options, source, order, lotNo) {
 async function createOutsourcingIssue(page, options, source, lotNo) {
   await navigate(page, `${options.baseURL}${ROUTES.processingContracts}`);
   await selectRow(page, source.contract.id);
-  await pageAction(page, '查看详情');
-  const detail = page.locator('.ant-modal:visible').filter({ hasText: source.contract.outsourcing_order_no });
-  await detail.getByRole('button', { name: '委外发料', exact: true }).click();
-  const form = await modal(page, '委外发料');
+  const form = await openDesktopOutsourcingIssue(page, source.contract);
   await selectOption(page, form.getByLabel('仓库', { exact: true }), new RegExp(source.warehouse.name, 'u'));
   await selectOption(page, form.getByLabel('材料批次', { exact: true }), new RegExp(lotNo, 'u'));
   await form.getByLabel('本次办理数量', { exact: true }).fill('2');
@@ -86,13 +83,12 @@ async function postIssue(page, options, source, kind, fact, code = 0) {
     await pageAction(page, '委外记录');
     const records = await modal(page, `委外记录 · ${source.contract.outsourcing_order_no}`);
     await records.locator(`tr[data-row-key="${fact.id}"]`).getByRole('radio').check();
-    return clickRPC(page, 'post_outsourcing_fact', () => records.getByRole('button', { name: '过账', exact: true }).click(), code);
+    return clickRPC(page, 'post_outsourcing_fact', () => records.getByRole('button', { name: '确认委外发料', exact: true }).click(), code);
   }
   await navigate(page, `${options.baseURL}${ROUTES.productionProgress}`);
   await selectRow(page, fact.id);
-  await pageAction(page, /^过账$/u);
-  const popup = page.locator('.ant-popover:visible');
-  return clickRPC(page, 'post_production_fact', () => popup.getByRole('button', { name: '确认', exact: true }).click(), code);
+  const popup = await openProductionPostReview(page, fact, '确认领料出库');
+  return clickRPC(page, 'post_production_fact', () => popup.getByRole('button', { name: '确认领料出库', exact: true }).click(), code);
 }
 
 async function crossChainFlow(browser, options, client, fixture, report, firstKind) {
@@ -228,8 +224,7 @@ async function shortCloseFlow(browser, options, client, report, source, order, c
       });
     };
     await form.getByLabel('生产单号', { exact: true }).fill(`${source.prefix}-SUPPLEMENT`);
-    await searchReference(page, form.getByLabel('销售订单行（可选）', { exact: true }), source.salesOrder.order_no, 'sales_order_item');
-    await searchReference(page, form.getByLabel('BOM 版本（可选）', { exact: true }), source.bom.version, 'active_bom');
+    await selectProductionReferences(page, form, source);
     await form.getByLabel('计划数量', { exact: true }).fill(String(remaining + 1));
     await settleRPCPage(page);
     await expect(form.locator('.ant-form-item-is-validating')).toHaveCount(0);
@@ -299,9 +294,7 @@ export async function runProductionRecoveryBrowser(input) {
     await shortCloseFlow(browser, options, client, report, zero, zeroOrder, 0);
     await productionShipmentFlow(browser, options, client, fixture, report, {
       key: 'PARTIAL', inboundQuantity: 1,
-      afterInbound: async ({ source, production, receipt, readWip, batchFor, passStage, transportFault }) => {
-        const handwork = batchFor(await readWip(), 'HANDWORK').batch;
-        for (let i = 0; i < 3; i++) await passStage(handwork.id);
+      afterInbound: async ({ source, production, receipt, readWip, batchFor, transportFault }) => {
         assert.equal(batchFor(await readWip(), 'HANDWORK').batch.status, 'ACCEPTED');
         assert.equal(Number(receipt.quantity), 1);
         await shortCloseFlow(browser, options, client, report, source, production, 1, transportFault);

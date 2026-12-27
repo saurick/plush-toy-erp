@@ -368,7 +368,7 @@ function renderSalesOrderGroupedField(column, record, label) {
   const copyText = column.copyable ? resolveBusinessTableCopyText(column, value, record) : ''
   if (!copyText) return content
   return (
-    <span className="erp-business-table-copyable-cell" data-copyable-column={column.dataIndex} data-align="left" data-copy-reveal="hover">
+    <span className="erp-business-table-copyable-cell" data-copyable-column={column.dataIndex} data-align="left">
       <span className="erp-business-table-copyable-cell__content" title={copyText}>{content}</span>
       <BusinessCopyButton
         label={resolveBusinessTableCopyLabel(column, record)}

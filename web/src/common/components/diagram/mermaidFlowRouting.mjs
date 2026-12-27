@@ -1,4 +1,5 @@
 import { getMermaidDirection } from './mermaidViewport.mjs'
+import { sharedTargetLayout } from './sharedTargetLayout.mjs'
 import { alignedTrack, PORT_ALIGNMENT_TOLERANCE, routeAroundCards, straightRuns } from './diagramRouting.mjs'
 
 const point = (x, y) => ({ x, y })
@@ -35,19 +36,34 @@ function edgeLabels(svg) {
 
 // Mermaid's pointEnd triangle extends equally before and after the path end.
 // Use the marker's actual reference point, including custom theme variants.
-export function arrowSpace(svg, path, attribute) {
+function arrowDimensions(svg, path, attribute) {
   const id = path.getAttribute(attribute)?.match(/#([^)]*)\)/u)?.[1]
-  if (!id) return 0
-  const marker = svg.querySelector(`marker[id="${CSS.escape(id)}"]`)
-  if (!marker) return 0
-  if (!marker.viewBox.baseVal.width) {
-    const ink = marker.querySelector('path')?.getBBox()
-    if (!ink?.width) return 0
-    return attribute === 'marker-end' ? marker.refX.baseVal.value - ink.x : ink.x + ink.width - marker.refX.baseVal.value
-  }
-  const { x, width } = marker.viewBox.baseVal
-  const ref = marker.refX.baseVal.value - x
-  return (attribute === 'marker-end' ? ref : width - ref) * marker.markerWidth.baseVal.value / width
+  const marker = id && svg.querySelector(`marker[id="${CSS.escape(id)}"]`)
+  return markerDimensions(marker, attribute)
+}
+
+export function markerDimensions(marker, attribute) {
+  if (!marker) return { back: 0, tip: 0 }
+  const frame = marker.viewBox.baseVal
+  const ink = marker.querySelector('path')?.getBBox()
+  const box = frame.width ? frame : ink
+  if (!box?.width) return { back: 0, tip: 0 }
+  const scale = frame.width ? marker.markerWidth.baseVal.value / frame.width : 1
+  const ref = marker.refX.baseVal.value
+  const start = attribute === 'marker-start'
+  const back = (start ? box.x + box.width - ref : ref - box.x) * scale
+  const shape = ink?.width ? ink : box
+  const tip = (start ? ref - shape.x : shape.x + shape.width - ref) * scale
+  return { back, tip: Math.max(0, tip) }
+}
+
+export function arrowSpace(svg, path, attribute) {
+  return arrowDimensions(svg, path, attribute).back
+}
+
+// 状态箭头以尖端定位，普通箭头以中部定位。接入端只退让箭尖实际伸出的距离。
+export function arrowInset(svg, path, attribute) {
+  return arrowDimensions(svg, path, attribute).tip
 }
 
 function routeDecisions(svg, nodes, paths, sequence, vertical, routes) {
@@ -198,7 +214,7 @@ const pathData = (points) => points.map(({ x, y }, i) => `${i ? 'L' : 'M'}${x} $
 
 // Only slide a flat port within its face. For a curved outline, intersect
 // the new track with the actual filled SVG shape, never its bounding box.
-function outlinePort(node, matrix) {
+export function outlinePort(node, matrix) {
   const shape = node.querySelector(':scope > .label-container:is(rect, polygon, path), :scope > .label-container > path')
   if (!shape?.isPointInFill) return null
   const inverse = matrix(shape).inverse()
@@ -317,6 +333,35 @@ export function reserveFlowRun(start, end, vertical, boxes, runs, trims = [0, 0]
   return null
 }
 
+function routeSharedTargets(svg, nodes, paths, links, vertical, routes) {
+  if (paths.length !== links.length || !links.length || !nodes.has(links[0].from) ||
+    [...nodes.values()].some((node) => !node.querySelector(':scope > rect.label-container'))) return false
+  const boxes = new Map([...nodes].map(([key, node]) => [key, node.getBBox()]))
+  const layout = sharedTargetLayout(links, boxes, vertical)
+  if (!layout || paths.some((path) => !layout.routes.has(path.dataset.id))) return false
+  const labels = edgeLabels(svg)
+  const move = (node, x, y) => {
+    const box = node.getBBox()
+    node.setAttribute('transform', `translate(${x - box.x - box.width / 2} ${y - box.y - box.height / 2})`)
+  }
+  for (const [key, { x, y }] of layout.nodes) move(nodes.get(key), x, y)
+  for (const path of paths) {
+    const points = layout.routes.get(path.dataset.id)
+    const a = points.at(-2)
+    const b = points.at(-1)
+    const tip = arrowInset(svg, path, 'marker-end')
+    b.x -= Math.sign(b.x - a.x) * tip
+    b.y -= Math.sign(b.y - a.y) * tip
+    path.setAttribute('d', pathData(points))
+    routes.set(path, points)
+    const label = labels.get(path.dataset.id)
+    if (label) move(label, (a.x + b.x) / 2, (a.y + b.y) / 2)
+  }
+  const box = svg.getBBox()
+  svg.setAttribute('viewBox', `${box.x - 30} ${box.y - 30} ${box.width + 60} ${box.height + 60}`)
+  return true
+}
+
 // Keep Mermaid's chosen attachment points for shaped nodes and subgraphs.
 // Only take a shorter orthogonal run if every segment clears the rendered nodes.
 export function routeMermaidFlow(svg, chart, paths, roles, links, matrixFor) {
@@ -326,6 +371,7 @@ export function routeMermaidFlow(svg, chart, paths, roles, links, matrixFor) {
   const cards = [...svg.querySelectorAll('g.node')]
   const byId = new Map(cards.map((node) => [node.id.match(/-flowchart-([A-Za-z0-9_]+)-\d+$/u)?.[1], node]))
   if (!svg.querySelector('g.cluster') && ['LR', 'TB', 'TD'].includes(direction)) {
+    if (routeSharedTargets(svg, byId, paths, links, vertical, routes)) return routes
     const sequence = decisionSequence(links, roles)
     if (sequence && routeDecisions(svg, byId, paths, sequence, vertical, routes)) return routes
     const layout = returnTracks(byId, paths, roles, links)

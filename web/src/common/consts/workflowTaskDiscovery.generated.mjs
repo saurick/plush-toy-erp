@@ -990,9 +990,9 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
       resume: '未处置部分继续保留；补换重新点数和检验，符合条件的实际数量才可入库。',
       task_stages: Object.freeze(['incoming_exception']),
     }),
-    handoffs: Object.freeze(['IQC 检查颜色等来料质量并记录正式结论。', '质量关口通过后，仓库确认材料入库，库存正式增加。']),
+    handoffs: Object.freeze(['IQC 检查颜色等来料质量并记录正式结论。', '仓库确认可办行入库后，按行核对库存流水。']),
     label: '来料检验与材料入库',
-    result: 'IQC 核对颜色等来料质量；合格后确认材料入库。',
+    result: 'IQC 核对颜色等来料质量。仓库可确认合格或获准让步的收货行。',
     role: 'IQC / 仓库',
     role_keys: Object.freeze(['quality', 'warehouse', 'purchase']),
     stage: 'incoming_quality',
@@ -1000,11 +1000,11 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
     subflow: Object.freeze({
       edges: Object.freeze([Object.freeze({
         from: 'inspect',
-        label: '合格',
+        label: '合格或获准让步',
         to: 'inbound',
       }), Object.freeze({
         from: 'inspect',
-        label: '不合格',
+        label: '拒收未处置',
         to: 'exception',
       }), Object.freeze({
         from: 'exception',
@@ -1028,7 +1028,7 @@ export const WorkflowTaskDiscoveryCatalog = Object.freeze({
         label: '采购退厂或补换',
         role_keys: Object.freeze(['purchase', 'warehouse']),
       })]),
-      summary: '合格后由仓库确认入库；不合格进入采购退厂或补换，补换材料重新点数和检验。',
+      summary: '合格或获准让步的行交仓库确认入库。待检行继续检验，拒收未处置行交采购退厂或补换，补换材料重新点数和检验。',
     }),
   }), Object.freeze({
     business_chain: 'production_to_inventory',

@@ -8,6 +8,8 @@ export const PURCHASE_IQC_TASK_GROUP = 'purchase_iqc'
 
 export const WAREHOUSE_INBOUND_TASK_GROUP = 'warehouse_inbound'
 
+export const IQC_RESULT_LABEL = '来料检验（IQC）结果'
+
 export const IQC_PENDING_STATUS_KEY = WorkflowBusinessStatus.IQC_PENDING
 
 export const WAREHOUSE_INBOUND_PENDING_STATUS_KEY = WorkflowBusinessStatus.WAREHOUSE_INBOUND_PENDING

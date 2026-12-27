@@ -370,6 +370,7 @@ function validateBatch(batch, productionOrderID) {
     (batch.flow_type === PRODUCTION_WIP_FLOW_TYPE.REMAKE &&
       !positiveSafeInteger(batch.origin_exception_decision_id)) ||
     !optionalPositiveInteger(batch.finished_goods_receipt_id) ||
+    (batch.receipt_scope_limited !== undefined && typeof batch.receipt_scope_limited !== 'boolean') ||
     !requiredText(batch.batch_no) ||
     !Object.hasOwn(PRODUCTION_WIP_FLOW_TYPE, batch.flow_type) ||
     (batch.execution_mode != null &&
@@ -380,6 +381,11 @@ function validateBatch(batch, productionOrderID) {
     !Object.hasOwn(PRODUCTION_WIP_STATUS_META, batch.status) ||
     !positiveSafeInteger(batch.version) ||
     !canonicalQuantity(batch.quantity) ||
+    (batch.receipt_remaining_quantity != null && (
+      !batch.receipt_scope_limited ||
+      !canonicalNonNegativeQuantity(batch.receipt_remaining_quantity) ||
+      compareProductionWipQuantity(batch.receipt_remaining_quantity, batch.quantity) > 0
+    )) ||
     !optionalText(batch.rework_reason) ||
     (batch.flow_type === PRODUCTION_WIP_FLOW_TYPE.REWORK &&
       (!(
@@ -872,6 +878,8 @@ export function productionWipTransferRemainingQuantity(
     const available = productionWipPackagingReceiptChoices(aggregate, batch).reduce(
       (sum, row) => sum + quantityInteger(row.remaining_quantity), 0n
     )
+    // 隐藏其他仓的收仓单后，不能用整批数量减去可见部分推算待收仓量。
+    if (batch.receipt_scope_limited) return quantityTextFromInteger(available)
     return quantityTextFromInteger(available + (pending > 0n ? pending : 0n))
   }
   const remaining =
@@ -1537,6 +1545,10 @@ export function productionWipActionAllowedForOrder(
   action = ''
 ) {
   if (!Object.values(PRODUCTION_WIP_ACTION).includes(action)) return false
+  if (batch?.receipt_scope_limited && ![
+    PRODUCTION_WIP_ACTION.TRANSFER_TO_NEXT_OPERATION,
+    PRODUCTION_WIP_ACTION.CONFIRM_PACKAGING_MATERIAL,
+  ].includes(action)) return false
   const orderStatus = String(order?.status || '')
     .trim()
     .toUpperCase()
@@ -1687,9 +1699,16 @@ export function productionWipCompletionEligibility(
       receivableBatches: Object.freeze(receivableBatches),
     })
   }
+  if (selectedBatch?.receipt_scope_limited && !canonicalQuantity(selectedBatch.receipt_remaining_quantity)) {
+    return Object.freeze({
+      eligible: false,
+      reason: '该手工批暂无可收仓数量，请核对收仓记录和仓库范围',
+      receivableBatches: Object.freeze(receivableBatches),
+    })
+  }
   const receivableQuantity = quantityTextFromInteger(
     (selectedBatch ? [selectedBatch] : receivableBatches).reduce(
-      (total, batch) => total + quantityInteger(batch.quantity),
+      (total, batch) => total + quantityInteger(batch.receipt_scope_limited ? batch.receipt_remaining_quantity : batch.quantity),
       BigInt(0)
     )
   )

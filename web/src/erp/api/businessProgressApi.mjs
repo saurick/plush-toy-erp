@@ -16,7 +16,7 @@ const rpc = new JsonRpc({
 
 export async function listBusinessProgress(params = {}, options = {}) {
   const result = await rpc.call(RpcMethod.business.LIST_PROGRESS, params, options)
-  return requireProgressBoard(result?.data, params.display)
+  return requireProgressBoard(result?.data, params)
 }
 
 export async function listBusinessProgressOwners(view, options = {}) {

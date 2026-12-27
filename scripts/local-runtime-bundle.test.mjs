@@ -10,6 +10,7 @@ import {
   readRuntimeBundle,
   readRuntimeSource,
   readLocalRuntimeEnvironment,
+  readLocalAccountEnvironment,
   runtimeBundleDirectory,
 } from "./local-runtime-bundle.mjs";
 
@@ -64,7 +65,17 @@ test("business code, seed, pages and private configuration invalidate evidence; 
   fs.mkdirSync(path.join(root, "server"), { recursive: true });
   fs.mkdirSync(path.join(root, "web/src"), { recursive: true });
   fs.writeFileSync(path.join(root, "server/main.go"), "original");
+  fs.mkdirSync(path.join(root, "config"));
+  fs.writeFileSync(
+    path.join(root, "config/dev-ports.env"),
+    "DEV_PROJECT_ID=runtime-test\nDEV_HTTP_PORT=8300\nDEV_STYLE_PORT=6175\nDEV_AUX_PORT_START=15200\n",
+  );
+  fs.writeFileSync(
+    path.join(root, "config/dev-ports.local.env"),
+    "DEV_HTTP_PORT=8356\nDEV_STYLE_PORT=6175\nDEV_AUX_PORT_START=15200\n",
+  );
   const initial = await readRuntimeSource(root);
+  assert.equal(initial.environment.DEV_HTTP_PORT, process.env.DEV_HTTP_PORT || "8356");
   fs.writeFileSync(
     path.join(root, "server/README.md"),
     "unrelated documentation",
@@ -121,7 +132,7 @@ test("private runtime configuration is data, never an executable shell file", (t
   assert.throws(() => readLocalRuntimeEnvironment(root, {}), /仅当前用户/u);
 });
 
-test("the implicit customer matches the make dev restart default", (t) => {
+test("implicit and explicit project defaults identify the same customer", (t) => {
   const root = fixture(t);
   fs.mkdirSync(path.join(root, "server"), { recursive: true });
   assert.deepEqual(
@@ -165,4 +176,35 @@ test("healthy responses alone cannot prove the expected runtime and database ide
     fetchProof,
   );
   assert.notEqual(digest, first);
+});
+
+test("local runtime and account commands select credentials without importing control variables", (t) => {
+  const root = fixture(t);
+  const dir = path.join(root, "server");
+  fs.mkdirSync(dir);
+  const file = path.join(dir, ".env");
+  fs.writeFileSync(file, [
+    "ERP_CUSTOMER_KEY=demo", 'APP_ADMIN_PASSWORD="quoted#value$1"',
+    "APP_ADMIN_USERNAME=sample", "ERP_ROLE_DEMO_PASSWORD=demo-only",
+    "MIGRATE_CONFIRM=ignored", "POSTGRES_DSN=ignored", "DB_URL=ignored",
+    "USE_ENV_DB_URL=1", "DEV_HTTP_PORT=1000", "PATH=/ignored",
+  ].join("\n"), { mode: 0o600 });
+  const runtime = readLocalRuntimeEnvironment(root, {});
+  assert.deepEqual(runtime, {
+    ERP_CUSTOMER_KEY: "demo", APP_ADMIN_USERNAME: "sample",
+    APP_ADMIN_PASSWORD: "quoted#value$1",
+  });
+  assert.equal(readLocalRuntimeEnvironment(root, { ERP_CUSTOMER_KEY: "reference-customer" }).ERP_CUSTOMER_KEY,
+    "reference-customer");
+  assert.deepEqual(readLocalAccountEnvironment(root, "seed-role-demo-admins", {}), {
+    ERP_ROLE_DEMO_PASSWORD: "demo-only",
+  });
+  assert.deepEqual(readLocalAccountEnvironment(root, "reset-local-admin-password",
+    { APP_ADMIN_USERNAME: "operator" }), {
+    APP_ADMIN_USERNAME: "operator", APP_ADMIN_PASSWORD: "quoted#value$1",
+  });
+  assert.throws(() => readLocalAccountEnvironment(root, "migrate", {}), /不支持/u);
+  fs.renameSync(file, file + ".private");
+  fs.symlinkSync(file + ".private", file);
+  assert.throws(() => readLocalRuntimeEnvironment(root, {}), /仅当前用户/u);
 });

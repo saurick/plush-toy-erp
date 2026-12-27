@@ -141,13 +141,30 @@ type BusinessProgressRecord struct {
 	ParentID  int    `json:"parent_id"`
 }
 
+// 领料按需求行核对。Quantity 是生效计划，原始快照和已过账数量各自保留。
+type BusinessProgressMaterial struct {
+	BusinessProgressRecord
+	OriginalQuantity string `json:"original_quantity"`
+	IssuedQuantity   string `json:"issued_quantity"`
+	MaterialReplaced bool   `json:"material_replaced"`
+}
+
+// 仅无权读取的分类为 nil。有权但没有明细时仍返回空数组。
+type BusinessProgressSections struct {
+	Lines      []BusinessProgressRecord   `json:"lines"`
+	Production []BusinessProgressRecord   `json:"production,omitzero"`
+	Batches    []BusinessProgressRecord   `json:"batches,omitzero"`
+	Materials  []BusinessProgressMaterial `json:"materials,omitzero"`
+	Tasks      []BusinessProgressRecord   `json:"tasks,omitzero"`
+}
+
 type BusinessProgressDetail struct {
-	TaskTotal  int                                 `json:"task_total"`
-	Row        *BusinessProgressRow                `json:"row"`
-	Sections   map[string][]BusinessProgressRecord `json:"sections"`
-	HasMore    map[string]bool                     `json:"has_more"`
-	SnapshotAt time.Time                           `json:"snapshot_at"`
-	Access     BusinessProgressAccess              `json:"access"`
+	TaskTotal  int                      `json:"task_total"`
+	Row        *BusinessProgressRow     `json:"row"`
+	Sections   BusinessProgressSections `json:"sections"`
+	HasMore    map[string]bool          `json:"has_more"`
+	SnapshotAt time.Time                `json:"snapshot_at"`
+	Access     BusinessProgressAccess   `json:"access"`
 }
 
 type BusinessProgressTaskPage struct {

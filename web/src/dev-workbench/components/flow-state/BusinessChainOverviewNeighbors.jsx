@@ -4,7 +4,7 @@ import BusinessChainHandoffMap from './BusinessChainHandoffMap.jsx'
 import { businessChainHandoffPeer } from '../../config/devBusinessChainReading.mjs'
 
 export default function BusinessChainOverviewNeighbors({
-  id, panelRef, style, chainKey, chainDefinitions, relations, relationKey, branchKeys, onRelation, onChain, onClose, onFocus,
+  id, panelRef, style, chainKey, chainDefinitions, relations, relationKey, branchKeys, onRelation, onClose, onFocus,
 }) {
   const label = (key) => chainDefinitions.get(key).label
   const picked = relations.find((relation) => relation.key === relationKey)
@@ -41,9 +41,7 @@ export default function BusinessChainOverviewNeighbors({
             <strong>{directionText(picked)}</strong>
             <p>{picked.label}</p>
           </div>
-          <Button type="primary" size="small" data-neighbor-steps onClick={() => onChain(businessChainHandoffPeer(picked, chainKey))}>
-            查看对方步骤
-          </Button>
+          <p>{chainDefinitions.get(businessChainHandoffPeer(picked, chainKey)).summary}</p>
         </footer>
       )}
     </section>

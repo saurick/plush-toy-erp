@@ -9,6 +9,7 @@ import {
   DEV_PRODUCT_CORE_ROUTE,
   DEV_INTEGRATION_ROUTE,
   DEV_BUSINESS_RULES_ROUTE,
+  DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
   DEV_UI_DESIGN_ROUTE,
   DEV_TESTING_ROUTE,
   DEV_DRILL_RECOVERY_ROUTE,
@@ -183,6 +184,21 @@ const entries = [
       ['前端、原型与错误', '禁止折叠正文或整表', '禁止折叠正文或整表'],
     ],
     links: [['设计与组件', DEV_UI_DESIGN_ROUTE]],
+  },
+  {
+    id: 'workbench-reading',
+    group: 'implementation',
+    label: '全项目可读性',
+    aliases: '控制台可读性 人类友好 人类可读 AI 可读 机器可读',
+    skill: 'plush-workbench-visualization',
+    topic: 'visual-review',
+    node: 'verify',
+    cells: [
+      ['前端、原型与错误', '凡是给人看的信息都要便于理解和查证', '人看结论与风险，需要时查明细，AI 按同一来源核验'],
+      null,
+      ['前端、原型与错误', '禁止让人解读机器输出才能判断', '不靠原始数据堆砌说明，不从界面文案推断事实'],
+    ],
+    links: [['链路实测', DEV_BUSINESS_CHAIN_AUDIT_ROUTE]],
   },
 ]
 

@@ -1,3 +1,4 @@
+import { BOM_VERSION_LABEL } from '../config/businessModules.mjs'
 import { productionExceptionExecutionLabel, PRODUCTION_EXCEPTION_APPROVAL_LABELS } from './productionRecordViews.mjs'
 import { formatUnixDateTime } from './masterDataOrderView.mjs'
 import { QUALITY_RESULT_LABELS, QUALITY_STATUS_LABELS } from './qualityInspectionLabels.mjs'
@@ -63,7 +64,7 @@ export function workflowTaskBusinessSummary(record = {}, metadata = {}) {
   } else {
     add('业务状态', record.disposition_no && statusValue === 'POSTED' ? '已确认' : statusLabel)
   }
-  add('BOM 版本', bomVersion)
+  add(BOM_VERSION_LABEL, bomVersion)
   add('包装版本', text(record.packaging_version_snapshot || record.packaging_version))
   add('检验结论', QUALITY_RESULT_LABELS[text(record.result).toUpperCase()])
   if (record.inspection_no) add('判定意见', text(record.decision_note))

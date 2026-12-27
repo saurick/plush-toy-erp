@@ -4,7 +4,7 @@
 
 <!-- dev-docs:overview -->
 
-| 适配职责 | 从哪里核对 |
+| 适配职责 | 依据来源 |
 | --- | --- |
 | 数据结构和连接 | Ent schema、Atlas 和[数据库字典](../../docs/database/README.md) |
 | 持久化与外部依赖 | repo 实现事务和读写，业务用例通过它保存结果 |

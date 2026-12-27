@@ -96,6 +96,7 @@ import { createDevWorkbenchDesktopScenarios } from './devWorkbenchDesktopScenari
 import { createBusinessNavigationAcceptance } from './devBusinessNavigationAcceptance.mjs'
 import { createDevWorkbenchDensityScenarios } from './devWorkbenchDensityScenarios.mjs'
 import { createDevProjectSkillsScenarios } from './devProjectSkillsScenarios.mjs'
+import { createModelReviewScenarios } from './devModelReviewScenarios.mjs'
 import { createDevVisualizationScenarios } from './devVisualizationScenarios.mjs'
 import { createDevPressureScenarios } from './devPressureScenarios.mjs'
 import { createDevVersionCenterScenarios } from './devVersionCenterScenarios.mjs'
@@ -526,6 +527,7 @@ export function createStyleL1Scenarios(deps) {
     createBusinessNavigationAcceptance({ assert, assertNoHorizontalOverflow, outputDir }),
     ...createDevWorkbenchDensityScenarios({ assert, assertNoHorizontalOverflow, outputDir, path }),
     ...createDevProjectSkillsScenarios({ assert, assertNoHorizontalOverflow, expectHeading }),
+    ...createModelReviewScenarios({ assert, assertNoHorizontalOverflow, outputDir }),
     ...createDevVisualizationScenarios({ assert, assertNoHorizontalOverflow, outputDir }),
     ...createDevPressureScenarios({ assert, assertNoHorizontalOverflow }),
     ...createDevERPDesignPreviewScenarios(deps),
@@ -729,7 +731,7 @@ export function createStyleL1Scenarios(deps) {
     ...createTaskEditorCompletenessScenarios({ ...deps, customerRuntimeEffectiveSession }, taskHandlingScenarios),
     ...createEngineeringWorkspaceChainScenarios({ ...deps, customerRuntimeEffectiveSession }, taskHandlingScenarios),
     ...createTaskSourceEditorSaveScenarios({ ...deps, customerRuntimeEffectiveSession }, taskHandlingScenarios),
-    ...createMobileTaskConsistencyScenarios({ ...deps, customerRuntimeEffectiveSession }),
+    ...createMobileTaskConsistencyScenarios({ ...deps, customerRuntimeEffectiveSession }, taskHandlingScenarios),
     ...createMobileScrollScenarios({ ...deps, customerRuntimeEffectiveSession }),
     ...createMobileWorkflowTrackingScenarios({ ...deps, customerRuntimeEffectiveSession }),
     ...createMaterialReviewTrackingScenarios({ ...deps, customerRuntimeEffectiveSession }),

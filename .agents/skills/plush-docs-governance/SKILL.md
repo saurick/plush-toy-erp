@@ -13,15 +13,16 @@ description: 项目文档治理（plush-toy-erp）。维护或评审 Markdown、
 
 <!-- dev-docs:cards -->
 
-- [选什么形式](#docs-writing) 按读者问题选图、表或短答。
-- [改动要同步哪里](#docs-sync) 找到受影响的目录和消费者。
-- [如何确认能用](#docs-validation) 从真实问题走到原文再返回。
+- [内容形式](#docs-writing) 按读者问题选图、表或短答。
+- [同步范围](#docs-sync) 找到受影响的目录和消费者。
+- [验证要求](#docs-validation) 从真实问题走到原文再返回。
 
 <a id="docs-scope"></a>
+<a id="事实写在哪里--scope-and-truth"></a>
 
-## 事实写在哪里 / Scope and Truth
+## 文档职责与正式依据 / Scope and Truth
 
-| 要查什么 | 正式位置 |
+| 查阅事项 | 正式位置 |
 | --- | --- |
 | 入口、长期规则、具体做法 | README 导航，AGENTS 管项目特例，Skill 管操作，QA 管机械检查 |
 | 业务合同与实现 | 专题写规则，代码、Ent、Atlas 和测试查实现 |
@@ -35,7 +36,7 @@ description: 项目文档治理（plush-toy-erp）。维护或评审 Markdown、
 
 ## 把长段改成判断 / Writing and Organization
 
-| 任务 | 形式 | 保留什么 |
+| 任务 | 形式 | 保留内容 |
 | --- | --- | --- |
 | 选路径 | 条件分支图 | 正常、拒绝、失败和恢复去向 |
 | 核对差异 | 同一基准的对照表 | 单位、原值、变化与未知 |
@@ -43,7 +44,7 @@ description: 项目文档治理（plush-toy-erp）。维护或评审 Markdown、
 | 完成操作 | 有序步骤或标注图 | 动作、成功信号和异常出口 |
 | 查一件事实 | 一句话或一个链接 | 适用范围与出处 |
 
-按[写作规范](../../../docs/engineering/文档阅读与维护规范.md)和[选图规则](../../../docs/design/可视化表达规范.md#visualization-choices)删掉图旁复述。并列入口、条件和自查复用[控制台阅读组件](../../../docs/engineering/文档可视化渲染设计.md#reading-guides)。命令给工作目录，风险和权限紧跟动作。
+正式文档用陈述式标题、图名和条件，规则独立成立，必要实例须有实现依据。手册、问答和演练保留各自用途。按[写作规范](../../../docs/engineering/文档阅读与维护规范.md)和[选图规则](../../../docs/design/可视化表达规范.md#visualization-choices)删掉图旁复述。并列入口、条件和自查复用[控制台阅读组件](../../../docs/engineering/文档可视化渲染设计.md#reading-guides)。命令给工作目录，风险和权限紧跟动作。
 
 长期文档用中文名、岗位用语及英文锚点，保留固定名和生成路径。机器键留给验证。只有真实消费者需要时才加元数据。
 
@@ -73,14 +74,14 @@ description: 项目文档治理（plush-toy-erp）。维护或评审 Markdown、
 
 ### 真源与同步 / maintain
 
-先按读者问题选图、表或短答。核对同步范围后，进入「消费者与验证」。
+按文档职责和核验目标选择图、表或短答。核对同步范围后，进入「消费者与验证」。
 
 ```mermaid
 flowchart LR
   %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
   scope["核对<br/>职责"]
   edit["修订<br/>正文"]
-  sync{"同步<br/>入口？"}
+  sync{"入口同步条件"}
   progress["记录<br/>进展"]
   validation["进入<br/>验证"]
 

@@ -4,6 +4,7 @@ import { Button, Tag } from 'antd'
 import { ArrowRightOutlined } from '@ant-design/icons'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { DevReferenceLink } from './DevReadingNavigation.jsx'
+import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE } from '@/common/utils/pagination.mjs'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagramCanvas.js'
@@ -402,7 +403,7 @@ export default function DevTestingProcessMap({ navigation: pageTabs, guide, onRe
   const selectedContent = (
     <>
       {groupResult.loading ? <WorkbenchNotice tone="loading" title="正在读取选中流程" /> : null}
-      {groupResult.error ? <WorkbenchNotice tone="error" title={groupResult.error.message} action={<Button onClick={groupResult.reload}>重新读取</Button>} /> : null}
+      {groupResult.error ? <WorkbenchNotice tone="error" title={getActionErrorMessage(groupResult.error, '读取所选流程')} action={<Button onClick={groupResult.reload}>重新读取</Button>} /> : null}
       {detail?.id === 'rules' && coverage.label ? (
         <div className="erp-dev-testing-process-map__context" aria-live="polite">
           <Tag color={coverage.color}>{coverage.label}</Tag>
@@ -484,13 +485,13 @@ export default function DevTestingProcessMap({ navigation: pageTabs, guide, onRe
       }}
     >
       {overview.loading ? <WorkbenchNotice tone="loading" title="正在读取测试流程登记" /> : null}
-      {overview.error ? <WorkbenchNotice tone="error" title={overview.error.message} action={<Button onClick={overview.reload}>重新读取</Button>} /> : null}
+      {overview.error ? <WorkbenchNotice tone="error" title={getActionErrorMessage(overview.error, '读取测试流程')} action={<Button onClick={overview.reload}>重新读取</Button>} /> : null}
       {!pageTabs && controls}
       {choice.mode === 'change' && !directory ? <ChangePicker guide={guide} /> : null}
       {query ? (
         <section aria-label="测试流程搜索结果" className="erp-dev-testing-process-map__matches" aria-busy={results.loading}>
           {results.loading ? <WorkbenchNotice tone="loading" title="正在匹配测试流程" /> : null}
-          {results.error ? <WorkbenchNotice tone="error" title={results.error.message} action={<Button onClick={results.reload}>重新读取</Button>} /> : null}
+          {results.error ? <WorkbenchNotice tone="error" title={getActionErrorMessage(results.error, '查询测试用例')} action={<Button onClick={results.reload}>重新读取</Button>} /> : null}
           {results.data && !matches.length ? <Empty description="没有匹配的测试步骤" /> : null}
           {matches.length ? (
             <>

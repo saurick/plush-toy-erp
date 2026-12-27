@@ -1,6 +1,8 @@
 import { Remarkable } from 'remarkable'
+import { RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
 import { extractMarkdownHeadings } from '../../common/components/markdown/anchors.mjs'
-import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
+import { buildDevDocsLocation, resolveDevDocsMarkdownHref } from '../pages/devDocsNavigation.mjs'
+import { readVisualizationRows } from './devVisualization.mjs'
 
 export const INTEGRATION_API_DOCUMENT = 'server/docs/api.md'
 export const INTEGRATION_GUIDE_DOCUMENT =
@@ -236,44 +238,17 @@ export function buildIntegrationCurl(entry, transport) {
 }
 
 export function readIntegrationGuide(source) {
-  const title = '接入方式选择 / Integration Selection'
-  const tokens = new Remarkable().parse(source, {})
-  const index = tokens.findIndex(
-    (token, position) =>
-      token.type === 'heading_open' &&
-      token.hLevel === 3 &&
-      tokens[position + 1]?.content === title
-  )
-  if (index < 0) return null
-  const start = tokens[index]
-  const end = tokens
-    .slice(index + 1)
-    .find((token) => token.type === 'heading_open' && token.hLevel <= start.hLevel)
-  const markdown = source
-    .split(/\r?\n/u)
-    .slice(start.lines[1], end?.lines[0])
-    .join('\n')
-    .trim()
-  if (!markdown) return null
-  const contentTokens = new Remarkable().parse(markdown, {})
-  // Keep current-state and approach comparisons visible together.
-  const table = contentTokens.findLast((token) => token.type === 'table_open')
-  const note = table && contentTokens.find((token) =>
-    token.type === 'paragraph_open' && token.lines[0] >= table.lines[1]
-  )
-  const lines = markdown.split(/\r?\n/u)
-  const heading = extractMarkdownHeadings(source, [3]).find(
-    (item) => item.title === title
-  )
-  return {
-    source: markdown,
-    selectionSource: table ? lines.slice(0, table.lines[1]).join('\n') : markdown,
-    boundarySource: note ? lines.slice(...note.lines).join('\n') : '',
-    location: buildDevDocsLocation({
-      path: INTEGRATION_GUIDE_DOCUMENT,
-      headingId: heading.id,
-    }),
+  const steps = []
+  const remaining = new Set(['contract', 'input', 'submit', 'readback', 'evidence', 'docs'])
+  for (const row of readVisualizationRows(source, '接入核对步骤 / Integration Checklist')) {
+    const [link, scope, materials, done] = row
+    const match = /^<a id="check-([a-z]+)"><\/a>\[([^\]]+)\]\(([^)]+)\)$/u.exec(link)
+    if (!match || row.length !== 4 || !scope || !materials || !done || !remaining.delete(match[1])) return null
+    const target = resolveDevDocsMarkdownHref(match[3], INTEGRATION_GUIDE_DOCUMENT)
+    if (!target?.headingId) return null
+    steps.push({ key: match[1], title: match[2], scope, materials, done, target })
   }
+  return remaining.size ? null : steps
 }
 
 // Scenario identities and method associations are read from the formal API
@@ -468,6 +443,49 @@ export function readIntegrationContracts(source, rpcMethods) {
   return result
 }
 
+// 目录描述入口条件，不代替服务端授权。公开集合与分发器 isPublic 做逐项对照。
+const publicAuth = new Set([
+  RpcMethod.auth.CAPABILITIES, RpcMethod.auth.ADMIN_LOGIN, RpcMethod.auth.PARTNER_LOGIN,
+  RpcMethod.auth.SEND_SMS_CODE, RpcMethod.auth.SMS_LOGIN, RpcMethod.auth.LOGOUT,
+])
+const personalAdmin = new Set([
+  RpcMethod.admin.ME, RpcMethod.admin.LIST_MY_SESSIONS, RpcMethod.admin.REVOKE_OTHER_SESSIONS,
+  RpcMethod.admin.CHANGE_PASSWORD, RpcMethod.admin.LEGAL_NOTICE_STATUS,
+  RpcMethod.admin.ACKNOWLEDGE_LEGAL_NOTICE, RpcMethod.admin.SET_ERP_APPEARANCE,
+  RpcMethod.admin.SET_ERP_COLUMN_ORDER,
+])
+
+export function integrationAccessLabel({ domain, method, inspection }) {
+  if (!inspection?.entry) return '未登记'
+  const checks = inspection.sequence?.checks || []
+  if (domain === 'system' && [RpcMethod.system.PING, RpcMethod.system.VERSION].includes(method)) return '公开系统入口'
+  if (domain === 'auth' && publicAuth.has(method)) return '公开认证入口'
+  if (domain === 'partner') {
+    if (method === RpcMethod.partner.ME) return '合作方登录会话'
+    return checks.includes('requirePartnerOrderModule') ? '合作方订单权限' : '未登记'
+  }
+  if (checks.some((check) => check.includes('Permission') ||
+      check === 'requireEffectiveWorkflowWorkbenchRead' || check === 'requireEffectiveWorkflowWorkbenchRole')) return '需岗位授权'
+  if (domain === 'auth' && method === RpcMethod.auth.ME) return '员工登录会话'
+  if (domain === 'auth' && checks.includes('requireLogin')) return '登录会话可用'
+  if (!checks.includes('requireAdmin')) return '未登记'
+  if ((domain === 'admin' && personalAdmin.has(method)) ||
+      (domain === 'customer_config' && method === RpcMethod.customer_config.GET_EFFECTIVE_SESSION)) {
+    return '登录会话可用'
+  }
+  return '按业务对象核权'
+}
+
+// 区分业务查询与变更。导出、校验和试算只读，生成草稿、会话或验证码属于写入。
+function integrationOperation(method) {
+  if (/^(?:get|list|export|download|check|preview|validate|explain)(?:_|$)/u.test(method) ||
+      ['audit_logs', 'me', 'effective_role_access', 'legal_notice_status', 'rbac_options',
+        'ping', 'version', 'capabilities', 'metadata'].includes(method)) return '查询'
+  if (/^(?:acknowledge|change|create|reset|revoke|set|clear|upload|withdraw|report|send|activate|archive|copy|save|apply|execute|publish|recover|resume|rollback|start|rebuild|cancel|post|delete|disable|update|allocate|confirm|release|reverse|settle|ship|submit|close|adjust|prepare|add|complete|correct|pass|reject|boss|finance|request|block|reassign|urge)(?:_|$)/u.test(method) ||
+      ['admin_login', 'partner_login', 'sms_login', 'logout'].includes(method)) return '写入'
+  return '读写待核对'
+}
+
 export function buildIntegrationEntries(rpcMethods, source, inspections = {}) {
   const contracts = readIntegrationContracts(source, rpcMethods)
   const names = readIntegrationNames(source, rpcMethods)
@@ -486,6 +504,7 @@ export function buildIntegrationEntries(rpcMethods, source, inspections = {}) {
           path: INTEGRATION_API_DOCUMENT, headingId: domainLabels.get(domain).heading.id,
         }) : null,
         method,
+        operationLabel: integrationOperation(method),
         ...names.get(`${domain}.${method}`),
         inspection: inspections[domain]?.[method] || null,
         contract: contracts.get(`${domain}.${method}`) || null,

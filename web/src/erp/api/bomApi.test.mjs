@@ -1,64 +1,67 @@
 import assert from 'node:assert/strict'
-
-import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { readContractSource as readFileSync } from '../../../scripts/test/publicContractSource.mjs'
+import { registerJSXTestLoader } from '../../../scripts/test/reactRuntime.mjs'
+import { mockRpc } from '../../../scripts/test/rpcApiTestHarness.mjs'
+import { checkAdminPages } from '../../../scripts/test/rpcPageContract.mjs'
 
-const source = readFileSync(
-  fileURLToPath(new URL('./bomApi.mjs', import.meta.url)),
-  'utf8'
-)
+registerJSXTestLoader()
+const api = await import('./bomApi.mjs')
+const url = '/rpc/bom'
+const methods = [
+  ['listBOMVersions', 'list_bom_versions'],
+  ['exportBOMUsage', 'export_bom_usage'],
+  ['getBOMVersion', 'get_bom_version'],
+  ['saveBOMWithItems', 'save_bom_with_items'],
+  ['copyBOMVersion', 'copy_bom_version'],
+  ['activateBOMVersion', 'activate_bom_version'],
+  ['archiveBOMVersion', 'archive_bom_version'],
+]
 
-test('bomApi: uses dedicated BOM JSON-RPC domain and admin auth', () => {
-  assert.match(source, /url:\s*'bom'/)
-  assert.match(source, /authScope:\s*AUTH_SCOPE\.ADMIN/)
-})
-
-test('bomApi: exposes BOM version lifecycle methods only', () => {
-  for (const methodName of [
-    'list_bom_versions',
-    'export_bom_usage',
-    'get_bom_version',
-    'save_bom_with_items',
-    'copy_bom_version',
-    'activate_bom_version',
-    'archive_bom_version',
-  ]) {
-    assert.match(source, new RegExp(`call\\(\\s*'${methodName}'`))
-  }
-
-  for (const retiredMethodName of [
-    'create_bom_draft',
-    'update_bom_draft',
-    'add_bom_item',
-    'update_bom_item',
-    'delete_bom_item',
-  ]) {
-    assert.doesNotMatch(source, new RegExp(`call\\(\\s*'${retiredMethodName}'`))
-  }
-
-  for (const forbiddenActionName of [
-    'generatePurchaseDemand',
-    'postInventory',
-    'calculateCost',
-    'createProductionOrder',
-  ]) {
-    assert.doesNotMatch(source, new RegExp(forbiddenActionName))
-  }
-})
-
-test('bomApi: copy-source suggestions can read every BOM version page', () => {
-  assert.match(source, /export async function listAllBOMVersions/u)
-  assert.match(
-    source,
-    /listAllPaginatedRecords\(\s*listBOMVersions,\s*params,\s*'bom_versions'/u
+test('BOM 只公开版本管理与用量查询，不提供单行写入或跨领域动作', () => {
+  assert.deepEqual(
+    Object.keys(api).sort(),
+    [...methods.map(([name]) => name), 'listAllBOMVersions'].sort()
   )
 })
 
-test('bomApi: detail reads forward request cancellation options', () => {
-  assert.match(
-    source,
-    /export async function getBOMVersion\(params = \{\}, options = \{\}\)/u
-  )
-  assert.match(source, /call\(\s*'get_bom_version',\s*params,\s*options\s*\)/u)
-})
+for (const [name, method] of methods) {
+  test(`BOM ${name} 只发送 ${method} 并读取对应结果`, async (t) => {
+    const setResponse = mockRpc(t)
+    const calls = []
+    const data = { bom_version: { id: 12, version: 4 } }
+    const { signal } = new AbortController()
+    setResponse((name, params, request) => {
+      calls.push({
+        method: name,
+        params,
+        url: request.url,
+        cancellable: request.init.signal === signal,
+      })
+      return { data }
+    })
+    const listOrExport = ['listBOMVersions', 'exportBOMUsage'].includes(name)
+    const result =
+      listOrExport || name === 'getBOMVersion'
+        ? await api[name]({ id: 12 }, { signal })
+        : await api[name]({ id: 12 })
+    assert.deepEqual(result, listOrExport ? data : data.bom_version)
+    assert.deepEqual(calls, [
+      {
+        method,
+        params: { id: 12 },
+        url,
+        cancellable: listOrExport || name === 'getBOMVersion',
+      },
+    ])
+  })
+}
+
+test('BOM 复制来源保留产品筛选和后台授权，跨页读全且拒绝重复页', (t) =>
+  checkAdminPages({
+    setResponse: mockRpc(t),
+    load: api.listAllBOMVersions,
+    url,
+    method: 'list_bom_versions',
+    key: 'bom_versions',
+    filters: { product_id: 12 },
+  }))

@@ -123,7 +123,9 @@ export function workflowTaskActionInput(task, action) {
     help = '选择受阻原因，补充说明选填'
   } else if (mode === 'reject') {
     label = '退回原因'
-    help = '填写退回依据和需要补充的内容'
+    help = task?.task_group === 'production_scheduling' && task.source_type === 'production-orders'
+      ? '仅未投入的生产单可退回排产，批次生成且尚未分配的委外合同须先取消。已分配或已投入时请标记受阻，处理后恢复并确认。'
+      : '填写退回依据和需要补充的内容'
   } else if (mode === 'assign') {
     label = '转交原因'
     help = '填写请假、人员调整等转交原因'

@@ -109,7 +109,7 @@
 
 ### 数据准备和模拟场景
 
-控制台通过 `GET /__dev/api/data-preparation/summary` 查[样本覆盖](/__dev/testing?view=data-coverage)。[数据准备记录](/__dev/testing?view=data-records)、完整回归和查记录使用 `GET /__dev/api/data-preparation/summary?scope=records`。此查询返回 `plush.dev-data-preparation-records`，保留回执、执行范围和仓库身份校验，`target` 固定为空，不检查目标或启动数据准备。该结果不能用于准备计划。待确认计划不计入已执行记录。
+控制台通过 `GET /__dev/api/data-preparation/summary` 查[样本覆盖](/__dev/testing?view=data-coverage)。[数据准备记录](/__dev/testing?view=data-records)、完整回归和执行记录使用 `GET /__dev/api/data-preparation/summary?scope=records`。此查询返回 `plush.dev-data-preparation-records`，保留回执、执行范围和仓库身份校验，`target` 固定为空，不检查目标或启动数据准备。该结果不能用于准备计划。待确认计划不计入已执行记录。
 
 Codex 在仓库根复用 [createDevDataPreparationService](devDataPreparationPlugin.mjs) 的 `act` 和 `readOperation`。使用登记的场景和目标，通过 `prepare` 生成计划，核对操作编号、目标、影响与确认内容，取得授权后以同一计划 `execute`。执行受理后按原编号读到终态，未证明时先查原回执。服务复用 [scenario-demo-data.mjs](../../scripts/qa/scenario-demo-data.mjs)，负责执行互斥、幂等和操作记录。单独运行底层脚本的快照不等于控制台操作回执。
 
@@ -123,9 +123,9 @@ Codex 在仓库根复用 [createDevDataPreparationService](devDataPreparationPlu
 
 - [质量门禁](/__dev/quality-gates?view=governance)只读随前端加载的项目定义。[改动核对](/__dev/quality)展示选测，[诊断记录](/__dev/quality-gates?view=run)读取诊断摘要和回执。摘要不调用 GitLab，不能授予发布资格。交付摘要保留部署所需的固定版本和目标检查，不拉取流水线耗时。查 CI 统一从控制台顶栏 GitLab 按钮进入。
 
-- `GET /__dev/api/qa/quality-gates` 的 `browserEnvironment` 从 [CI 运行包](../../scripts/qa/ci-playwright-runtime.mjs)读取锁定版本，从服务进程所在工作区的依赖和 macOS 标准安装位置读取 Playwright 与 Chrome 版本。仅读取[默认目录](../scripts/README.md#浏览器版本与交付复验)中每份不超过 4 MiB 的常规报告，返回版本、最近记录时间及场景计数。缺失为 `null`，内容不完整、损坏或链接越界为 `invalid`。不返回路径、场景原文或异常栈，不启动浏览器、不查询更新。
+- `GET /__dev/api/qa/quality-gates` 的 `browserEnvironment` 从 [CI 运行包](../../scripts/qa/ci-playwright-runtime.mjs)读取锁定版本，从服务进程所在工作区的依赖和 macOS 标准安装位置读取 Playwright 与 Chrome 版本。仅读取[默认目录](../scripts/README.md#浏览器版本与交付复验)中每份不超过 4 MiB 的常规报告，返回版本、最近记录时间及场景计数。报告缺失为 `null`，必需字段缺失、格式损坏或链接越界为 `invalid`。部分执行的有效报告按计划场景数和已有的通过、失败记录统计，未执行部分单独计数。不返回路径、场景原文或异常栈，不启动浏览器、不查询更新。
 
-- [查记录](/__dev/testing?view=archive&section=batches)从现有只读目录汇总测试批次。链路目录 `GET /__dev/api/qa/business-chain-audit` 的 `status` 仅表示报告可读性，`stepStatus`、`stepCount`、`passedSteps` 来自核验过的环节记录。来料交接报告仅在原始回执、版本、摘要和生命周期一致并通过核验后返回 `execution.observations`。流水笔数取自对应收货行的流水集合，编号不能作为笔数。压力报告目录的 `commit` 取自该报告候选版本，供查记录按受测提交检索。
+- [执行记录](/__dev/testing?view=archive&section=batches)从现有只读目录汇总测试批次。链路目录 `GET /__dev/api/qa/business-chain-audit` 的 `status` 仅表示报告可读性，`stepStatus`、`stepCount`、`passedSteps` 来自核验过的环节记录。来料交接报告仅在原始回执、版本、摘要和生命周期一致并通过核验后返回 `execution.observations`。流水笔数取自对应收货行的流水集合，编号不能作为笔数。压力报告目录的 `commit` 取自该报告候选版本，供查记录按受测提交检索。
 - 历史验证记录只读打开 ignored `output/dev-workbench/verification-rounds.sqlite`。`GET /__dev/api/qa/testing/rounds` 列出旧轮次，`GET /rounds/<id>` 和 `GET /rounds/<id>/evidence` 读取原候选与相关回执。存储缺失返回空目录。
 - 接口与集成复用质量门禁的只读 `GET /__dev/api/qa/quality-gates/integration-evidence`；`devIntegrationEvidence.mjs` 只投影既有隔离数据库运行回执和 digest 绑定的 Go JSON。场景与方法关联读取正式 API 文档，源码身份不一致显示历史；缺失、失败、跳过、损坏报告分别保留边界，不接受浏览器传入路径、报告或执行参数。
 - 同一场景证据响应的 `ruleTests` 按关键规则目录投影具名 PostgreSQL 用例，供测试页关联规则、测试和门禁；不新增运行存储或执行入口。普通 Go 用例继续读取覆盖基线，数据库回执还须保留执行前后源码身份和清理读回。

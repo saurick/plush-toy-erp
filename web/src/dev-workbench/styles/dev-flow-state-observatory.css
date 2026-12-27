@@ -1185,10 +1185,6 @@
 }
 
 @media (max-width: 760px) {
-  .erp-dev-flow-header > .erp-dev-page-header__navigation:has(> .erp-dev-map-views) {
-    flex: 1 1 12rem;
-  }
-
   .erp-dev-flow-header__primary {
     display: grid;
     padding: 16px;

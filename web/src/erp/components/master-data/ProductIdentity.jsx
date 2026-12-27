@@ -157,7 +157,7 @@ export default function ProductIdentity({
         {showCode ? (
           <small>
             {copyCode ? (
-              <BusinessCopyField label={copyCode.label} value={code} revealOnHover={copyCode.revealOnHover}><SearchMatch>{code}</SearchMatch></BusinessCopyField>
+              <BusinessCopyField label={copyCode.label} value={code}><SearchMatch>{code}</SearchMatch></BusinessCopyField>
             ) : <SearchMatch>{code}</SearchMatch>}
           </small>
         ) : null}

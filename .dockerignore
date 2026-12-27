@@ -15,6 +15,10 @@ docs/customers/*/raw-source-files
 !web/.env.development
 !web/.env.production
 **/.npmrc.local
+**/.yarnrc.local.yml
+config/dev-ports.local.env
+server/configs/**/config.local.yaml
+server/configs/**/database-roles.local.json
 
 # 本地依赖、构建产物和 QA 输出不进入镜像构建上下文。
 **/node_modules

@@ -29,6 +29,7 @@ test('process initiation uses the recorded actor, role and process instance', ()
   })
   assert.equal(getProcessInitiationEvidence().actor, '未记录')
   assert.equal(getProcessInitiationEvidence({ actor: { role_key: 'admin' } }).role, '管理员')
+  assert.equal(getProcessInitiationEvidence({ actor: { role_key: 'former_role' } }).role, '已配置岗位')
 })
 
 test('approval settings audit uses the recorded prior and activated revisions', () => {

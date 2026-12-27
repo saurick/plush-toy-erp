@@ -13,6 +13,7 @@ import {
   isViteProcessCommand,
   prepareWebInstance,
   readWebInstance,
+  verifyWebEntry,
   stopWebInstance,
   webInstanceSignature,
 } from './devWebInstance.mjs'
@@ -113,6 +114,8 @@ test('迁移服务代码变化后不能复用旧进程，文档、页面和测�
     'web/vite.shared.mjs',
     'web/scripts/openDevBrowser.js',
     'scripts/local-migration.mjs',
+    'scripts/qa/db-guard.mjs',
+    'scripts/qa/database-programmability.mjs',
     'scripts/local-database-roles.mjs',
     'scripts/local-runtime-bundle.mjs',
     'scripts/local-runtime-rehearsal.mjs',
@@ -204,6 +207,7 @@ test('客户普通启动复用同配置，自动替换旧配置、旧代码或�
     await prepareWebInstance(options, {
       available: async () => false,
       readInstance: async () => ({
+        kind: 'plush-web-dev',
         pid: 123,
         signature: 'current',
         recovery: false,
@@ -228,7 +232,7 @@ test('客户普通启动复用同配置，自动替换旧配置、旧代码或�
       }),
       { reused: false }
     )
-    assert.deepEqual(calls, [[15210, '/repo/web']])
+    assert.deepEqual(calls, [[15210, '/repo/web', { workbench: false, expected: instance }]])
     assert.match(output.join('\n'), /已停止本工作区旧前端.*15210/u)
   }
 })
@@ -340,7 +344,7 @@ test('客户自动替换真实 Vite 后固定端口可重新监听，同目录�
         ? [viteCLI, '--config', 'vite.config.mjs']
         : [
             '-e',
-            `require('node:http').createServer((_req,res)=>res.end('other')).listen(${port},'127.0.0.1')`,
+            `require('node:http').createServer((_req,res)=>res.end('other')).listen(${port},'127.0.0.1',()=>process.send(process.pid))`,
           ],
       {
         cwd: webRoot,
@@ -349,9 +353,12 @@ test('客户自动替换真实 Vite 后固定端口可重新监听，同目录�
           TEST_PORT: String(port),
           TEST_SIGNATURE: signature,
         },
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['ignore', 'pipe', 'pipe', vite ? 'ignore' : 'ipc'],
       }
     )
+    // A bind probe can take the port while the other server is starting.
+    let listeningPid
+    child.once('message', (pid) => { listeningPid = pid })
     let output = ''
     child.stdout.on('data', (chunk) => {
       output += chunk
@@ -366,7 +373,7 @@ test('客户自动替换真实 Vite 后固定端口可重新监听，同目录�
       if (
         vite
           ? (await readWebInstance(port))?.pid === child.pid
-          : !(await canListenOnPort(port))
+          : listeningPid === child.pid
       ) {
         return { child, closed }
       }
@@ -495,5 +502,87 @@ test('空闲端口不查询进程或复用状态，重启占用端口必须走�
       stop: async (...args) => calls.push(args),
     }
   )
-  assert.deepEqual(calls, [[15210, '/repo/web']])
+  assert.deepEqual(calls, [[15210, '/repo/web', { workbench: false, expected: undefined }]])
+})
+
+test('两端就绪信号核对角色、进程、签名和实际 HTML，服务退出能取消检查', async () => {
+  for (const workbench of [false, true]) {
+    const target = {
+      port: workbench ? 15202 : 15200,
+      pid: 121,
+      signature: 'active',
+      workbench,
+      signal: new AbortController().signal,
+    }
+    const instance = {
+      kind: workbench ? 'plush-workbench-dev' : 'plush-web-dev',
+      pid: target.pid,
+      signature: target.signature,
+      recovery: false,
+    }
+    const entry = workbench ? '/src/dev-workbench/standalone.jsx' : '/src/index.jsx'
+    const fetchPage = async () => new Response(`<script src="${entry}"></script>`, { headers: { 'content-type': 'text/html' } })
+    const read = async () => instance
+    const ready = await verifyWebEntry(target, { read, fetchPage })
+    assert.equal(ready.url, `http://127.0.0.1:${target.port}${workbench ? '/__dev' : '/erp'}`)
+    for (const mismatch of [{ pid: 222 }, { signature: 'old' }, { kind: 'other' }]) {
+      await assert.rejects(verifyWebEntry(target, {
+        read: async () => ({ ...instance, ...mismatch }),
+        fetchPage: () => assert.fail('不能把其他服务当成本次启动'),
+      }), /不匹配/u)
+    }
+    await assert.rejects(verifyWebEntry(target, {
+      read,
+      fetchPage: async () => new Response('<html/>', { headers: { 'content-type': 'text/html' } }),
+    }), /应用不符/u)
+    await assert.rejects(verifyWebEntry({ ...target, signal: AbortSignal.abort() }, { read, fetchPage }), { name: 'AbortError' })
+  }
+})
+
+test('控制台只复用自己的实例，重启始终传递控制台归属', async () => {
+  const target = {
+    port: 15202,
+    projectRoot: '/repo',
+    signature: 'current',
+    workbench: true,
+    replaceStale: true,
+  }
+  const calls = []
+  const options = {
+    available: async () => false,
+    readInstance: async () => ({
+      kind: 'plush-workbench-dev',
+      pid: 123,
+      signature: 'current',
+      recovery: false,
+    }),
+    stop: async (...args) => calls.push(args),
+    writeLine: () => {},
+  }
+  assert.equal((await prepareWebInstance(target, options)).reused, true)
+  assert.equal(calls.length, 0)
+  await prepareWebInstance({ ...target, restart: true }, options)
+  await prepareWebInstance({ ...target, signature: 'changed' }, options)
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[0], [15202, '/repo/web', { workbench: true, expected: undefined }])
+  assert.deepEqual(calls[1], [15202, '/repo/web', { workbench: true, expected: await options.readInstance() }])
+})
+
+test('停旧实例和页面读取期间更换 PID 都不得误判', async () => {
+  const initial = { pid: 123, kind: 'plush-web-dev', signature: 'old', recovery: true }
+  const replacement = { ...initial, pid: 555, recovery: false }
+  await assert.rejects(stopWebInstance(15200, '/repo/web', {
+    inspect: async () => [{ ...owned, pid: 555 }],
+    expected: initial,
+    readInstance: async () => replacement,
+    kill: () => assert.fail('不能停止另一次启动的服务'),
+  }), /实例已变化/u)
+  let live = initial
+  await assert.rejects(verifyWebEntry({ ...initial, port: 15200, signal: AbortSignal.timeout(2000) }, {
+    read: async () => live,
+    fetchPage: async () => {
+      live = replacement
+      return new Response('/src/index.jsx', { headers: { 'content-type': 'text/html' } })
+    },
+  }), /实例已变化/u)
 })

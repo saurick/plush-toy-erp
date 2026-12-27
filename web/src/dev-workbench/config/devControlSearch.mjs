@@ -1,3 +1,5 @@
+import { filterUsage, USAGE_LABELS } from './devComponentUsage.mjs'
+
 const normalize = (text) => text.normalize('NFKC').toLowerCase().trim()
 
 // 只交换明确的动作与对象，避免拆成单字后命中不相关的说明。
@@ -78,4 +80,43 @@ export function findControlMatches(query, topics, { primary, aliases, groups, en
     if (hit) matches.push(match ?? { topic, hit })
   }
   return matches
+}
+
+export function appliesToControlDevice(topic, device) {
+  return device === 'all' || topic.device === 'shared' || topic.device === device
+}
+
+export function controlScope(topic) {
+  return topic.device === 'shared' ? 'shared' : 'single'
+}
+
+const usageOptions = [{ value: '', label: '全部' }, ...Object.entries(USAGE_LABELS).map(([value, label]) => ({ value, label }))]
+const singleDeviceLabels = { all: '单端专用', desktop: '电脑专用', mobile: '手机专用' }
+
+export function controlCatalog(topics, config, { device, query, scope, usage }) {
+  const available = topics.filter((topic) => appliesToControlDevice(topic, device)).map((topic) =>
+    device === 'mobile' && topic.mobileConsumer
+      ? { ...topic, consumer: topic.mobileConsumer }
+      : topic.desktopVariants ? { ...topic, variants: topic.desktopVariants } : topic
+  )
+  const hits = findControlMatches(query, available, config)
+  const usageFilter = usageOptions.find(({ value }) => value === usage)?.value ?? ''
+  const candidates = filterUsage(hits, usageFilter)
+  // 每组数量只受其他条件影响，选中一项后仍能看见另一项有多少样例。
+  const shared = candidates.filter(({ topic }) => controlScope(topic) === 'shared').length
+  const scopeOptions = [
+    { value: 'shared', label: '两端通用', count: shared },
+    { value: 'single', label: singleDeviceLabels[device], count: candidates.length - shared },
+  ]
+  const scopeFilter = scopeOptions.find(({ value }) => value === scope)?.value ?? ''
+  const inScope = (topic) => !scopeFilter || controlScope(topic) === scopeFilter
+  const scopedHits = hits.filter(({ topic }) => inScope(topic))
+  return {
+    scopeFilter,
+    scopeOptions,
+    usageFilter,
+    topics: available.filter(inScope),
+    matches: candidates.filter(({ topic }) => inScope(topic)),
+    usageOptions: usageOptions.map((option) => ({ ...option, count: filterUsage(scopedHits, option.value).length })),
+  }
 }

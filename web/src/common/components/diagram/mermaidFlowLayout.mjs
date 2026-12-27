@@ -1,9 +1,10 @@
 import { CONNECTIONS, MERMAID_WIRE_CLASSES } from './diagramConnections.mjs'
-import { separatedWires } from './wireGeometry.mjs'
+import { routeWires } from './wireRouting.mjs'
+import { wireSegments } from './wireGeometry.mjs'
 import { layoutFanOut, layoutTree } from './mermaidFanOut.mjs'
 import { getMermaidDirection } from './mermaidViewport.mjs'
 import { straightRuns, visibleRun } from './diagramRouting.mjs'
-import { arrowSpace, routeMermaidFlow } from './mermaidFlowRouting.mjs'
+import { arrowInset, arrowSpace, outlinePort, routeMermaidFlow } from './mermaidFlowRouting.mjs'
 
 const WIRE_CLEARANCE = 4
 const SAMPLE_INTERVAL = 6
@@ -47,20 +48,6 @@ function passesThrough(segment, box) {
   return corners.some((start, index) => intersection(segment, { start, end: corners[(index + 1) % 4] }))
 }
 
-function sampledWire(length, pointAt) {
-  const count = Math.max(1, Math.ceil(length / SAMPLE_INTERVAL))
-  const points = Array.from({ length: count + 1 }, (_, index) => pointAt(index * length / count))
-  return {
-    length,
-    points,
-    segments: points.slice(1).map((end, index) => ({
-      start: points[index],
-      end,
-      bounds: boundsOf(points[index], end),
-    })),
-  }
-}
-
 const declaredWireRoles = new Map(Object.entries(MERMAID_WIRE_CLASSES).map(([kind, name]) => [name, kind]))
 
 function flowWireRoles(chart) {
@@ -84,19 +71,27 @@ function readWires(paths, matrixFor) {
     const length = path.getTotalLength()
     if (length <= 0) return []
     const matrix = matrixFor(path)
-    const geometry = sampledWire(length, (at) => path.getPointAtLength(at).matrixTransform(matrix))
+    // 路径按真实转角和子路径拆分，采样点只用于决定引线位置。
+    const transform = [matrix.a, matrix.d, matrix.e, matrix.f]
+    const segments = wireSegments(path.getAttribute('d'), transform)
+      .map((run) => ({ ...run, bounds: boundsOf(run.start, run.end) }))
+    const count = Math.max(1, Math.ceil(length / SAMPLE_INTERVAL))
+    const points = Array.from({ length: count + 1 }, (_, i) =>
+      path.getPointAtLength(i * length / count).matrixTransform(matrix))
     const box = path.getBBox()
     const start = new DOMPoint(box.x, box.y).matrixTransform(matrix)
     const end = new DOMPoint(box.x + box.width, box.y + box.height).matrixTransform(matrix)
     const role = path.getAttribute('data-flow-wire-role')
     const secondary = role === 'condition' || role === 'reference' || path.classList.contains('edge-pattern-dotted')
     return [{
-      ...geometry,
+      length,
+      points,
+      segments,
       path,
       role,
       bounds: grow(boundsOf(start, end), 0.5),
       priority: secondary ? 2 : Number(role === 'return'),
-      transform: [matrix.a, matrix.d, matrix.e, matrix.f],
+      transform,
     }]
   })
 }
@@ -134,7 +129,7 @@ function placeFlowLabels(svg, wires, matrixFor, references, palette, routes) {
       new DOMPoint(x + width, y + height).matrixTransform(matrix))
   }
   const wireById = new Map(wires.map((wire) => [wire.path.dataset.id, wire]))
-  const nodes = [...svg.querySelectorAll('g.node, g.cluster-label')].map(atSvg)
+  const nodes = [...svg.querySelectorAll('g.node, g.cluster-label, [data-wire-continuation]')].map(atSvg)
   const labels = [...svg.querySelectorAll('g.edgeLabel')].flatMap((element) => {
     const wire = wireById.get(element.querySelector('[data-id]')?.getAttribute('data-id') || element.getAttribute('data-id'))
     if (!wire || !element.textContent.trim()) return []
@@ -280,7 +275,7 @@ function placeFlowLabels(svg, wires, matrixFor, references, palette, routes) {
   svg.setAttribute('viewBox', `${left} ${top} ${right - left} ${bottom - top}`)
 }
 
-export function layoutMermaidFlow(svg, chart, links, palette, fanOut, viewport) {
+export function layoutMermaidFlow(svg, chart, links, palette, fanOut, viewport, sourceLegend) {
   const references = []
   const paths = [...svg.querySelectorAll('g.edgePaths path[data-edge]:not(.edge-thickness-invisible)')]
   if (!paths.length || !svg.viewBox.baseVal.width) return references
@@ -321,27 +316,63 @@ pointerEvents: 'none',
     // A topology-specific layout can change the viewBox before label measurement.
     toSvg = svg.getCTM().inverse()
     const wires = readWires(paths, matrixFor)
-    const strokes = separatedWires(wires.map(({ path, priority, transform }) => ({
-      d: path.getAttribute('d'), priority, transform,
-    })))
-    // 引线只能接在实际笔画上，不能接在已断开的交叉位置。
-    for (const [i, wire] of wires.entries()) {
-      if (strokes[i] === wire.path.getAttribute('d')) continue
-      const ink = new Path2D(strokes[i])
-      const context = document.createElement('canvas').getContext('2d')
-      const inverse = matrixFor(wire.path).inverse()
-      wire.points = wire.points.filter((point) => {
-        const local = new DOMPoint(point.x, point.y).matrixTransform(inverse)
-        return context.isPointInStroke(ink, local.x, local.y)
-      })
-    }
-    placeFlowLabels(svg, wires, matrixFor, references, palette, routes)
-    wires.forEach(({ path }, i) => {
-      const route = path.getAttribute('d')
-      if (route === strokes[i]) return
-      path.dataset.wireRoute = route
-      path.setAttribute('d', strokes[i])
+    const cards = [...svg.querySelectorAll('g.node')]
+    const sourceIds = new Map((sourceLegend?.nodes || []).map(({ domId, key }) => [domId, key]))
+    const nodeKeys = cards.map((node) => sourceIds.get(node.id) ?? node.id.match(/-flowchart-(.+)-\d+$/u)?.[1])
+    const ids = new Set(nodeKeys)
+    const relations = new Map((sourceLegend?.edges || links).map((link) => [link.id, link]))
+    const shaped = new Set()
+    const outlines = []
+    const boxes = cards.map((node, i) => {
+      const box = node.getBBox()
+      const matrix = matrixFor(node)
+      if (!node.querySelector(':scope > rect.label-container')) {
+        shaped.add(i)
+        outlines[i] = outlinePort(node, matrixFor)
+      }
+      return [box.x, box.y, box.x + box.width, box.y + box.height].map((v, j) =>
+        j % 2 ? v * matrix.d + matrix.f : v * matrix.a + matrix.e)
     })
+    const obstacles = [...svg.querySelectorAll('g.cluster-label')].map((node) => {
+      const box = node.getBBox()
+      const matrix = matrixFor(node)
+      return [box.x + matrix.e, box.y + matrix.f, box.x + box.width + matrix.e, box.y + box.height + matrix.f]
+    })
+    const items = wires.map(({ path, priority, transform }) => {
+      const key = path.dataset.id
+      const link = relations.get(key)
+      return {
+        key,
+        d: path.getAttribute('d'),
+        priority,
+        transform,
+        from: ids.has(link?.from) ? link?.from : undefined,
+        to: ids.has(link?.to) ? link?.to : undefined,
+        startInset: arrowInset(svg, path, 'marker-start'),
+        endInset: arrowInset(svg, path, 'marker-end'),
+      }
+    })
+    const planned = routeWires(items, boxes, { shaped, outlines, obstacles, nodeKeys })
+    for (const [i, { path }] of wires.entries()) {
+      if (planned[i] === items[i]) continue
+      const { d, continuation } = planned[i]
+      path.setAttribute('d', d)
+      routes.delete(path)
+      if (!continuation) continue
+      path.dataset.continuation = continuation.number
+      const inverse = matrixFor(path.parentNode).inverse()
+      for (const port of continuation.ports) {
+        const p = new DOMPoint(port.x, port.y).matrixTransform(inverse)
+        const badge = addSvg(path.parentNode, 'g', {
+          'data-wire-continuation': path.dataset.id, transform: `translate(${p.x} ${p.y})`,
+        })
+        addSvg(badge, 'circle', { r: 11, stroke: getComputedStyle(path).stroke, fill: palette.surface })
+        const text = addSvg(badge, 'text', { 'text-anchor': 'middle', y: 4, fill: palette.text })
+        text.style.fontSize = '12px'
+        text.textContent = continuation.number
+      }
+    }
+    placeFlowLabels(svg, planned === items ? wires : readWires(paths, matrixFor), matrixFor, references, palette, routes)
     return references
   } finally {
     stage.remove()

@@ -19,16 +19,19 @@ export default function MobileTaskListSkeleton() {
     >
       {ROWS.map((row) => (
         <BusinessCard key={row} compact className="mobile-task-list-row mobile-role-skeleton__row">
-          <div className="erp-task-identity erp-task-identity--card">
-            <BusinessCard.Heading className="erp-task-identity__card-heading">
-              <SkeletonBlock className="mobile-role-skeleton__title" />
-              <Tag className="mobile-task-list-status mobile-role-skeleton__block mobile-role-skeleton__status">{'\u00a0'}</Tag>
-            </BusinessCard.Heading>
+          <div className="erp-task-identity erp-task-identity--compact erp-task-identity--card">
             <BusinessCard.Body className="erp-task-identity__card-body">
               <SkeletonBlock className="mobile-role-skeleton__image" />
               <div className="erp-task-identity__content">
-                <SkeletonBlock className="mobile-role-skeleton__product" />
-                <span className="erp-task-identity__metadata">
+                <BusinessCard.Heading className="erp-task-identity__card-heading">
+                  <span className="erp-task-identity__heading">
+                    <SkeletonBlock className="mobile-role-skeleton__title" />
+                    <SkeletonBlock className="mobile-role-skeleton__suffix" />
+                  </span>
+                  <Tag className="mobile-task-list-status mobile-role-skeleton__block mobile-role-skeleton__status">{'\u00a0'}</Tag>
+                </BusinessCard.Heading>
+                <span className="erp-task-identity__item">
+                  <SkeletonBlock className="mobile-role-skeleton__product" />
                   <SkeletonBlock className="mobile-role-skeleton__meta" />
                   <SkeletonBlock className="erp-task-identity__source mobile-role-skeleton__source" />
                 </span>

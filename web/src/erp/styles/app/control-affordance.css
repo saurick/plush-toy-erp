@@ -236,6 +236,16 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
   white-space: nowrap;
 }
 
+/* 短入口组按实际文字分配一行，窄屏保留完整文字与触控面积。 */
+.erp-sliding-tab-list.erp-navigation-tabs--fit > [role='tab'] {
+  flex-basis: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .erp-sliding-tab-list.erp-navigation-tabs > [role='tab'][aria-selected='true'] {
   color: var(--erp-control-selected-text);
 }

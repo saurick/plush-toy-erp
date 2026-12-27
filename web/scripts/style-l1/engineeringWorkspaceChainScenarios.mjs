@@ -247,7 +247,7 @@ menus: [
         await steps.getByRole('tab').nth(2).click()
         await page.getByTestId('workflow-task-action-receipt').getByText('工程资料已完成，用料已自动送审', { exact: false }).first().waitFor()
         await steps.getByRole('tab').nth(1).click()
-        await bomEditor.getByRole('heading', { name: /查看 BOM 版本.*已启用/u }).waitFor()
+        await bomEditor.getByRole('heading', { name: /查看物料清单（BOM）版本.*已启用/u }).waitFor()
         assert.equal(await readBOMVersion(bomEditor), 'V1', 'automatic review and step changes must preserve the saved editor')
         assert.equal(await isBOMVersionReadOnly(bomEditor), true)
         await assertNoHorizontalOverflow(page, `chain-${definition.key}`)

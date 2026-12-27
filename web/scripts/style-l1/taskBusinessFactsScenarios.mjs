@@ -386,7 +386,8 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
         await assertNoHorizontalOverflow(page, 'mobile-workbench-320')
         await page.screenshot({ path: path.join(outputDir, 'mobile-workbench-320.png'), animations: 'disabled' })
         await page.setViewportSize({ width: 390, height: 844 })
-        await home.getByRole('button', { name: '全部任务', exact: true }).click()
+        assert.equal(await home.getByRole('button', { name: '全部任务', exact: true }).count(), 0)
+        await page.getByTestId('mobile-role-nav-tasks').click()
       }
       await page.getByRole('button', { name: '查看安排生产订单详情', exact: true }).waitFor()
       await waitForFiniteAnimations(page)

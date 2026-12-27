@@ -75,7 +75,7 @@ function testingChainBatch(id, generatedAt, entries, freshness = 'historical') {
       batch: id, freshness, files: [],
       definitionComparison: {
         status: 'changed',
-        chains: entries.map(([key, , limit]) => ({ key, status: limit ? 'changed' : 'unchanged', stepChanges: [] })),
+        chains: entries.map(([key, , limit]) => ({ key, status: limit ? 'changed' : 'unchanged', stepChanges: [], unrecordedSteps: [] })),
       },
       report: {
         title: id, generatedAt, verdict: '浏览器回归夹具', chains,
@@ -188,7 +188,7 @@ async function verifyProjectChainMap(page, assert, assertNoHorizontalOverflow) {
 
     await card('purchase_to_inventory').click()
     await detail.getByRole('button', { name: '切换到该链路最近批次', exact: true }).click()
-    await map.getByText('与当前工作区版本一致性未证明', { exact: true }).waitFor()
+    await map.getByText('尚不能确认受测版本与当前工作区一致', { exact: true }).waitFor()
     assert.match(await card('purchase_to_inventory').innerText(), /当批阻断/u)
     assert.match(await card('sales_to_production').innerText(), /另有批次回执/u)
     assert.equal(await card('purchase_to_inventory').getAttribute('aria-pressed'), 'true')

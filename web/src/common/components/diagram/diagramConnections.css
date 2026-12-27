@@ -79,6 +79,13 @@
   padding-inline: 4px;
   gap: 4px;
 }
+.erp-connections__key > :is(svg, i, b) {
+  flex: none;
+}
+.erp-connections__key > span {
+  min-width: 0;
+  text-wrap: balance;
+}
 .erp-connections__key i {
   display: inline-grid;
   place-items: center;

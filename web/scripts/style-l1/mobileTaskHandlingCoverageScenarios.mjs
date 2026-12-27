@@ -179,10 +179,20 @@ export function createMobileTaskHandlingCoverageScenarios({ assert, path, output
         const sourceView = inventory
           ? businessPanel.locator('.erp-inventory-ledger-page')
           : information.getByTestId('mobile-task-business-source')
-        const sourceValue = business === 'production-inbound' ? '样式生产事实' : business === 'production' ? '长文本生产计划用于验证列表、详情、窄屏和动作区不会互相覆盖。' : source.no
+        // 单号已在任务概况展示的来源，分别检查概况单号和资料里的业务值。
+        const detailValue = {
+          sales: 'CNY',
+          purchase: '样式供应商',
+          outsourcing: '模拟委托单位',
+          shipment: '样式回归出货单',
+          'production-inbound': '样式生产事实',
+          production: '长文本生产计划用于验证列表、详情、窄屏和动作区不会互相覆盖。',
+        }[business]
+        const sourceValue = detailValue ?? source.no
         const verifyCurrentSource = async () => {
           await sourceView.getByText(sourceValue, { exact: true }).first().waitFor()
-          if (business === 'production-inbound' || business === 'production') await assertTaskFactsSourceNumber(page, sourceView, assert, source.no)
+          if (detailValue) await assertTaskFactsSourceNumber(page, sourceView, assert, source.no)
+          assert.ok(await sourceView.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), `${source.key} 业务资料不撑宽手机正文`)
         }
         await verifyCurrentSource()
         const fields = await sourceView.locator(inventory ? '.ant-descriptions-item-label, .ant-descriptions-item-content' : 'dt, dd').allTextContents()

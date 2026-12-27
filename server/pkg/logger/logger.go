@@ -91,7 +91,7 @@ func (l *stdColorLogger) Log(level log.Level, keyvals ...interface{}) error {
 
 	for i := 0; i < len(keyvals); i += 2 {
 		k := fmt.Sprintf("%s", keyvals[i])
-		v := fmt.Sprintf("%v", diagnosticLogValue(keyvals[i+1]))
+		v := fmt.Sprintf("%v", diagnosticLogValue(k, keyvals[i+1], 0))
 
 		// 跳过空值不输出
 		if l.skipN && v == "" {
@@ -118,7 +118,7 @@ func (l *stdColorLogger) jsonOutput(level log.Level, keyvals ...interface{}) err
 	param := map[string]interface{}{"level": level.String()}
 	for i := 0; i < len(keyvals); i += 2 {
 		k := fmt.Sprintf("%v", keyvals[i])
-		v := diagnosticLogValue(keyvals[i+1])
+		v := diagnosticLogValue(k, keyvals[i+1], 0)
 		param[k] = v
 	}
 	data, err := json.Marshal(&param)

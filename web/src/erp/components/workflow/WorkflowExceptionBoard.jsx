@@ -1,7 +1,11 @@
 import React from 'react'
-import { Button, Tag } from 'antd'
-import { CloseOutlined } from '@ant-design/icons'
-import FilterChip from '@/common/components/navigation/FilterChip'
+import { Button } from 'antd'
+import { ClockCircleOutlined, CloseOutlined, ExclamationCircleFilled, TeamOutlined } from '@ant-design/icons'
+import Table from '@/common/components/table/AppTable.jsx'
+import Pagination from '@/common/components/pagination/AppPagination'
+import { businessTagColor } from '../../utils/businessStatusTone.mjs'
+import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import { WorkflowTaskStatus } from '@/common/consts/statuses.generated.mjs'
 import { BusinessDataTable } from '../business-list/BusinessListLayout.jsx'
 import {
@@ -9,6 +13,8 @@ import {
   getWorkflowTaskStatusMeta,
 } from '../../utils/workflowTaskBoard.mjs'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
+import TrackingReading from './TrackingReading.jsx'
+import TrackingTaskReadback from './TrackingTaskReadback.jsx'
 import WorkflowExceptionPhotos from './WorkflowExceptionPhotos.jsx'
 
 const dispositions = {
@@ -28,12 +34,11 @@ const phases = [
   { value: 'closed', label: '已处理完', tone: 'success' },
 ]
 const states = {
-  open: { label: phases[0].label, color: 'warning' },
-  executing: { label: phases[1].label, color: 'processing' },
-  closed: { label: phases[2].label, color: 'success' },
-  corrected: { label: '检验更正后合格', color: 'success' },
+  open: phases[0],
+  executing: phases[1],
+  closed: phases[2],
+  corrected: { label: '检验更正后合格', tone: 'success' },
 }
-const percentFormatter = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 })
 
 export function pendingExceptionTasks(item) {
   return item.tasks.filter((task) => [WorkflowTaskStatus.READY, WorkflowTaskStatus.BLOCKED].includes(task.task_status_key))
@@ -47,52 +52,15 @@ export const exceptionOrderNumbers = (item) => item.orders.map((order) => order.
 
 export function WorkflowExceptionStatusTag({ value }) {
   const state = states[value]
-  return <Tag color={state?.color}>{state?.label || '—'}</Tag>
+  return <BusinessStatusTag color={businessTagColor(state?.tone)}>{state?.label || '—'}</BusinessStatusTag>
 }
 
-export function workflowExceptionStateOptions(data, compact = false) {
-  const total = data ? data.open + data.closed : '—'
-  const summary = [
-    { label: '全部异常', value: '', count: total },
+export function workflowExceptionStateOptions(data) {
+  return [
+    { label: '全部异常', value: '', count: data ? data.open + data.closed : '—' },
     { label: '未处理完', value: 'open', count: data?.open ?? '—' },
+    ...phases.map(({ value, label }) => ({ value, label, count: data?.[value] ?? '—' })),
   ]
-  return compact
-    ? [...summary, phases[2], phases[0], phases[1]].map((option) => ({
-      ...option,
-      count: option.count ?? data?.[option.value] ?? '—',
-    }))
-    : summary
-}
-
-export function WorkflowExceptionStatusOverview({ data, state, onSelect }) {
-  const total = data ? data.open + data.closed : 0
-  return (
-    <section className="workflow-exceptions__overview" aria-label="异常状态分布">
-      <div className="workflow-exceptions__overview-header">
-        <h3>异常状态分布</h3>
-        <div className="workflow-exceptions__states" role="group" aria-label="异常范围">
-          {workflowExceptionStateOptions(data).map(({ label, value, count }) => (
-            <FilterChip key={value} count={count} selected={state === value} removable={Boolean(value)} onClick={() => onSelect(value)}>{label}</FilterChip>
-          ))}
-        </div>
-      </div>
-      <div className="workflow-exceptions__phase-grid" role="group" aria-label="按异常状态筛选">
-        {phases.map(({ value, label, tone }) => {
-          const count = data?.[value]
-          const ratio = total > 0 ? count / total : 0
-          return (
-            <button key={value} className="workflow-exceptions__phase" type="button" data-tone={tone} aria-pressed={state === value} onClick={() => onSelect(value)}>
-              <span className="workflow-exceptions__phase-label">
-                <strong>{label}</strong>
-                <span><b>{count ?? '—'}</b> 条{total > 0 ? <small aria-label={`占当前查询 ${total} 条异常的 ${percentFormatter.format(ratio)}`}>{percentFormatter.format(ratio)}</small> : null}</span>
-              </span>
-              <span className="workflow-exceptions__phase-track" aria-hidden="true"><span style={{ width: `${ratio * 100}%` }} /></span>
-            </button>
-          )
-        })}
-      </div>
-    </section>
-  )
 }
 
 const subline = (value) => <span className="workflow-exceptions__subline">{value}</span>
@@ -115,7 +83,10 @@ function CurrentExceptionWork({ item }) {
   )
 }
 
-export function WorkflowExceptionTable({ items, selectedKey, detailID, onSelect, tableHeader, pagination }) {
+export function WorkflowExceptionTable({ items, selectedKey, detailID, onSelect, pagination, split }) {
+  const listRef = React.useRef(null)
+  const page = pagination.current
+  React.useLayoutEffect(() => { if (listRef.current) listRef.current.scrollTop = 0 }, [page])
   const columns = [
     {
       title: '异常单号 / 原因',
@@ -123,7 +94,17 @@ export function WorkflowExceptionTable({ items, selectedKey, detailID, onSelect,
       width: '28%',
       render: (_, item) => (
         <>
-          <Button type="link" className="workflow-exceptions__record-link" data-exception-record={item.key} aria-expanded={selectedKey === item.key} aria-controls={selectedKey === item.key ? detailID : undefined} onClick={() => onSelect(item.key)}>{item.number}</Button>
+          <button
+            type="button"
+            className="erp-task-title-entry erp-task-title-entry--compact"
+            data-task-entry
+            data-exception-record={item.key}
+            aria-expanded={selectedKey === item.key}
+            aria-controls={selectedKey === item.key ? detailID : undefined}
+            onClick={() => onSelect(item.key)}
+          >
+            <span>{item.number}</span>
+          </button>
           {subline(exceptionReason(item))}
         </>
       ),
@@ -133,63 +114,137 @@ export function WorkflowExceptionTable({ items, selectedKey, detailID, onSelect,
     { title: '当前待办', key: 'task', width: '26%', render: (_, item) => <CurrentExceptionWork item={item} /> },
     { title: '发生时间', key: 'time', width: '14%', render: (_, item) => <time>{exceptionTime(item)}</time> },
   ]
+  const tableProps = {
+    rowKey: 'key',
+    columns,
+    dataSource: items,
+    scroll: { x: 640 },
+    onRow: (item) => ({
+      'data-selected': item.key === selectedKey || undefined,
+      onClick: (event) => openWorkflowTaskRow(event, () => onSelect(item.key)),
+    }),
+  }
   return (
     <div className="workflow-exceptions__list">
-      <BusinessDataTable
-        rowKey="key"
-        columns={columns}
-        dataSource={items}
-        tableHeader={tableHeader}
-        rowClassName={(item) => item.key === selectedKey ? 'workflow-exceptions__row--selected' : ''}
-        scroll={{ x: 640 }}
-        pagination={pagination}
-        emptyDescription="当前条件下没有可跟踪的异常"
-      />
+      {split ? (
+        <>
+          <div className="workflow-exceptions__rows" ref={listRef}>
+            <Table {...tableProps} size="small" scrollToolbar sticky={{ getContainer: () => listRef.current }} pagination={false} tableLayout="fixed" />
+          </div>
+          <div className="erp-task-pagination"><Pagination {...pagination} /></div>
+        </>
+      ) : <BusinessDataTable {...tableProps} pagination={pagination} emptyDescription="当前条件下没有可跟踪的异常" />}
     </div>
   )
 }
 
-export function WorkflowExceptionDetails({ item, id, onClose, renderTask }) {
-  const heading = React.useRef(null)
-  React.useLayoutEffect(() => { heading.current?.focus() }, [])
+function ExceptionTasks({ item, profile, onOpenTask }) {
+  const [selectedID, select] = React.useState(null)
   const pending = pendingExceptionTasks(item)
+  const tasks = [...pending, ...item.tasks.filter((task) => !pending.includes(task))]
+  const selected = tasks.find((task) => task.id === selectedID)
   return (
-    <aside id={id} className="workflow-exceptions__record" aria-labelledby={`${id}-heading`}>
-      <header className="workflow-exceptions__record-header">
-        <h3 id={`${id}-heading`} ref={heading} tabIndex={-1}>异常详情</h3>
-        <Button type="text" icon={<CloseOutlined />} aria-label="关闭异常详情" onClick={onClose} />
-      </header>
-      <div className="workflow-exceptions__record-content">
-        <div className="workflow-exceptions__heading">
-          <strong>{item.number}</strong>
-          <WorkflowExceptionStatusTag value={item.state} />
+    <section aria-label="关联任务">
+      {tasks.length ? (
+        <table className="tracking-reading__table" data-table-lines="appearance">
+          <thead><tr><th>关联任务</th><th>岗位与办理人</th><th>状态</th></tr></thead>
+          <tbody>
+            {tasks.map((task) => {
+              const status = getWorkflowTaskStatusMeta(task)
+              return (
+                <tr key={task.id} data-row-action aria-selected={task.id === selectedID} onClick={(event) => openWorkflowTaskRow(event, () => select(task.id))}>
+                  <td>
+                    <button type="button" className="erp-task-title-entry erp-task-title-entry--compact" onClick={() => select(task.id)} aria-pressed={task.id === selectedID}>
+                      {getWorkflowTaskDisplayName(task)}
+                    </button>
+                    {task.discovery?.path && <small>{task.discovery.path}</small>}
+                  </td>
+                  <td>{[getWorkflowTaskOwnerRoleLabel(task), task.discovery?.assignee_name].filter(Boolean).join(' · ')}</td>
+                  <td><BusinessStatusTag color={status.color}>{status.label}</BusinessStatusTag></td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      ) : <p>暂无可见关联任务</p>}
+      {item.task_ids.length > tasks.length && <p>共 {item.task_ids.length} 项，当前可列出 {tasks.length} 项。</p>}
+      {selected && (
+        <div className="tracking-reading__selection">
+          <TrackingTaskReadback key={selected.id} taskID={selected.id} profile={profile} onOpenTask={onOpenTask} />
         </div>
-        {pending.length ? (
-          <section className="workflow-exceptions__current" aria-label="当前待办">
-            <h4>当前待办</h4>
-            {pending.slice(0, 2).map((task) => renderTask(task, false))}
-            {pending.length > 2 ? subline('其余待办可在关联任务中查看') : null}
-          </section>
-        ) : null}
-        <section aria-label="异常信息">
-          <h4 className="workflow-exceptions__section-title">异常信息</h4>
-          <dl className="workflow-exceptions__facts">
-            <div><dt>关联订单</dt><dd>{exceptionOrderNumbers(item)}</dd></div>
-            <div><dt>关联批次</dt><dd>{item.batch_no || '—'}</dd></div>
-            <div><dt>发生时间</dt><dd>{exceptionTime(item)}</dd></div>
-            <div><dt>处置方案</dt><dd>{exceptionDisposition(item)}</dd></div>
-            <div className="workflow-exceptions__reason"><dt>异常原因</dt><dd>{exceptionReason(item)}</dd></div>
-          </dl>
-        </section>
-        <WorkflowExceptionPhotos sources={item.quality_photo_sources} />
-        {item.task_ids.length ? (
-          <section aria-label="关联任务">
-            <h4 className="workflow-exceptions__section-title">全部关联任务 <small>{item.task_ids.length} 项</small></h4>
-            {item.tasks.map((task) => renderTask(task))}
-            {item.task_ids.length > item.tasks.length ? <p>当前列出前 {item.tasks.length} 项，可从关联任务进入完整处理链继续查看。</p> : null}
-          </section>
-        ) : null}
+      )}
+    </section>
+  )
+}
+
+export function WorkflowExceptionDetails({ item, id, onClose, onOpenTask, profile, focus }) {
+  const heading = React.useRef(null)
+  React.useLayoutEffect(() => { if (focus) heading.current?.focus({ preventScroll: true }) }, [focus])
+  const pending = pendingExceptionTasks(item)
+  const owner = [...new Set(pending.map(getWorkflowTaskOwnerRoleLabel))].join('、')
+  const closed = ['closed', 'corrected'].includes(item.state)
+  const history = (
+    <>
+      <div className={closed ? 'tracking-reading__selection' : 'tracking-reading__notice'}>
+        {!closed && <ExclamationCircleFilled aria-hidden />}
+        <div><strong>{exceptionReason(item)}</strong>
+          <p>处置方案 · {exceptionDisposition(item)}</p>
+        </div>
       </div>
+      <section aria-label="处置记录">
+        <div className="tracking-reading__section"><h3>处置记录</h3></div>
+        <dl className="tracking-reading__facts">
+          {item.occurred_at && <div><dt>异常登记</dt><dd>{exceptionTime(item)}</dd></div>}
+          {item.tasks.map((task) => (
+            <div key={task.id}>
+              <dt>{getWorkflowTaskStatusMeta(task).label}</dt>
+              <dd>
+                <span>{getWorkflowTaskDisplayName(task)}</span>
+                <span className="workflow-exceptions__subline">{[getWorkflowTaskOwnerRoleLabel(task), task.discovery?.assignee_name].filter(Boolean).join(' · ')}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </>
+  )
+  const facts = (
+    <>
+      <dl className="tracking-reading__facts">
+        <div><dt>异常单号</dt><dd>{item.number}</dd></div>
+        <div><dt>关联订单</dt><dd>{exceptionOrderNumbers(item)}</dd></div>
+        {item.batch_no && <div><dt>关联批次</dt><dd>{item.batch_no}</dd></div>}
+        <div><dt>发生时间</dt><dd>{exceptionTime(item)}</dd></div>
+        <div><dt>处置方案</dt><dd>{exceptionDisposition(item)}</dd></div>
+      </dl>
+      <WorkflowExceptionPhotos sources={item.quality_photo_sources} desktop />
+    </>
+  )
+  return (
+    <aside id={id} className="workflow-exceptions__record" aria-label="异常详情">
+      <TrackingReading
+        label="异常信息"
+        heading={(
+          <>
+            <div className="tracking-reading__title">
+              <h2 ref={heading} tabIndex={-1}>{item.number}</h2>
+              <WorkflowExceptionStatusTag value={item.state} />
+              <small>异常单</small>
+              <Button type="text" icon={<CloseOutlined />} aria-label="关闭异常详情" onClick={onClose} />
+            </div>
+            <div className="tracking-reading__document">{exceptionOrderNumbers(item)}</div>
+            <div className="tracking-reading__meta">
+              {owner && <span><TeamOutlined />负责岗位 <strong>{owner}</strong></span>}
+              <span><ClockCircleOutlined />发生于 <strong>{exceptionTime(item)}</strong></span>
+            </div>
+          </>
+        )}
+        tabs={[
+          { label: '处置追溯', value: 'history', children: history },
+          { label: '关联任务', value: 'related', children: <ExceptionTasks item={item} profile={profile} onOpenTask={onOpenTask} /> },
+          { label: '异常资料', value: 'data', children: facts },
+        ]}
+      />
     </aside>
   )
 }

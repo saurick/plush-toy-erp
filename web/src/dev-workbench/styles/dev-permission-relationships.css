@@ -36,7 +36,7 @@
 .erp-permission-relationship__active-panel {
   min-width: 0;
 }
-.erp-permission-relationship__tabs > .ant-tabs-nav {
+.erp-permission-relationship__tabs {
   margin-bottom: 12px;
 }
 .erp-permission-relationship__tab-panel {

@@ -8,6 +8,7 @@ import {
   classifyProjectGraph,
   getProjectGraphNodeContext,
   getProjectGraphRelations,
+  integrationBoundaryGraph,
   projectGraphEdgeKey,
   resolveProjectGraphSelection,
   resolveSystemArchitectureSelection,
@@ -15,8 +16,24 @@ import {
   updateSystemArchitectureSearch,
 } from './devProjectGraph.mjs'
 import { DEV_PROJECT_GRAPH_EXAMPLES } from './devRelationshipPerspectives.mjs'
-import { DEV_SYSTEM_ARCHITECTURE_FULL, DEV_SYSTEM_ARCHITECTURE_SECTIONS } from './devSystemArchitecture.mjs'
+import { DEV_DEPLOYMENT_TOPOLOGY, DEV_SYSTEM_ARCHITECTURE_FULL, DEV_SYSTEM_ARCHITECTURE_SECTIONS } from './devSystemArchitecture.mjs'
 import { layoutProjectGraph, projectGraphPreviewHeight } from './devProjectGraphLayout.mjs'
+
+test('接入指引只画选中节点的直接关系，方向、标记和依据与项目关系图一致', () => {
+  const full = buildProjectGraph('integration')
+  assert.equal(integrationBoundaryGraph('').focus, 'access')
+  assert.equal(integrationBoundaryGraph('missing'), null)
+  for (const { id } of full.nodes) {
+    const graph = integrationBoundaryGraph(id)
+    assert.equal(graph.focus, id)
+    const adjacent = full.edges.filter((edge) => edge.from === id || edge.to === id)
+    assert.deepEqual(graph.edges, adjacent)
+    assert.deepEqual(graph.nodes, full.nodes.filter((node) => adjacent.some(({ from, to }) => [from, to].includes(node.id))))
+    assert(graph.nodes.length < full.nodes.length)
+    assert.deepEqual(graph.connections.edges.map(({ key, kind }) => [key, kind]),
+      full.connections.edges.filter(({ from, to }) => from === id || to === id).map(({ key, kind }) => [key, kind]))
+  }
+})
 
 test('project graph classifies DAG merges, directed return loops and undirected adjacency independently', () => {
   const ci = buildProjectGraph('ci')
@@ -104,6 +121,11 @@ test('项目关系图由图源声明记法，切换高亮不能改变状态箭�
   assert.equal(buildProjectGraph('ci').notation, 'dependency')
   assert.equal(buildProjectGraph('association').notation, 'association')
   assert.equal(buildProjectGraph('forest').notation, 'structure')
+  assert.equal(buildProjectGraph('architecture').notation, 'c4Container')
+  for (const graph of [DEV_SYSTEM_ARCHITECTURE_FULL, ...DEV_SYSTEM_ARCHITECTURE_SECTIONS]) {
+    assert.equal(graph.notation, 'c4Container')
+  }
+  assert.equal(DEV_DEPLOYMENT_TOPOLOGY.notation, 'c4Deployment')
 })
 
 test('project graph return highlighting changes presentation without removing edges or outcomes', () => {
@@ -146,7 +168,7 @@ test('full architecture node lists account for every actual edge and evidence so
   assert.equal(full.nodes.length, 31)
   assert.deepEqual(new Set(visited.map(({ edge }) => projectGraphEdgeKey(edge))), new Set(full.edges.map(projectGraphEdgeKey)))
   assert.equal(visited.length, 32)
-  assert.equal(full.nodes.reduce((sum, node) => sum + node.sources.length, 0), 58)
+  assert.equal(full.nodes.reduce((sum, node) => sum + node.sources.length, 0), 60)
 })
 
 test('system architecture keeps summary selection and evidence while drilling into a separate full node', () => {

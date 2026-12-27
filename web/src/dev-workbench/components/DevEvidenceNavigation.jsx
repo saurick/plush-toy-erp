@@ -11,8 +11,7 @@ export default function DevEvidenceNavigation({ idPrefix, sections, value, onCha
   const location = useLocation()
   return (
     <DevTaskNav
-      compact
-      wrap
+      boxed
       idPrefix={idPrefix}
       ariaLabel="执行记录分类"
       items={[{ value: 'batches', label: '查记录' }, ...sections, ...records.map(({ sourceKey, label }) => ({ value: sourceKey, label }))]}

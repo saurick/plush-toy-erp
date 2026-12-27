@@ -10,6 +10,7 @@ import {
   createMigrationTerminalReceipt,
   redactMigrationDiagnostic,
 } from "./local-migration.mjs";
+import { loadDevPorts } from "./dev-ports.mjs";
 import { createDevDatabaseMigrationService } from "../web/dev-server/devDatabaseMigrationPlugin.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
@@ -675,6 +676,7 @@ async function main() {
     if (mode === "resume" && !interactive) throw nonInteractiveResumeError();
     const service = createDevDatabaseMigrationService({
       projectRoot: repoRoot,
+      apiOrigin: "http://127.0.0.1:" + loadDevPorts(repoRoot).http,
     });
     await runLocalMigrationWorkflow({
       service,

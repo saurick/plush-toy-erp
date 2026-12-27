@@ -22,10 +22,14 @@ import {
   resolveDatabaseMigrationOperationStore,
 } from "./qa/dev-database-migration-operation-store.mjs";
 
+import { writeTerminalMessage } from "./terminal-log.mjs";
+import { readRotationStatus } from "./qa/output-rotation.mjs";
+
 const exec = promisify(execFile);
 const WORKSPACE_RUNTIME_PURPOSES = new Set([
   "workspace-runtime-restart",
   "workspace-runtime-stop",
+  "workspace-runtime-rotation",
 ]);
 const RESTART_LOCK_WAIT_TIMEOUT_MS = 120_000;
 const RESTART_LOCK_WAIT_INTERVAL_MS = 250;
@@ -98,7 +102,8 @@ export async function acquireWorkspaceRuntimeLock(
       if (!waiting) {
         waiting = true;
         progress(
-          `另一条后端启停命令正在执行（操作进程 PID=${current.pid}）；排队等待该命令完成后继续本次重启`,
+          `[等待] 另一条后端启停命令正在执行（操作进程 PID=${current.pid}）；排队等待该命令完成后继续本次重启`,
+          "warning",
         );
       }
       if (clock() - startedAt >= timeoutMs) {
@@ -150,7 +155,8 @@ export async function stopWorkspaceRuntime(
   root,
   {
     signal,
-    progress = (line) => console.log(`[local-runtime] ${line}`),
+    progress = (line, tone) =>
+      writeTerminalMessage(`[local-runtime] ${line}`, { tone }),
     stop = stopRuntimeListeners,
   } = {},
 ) {
@@ -165,7 +171,10 @@ export async function stopWorkspaceRuntime(
     signal?.throwIfAborted();
     // Complete an initiated stop before releasing the lock, even on Ctrl+C.
     await stop(root, operationId);
-    progress("后端已停止；日志终端继续等待下一次启动。再次启动使用 make run。");
+    progress(
+      "后端已停止；日志终端继续等待下一次启动。再次启动使用 make run。",
+      "warning",
+    );
   } finally {
     releaseDatabaseMigrationExecutionLock(store, operationId);
   }
@@ -193,6 +202,7 @@ export async function readWorkspaceRuntimeStatus(
   );
   const status = {
     state: "stopped",
+    rotations: readRotationStatus(root),
     port,
     lock: readDatabaseMigrationExecutionLock(store),
     database: "unchecked",
@@ -276,7 +286,10 @@ export async function readWorkspaceRuntimeStatus(
   return status;
 }
 
-export function reportWorkspaceRuntimeStatus(status, write = console.log) {
+export function reportWorkspaceRuntimeStatus(
+  status,
+  write = (text, tone) => writeTerminalMessage(text, { tone }),
+) {
   const labels = {
     running: "运行中",
     stopped: "已停止",
@@ -284,29 +297,37 @@ export function reportWorkspaceRuntimeStatus(status, write = console.log) {
   };
   write(
     `[local-runtime] 后端${labels[status.state]}；端口=${status.port}${status.pid ? ` PID=${status.pid}` : ""}`,
+    status.state === "running" ? "info" : "warning",
   );
   if (status.bundleId) {
     write(
       `[local-runtime] 运行版本=${status.version}；启动时间=${status.startedAt ? new Date(status.startedAt).toLocaleString("zh-CN", { hour12: false }) : "未知"}；来源=${status.startSource || "未记录"}`,
+      "detail",
     );
     write(
       `[local-runtime] 当前后端源码${status.sourceCurrent && status.buildCurrent !== false ? "已生效" : "尚未证明生效，执行 make dev_restart 加载当前代码"}；migration=${status.migrationVersion}`,
+      status.sourceCurrent && status.buildCurrent !== false
+        ? "success"
+        : "warning",
     );
   }
   if (status.database !== "unchecked")
     write(
       `[local-runtime] 数据库预检=${status.database === "passed" ? "通过" : "未通过，请打开迁移恢复页"}`,
+      status.database === "passed" ? "success" : "error",
     );
   if (status.lock)
     write(
       `[local-runtime] 当前操作=${status.lock.purpose}；PID=${status.lock.pid}；开始时间=${status.lock.acquiredAt}`,
+      "warning",
     );
+  for (const { text, tone } of status.rotations || []) write(text, tone);
   for (const issue of [
     status.issue,
     status.artifactIssue,
     status.databaseIssue,
   ])
-    if (issue) write(`[local-runtime] ${issue}`);
+    if (issue) write(`[local-runtime] ${issue}`, "error");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {

@@ -1,272 +1,172 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import vm from 'node:vm'
+import { createWorkflowHookHarness } from '../../../../scripts/test/workflowHookHarness.mjs'
+import { RpcErrorCode } from '../../../common/consts/errorCodes.js'
 
-const profile = { id: 1, revision: 'a', ready: true }
-const counts = { todo: 124, risk: 7, overdue: 3 }
-const deferred = () => {
-  let resolve
-  let reject
-  const promise = new Promise((ok, fail) => {
-    resolve = ok
-    reject = fail
-  })
-  return { promise, resolve, reject }
+const profile = {
+  id: 1,
+  effective_session: {
+    customer: { key: 'demo' },
+    source: 'active_customer_config_revision',
+    config_revision: 'a',
+  },
 }
+const scope = { adminProfile: profile, roleKey: 'pmc' }
 
-function harness() {
-  const calls = []
-  const slots = []
-  const events = new Map()
-  let cursor = 0
-  let dirty = false
-  let effects = []
-  let props
-  let output
-  const same = (a, b) =>
-    a?.length === b?.length &&
-    a.every((value, index) => Object.is(value, b[index]))
-  const react = {
-    useRef(value) {
-      const i = cursor++
-      slots[i] ||= { current: value }
-      return slots[i]
-    },
-    useState(value) {
-      const i = cursor++
-      slots[i] ||= { value }
-      return [
-        slots[i].value,
-        (next) => {
-          slots[i].value =
-            typeof next === 'function' ? next(slots[i].value) : next
-          dirty = true
-        },
-      ]
-    },
-    useCallback(fn, deps) {
-      const i = cursor++
-      if (!same(slots[i]?.deps, deps)) slots[i] = { deps, fn }
-      return slots[i].fn
-    },
-    useEffect(effect, deps) {
-      const i = cursor++
-      if (same(slots[i]?.deps, deps)) return
-      const previous = slots[i]
-      effects.push(() => {
-        previous?.cleanup?.()
-        slots[i] = { deps, cleanup: effect() }
-      })
-    },
-  }
-  const target = {
-    visibilityState: 'visible',
-    addEventListener: (key, value) => events.set(key, value),
-    removeEventListener: (key, value) => {
-      if (events.get(key) === value) events.delete(key)
-    },
-  }
-  const source = readFileSync(
-    new URL('./useMobileNavigationCounts.js', import.meta.url),
-    'utf8'
-  )
-    .replace(
-      /import\s+\{([\s\S]*?)\}\s+from\s+'([^']+)'\n/gu,
-      (_, names, path) =>
-        `const {${names}} = modules[${JSON.stringify(path)}]\n`
-    )
-    .replace(
-      'export default function useMobileNavigationCounts',
-      'function useMobileNavigationCounts'
-    )
-  const context = {
-    window: target,
-    document: target,
-    modules: {
-      react,
-      '../../api/workflowApi.mjs': {
-        listWorkflowRoleTasks: (query) => {
-          const request = deferred()
-          calls.push({ query: JSON.parse(JSON.stringify(query)), ...request })
-          return request.promise
-        },
-      },
-      '../../utils/adminProfileSync.mjs': {
-        canMountCustomerRuntime: (value) => value?.ready === true,
-      },
-      '../../utils/adminAccessRequestIdentity.mjs': {
-        adminAccessRequestIdentity: (value) =>
-          JSON.stringify(value),
-      },
-      '@/common/consts/errorCodes': {
-        isAuthFailureCode: (code) => code === 401,
-        isAdminSessionUnavailableCode: (code) => code === 402,
-        RpcErrorCode: { PERMISSION_DENIED: 403 },
-      },
-    },
-  }
-  vm.createContext(context)
-  vm.runInContext(`${source}\nthis.hook = useMobileNavigationCounts`, context)
-  const render = (
-    next = props || { adminProfile: profile, roleKey: 'pmc' }
-  ) => {
-    props = next
-    let rounds = 0
-    do {
-      assert(++rounds < 15, 'hook must settle without a render loop')
-      dirty = false
-      cursor = 0
-      effects = []
-      output = context.hook(props)
-      effects.forEach((effect) => effect())
-    } while (dirty)
-    return output
-  }
+function firstPage(todo = 124, risk = 7, overdue = 3) {
   return {
-    calls,
-    events,
-    render,
-    async settle() {
-      await new Promise((resolve) => setImmediate(resolve))
-      return render()
+    items: todo ? [{ id: 1, version: 2, task_status_key: 'ready' }] : [],
+    next_cursor: todo > 1 ? 'next' : '',
+    has_more: todo > 1,
+    server_time: 1720000000,
+    counts: {
+      todo,
+      ready: todo,
+      risk,
+      overdue,
+      total: todo,
+      approval: 0,
+      blocked: 0,
+      done: 0,
+      history: 0,
+      rejected: 0,
+      withdrawn: 0,
     },
-    unmount() {
-      slots.forEach((slot) => slot?.cleanup?.())
-    },
+    status_counts: { ready: todo },
+    risk_scope: 'supervised',
   }
 }
 
-test('navigation requests authoritative unfiltered counts with one record, independent of list filters', async () => {
-  const h = harness()
-  let result = h.render({
-    adminProfile: profile,
-    roleKey: 'pmc',
+async function mount(t, props = scope) {
+  const ui = await createWorkflowHookHarness(t)
+  const { default: useCounts } = await import('./useMobileNavigationCounts.js')
+  const render = (input) => ui.render(useCounts, input)
+  await render(props)
+  const refresh = () =>
+    ui.act(() => {
+      ui.current.refresh()
+    })
+  return { ui, render, refresh }
+}
+
+test('导航只请求岗位首条和权威计数，列表筛选不刷新或重复加逾期数', async (t) => {
+  const { ui, render } = await mount(t, {
+    ...scope,
     keyword: '筛选项',
     status: 'blocked',
     page: 9,
   })
-  assert.equal(result.counts, null)
-  assert.deepEqual(h.calls[0].query, {
+  assert.equal(ui.current.counts, null)
+  assert.equal(ui.calls[0].method, 'list_role_tasks')
+  assert.deepEqual(ui.calls[0].params, {
     role_key: 'pmc',
     view_key: 'todo',
     limit: 1,
   })
-  h.calls[0].resolve({ counts, risk_scope: 'supervised' })
-  result = await h.settle()
-  assert.equal(result.riskScope, 'supervised')
-  assert.equal(result.counts.todo, 124)
-  assert.equal(
-    result.counts.risk,
-    7,
-    'overdue is already a subset; do not add it again'
-  )
-  h.render({
-    adminProfile: profile,
-    roleKey: 'pmc',
-    keyword: '另一个条件',
-    status: 'ready',
-    page: 1,
+  const view = await ui.respond(0, firstPage())
+  assert.equal(view.riskScope, 'supervised')
+  assert.equal(view.counts.todo, 124)
+  assert.equal(view.counts.risk, 7)
+  await render({ ...scope, keyword: '另一个条件', status: 'ready', page: 1 })
+  assert.equal(ui.calls.length, 1)
+})
+
+test('刷新失败保留已知计数，重试成功可以归零', async (t) => {
+  const { ui, refresh } = await mount(t)
+  await ui.respond(0, firstPage())
+  await refresh()
+  const failed = await ui.fail(1, new Error('offline'))
+  assert.equal(failed.counts.todo, 124)
+  assert.equal(failed.error, true)
+  await refresh()
+  const recovered = await ui.respond(2, firstPage(0, 0, 0))
+  assert.equal(recovered.counts.todo, 0)
+  assert.equal(recovered.error, false)
+})
+
+test('首次失败时计数保持未知', async (t) => {
+  const { ui } = await mount(t)
+  const failed = await ui.fail(0, new Error('offline'))
+  assert.equal(failed.counts, null)
+  assert.equal(failed.error, true)
+})
+
+test('迟到的旧响应不能覆盖最新计数', async (t) => {
+  const { ui, refresh } = await mount(t)
+  await refresh()
+  await ui.respond(1, firstPage(8, 2, 0))
+  await ui.respond(0, firstPage())
+  assert.equal(ui.current.counts.todo, 8)
+})
+
+for (const [name, next] of [
+  ['岗位', { ...scope, roleKey: 'warehouse' }],
+  ['账号', { ...scope, adminProfile: { ...profile, id: 2 } }],
+  [
+    '配置修订',
+    {
+      ...scope,
+      adminProfile: {
+        ...profile,
+        effective_session: {
+          ...profile.effective_session,
+          config_revision: 'b',
+        },
+      },
+    },
+  ],
+]) {
+  test(`${name}变化时立即清空旧计数与风险范围`, async (t) => {
+    const { ui, render } = await mount(t)
+    await ui.respond(0, firstPage())
+    assert.equal(ui.current.counts.todo, 124)
+    const pending = await render(next)
+    assert.equal(pending.counts, null)
+    assert.equal(pending.riskScope, null)
+    assert.equal(ui.calls.length, 2)
+    assert.equal((await ui.respond(1, firstPage(1, 0, 0))).counts.todo, 1)
   })
-  assert.equal(h.calls.length, 1)
-})
+}
 
-test('refresh failure retains known counts and retry updates them, including zero', async () => {
-  const h = harness()
-  h.render()
-  h.calls[0].resolve({ counts })
-  let result = await h.settle()
-  result.refresh()
-  h.calls[1].reject(new Error('offline'))
-  result = await h.settle()
-  assert.equal(result.counts.todo, 124)
-  assert.equal(result.error, true)
-  result.refresh()
-  h.calls[2].resolve({ counts: { todo: 0, risk: 0 } })
-  result = await h.settle()
-  assert.equal(result.counts.todo, 0)
-  assert.equal(result.error, false)
-})
-
-test('an initial failure stays unknown rather than becoming zero', async () => {
-  const h = harness()
-  h.render()
-  h.calls[0].reject(new Error('offline'))
-  const result = await h.settle()
-  assert.equal(result.counts, null)
-  assert.equal(result.error, true)
-})
-
-test('late requests cannot replace a newer result', async () => {
-  const h = harness()
-  const first = h.render()
-  first.refresh()
-  h.calls[1].resolve({ counts: { todo: 8, risk: 2 } })
-  await h.settle()
-  h.calls[0].resolve({ counts })
-  const result = await h.settle()
-  assert.equal(result.counts.todo, 8)
-})
-
-test('role, account and permission revision changes immediately discard prior scope counts', async () => {
-  for (const next of [
-    { adminProfile: profile, roleKey: 'warehouse' },
-    { adminProfile: { ...profile, id: 2 }, roleKey: 'pmc' },
-    { adminProfile: { ...profile, revision: 'b' }, roleKey: 'pmc' },
-  ]) {
-    const h = harness()
-    h.render()
-    h.calls[0].resolve({ counts, risk_scope: 'supervised' })
-    await h.settle()
-    const result = h.render(next)
-    assert.equal(result.counts, null)
-    assert.equal(result.riskScope, null)
-    assert.equal(h.calls.length, 2)
-    h.calls[1].resolve({ counts: { todo: 1, risk: 0 } })
-    assert.equal((await h.settle()).counts.todo, 1)
-  }
-})
-
-test('revoked access removes previously known values', async () => {
-  const h = harness()
-  h.render()
-  h.calls[0].resolve({ counts })
-  const current = await h.settle()
-  current.refresh()
-  h.calls[1].reject({ code: 403 })
-  assert.equal((await h.settle()).counts, null)
+test('权限撤回后清除已知计数，配置失效时停止请求', async (t) => {
+  const { ui, refresh, render } = await mount(t)
+  await ui.respond(0, firstPage())
+  await refresh()
+  await ui.act(async () =>
+    ui.calls[1].resolve({
+      code: RpcErrorCode.PERMISSION_DENIED,
+      message: '权限不足',
+    })
+  )
+  assert.equal(ui.current.counts, null)
+  assert.equal(ui.current.riskScope, null)
   assert.equal(
-    h.render({ adminProfile: { ...profile, ready: false }, roleKey: 'pmc' })
-      .counts,
+    (await render({ ...scope, adminProfile: { id: 1 } })).counts,
     null
   )
-  assert.equal(h.calls.length, 2)
+  assert.equal(ui.calls.length, 2)
 })
 
-test('successful list refresh invalidates counts even within the same minute', async () => {
-  const h = harness()
-  h.render()
-  h.calls[0].resolve({ counts })
-  await h.settle()
-  h.render({
-    adminProfile: profile,
-    roleKey: 'pmc',
-    refreshRevision: { todo: 1 },
-  })
-  assert.equal(h.calls.length, 2)
-  h.calls[1].resolve({ counts: { todo: 123, risk: 6 } })
-  assert.equal((await h.settle()).counts.todo, 123)
+test('列表刷新修订触发同一分钟内的计数重读', async (t) => {
+  const { ui, render } = await mount(t)
+  await ui.respond(0, firstPage())
+  await render({ ...scope, refreshRevision: { todo: 1 } })
+  assert.equal(ui.calls.length, 2)
+  assert.equal((await ui.respond(1, firstPage(123, 6))).counts.todo, 123)
 })
 
-test('network recovery refreshes counts; unmounted requests cannot publish', async () => {
-  const h = harness()
-  h.render()
-  h.calls[0].reject(new Error('offline'))
-  await h.settle()
-  h.events.get('online')()
-  assert.equal(h.calls.length, 2)
-  h.unmount()
-  assert.equal(h.events.size, 0)
-  h.calls[1].resolve({ counts })
-  assert.equal((await h.settle()).counts, null)
+test('网络恢复触发刷新，卸载后不再监听或发布迟到响应', async (t) => {
+  const { ui } = await mount(t)
+  await ui.fail(0, new Error('offline'))
+  const online = () => {
+    window.dispatchEvent(new Event('online'))
+  }
+  await ui.act(online)
+  assert.equal(ui.calls.length, 2)
+  await ui.unmount()
+  online()
+  document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(ui.calls.length, 2)
+  await ui.respond(1, firstPage())
+  assert.equal(ui.current.counts, null)
 })

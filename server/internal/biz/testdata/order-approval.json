@@ -1,0 +1,14 @@
+[
+  {"key":"all","rule":{"mode":"all","amount":"100","currency":"CNY"},"amount":"1","currency":"CNY","required":true,"reason":"all_orders"},
+  {"key":"zero-threshold","rule":{"mode":"amount","amount":"0.000000","currency":"CNY"},"amount":null,"currency":"USD","required":true,"reason":"all_orders"},
+  {"key":"missing-threshold","rule":{"mode":"amount","currency":"CNY"},"amount":"1","currency":"CNY","reason":"invalid_condition"},
+  {"key":"negative-threshold","rule":{"mode":"amount","amount":"-1","currency":"CNY"},"amount":"1","currency":"CNY","reason":"invalid_condition"},
+  {"key":"missing-amount","rule":{"mode":"amount","amount":"100","currency":"CNY"},"amount":null,"currency":"CNY","required":true,"reason":"amount_unavailable"},
+  {"key":"negative-amount","rule":{"mode":"amount","amount":"100","currency":"CNY"},"amount":"-0.000001","currency":"USD","required":true,"reason":"amount_unavailable"},
+  {"key":"currency-below","rule":{"mode":"amount","amount":"100","currency":"CNY"},"amount":"1","currency":"USD","required":true,"reason":"currency_mismatch"},
+  {"key":"currency-equal","rule":{"mode":"amount","amount":"100","currency":"CNY"},"amount":"100","currency":"USD","required":true,"reason":"currency_mismatch"},
+  {"key":"zero-amount","rule":{"mode":"amount","amount":"0.000001","currency":"CNY"},"amount":"0","currency":"CNY","required":false,"reason":"below_threshold"},
+  {"key":"below","rule":{"mode":"amount","amount":"99999999999999.999999","currency":"cny"},"amount":"99999999999999.999998","currency":"CNY","required":false,"reason":"below_threshold"},
+  {"key":"equal","rule":{"mode":"amount","amount":"100.010000","currency":"CNY"},"amount":"100.01","currency":"CNY","required":true,"reason":"threshold_reached"},
+  {"key":"above","rule":{"mode":"amount","amount":"100.01","currency":"CNY"},"amount":"100.010001","currency":"CNY","required":true,"reason":"threshold_reached"}
+]

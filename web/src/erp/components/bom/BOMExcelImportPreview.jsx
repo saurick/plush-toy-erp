@@ -107,7 +107,7 @@ export default function BOMExcelImportPreview({
   return (
     <BusinessModal
       open={Boolean(pending)}
-      title={detailsOnly ? '导入材料明细' : '从 Excel 新建 BOM'}
+      title={detailsOnly ? '导入材料明细' : '从 Excel 新建物料清单（BOM）'}
       size="lineItems"
       className="erp-bom-import-preview"
       onCancel={onCancel}

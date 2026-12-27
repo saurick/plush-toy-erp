@@ -17,6 +17,7 @@ import {
 import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
 import FinanceRuleStatement, { FinanceRuleStatementPreview } from './FinanceRuleStatement.jsx'
 import { DEFAULT_FINANCE_STATEMENT_EXAMPLE } from './financeRuleStatementExample.mjs'
+import { FinanceLineage } from './RuleLineage.jsx'
 import './financeWorkbench.css'
 import './financeRules.css'
 
@@ -467,6 +468,7 @@ export default function FinanceRulesView({ ruleKey, onSelectRule, recordsAction,
         </WorkbenchSection>
       ) : (
         <WorkbenchSection className="erp-dev-finance-rules__guide" title="财务口径图解" titleId={overviewId} data-finance-rule-overview>
+          <FinanceLineage onSelectRule={onSelectRule} />
           <div className="erp-dev-finance-rules__cards">
             {FINANCE_RULES.map((item) => (
               <button

@@ -1,0 +1,156 @@
+.erp-material-progress,
+.erp-progress-batches {
+  container: progress-records / inline-size;
+  min-width: 0;
+  color: var(--erp-text);
+  font-size: var(--erp-font-small);
+}
+.erp-progress-grid {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
+  background: var(--erp-surface-bg);
+  font-variant-numeric: tabular-nums;
+}
+.erp-progress-grid :is(th, td) {
+  padding: 6px 9px;
+  border-top: 1px solid var(--erp-border);
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: middle;
+  line-height: 1.55;
+}
+.erp-progress-grid > thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: 5px;
+  color: var(--erp-text-muted);
+  background: var(--erp-surface-bg-muted);
+  font-size: var(--erp-font-caption);
+  font-weight: 500;
+}
+.erp-progress-grid small {
+  display: block;
+  font-size: var(--erp-font-caption);
+  color: var(--erp-text-muted);
+}
+.erp-progress-grid .erp-progress-amount {
+  width: 14.5%;
+  text-align: right;
+}
+.erp-material-progress-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  padding-block: 5px;
+}
+.erp-material-progress > .erp-progress-hint {
+  margin: 0;
+  padding-block: 4px 8px;
+}
+.erp-material-production-summary,
+.erp-progress-production-summary {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border: 0;
+  color: var(--erp-primary-strong);
+  cursor: pointer;
+}
+.erp-material-production-summary { gap: 3px; }
+.erp-progress-production-summary {
+  gap: 6px;
+  min-height: 32px;
+}
+.erp-material-production-summary:hover,
+.erp-progress-production-summary:hover {
+  background-color: var(--erp-primary-softer);
+}
+.erp-material-code {
+  width: 20%;
+  color: var(--erp-text-muted);
+}
+.erp-material-code-inline,
+.erp-material-unit-inline,
+.erp-progress-grid .erp-batch-date-inline {
+  display: none;
+}
+.erp-progress-grid .erp-material-unit {
+  width: 12%;
+  text-align: center;
+}
+.erp-progress-grid .erp-material-result {
+  width: 17%;
+  text-align: center;
+}
+.erp-progress-materials td.erp-material-result {
+  color: var(--erp-visual-success-text);
+}
+.erp-progress-materials tr[data-pending] {
+  background: color-mix(in srgb, var(--erp-warning-text) 6%, var(--erp-surface-bg));
+}
+.erp-progress-materials tr[data-pending] :is(.erp-material-result, strong) {
+  color: var(--erp-warning-text);
+}
+.erp-progress-grid tbody tr:hover {
+  background: var(--erp-primary-softer);
+}
+.erp-order-batches th:first-child { width: 26%; }
+.erp-order-batches th:nth-child(2) { width: 16%; }
+.erp-batch-date { width: 21%; }
+.erp-order-quality th:first-child { width: 24%; }
+.erp-order-quality th:nth-child(2) { width: 19%; }
+.erp-progress-production-orders > thead > tr > th:first-child { width: 40%; }
+.erp-progress-production-orders > thead > tr > th:last-child { width: 34%; }
+.erp-progress-drawer--mobile .erp-progress-production-summary { min-height: 44px; }
+.erp-related-production {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  background: var(--erp-surface-bg-muted);
+  overflow-wrap: anywhere;
+}
+@container progress-records (max-width: 600px) {
+  .erp-progress-grid :is(th, td) { padding-inline: 5px; }
+  .erp-batch-date { display: none; }
+  .erp-progress-grid .erp-batch-date-inline { display: block; }
+  .erp-order-batches th:first-child { width: 31%; }
+  .erp-order-batches th:nth-child(2) { width: 18%; }
+}
+@container progress-records (max-width: 445px) {
+  .erp-material-code,
+  .erp-material-result .anticon { display: none; }
+  th .erp-material-code-inline { display: inline; }
+  td .erp-material-code-inline {
+    display: block;
+    color: var(--erp-text-muted);
+    font-size: var(--erp-font-caption);
+    font-weight: 400;
+  }
+  .erp-progress-materials .erp-progress-amount { width: 18%; }
+  .erp-progress-grid .erp-material-result { width: 20%; }
+  .erp-progress-grid .erp-material-unit { width: 13%; }
+}
+@container progress-records (max-width: 420px) {
+  .erp-progress-grid :is(th, td) {
+    padding-inline: 4px;
+    font-size: var(--erp-font-caption);
+  }
+  .erp-progress-grid .erp-material-unit { display: none; }
+  .erp-material-unit-inline { display: inline; }
+  .erp-progress-materials .erp-progress-amount { width: 23%; }
+  .erp-progress-grid .erp-material-result { width: 19%; }
+  .erp-progress-batches .erp-progress-amount { width: 17%; }
+  .erp-progress-grid .erp-batch-date-inline { overflow-wrap: anywhere; }
+}

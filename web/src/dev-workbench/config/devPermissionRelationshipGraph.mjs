@@ -188,7 +188,7 @@ function createGraphBuilder() {
     if (fill) lines.push(`  class ${id} ${fill}`)
     const fullLabel = caption ? `${label}｜${caption}` : label
     if (focus) focusById.set(id, focus)
-    nodes.push({ id, key: id, label: fullLabel, description: fullLabel })
+    nodes.push({ id, key: id, label: fullLabel, description: fullLabel, type, tone })
     return id
   }
 

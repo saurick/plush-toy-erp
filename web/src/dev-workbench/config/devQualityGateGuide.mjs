@@ -32,7 +32,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       DEV: {
         label: '按改动选测',
         trigger: '修改代码后，按本轮文件或暂存范围生成计划。',
-        checks: ['识别影响范围与风险', '选择同名、相关合同和浏览器跟进项'],
+        checks: ['识别影响范围与风险', '选择同名测试、拆分套件、相关合同和浏览器跟进项'],
         result: '得到选测计划；实际执行后另读结果。',
         failure: '没有匹配、环境缺失或未执行都保留为缺口。',
         more: 'affected',
@@ -154,7 +154,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         more: '',
       },
       TARGET: {
-        label: '同名与受影响检查',
+        label: '同名、拆分与受影响检查',
         trigger: '路径匹配定向规则。',
         checks: ['相关 Node / Go 测试', '共享合同与生成物检查', '项目 SKILL.md 另测控制台路线，核对分支、回接与正常终点', '协作 MCP 隔离安装并核对固定版本，依赖或查看器变化时补浏览器检查'],
         result: '对应路径的定向证据。',
@@ -220,9 +220,10 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
           'required 文件与可执行位',
           'Ent / migration 与错误码同步',
           '命中 RPC 路径时检查公共契约及消费者',
+          '文档链接、已登记来源和业务手册，涉及字典时核对生成内容',
           '严格扫描暂存密钥',
         ],
-        result: '基础合同检查完成。',
+        result: '基础合同检查完成。关联实现有变的人工说明提示复核，不阻止提交。',
         failure: '缺工具、生成物不同步或发现密钥均阻断。',
         more: '',
       },
@@ -231,6 +232,8 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         trigger: '仅检查当前暂存文件命中的分支。',
         checks: [
           'Web 代码检查：ESLint，零警告',
+          '采购入库按四种收货用例核对岗位图、决策表和交接条件',
+          '业务动作按暂存快照核对入口、领域调用、流程和具名用例',
           '图形：按暂存快照核对绘图入口、交叉、重合与标签遮挡',
           'Shell：shfmt + ShellCheck',
           'Go：go vet + golangci-lint',
@@ -317,8 +320,8 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         trigger: '默认标准 GitLab main 推送准备。',
         checks: [
           '范围、DB guard、提交历史与密钥',
-          '受影响 fast Node 与改动 / 同名 Web 测试',
-          '命中条件时补图形静态检查、DEV、CI 等固定合同',
+          '受影响的 fast Node 测试、改动或同名的 Web 测试、登记的拆分套件与专项夹具的关联测试',
+          '命中条件时补动作对应、图形静态检查、DEV 和 CI 等固定合同',
         ],
         result: '短检查通过后才签回执。',
         failure:
@@ -713,7 +716,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       '失败并不是流程的空白终点。保留原因、结束精确进程、读回资源状态，才能判断接下来该修什么。',
     default: 'CLEAN',
     chart:
-      'flowchart LR\n RUN["执行检查"] --> END{"结果"}\n END -->|"正常结束"| CLEAN["清理读回"]\n END interrupted@-.->|"失败 / 超时 / 取消"| STOP["记录并终止"] --> CLEAN\n CLEAN --> PROOF{"证据完整？"}\n PROOF -->|"是"| FINAL["真实终态"]\n PROOF -. "否" .-> GAP["保留缺口"]\n FINAL failed@-.->|"失败后"| FIX["修复与复验"]\n GAP --> FIX\n class STOP,FIX diagramBranch\n class GAP diagramMuted\n class interrupted,failed diagramWarningWire',
+      'flowchart LR\n RUN["执行检查"] --> END{"结果"}\n END -->|"正常结束"| CLEAN["回收临时资源<br/>核对残留"]\n END interrupted@-.->|"失败 / 超时 / 取消"| STOP["记录并终止"] --> CLEAN\n CLEAN --> PROOF{"证据完整？"}\n PROOF -->|"是"| FINAL["真实终态"]\n PROOF -. "否" .-> GAP["保留缺口"]\n FINAL failed@-.->|"失败后"| FIX["修复与复验"]\n GAP --> FIX\n class STOP,FIX diagramBranch\n class GAP diagramMuted\n class interrupted,failed diagramWarningWire',
     nodes: {
       RUN: {
         label: '执行已选检查',
@@ -745,6 +748,8 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         checks: [
           '只清理本次有归属的数据库 / 容器',
           '释放浏览器锁与端口',
+          '回收本轮临时源码和依赖，保留失败诊断',
+          'CI Node 测试检查受管产物目录有无残留副本',
           '核对进程消失及清理结果',
         ],
         result: '获得可核对的资源释放证据。',
@@ -799,7 +804,7 @@ export const QUALITY_GATE_HOOK_GROUPS = Object.freeze([
     when: '生成提交前',
     input: '本次暂存快照',
     files: ['.githooks/pre-commit', 'scripts/git-hooks/pre-commit.sh'],
-    purpose: '核对提交范围和基础合同，按路径运行静态检查和手机长列表回归。',
+    purpose: '核对提交范围、基础合同与文档同步，按路径执行专项检查和手机长列表回归。',
     action: '进入提交流程',
   },
   {
@@ -843,7 +848,7 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
     steps: [
       '空暂存清单直接返回；非空先检查 diff',
       '核对必需文件、迁移、错误码和密钥；RPC 合同按路径触发',
-      '按暂存路径选择 Web、图形、Shell、Go、YAML 与 DEV 页面检查',
+      '按暂存路径选择 Web、动作对应、图形、Shell、Go、YAML 与 DEV 页面检查',
       '命中手机长列表时，从同一快照运行浏览器场景',
       '退出时清理本次导出的快照',
     ],

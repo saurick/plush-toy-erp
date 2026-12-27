@@ -215,6 +215,7 @@ export function bindMermaidNodeActions(
     }
   }
   const labels = [...canvas.querySelectorAll('.edgeLabel')]
+  const continuations = Map.groupBy([...canvas.querySelectorAll('[data-wire-continuation]')], (mark) => mark.dataset.wireContinuation)
   const paths = new Map(Array.from(canvas.querySelectorAll('path[data-id]'), (path) => [path.dataset.id, path]))
   for (const edge of edges) {
     const path = paths.get(edge.id)
@@ -226,7 +227,7 @@ export function bindMermaidNodeActions(
       'graph-edge': selectableWires ? edge.key : undefined,
     }
     if (path) {
-      // 把透明命中区放在所有实线下方，交叉处优先点到实际线条。条件文字保留独立动作。
+      // 命中区与真实路径一致，接续两端和条件文字都能选中同一条关系。
       if (selectableWires && path.hasAttribute('d')) {
         const hit = svgPart(path.parentNode, 'path', {
           class: 'erp-connections__hit',
@@ -245,6 +246,14 @@ export function bindMermaidNodeActions(
         undefined,
         false
       )
+    }
+    for (const mark of continuations.get(edge.id) || []) {
+      bind(mark, { ...edge, data }, edge.selectId, pressed, false)
+      if (canSelect && edge.selectId === edge.id) {
+        const selectWire = () => onSelect(edge.selectId, edge, mark)
+        mark.addEventListener('click', selectWire)
+        cleanups.push(() => mark.removeEventListener('click', selectWire))
+      }
     }
     const label = labels.find(
       (element) =>

@@ -438,3 +438,19 @@ func newBOMJSONRPCTestData(t *testing.T, data *datarepo.Data, admin *biz.AdminUs
 	))
 	return dispatcher
 }
+
+func TestBOMManualLineSourceSnapshotRemainsNull(t *testing.T) {
+	for _, snapshot := range []map[string]any{nil, {}, {"material_name": "原表绒布", "quantity_value": "1.000000000001"}} {
+		line := newDataStruct(bomItemToAny(&biz.BOMItem{SourceSnapshot: snapshot})).AsMap()
+		got, present := line["source_snapshot"]
+		if !present || len(snapshot) == 0 && got != nil {
+			t.Fatalf("manual BOM line must return explicit null, got %#v", got)
+		}
+		if len(snapshot) != 0 {
+			source, ok := got.(map[string]any)
+			if !ok || source["material_name"] != snapshot["material_name"] || source["quantity_value"] != snapshot["quantity_value"] {
+				t.Fatal("imported BOM snapshot was not preserved")
+			}
+		}
+	}
+}

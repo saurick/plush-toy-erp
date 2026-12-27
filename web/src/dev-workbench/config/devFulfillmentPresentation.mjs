@@ -88,7 +88,17 @@ export function selectFulfillmentException({ guideKey, planKey, originStage, ste
   const plan = guide.plans.find((item) => item.key === planKey) || (guide.plans.length === 1 ? guide.plans[0] : null)
   const origins = catalog.fulfillment_flow.filter((item) => guide.entry_stages.includes(item.stage))
   const origin = origins.find((item) => item.stage === originStage) || (origins.length === 1 ? origins[0] : null)
-  if (!plan) return { guide, plan: null, origin, origins, steps: [] }
+  if (!plan) {
+    // 多个出口交给 BPMN 投影生成排他网关。总览不预选方案或推定回接环节。
+    const graph = {
+      nodes: [
+        { key: 'source', label: guide.diagram.branch_label },
+        ...guide.plans.map(({ key, label }) => ({ key, label })),
+      ],
+      edges: guide.plans.map(({ key, label }) => ({ from: 'source', to: key, label })),
+    }
+    return { guide, plan: null, origin, origins, steps: [], graph }
+  }
   const { steps } = fulfillmentExceptionPath(guide, plan.key)
   const graph = buildFulfillmentExceptionGraph(guide, { planKey: plan.key, originStage: origin?.stage, overview: true })
   const { target } = plan.continuation

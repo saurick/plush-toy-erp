@@ -16,6 +16,7 @@ print_help() {
 
 参数:
   --env-file <path>      生产运行时 env 文件；该模式阻断 placeholder
+  --expected-customer <key> 依据受控快照核对客户身份
   --compose-dir <path>   Compose 目录，默认 server/deploy/compose/prod
   --deployment-target <demo-133|customer-test-133|production-133>
                          登记的非生产部署目标；admin 不是部署环境
@@ -26,7 +27,7 @@ print_help() {
   --runtime              额外检查容器运行状态和健康检查
   --expected-release <40sha>
                          runtime 期望的不可变 Git release；登记目标必须显式传入
-  --example              只检查 .env.example 结构，允许 placeholder，不能当生产放行
+  --example [样例文件]   只检查 .env.example 结构，允许 placeholder，不能当生产放行
   --skip-compose-config  仅 example / 非 runtime 诊断可跳过 Compose config；登记目标与 --runtime 禁止跳过
   --out <path>           成功后原子写入脱敏 JSON 回执；父目录必须已存在
 USAGE
@@ -153,6 +154,7 @@ fi
 compose_dir="server/deploy/compose/prod"
 compose_override=""
 env_file=""
+expected_customer=""
 mode="runtime-env"
 runtime_check=0
 skip_compose_config=0
@@ -173,7 +175,6 @@ env_source_owner_uid=""
 env_source_mode=""
 env_source_sha256=""
 env_snapshot=""
-normalized_env=""
 runtime_contract_file="$root_dir/deployments/yoyoosun/env/runtime.contract.json"
 expected_auth_sms_mode=""
 env_required_keys_checked=0
@@ -188,7 +189,14 @@ chromium_runtime_checked=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --env-file)
+    [[ "$mode" != example && -z "$env_file" ]] || fail "--env-file 与 --example 不能同时使用或重复指定"
+    [[ -n "${2:-}" && "$2" != -* ]] || fail "--env-file 必须提供文件路径"
     env_file="${2:-}"
+    shift 2
+    ;;
+  --expected-customer)
+    [[ -z "$expected_customer" && "${2:-}" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || fail "预期客户标识无效或重复"
+    expected_customer="$2"
     shift 2
     ;;
   --compose-dir)
@@ -216,9 +224,14 @@ while [[ $# -gt 0 ]]; do
     shift 2
     ;;
   --example)
+    [[ "$mode" != example && -z "$env_file" ]] || fail "--example 与 --env-file 不能同时使用或重复指定"
     mode="example"
-    env_file="$compose_dir/.env.example"
     shift
+    if [[ -n "${1:-}" && "$1" != -* ]]; then
+      [[ "$1" == */.env.example || "$1" == .env.example ]] || fail "样例路径必须指向 .env.example"
+      env_file="$1"
+      shift
+    fi
     ;;
   --skip-compose-config)
     skip_compose_config=1
@@ -252,6 +265,9 @@ if [[ -n "$out_file" ]]; then
   [[ ! -L "$out_file" ]] || fail "--out 不得是符号链接"
 fi
 
+if [[ "$mode" == example && -z "$env_file" ]]; then
+  env_file="$compose_dir/.env.example"
+fi
 compose_file="$compose_dir/compose.yml"
 migrate_script="$compose_dir/migrate_online.sh"
 chromium_seccomp_profile="$compose_dir/chromium-seccomp.json"
@@ -333,9 +349,8 @@ if [[ "$mode" != "example" ]]; then
 fi
 env_source_sha256="$(sha256_file "$env_source_file")"
 env_snapshot="$(mktemp)"
-normalized_env="$(mktemp)"
-trap 'rm -f "$env_snapshot" "$normalized_env"' EXIT
-chmod 600 "$env_snapshot" "$normalized_env"
+trap 'rm -f "$env_snapshot"' EXIT
+chmod 600 "$env_snapshot"
 cp "$env_source_file" "$env_snapshot"
 env_snapshot_sha256="$(sha256_file "$env_snapshot")"
 env_source_sha256_after_copy="$(sha256_file "$env_source_file")"
@@ -354,90 +369,92 @@ assert_env_source_unchanged() {
 [[ -f "$compose_file" ]] || fail "compose 文件不存在: $compose_file"
 [[ -f "$migrate_script" ]] || fail "migration 脚本不存在: $migrate_script"
 
-required_keys=(
-  PROJECT_SLUG
-  ERP_CUSTOMER_KEY
-  APP_IMAGE
-  WEB_IMAGE
-  POSTGRES_IMAGE
-  JAEGER_IMAGE
-  TZ
-  POSTGRES_DSN
-  POSTGRES_PASSWORD
-  POSTGRES_APP_PASSWORD
-  POSTGRES_MIGRATOR_PASSWORD
-  POSTGRES_BACKUP_PASSWORD
-  POSTGRES_DB
-  POSTGRES_USER
-  POSTGRES_DATA_DIR
-  ATTACHMENT_S3_ENDPOINT
-  ATTACHMENT_S3_BUCKET
-  ATTACHMENT_S3_ACCESS_KEY_ID
-  ATTACHMENT_S3_SECRET_ACCESS_KEY
-  MIGRATION_LOCK_FILE
-  POSTGRES_BIND_ADDR
-  TRACE_ENDPOINT
-  TRACE_RATIO
-  WEB_API_ORIGIN
-  WEB_PROXY_PREFIXES
-  APP_HTTP_BIND_ADDR
-  WEB_DESKTOP_BIND_ADDR
-  APP_JWT_SECRET
-  APP_AUTH_SMS_MODE
-  APP_ADMIN_USERNAME
-  BOOTSTRAP_ADMIN_ONCE
-  ERP_DEBUG_ENV
-  ERP_DEBUG_SEED_ENABLED
-  ERP_DEBUG_CLEANUP_ENABLED
-  ERP_DEBUG_BUSINESS_CLEAR_ENABLED
-  ERP_DEBUG_CLEANUP_SCOPE
-  ERP_ALLOW_CUSTOMER_TRIAL_CONFIG
-  ERP_CUSTOMER_TRIAL_TARGET
-  ERP_PDF_WARMUP
-  JAEGER_BIND_ADDR
-)
-
-while IFS='=' read -r raw_key raw_value; do
-  key="$(trim "$(printf '%s' "$raw_key" | sed -E 's/^[[:space:]]*export[[:space:]]+//')")"
-  value="$(trim "${raw_value:-}")"
-  [[ -z "$key" || "$key" =~ ^# ]] && continue
-  [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail "env 文件包含无效变量名"
-  printf '%s=%s\n' "$key" "$value" >>"$normalized_env"
-done < <(grep -vE '^[[:space:]]*(#|$)' "$env_file" || true)
-
-duplicate_env_key="$(awk -F= '{ count[$1]++ } END { for (key in count) if (count[key] > 1) { print key; exit } }' "$normalized_env")"
-[[ -z "$duplicate_env_key" ]] || fail "env 文件包含重复变量: $duplicate_env_key"
-
+# Parse the private snapshot once. Values stay in memory, never in command
+# arguments, executable assignments or an additional normalized credential file.
+env_keys=()
+env_values=()
 has_value() {
-  local key="$1"
-  awk -F= -v key="$key" '$1 == key { found = 1 } END { exit !found }' "$normalized_env"
+  local name
+  for name in "${env_keys[@]}"; do
+    [[ "$name" != "$1" ]] || return 0
+  done
+  return 1
 }
 
 value_of() {
-  local key="$1"
-  awk -F= -v key="$key" '
-    $1 == key {
-      sub(/^[^=]*=/, "")
-      value = $0
-    }
-    END {
-      print value
-    }
-  ' "$normalized_env"
+  local i
+  for i in "${!env_keys[@]}"; do
+    if [[ "${env_keys[i]}" == "$1" ]]; then
+      printf '%s' "${env_values[i]}"
+      return
+    fi
+  done
+  return 0
 }
 
+assignment='^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=(.*)$'
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ "$line" =~ ^[[:space:]]*(\#|$) ]] && continue
+  [[ "$line" =~ $assignment ]] || fail "env 文件包含无效变量名或缺少等号"
+  key="${BASH_REMATCH[2]}"
+  raw_value="${BASH_REMATCH[3]}"
+  if [[ "${#env_keys[@]}" -gt 0 ]] && has_value "$key"; then
+    fail "env 文件包含重复变量: $key"
+  fi
+  env_keys+=("$key")
+  env_values+=("$(trim "$raw_value")")
+done <"$env_file"
+[[ "${#env_keys[@]}" -gt 0 ]] || fail "env 文件不含变量"
+
+erp_customer_key="$(value_of ERP_CUSTOMER_KEY)"
+if [[ -n "$expected_customer" && "$erp_customer_key" != "$expected_customer" ]]; then
+  fail "ERP_CUSTOMER_KEY 与预期客户不一致"
+fi
 attachment_storage_mode="$(value_of ATTACHMENT_STORAGE_MODE)"
+if [[ "$registered_target_mode" == 1 || "$mode" == example ]]; then
+  # Promotion reads this field literally from the target file.
+  grep -Eq '^ATTACHMENT_STORAGE_MODE=(managed|external)$' "$env_file" ||
+    fail "登记目标和样例须显式填写 ATTACHMENT_STORAGE_MODE=managed 或 external"
+fi
 attachment_storage_mode=${attachment_storage_mode:-managed}
 case "$attachment_storage_mode" in
-managed) required_keys+=(COMPOSE_PROFILES ATTACHMENT_DATA_DIR ATTACHMENT_RAID_MOUNT ATTACHMENT_STORE_IMAGE ATTACHMENT_ADMIN_PASSWORD ATTACHMENT_VIEWER_PASSWORD) ;;
-external) ;;
+managed | external) ;;
 *) fail "附件存储模式必须为 managed 或 external" ;;
 esac
 
-for key in "${required_keys[@]}"; do
-  has_value "$key" || fail "缺少必需变量: $key"
-done
-ok "env 必需变量齐全"
+# A missing or truncated contract must fail before any Compose or runtime action.
+contract_file="$script_dir/production-env-contract.json"
+[[ -f "$contract_file" && ! -L "$contract_file" ]] || fail "缺少部署环境变量合同"
+contract_keys="$(jq -ser --arg storage "$attachment_storage_mode" '
+  select(length == 1) | .[0] |
+  select([.required, .managed, .provider] | all(type == "array" and length > 0)) |
+  (.required + .managed + .provider) as $all |
+  select(($all | all(type == "string" and test("^[A-Z][A-Z0-9_]*$"))) and
+         ($all | unique | length) == ($all | length)) |
+  (.required + (if $storage == "managed" then .managed else [] end))[],
+  (.provider[] | "provider:" + .)
+' "$contract_file")" || fail "部署环境变量合同无效"
+provider_required_keys=()
+while IFS= read -r key; do
+  if [[ "$key" == provider:* ]]; then
+    provider_required_keys+=("${key#provider:}")
+  else
+    has_value "$key" || fail "缺少必需变量: $key"
+  fi
+done <<<"$contract_keys"
+attachment_profiles="$(value_of COMPOSE_PROFILES)"
+if [[ "$attachment_storage_mode" == managed ]]; then
+  [[ "$attachment_profiles" == attachment-local ]] || fail "本机附件服务只能启用 attachment-local profile"
+else
+  [[ -z "$attachment_profiles" ]] || fail "外部存储不能同时启动本机附件服务或其他 profile"
+fi
+app_auth_sms_mode="$(value_of APP_AUTH_SMS_MODE | tr '[:upper:]' '[:lower:]')"
+[[ "$app_auth_sms_mode" == disabled || "$app_auth_sms_mode" == provider ]] || fail "APP_AUTH_SMS_MODE 必须为 disabled 或 provider"
+if [[ "$app_auth_sms_mode" == provider ]]; then
+  for key in "${provider_required_keys[@]}"; do
+    has_value "$key" || fail "APP_AUTH_SMS_MODE=provider 时缺少必需变量: $key"
+  done
+fi
 env_required_keys_checked=1
 
 if [[ "$mode" != "example" ]]; then
@@ -460,12 +477,12 @@ if [[ "$mode" != "example" ]]; then
   done
 
   ambient_env_conflict=""
-  while IFS= read -r key; do
+  for key in "${env_keys[@]}"; do
     if [[ -n "${!key+x}" ]]; then
       ambient_env_conflict="$key"
       break
     fi
-  done < <(awk -F= '{ print $1 }' "$normalized_env")
+  done
   [[ -z "$ambient_env_conflict" ]] || fail "宿主环境变量会覆盖受控 env-file，请 unset 后重试: $ambient_env_conflict"
   ok "宿主环境无 env-file / Compose / Docker 同名覆盖"
 fi
@@ -474,6 +491,9 @@ if [[ "$mode" == "example" ]]; then
   ok "example 模式仅检查结构，不作为生产放行"
 else
   placeholder_pattern='(change-this|placeholder|replace-with|<release-tag>|example\.invalid)'
+  if [[ -n "$expected_customer" ]] && grep -Eiq "$placeholder_pattern" "$env_file"; then
+    fail "客户运行配置仍包含 placeholder"
+  fi
   for key in POSTGRES_DSN POSTGRES_PASSWORD POSTGRES_APP_PASSWORD POSTGRES_MIGRATOR_PASSWORD POSTGRES_BACKUP_PASSWORD APP_JWT_SECRET APP_IMAGE WEB_IMAGE POSTGRES_IMAGE JAEGER_IMAGE POSTGRES_DATA_DIR WEB_API_ORIGIN ATTACHMENT_S3_ACCESS_KEY_ID ATTACHMENT_S3_SECRET_ACCESS_KEY ATTACHMENT_STORE_IMAGE ATTACHMENT_ADMIN_PASSWORD ATTACHMENT_VIEWER_PASSWORD; do
     value="$(value_of "$key")"
     if grep -Eiq "$placeholder_pattern" <<<"$value"; then
@@ -483,9 +503,7 @@ else
 
   [[ "$(value_of ATTACHMENT_S3_BUCKET)" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]] || fail "附件 bucket 名称不合法"
   [[ $(value_of ATTACHMENT_S3_ACCESS_KEY_ID | wc -c) -ge 16 && $(value_of ATTACHMENT_S3_SECRET_ACCESS_KEY | wc -c) -ge 32 ]] || fail "附件存储必须使用独立随机凭据"
-  attachment_profiles="$(value_of COMPOSE_PROFILES)"
   if [[ "$attachment_storage_mode" == managed ]]; then
-    [[ "$attachment_profiles" == attachment-local ]] || fail "本机附件服务只能启用 attachment-local profile"
     attachment_data_dir="$(value_of ATTACHMENT_DATA_DIR)"
     attachment_raid_mount="$(value_of ATTACHMENT_RAID_MOUNT)"
     attachment_store_image="$(value_of ATTACHMENT_STORE_IMAGE)"
@@ -505,7 +523,6 @@ else
       [[ "$attachment_admin_password" != "$value" && "$attachment_viewer_password" != "$value" ]] || fail "附件界面密码不得复用其他服务凭据"
     done
   else
-    [[ -z "$attachment_profiles" ]] || fail "外部存储不能同时启动本机附件服务或其他 profile"
     jq -en --arg endpoint "$(value_of ATTACHMENT_S3_ENDPOINT)" '
       def ipv4:
         split(".") as $parts |
@@ -543,7 +560,6 @@ else
   web_image="$(value_of WEB_IMAGE)"
   postgres_image="$(value_of POSTGRES_IMAGE)"
   jaeger_image="$(value_of JAEGER_IMAGE)"
-  app_auth_sms_mode="$(value_of APP_AUTH_SMS_MODE | tr '[:upper:]' '[:lower:]')"
   erp_debug_env="$(value_of ERP_DEBUG_ENV)"
   erp_debug_seed_enabled="$(value_of ERP_DEBUG_SEED_ENABLED)"
   erp_debug_cleanup_enabled="$(value_of ERP_DEBUG_CLEANUP_ENABLED)"
@@ -565,7 +581,6 @@ else
   app_admin_password="$(value_of APP_ADMIN_PASSWORD)"
   bootstrap_admin_once="$(value_of BOOTSTRAP_ADMIN_ONCE)"
   trace_ratio="$(value_of TRACE_RATIO)"
-  erp_customer_key="$(value_of ERP_CUSTOMER_KEY)"
   migration_lock_file="$(value_of MIGRATION_LOCK_FILE)"
   postgres_data_dir="$(value_of POSTGRES_DATA_DIR)"
   postgres_database="$(value_of POSTGRES_DB)"
@@ -620,16 +635,8 @@ else
   [[ "$jaeger_image" != *":dev" && "$jaeger_image" != *":latest" ]] || fail "JAEGER_IMAGE 不能使用 :dev 或 :latest"
   [[ "$web_proxy_prefixes" == "/rpc,/templates,/readyz/runtime-identity" ]] ||
     fail "WEB_PROXY_PREFIXES 必须保留 RPC、模板和运行身份探针的精确代理合同"
-  [[ "$app_auth_sms_mode" == "disabled" || "$app_auth_sms_mode" == "provider" ]] || fail "APP_AUTH_SMS_MODE 必须为 disabled 或 provider"
   if [[ "$app_auth_sms_mode" == "provider" ]]; then
-    provider_required_keys=(
-      APP_AUTH_SMS_ALIYUN_ACCESS_KEY_ID
-      APP_AUTH_SMS_ALIYUN_ACCESS_KEY_SECRET
-      APP_AUTH_SMS_ALIYUN_SIGN_NAME
-      APP_AUTH_SMS_ALIYUN_TEMPLATE_CODE
-    )
     for key in "${provider_required_keys[@]}"; do
-      has_value "$key" || fail "APP_AUTH_SMS_MODE=provider 时缺少必需变量: $key"
       value="$(value_of "$key")"
       [[ -n "$value" ]] || fail "APP_AUTH_SMS_MODE=provider 时 $key 不能为空"
       if grep -Eiq "$placeholder_pattern" <<<"$value"; then

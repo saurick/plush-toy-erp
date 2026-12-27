@@ -1,33 +1,12 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import vm from 'node:vm'
-import { createRequestScopeAbortReason, getRequestScopeCancellation, RequestScopeOwner, RequestScopeCancellationCause } from '../../common/utils/requestScopeCancellation.mjs'
+import { createWorkflowHookHarness } from '../../../scripts/test/workflowHookHarness.mjs'
 import {
-  DEFAULT_WORKFLOW_ACTION_MODES,
-  resolveWorkflowActionAccessRequestOutcome,
-  workflowTaskActionAccessRequestIdentity,
-} from '../utils/workflowTaskActionAccess.mjs'
+  getRequestScopeCancellation,
+  RequestScopeOwner,
+  RequestScopeCancellationCause,
+} from '../../common/utils/requestScopeCancellation.mjs'
 import { adminAccessRequestIdentity } from '../utils/adminAccessRequestIdentity.mjs'
-
-const source = readFileSync(
-  new URL('./useWorkflowTaskActionAccess.js', import.meta.url),
-  'utf8'
-)
-
-test('useWorkflowTaskActionAccess: version-aware request identity still sends only task_id', () => {
-  assert.match(source, /workflowTaskActionAccessRequestIdentity\(task\)/u)
-  assert.match(source, /requestKey:\s*taskRequestKey/u)
-  assert.match(
-    source,
-    /`\$\{taskRequestKey\}\|\$\{adminKey\}\|\$\{actionModeKey\}`/u
-  )
-  assert.match(source, /\[enabled, requestKey, retryVersion, taskID\]/u)
-  assert.match(source, /remoteState\.requestKey === requestKey/u)
-  assert.match(source, /\{ task_id: taskID \}/u)
-  assert.doesNotMatch(source, /task_version/u)
-  assert.doesNotMatch(source, /expected_version/u)
-})
 
 test('useWorkflowTaskActionAccess: effective customer projection changes the request identity', () => {
   const baseProfile = {
@@ -72,192 +51,92 @@ test('useWorkflowTaskActionAccess: effective customer projection changes the req
     }),
     baseKey
   )
-  assert.match(
-    source,
-    /adminAccessRequestIdentity\(adminProfile\)/u
-  )
-  assert.match(source, /remoteState\.requestKey === requestKey/u)
 })
 
-function createDeferred() {
-  let resolve
-  const promise = new Promise((resolvePromise) => {
-    resolve = resolvePromise
-  })
-  return { promise, resolve }
+const task = { id: 42, version: 3 }
+const profile = {
+  id: 7,
+  effective_session: {
+    config_revision: 'a',
+    actions: ['workflow.task.complete'],
+  },
+}
+const projection = {
+  actions: [{ action_key: 'complete', allowed: true }],
+  source_access: { applicable: true, resolved: true, allowed: true },
 }
 
-function loadHookRuntime(explainWorkflowActionAccess) {
-  const slots = []
-  let cursor = 0
-  const react = {
-    beginRender() {
-      cursor = 0
-    },
-    useRef(initialValue) {
-      const index = cursor++
-      slots[index] ||= { current: initialValue }
-      return slots[index]
-    },
-    useState(initialValue) {
-      const index = cursor++
-      slots[index] ||= {
-        value:
-          typeof initialValue === 'function' ? initialValue() : initialValue,
-      }
-      return [
-        slots[index].value,
-        (value) => {
-          slots[index].value =
-            typeof value === 'function' ? value(slots[index].value) : value
-        },
-      ]
-    },
-    useEffect(effect, dependencies) {
-      const index = cursor++
-      const previous = slots[index]
-      const changed =
-        !previous ||
-        dependencies.length !== previous.dependencies.length ||
-        dependencies.some(
-          (dependency, dependencyIndex) =>
-            !Object.is(dependency, previous.dependencies[dependencyIndex])
-        )
-      if (!changed) return
-      previous?.cleanup?.()
-      slots[index] = {
-        dependencies: [...dependencies],
-        cleanup: effect() || null,
-      }
-    },
-    useMemo(factory) {
-      cursor++
-      return factory()
-    },
-  }
-  const transformed = source
-    .replace(
-      /import\s+\{([\s\S]*?)\}\s+from\s+'([^']+)'\n/gu,
-      (_, imports, modulePath) =>
-        `const {${imports}} = __modules__[${JSON.stringify(modulePath)}]\n`
-    )
-    .replace(
-      'export default function useWorkflowTaskActionAccess',
-      'function useWorkflowTaskActionAccess'
-    )
-  const module = { exports: {} }
-  vm.runInNewContext(
-    `${transformed}\nmodule.exports = { useWorkflowTaskActionAccess }`,
-    {
-      AbortController,
-      __modules__: {
-        react,
-        '@/common/utils/jsonRpc': { isRpcAbortError: () => false },
-        '../../common/utils/requestScopeCancellation.mjs': { createRequestScopeAbortReason, RequestScopeOwner, RequestScopeCancellationCause },
-        '../api/workflowApi.mjs': { explainWorkflowActionAccess },
-        '../utils/workflowTaskActionAccess.mjs': {
-          DEFAULT_WORKFLOW_ACTION_MODES,
-          buildWorkflowActionAccessState: (input) => input,
-          resolveWorkflowActionAccessRequestOutcome,
-          workflowTaskActionAccessRequestIdentity,
-        },
-        '../utils/adminAccessRequestIdentity.mjs': { adminAccessRequestIdentity },
-      },
-      module,
-    }
-  )
-  return {
-    react,
-    render(props) {
-      react.beginRender()
-      return module.exports.useWorkflowTaskActionAccess(props)
-    },
-  }
+async function mount(t, options) {
+  const ui = await createWorkflowHookHarness(t, options)
+  const { default: useAccess } =
+    await import('./useWorkflowTaskActionAccess.js')
+  const render = (props = {}) =>
+    ui.render(useAccess, { task, adminProfile: profile, ...props })
+  await render()
+  return { ui, render }
 }
 
-test('useWorkflowTaskActionAccess: revision changes re-request and stale responses cannot replace the new projection', async () => {
-  const requests = []
-  const runtime = loadHookRuntime((params, options) => {
-    const deferred = createDeferred()
-    requests.push({ deferred, options, params })
-    return deferred.promise
+test('任务版本和操作范围变化时重查权限，只向服务端传任务编号', async (t) => {
+  const { ui, render } = await mount(t)
+  assert.equal((await ui.respond(0, projection)).canRun('complete'), true)
+  await render()
+  assert.equal(ui.calls.length, 1)
+  const next = { ...task, version: 4 }
+  const pending = await render({ task: next })
+  assert.equal(pending.loading, true)
+  assert.equal(pending.canRun('complete'), false)
+  await render({ task: next, actionModes: ['block'] })
+  assert.equal(ui.calls.length, 3)
+  for (const call of ui.calls) {
+    assert.equal(call.method, 'explain_action_access')
+    assert.deepEqual(call.params, { task_id: 42 })
+  }
+  await render({ enabled: false })
+  assert.equal(ui.calls[2].signal.aborted, true)
+  assert.equal(ui.calls[1].cancelled, true)
+  assert.equal(ui.calls[2].cancelled, true)
+  assert.equal(ui.current.failed, false)
+  assert.equal(ui.current.loading, false)
+})
+
+test('会话修订后取消旧权限请求，旧响应无法开放操作', async (t) => {
+  const { ui, render } = await mount(t, { allowLateResponse: true })
+  await render({
+    adminProfile: {
+      ...profile,
+      effective_session: { ...profile.effective_session, config_revision: 'b' },
+    },
   })
-  const task = { id: 42, version: 3 }
-  const profile = {
-    id: 7,
-    roles: [{ role_key: 'warehouse' }],
-    permissions: ['workflow.task.complete'],
-    effective_session: {
-      customer: { key: 'yoyoosun' },
-      config_revision: 'revision-1',
-      config_hash: 'hash-1',
-      actions: ['workflow.task.complete'],
-    },
-  }
-
-  runtime.render({ adminProfile: profile, task })
-  assert.equal(requests.length, 1)
-  assert.equal(requests[0].params.task_id, 42)
-  assert.deepEqual(Object.keys(requests[0].params), ['task_id'])
-
-  const nextProfile = {
-    ...profile,
-    effective_session: {
-      ...profile.effective_session,
-      config_revision: 'revision-2',
-      config_hash: 'hash-2',
-      actions: [],
-    },
-  }
-  runtime.render({ adminProfile: nextProfile, task })
-  assert.equal(requests.length, 2)
-  assert.equal(requests[0].options.signal.aborted, true)
-  assert.deepEqual(getRequestScopeCancellation(requests[0].options.signal.reason), {
+  assert.equal(ui.calls.length, 2)
+  assert.equal(ui.calls[0].signal.aborted, true)
+  assert.deepEqual(getRequestScopeCancellation(ui.calls[0].signal.reason), {
     owner: RequestScopeOwner.WORKFLOW_ACTION_ACCESS,
     cause: RequestScopeCancellationCause.DISPOSED,
     generation: 1,
   })
-
-  requests[0].deferred.resolve({
-    actions: [{ action_key: 'complete', allowed: true }],
-  })
-  await new Promise((resolve) => setImmediate(resolve))
-  let view = runtime.render({ adminProfile: nextProfile, task })
-  assert.equal(view.loading, true)
-  assert.equal(view.explainData, null)
-
-  const currentProjection = {
+  const pending = await ui.respond(0, projection)
+  assert.equal(pending.loading, true)
+  assert.equal(pending.canHandle, false)
+  const view = await ui.respond(1, {
+    ...projection,
     actions: [{ action_key: 'complete', allowed: false }],
-  }
-  requests[1].deferred.resolve(currentProjection)
-  await new Promise((resolve) => setImmediate(resolve))
-  view = runtime.render({ adminProfile: nextProfile, task })
+  })
   assert.equal(view.loading, false)
-  assert.equal(view.explainData, currentProjection)
+  assert.equal(view.source, 'backend')
+  assert.equal(view.canRun('complete'), false)
 })
 
-test('useWorkflowTaskActionAccess: failed projection can be explicitly retried', async () => {
-  const requests = []
-  const runtime = loadHookRuntime((params) => {
-    const deferred = createDeferred()
-    requests.push({ deferred, params })
-    return deferred.promise
-  })
-  const props = {
-    adminProfile: {
-      id: 7,
-      roles: [{ role_key: 'warehouse' }],
-      permissions: ['workflow.task.complete'],
-    },
-    task: { id: 42, version: 3 },
-  }
-
-  let view = runtime.render(props)
-  assert.equal(requests.length, 1)
-  assert.equal(typeof view.retry, 'function')
-  view.retry()
-  view = runtime.render(props)
-  assert.equal(requests.length, 2)
-  assert.equal(requests[0].params.task_id, 42)
-  assert.equal(requests[1].params.task_id, 42)
+test('权限查询失败时保持只读，显式重试后只开放获准动作', async (t) => {
+  const { ui } = await mount(t)
+  const failed = await ui.fail(0, new Error('offline'))
+  assert.equal(failed.failed, true)
+  assert.equal(failed.canHandle, false)
+  await ui.act(() => failed.retry())
+  assert.deepEqual(
+    ui.calls.map((c) => c.params),
+    [{ task_id: 42 }, { task_id: 42 }]
+  )
+  const view = await ui.respond(1, projection)
+  assert.equal(view.failed, false)
+  assert.deepEqual(view.allowedModes, ['complete'])
 })

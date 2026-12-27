@@ -8,7 +8,7 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertMobileBackToTop } from './mobileBackToTopAssertions.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
-import { pullToRefresh } from './mobileGestureAssertions.mjs'
+import { assertMobileSheetDismiss, pullToRefresh } from './mobileGestureAssertions.mjs'
 import {
   assertContentTabAffordance,
   assertSegmentAffordance,
@@ -36,6 +36,7 @@ async function selectDeliveryView(page, panel, label) {
 
 async function assertMobileDetailSurface(root, assert) {
   await root.page().locator('.mobile-task-flow-header:visible .mobile-task-flow-back').click({ trial: true })
+  await waitForFiniteAnimations(root.page())
   const geometry = await root.evaluate((node) => {
     const header = (node.closest('.mobile-task-step-panels') || node).querySelector('.mobile-task-flow-header')
     const main = node.querySelector('.mobile-detail-content')
@@ -438,7 +439,9 @@ data: {
           }
           if (method === 'get_progress' && longDetail) {
             const record = data.sections.production[0]
-            data.sections.production = Array.from({ length: 12 }, (_, index) => ({ ...record, id: 100 + index, number: `MO-LONG-${index + 1}` }))
+            // 最窄与最宽手机上都要超过回顶阈值，覆盖不带详情按钮的紧凑生产单。
+            data.row.production_orders = 32
+            data.sections.production = Array.from({ length: data.row.production_orders }, (_, index) => ({ ...record, id: 100 + index, number: `MO-LONG-${index + 1}` }))
             const firstTask = data.sections.tasks[0]
             data.sections.tasks = [firstTask, ...Array.from({ length: 19 }, (_, i) => ({ ...firstTask, id: 210 + i, label: `查看 ${i + 1} 批确认记录`, number: `TASK-BATCH-${i + 1}`, note: '' }))]
             firstTask.note = '这是一条用于验证任务阅读位置的模拟说明。'.repeat(80)
@@ -656,6 +659,13 @@ data: {
               const overdue = quick.getByRole('button', { name: '逾期 791 条', exact: true })
               await overdue.waitFor()
               assert.equal(await overdue.getAttribute('aria-pressed'), 'true')
+              const beforeCancel = calls.length
+              await switcher.click()
+              await picker.getByRole('button', { name: '产品明细', pressed: true }).waitFor()
+              await assertMobileSheetDismiss(page, picker)
+              assert.equal(await switcher.innerText(), '明细')
+              assert.equal(await overdue.getAttribute('aria-pressed'), 'true', '下拉取消保留交付筛选')
+              assert.equal(calls.length, beforeCancel, '取消查看方式不重新查单')
               await panel.getByRole('button', { name: '清空进度筛选', exact: true }).tap()
               await overdue.waitFor()
               assert.equal(await overdue.getAttribute('aria-pressed'), 'true', '只清除附加条件，保留交付状态')
@@ -868,11 +878,17 @@ data: {
           .evaluateAll((nodes) =>
             nodes
               .filter(
-                (node) =>
-                  node.offsetParent &&
-                  getComputedStyle(node).visibility !== 'hidden' &&
-                  node.getBoundingClientRect().height <
-                    (node.matches('.erp-filter-chip') ? 34 : 42)
+                (node) => {
+                  if (!node.offsetParent || getComputedStyle(node).visibility === 'hidden') return false
+                  const box = node.getBoundingClientRect()
+                  if (node.matches('.mobile-list-view-trigger')) {
+                    // 视图切换的可见按钮与实际触区分开测量。
+                    const x = box.left + box.width / 2
+                    const y = box.top + box.height / 2
+                    return box.height !== 36 || [-21.5, 21.5].some((dy) => !node.contains(document.elementFromPoint(x, y + dy)))
+                  }
+                  return box.height < (node.matches('.erp-filter-chip') ? 34 : 42)
+                }
               )
               .map((node) => node.textContent)
           )
@@ -1087,7 +1103,13 @@ data: {
           await productHeading.waitFor()
           await productHeading.scrollIntoViewIfNeeded()
           await clickTaskCardContent(firstProgressCard, productHeading)
-          await page.locator('.erp-progress-drawer--mobile').getByRole('tab', { name: '总览', selected: true }).waitFor()
+          const panel = page.locator('.erp-progress-drawer--mobile')
+          if (failDetail) {
+            await panel.getByRole('alert').waitFor()
+            assert.equal(await panel.getByRole('tab').count(), 0, '读取失败时不显示上一单内容')
+          } else {
+            await panel.getByRole('tab', { name: '总览', selected: true }).waitFor()
+          }
         }
         await openFirstProgress()
         const drawer = page.locator('.erp-progress-drawer--mobile')
@@ -1183,14 +1205,19 @@ data: {
         await groups.nth(1).tap()
         assert.equal(await groups.nth(1).getAttribute('aria-selected'), 'true')
         assert.equal(await execution.getByRole('tab', { selected: true }).count(), 1)
+        await execution.locator('..').getByRole('table', { name: '工序批次' }).getByText('BATCH-01', { exact: true }).waitFor()
         await groups.nth(2).tap()
-        await drawer.getByText('短毛绒面料', { exact: true }).waitFor()
+        const materials = drawer.getByRole('table', { name: '逐项领料核对' })
+        await materials.getByText('短毛绒面料', { exact: true }).waitFor()
+        assert.equal(await materials.getByText(/\.000000/u).count(), 0)
+        assert.equal(await materials.getByRole('button').count(), 0, '手机核对材料不跳转单据')
+        assert(await materials.evaluate((table) => table.scrollWidth <= table.parentElement.clientWidth + 1))
         await groups.first().tap()
         if (role === 'pmc') {
           await drawer.getByRole('region', { name: '生产执行记录' }).getByRole('tabpanel').getByText('MO-0001', { exact: true }).waitFor()
-          assert.equal(await drawer.getByRole('button', { name: /^查看生产单进度 /u }).count(), 0)
+          assert.equal(await drawer.locator('[data-progress-production-id]').count(), 0)
         } else {
-          await drawer.getByRole('button', { name: '查看生产单进度 MO-0010', exact: true }).waitFor()
+          await drawer.getByRole('button', { name: '生产单 MO-0010', exact: true }).waitFor()
         }
         assert.equal(await drawer.getByRole('button', { name: '打开原单', exact: true }).count(), 0)
         assert.equal(await drawer.getByRole('button', { name: '查看 1', exact: true }).count(), 0)
@@ -1431,10 +1458,17 @@ data: {
         await openFirstProgress()
         await drawer.getByRole('tab', { name: '生产', exact: true }).click()
         if (role !== 'pmc') {
-          const productionEntry = drawer.getByRole('button', { name: '查看生产单进度 MO-0010', exact: true })
+          const productionEntry = drawer.getByRole('button', { name: '生产单 MO-0010', exact: true })
+          const beforeURL = page.url()
           await productionEntry.click()
-          await drawer.getByText('MO-0010', { exact: true }).first().waitFor()
-          await drawer.getByText(`来源订单 ${prefix}-0001`, { exact: true }).waitFor()
+          const details = drawer.getByRole('region', { name: '生产单进度 MO-0010' })
+          await details.getByRole('tab', { name: '进度', selected: true }).waitFor()
+          await drawer.getByRole('heading', { name: `${prefix}-0001`, exact: true }).waitFor()
+          assert.equal(page.url(), beforeURL)
+          assert.equal(await productionEntry.getAttribute('aria-expanded'), 'true')
+          assert(await details.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+          await details.getByRole('tab', { name: '领料', exact: true }).click()
+          await details.getByRole('table').waitFor()
           assert(
             calls.some(
               ({ method, params }) =>
@@ -1443,13 +1477,24 @@ data: {
                 params.id === 10
             )
           )
-          await drawer.locator('.mobile-progress-detail-actions').getByRole('button', { name: '返回订单进度', exact: true }).click()
-          await productionEntry.waitFor()
+          await productionEntry.click()
+          await details.waitFor({ state: 'detached' })
+          assert.equal(await productionEntry.getAttribute('aria-expanded'), 'false')
           assert(await productionEntry.evaluate((node) => node === document.activeElement))
         }
         await execution.getByRole('tab', { name: '生产单 1', selected: true }).waitFor()
         await page.goBack()
         await drawer.waitFor({ state: 'hidden' })
+        if (role === 'boss') {
+          await page.getByTestId('mobile-role-nav-mine').click()
+          await page.getByRole('button', { name: '修改密码', exact: true }).waitFor()
+          await page.goForward()
+          await drawer.getByRole('heading', { name: `${prefix}-0001`, exact: true }).waitFor()
+          assert.equal(await page.getByTestId('mobile-role-nav-progress').getAttribute('aria-current'), 'page')
+          await page.goBack()
+          await drawer.waitFor({ state: 'hidden' })
+          await page.getByTestId('mobile-role-nav-progress').click()
+        }
         sparseDetail = true
         await openFirstProgress()
         await drawer
@@ -1836,8 +1881,7 @@ data: {
           await page.screenshot({
             path: path.join(outputDir, `mobile-progress-${role}-action.png`),
           })
-          await action.getByRole('button',{name:'更多',exact:true}).click()
-          await page.getByRole('menuitem',{name:'解除任务阻塞',exact:true}).click()
+          await action.getByRole('button', { name: '解除任务阻塞', exact: true }).click()
           const collaboration=page.getByRole('dialog',{name:'解除任务阻塞',exact:true})
           await collaboration.getByRole('textbox',{name:'处理说明（选填）'}).fill('模拟核验：交期已确认，恢复协同处理。')
           const posted=page.waitForResponse(res=>res.url().endsWith('/rpc/workflow') &&
@@ -1909,7 +1953,8 @@ data: {
         }
         if (method === 'list_finance_payments') {
           assert.ok(params.date_from && params.date_to && params.include_totals)
-          return reply({ totals: [{ currency: 'CNY', direction: 'RECEIPT', amount: '315.25', count: 1 }], payments: [], total: 1 })
+          assert.equal(params.status, 'POSTED')
+          return reply({ totals: [{ currency: 'CNY', status: 'POSTED', direction: 'RECEIPT', amount: '315.25', count: 1 }], payments: [], total: 1 })
         }
         return route.fallback()
       })
@@ -1945,7 +1990,7 @@ data: {
       assert(summaryLayout.slice(0, 3).every(({ visible }) => visible), '首屏完整呈现受阻、常规、多项三种双栏卡片')
       await page.getByTestId('mobile-role-nav-workbench').click()
       const navigation = page.locator('.mobile-task-workbench__navigation')
-      await navigation.locator('label').filter({ has: page.getByRole('radio', { name: '业务汇总' }) }).tap()
+      await navigation.getByRole('tab', { name: '销售订单汇总', exact: true }).tap()
       const home = page.getByRole('tabpanel').filter({ visible: true })
       await home.getByText('云朵小熊', { exact: true }).waitFor({ timeout: 8000 })
       const input = home.locator('input').first()
@@ -1960,7 +2005,9 @@ data: {
       await assertSeparateCards(home.locator('.mobile-task-workbench__card'), assert)
       await page.screenshot({ path: path.join(outputDir, 'summary-mobile.png'), animations: 'disabled' })
       await navigation.getByRole('tab', { name: '收付款汇总' }).click()
-      await home.getByText(/CNY.*315\.25/u).waitFor({ timeout: 6000 })
+      const paymentCard = home.locator('.mobile-task-workbench__card')
+      await paymentCard.getByText('收付净额', { exact: true }).waitFor({ timeout: 6000 })
+      assert.equal(await paymentCard.getByText('CNY 315.25', { exact: true }).count(), 2, '本月只有一笔收款，已收和净额相同')
       assert.equal(await home.getByText('净用基准').count(), 0)
     },
   }

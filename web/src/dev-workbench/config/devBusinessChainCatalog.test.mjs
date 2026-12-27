@@ -78,7 +78,7 @@ test('inventory requires count and adjustment review while transfers post direct
   const approval = chain.edges.find((edge) => edge.from === 'inventory_operation' && edge.kind === 'starts_process')
   assert.match(approval.condition, /盘点与人工调整必须复核/u)
   assert.match(chain.edges.find((edge) => edge.from === 'inventory_operation' && edge.kind === 'posts_fact').condition, /仅调拨草稿/u)
-  assert(chain.edges.some((edge) => edge.kind === 'reverses' && edge.action === 'InventoryUsecase.CancelInventoryOperation'))
+  assert(chain.edges.some((edge) => edge.kind === 'reverses' && edge.action === 'InventoryOperationUsecase.CancelInventoryOperation'))
 })
 
 test('unposted rejected purchases have vendor-return and replacement paths, never posted-stock corrections', () => {

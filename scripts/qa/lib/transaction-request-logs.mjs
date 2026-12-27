@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
 
+const credential = /Bearer\s+[a-z0-9._~+\/-]+=*|postgres(?:ql)?:\/\/[^\s"']+|eyJ[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+/iu;
+
+export function redactTransactionDiagnostic(text, secrets) {
+  const safe = secrets.reduce((value, secret) => value.replaceAll(secret, "<redacted>"), String(text));
+  return safe.replace(new RegExp(credential.source, "giu"), "<redacted>");
+}
+
 export function verifyTransactionRequestLogs(
   browser,
   logText,
@@ -10,10 +17,9 @@ export function verifyTransactionRequestLogs(
       !logText.includes(secret),
       "runtime log exposed a private credential",
     );
-  assert.doesNotMatch(
-    logText,
-    /Bearer\s+[a-z0-9._-]+|postgres(?:ql)?:\/\/[^\s"']+|eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/u,
-  );
+  // 断言失败也不能把原始日志写进错误消息和回执。
+  if (credential.test(logText))
+    throw new Error("运行日志含疑似凭据或连接信息，已停止核验，请检查脱敏。");
   const records = logText.split("\n").flatMap((line) => {
     try {
       const record = JSON.parse(line);
@@ -58,7 +64,6 @@ export function verifyTransactionRequestLogs(
   return {
     ...counts,
     credentialsAbsent: true,
-    traceExport:
-      "disabled; propagation and privacy verified by targeted Go tests",
+    traceExport: "disabled; RPC trace and span IDs checked in completion logs",
   };
 }

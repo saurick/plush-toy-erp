@@ -212,7 +212,6 @@ test('production exception applications use server-backed filters and a selected
   assert.match(productionExceptionPanel, /requireProductionExceptionRecord/u)
   for (const actionLabel of [
     '核对审批流',
-    '去任务中心审批',
     '核对并撤回',
     '确认执行',
     '确认冲正',
@@ -220,7 +219,7 @@ test('production exception applications use server-backed filters and a selected
   ]) {
     assert.match(productionExceptionPanel, new RegExp(actionLabel, 'u'))
   }
-  assert.doesNotMatch(productionExceptionPanel, /title:\s*'办理'/u)
+  assert.doesNotMatch(productionExceptionPanel, /title:\s*'办理'|去任务中心审批|navigate\(['"]\/erp\/task-board/u)
   assert.match(productionExceptionPanel, /<BusinessSearchInput\s+value=\{keyword\}/u)
   assert.match(productionExceptionPanel, /BUSINESS_SEARCH_SCOPES\.production_exception/u)
   assert.match(productionExceptionPanel, /keyword,/u)

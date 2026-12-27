@@ -1,36 +1,17 @@
 import { NumericContract } from '../../common/consts/numeric.generated.mjs'
 
+import {
+  NUMERIC_PATTERN,
+  compareNumeric20Scale6Units,
+  normalizedUnitText,
+  numeric20Scale6Units,
+  scaledUnits,
+} from '../../common/utils/numeric20Scale6.mjs'
+
+export { compareNumeric20Scale6Units, numeric20Scale6Units }
+
 const SCALE_DIGITS = NumericContract.scale
-const MAX_UNITS = NumericContract.maxUnits
-const NUMERIC_PATTERN = new RegExp(`^(\\d+)(?:\\.(\\d{1,${SCALE_DIGITS}}))?$`, 'u')
 const ZERO_UNITS = '0'
-
-function scaledUnits(integer, fraction = '') {
-  return `${integer}${fraction.padEnd(SCALE_DIGITS, '0')}`.replace(
-    /^0+(?=\d)/u,
-    ''
-  )
-}
-
-function numericText(value) {
-  if (typeof value === 'bigint') return value.toString()
-  if (typeof value === 'number' && !Number.isFinite(value)) return ''
-  return String(value ?? '')
-    .replace(/,/gu, '')
-    .trim()
-}
-
-export function numeric20Scale6Units(value) {
-  const text = numericText(value)
-  const match = NUMERIC_PATTERN.exec(text)
-  if (!match) return null
-
-  const integerText = match[1].replace(/^0+(?=\d)/u, '')
-  if (integerText.length > NumericContract.integerDigits) return null
-
-  const units = scaledUnits(integerText, match[2])
-  return compareUnitText(units, MAX_UNITS) <= 0 ? units : null
-}
 
 // Quantity fields accept a leading decimal point, but never grouping separators.
 // Keep their input bound while sharing the storage precision and scaled arithmetic.
@@ -94,29 +75,8 @@ export function multiplyNumeric20Scale6Values(left, right, fractionDigits = 2) {
   return fixedScaleTextFromUnits(roundedUnits.toString(), safeFractionDigits)
 }
 
-function normalizedUnitText(value) {
-  const text = String(value ?? '').trim()
-  if (!/^\d+$/u.test(text)) return null
-  return text.replace(/^0+(?=\d)/u, '')
-}
-
-function compareUnitText(left, right) {
-  const normalizedLeft = normalizedUnitText(left)
-  const normalizedRight = normalizedUnitText(right)
-  if (normalizedLeft === null || normalizedRight === null) return null
-  if (normalizedLeft.length !== normalizedRight.length) {
-    return normalizedLeft.length < normalizedRight.length ? -1 : 1
-  }
-  if (normalizedLeft === normalizedRight) return 0
-  return normalizedLeft < normalizedRight ? -1 : 1
-}
-
-export function compareNumeric20Scale6Units(left, right) {
-  return compareUnitText(left, right)
-}
-
 export function compareNumeric20Scale6Values(left, right) {
-  return compareUnitText(
+  return compareNumeric20Scale6Units(
     numeric20Scale6Units(left) ?? ZERO_UNITS,
     numeric20Scale6Units(right) ?? ZERO_UNITS
   )
@@ -144,7 +104,7 @@ export function addNumeric20Scale6Units(left, right) {
 }
 
 export function subtractNumeric20Scale6Units(left, right) {
-  const comparison = compareUnitText(left, right)
+  const comparison = compareNumeric20Scale6Units(left, right)
   if (comparison === null) return null
   if (comparison <= 0) return ZERO_UNITS
 
@@ -170,13 +130,13 @@ export function subtractNumeric20Scale6Units(left, right) {
 }
 
 export function minNumeric20Scale6Units(left, right) {
-  const comparison = compareUnitText(left, right)
+  const comparison = compareNumeric20Scale6Units(left, right)
   if (comparison === null) return null
   return comparison <= 0 ? normalizedUnitText(left) : normalizedUnitText(right)
 }
 
 export function isPositiveNumeric20Scale6Units(value) {
-  return compareUnitText(value, ZERO_UNITS) === 1
+  return compareNumeric20Scale6Units(value, ZERO_UNITS) === 1
 }
 
 export function normalizeNumeric20Scale6(value) {

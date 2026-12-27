@@ -47,7 +47,7 @@ import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
 import { WorkbenchNotice, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import { BUSINESS_ROUTE_PATHS } from '@/common/consts/businessRoutePaths.mjs'
-import BusinessMapViewSwitch from '../components/flow-state/BusinessMapViewSwitch.jsx'
+import BusinessMapViewSwitch, { BusinessMapToolbar } from '../components/flow-state/BusinessMapViewSwitch.jsx'
 import { DevReadingLink, restoreDevReadingPosition } from '../components/DevReadingNavigation.jsx'
 import {
   DEV_BUSINESS_RULES_ROUTE,
@@ -243,7 +243,7 @@ function useFlowStateCatalog() {
       setState({
         status: 'error',
         catalog: null,
-        error: `未找到 ${CATALOG_MODULE_PATH}`,
+        error: '未找到状态目录，请检查开发服务后重新读取',
       })
       return
     }
@@ -256,12 +256,12 @@ function useFlowStateCatalog() {
           error: '',
         })
       })
-      .catch((error) => {
+      .catch(() => {
         if (requestSequenceRef.current !== requestSequence) return
         setState({
           status: 'error',
           catalog: null,
-          error: cleanText(error?.message) || '目录加载失败',
+          error: '状态目录读取或校验失败，请重新读取。若仍失败，请核对目录与规则定义。',
         })
       })
   }, [])
@@ -1111,7 +1111,7 @@ export default function DevFlowStateObservatoryPage() {
       <DevPageNav />
       <DevPageHeader
         className="erp-dev-flow-header"
-        navigation={!printingCurrent && !rulesPage && view === 'chain' ? <BusinessMapViewSwitch id={mapNavigationId} value="fulfillment" /> : null}
+        navigation={!printingCurrent && !rulesPage && view === 'chain' ? <BusinessMapViewSwitch id={mapNavigationId} value="fulfillment" chain={stageRelation?.stage.business_chain || chain?.key} /> : null}
         title={<Title level={1}>{rulesPage ? '规则与事实' : DEV_PAGE_TITLE_BY_ROUTE[DEV_FLOW_EXPLORER_ROUTE]}</Title>}
         onWorkspaceViewChange={({ search, label }, active) => {
           if (catalogState.status === 'loading') return true
@@ -1170,7 +1170,7 @@ export default function DevFlowStateObservatoryPage() {
         className="erp-dev-flow-main"
         data-flow-state-view={view}
       >
-        {viewTools && (!valid || !catalog) && <WorkbenchToolbar surface tools={viewTools} />}
+        {viewTools && (!valid || !catalog) && <BusinessMapToolbar surface tools={viewTools} />}
         <CatalogState state={catalogState} onRetry={catalogState.reload} />
         {catalogState.status === 'ready' &&
         catalog &&

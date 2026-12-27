@@ -59,6 +59,11 @@ func (d *jsonrpcDispatcher) getProductionWIP(ctx context.Context, pm map[string]
 	if !ok {
 		return invalidParamResult()
 	}
+	scope, result := d.currentWarehouseDataScope(ctx)
+	if result != nil {
+		return result
+	}
+	ctx = biz.WithWarehouseDataScope(ctx, scope)
 	aggregate, err := d.productionWIPUC.GetProductionWIP(ctx, orderID)
 	return d.productionWIPAggregateResult(ctx, aggregate, err)
 }
@@ -109,6 +114,12 @@ func (d *jsonrpcDispatcher) executeProductionWIPAction(ctx context.Context, pm m
 	if res := d.RequireAdminPermission(ctx, permission); res != nil {
 		return res
 	}
+	// 包材确认没有批次参数，返回的整单进度同样要核对收仓范围。
+	scope, result := d.currentWarehouseDataScope(ctx)
+	if result != nil {
+		return result
+	}
+	ctx = biz.WithWarehouseDataScope(ctx, scope)
 	aggregate, err := d.productionWIPUC.ApplyProductionWIPAction(ctx, in)
 	return d.productionWIPAggregateResult(ctx, aggregate, err)
 }
@@ -347,6 +358,8 @@ func productionWIPBatchToMap(value *biz.ProductionWIPBatch) map[string]any {
 		"origin_rework_fact_id":        optionalIntValue(value.OriginReworkFactID),
 		"origin_exception_decision_id": optionalIntValue(value.OriginExceptionDecisionID),
 		"finished_goods_receipt_id":    optionalIntValue(value.FinishedGoodsReceiptID),
+		"receipt_scope_limited":        value.ReceiptScopeLimited,
+		"receipt_remaining_quantity":   optionalDecimalString(value.ReceiptRemainingQuantity),
 		"batch_no":                     value.BatchNo, "flow_type": value.FlowType, "execution_mode": optionalStringValue(value.ExecutionMode),
 		"status": value.Status, "version": value.Version, "quantity": value.Quantity.String(),
 		"rework_reason": optionalStringValue(value.ReworkReason),
@@ -402,6 +415,8 @@ func (d *jsonrpcDispatcher) mapProductionWIPError(ctx context.Context, err error
 	}
 	logger := d.log.WithContext(ctx)
 	switch {
+	case errors.Is(err, biz.ErrDataScopeForbidden):
+		return &v1.JsonrpcResult{Code: errcode.PermissionDenied.Code, Message: "无权办理该收仓仓库的包装作业"}
 	case errors.Is(err, biz.ErrIdempotencyConflict):
 		return &v1.JsonrpcResult{Code: errcode.IdempotencyConflict.Code, Message: errcode.IdempotencyConflict.Message}
 	case errors.Is(err, biz.ErrProductionOrderNotFound):

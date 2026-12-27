@@ -42,10 +42,11 @@ export function createDevVersionCenterOverviewScenarios({ assert, assertNoHorizo
 
         await selectDeploymentEnvironment(page, 'demo-133')
         await target.getByText('运行态只读预检通过', { exact: true }).waitFor()
-        await publicEntry.getByText(/入口与.*版本一致/u).waitFor()
+        await publicEntry.getByText('入口与 demo 环境版本一致', { exact: true }).waitFor()
+        await overview.getByRole('rowheader', { name: 'GitLab 不可变版本', exact: true }).waitFor()
         const demo = overviewRead.summary.targets.find(({ key }) => key === 'demo-133')
         await target.getByText(/系统盘可用 12.0 GiB，低于 15.0 GiB 提醒线/u).waitFor()
-        const capacity = demo.preflight.remote.capacity
+        const { capacity } = demo.preflight.remote
         const preflight = {
           ...demo.preflight,
           status: 'blocked',

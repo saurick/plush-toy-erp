@@ -10,7 +10,7 @@ import { loadSelectedProductionOptions } from '../utils/productionOrderReference
 import TemplateDraftImport from '../components/business-list/TemplateDraftImport.jsx'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { BusinessStatusTag } from '../components/business-list/BusinessEventMark.jsx'
-import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
+import { ORDER_TITLES } from '../config/businessModules.mjs'
 import { documentProductGalleryColumn } from '../components/business-list/BusinessDocumentProductGallery.jsx'
 import { DOCUMENT_PRODUCT_SOURCES } from '../utils/businessProductGallery.mjs'
 import { applyBusinessFormReadback } from '../utils/businessFormReadback.mjs'
@@ -290,15 +290,28 @@ export default function ProductionOrdersPage() {
   useWorkflowTaskBusinessBusy(mutationLoading)
   const [selected, setSelected] = useState(null)
   const [aggregate, setAggregate] = useState(null)
+  const beginLatestRequest = useLatestRequestCoordinator()
+  const readingOrder = useRef(null)
+  const selectedDetail = useRef(null)
+  const invalidateDetail = useCallback(() => {
+    beginLatestRequest('production-order-selection').finish()
+    readingOrder.current = null
+    selectedDetail.current = null
+    setDetailLoading(false)
+  }, [beginLatestRequest])
+  const clearSelection = useCallback(() => {
+    invalidateDetail()
+    setSelected(null)
+    setAggregate(null)
+  }, [invalidateDetail])
   const previousLinkedOrder = useRef(routeProductionOrderID)
   useEffect(() => {
     if (previousLinkedOrder.current > 0 && previousLinkedOrder.current !== routeProductionOrderID) {
-      setSelected(null)
-      setAggregate(null)
+      clearSelection()
       setProductionRouteOpen(false)
     }
     previousLinkedOrder.current = routeProductionOrderID
-  }, [routeProductionOrderID])
+  }, [routeProductionOrderID, clearSelection])
   const resolvedRouteKeyword =
     routeProductionOrderID &&
     Number(selected?.id || 0) === Number(routeProductionOrderID)
@@ -333,7 +346,6 @@ export default function ProductionOrdersPage() {
   const attemptsRef = useRef(createProductionOrderAttemptStore())
   const inFlightRef = useRef(false)
   const selectedIDRef = useRef(0)
-  const beginLatestRequest = useLatestRequestCoordinator()
 
   const activeCustomerKey = adminProfile?.effective_session?.customer?.key || ''
 
@@ -565,6 +577,8 @@ export default function ProductionOrdersPage() {
 
   const loadOrders = useCallback(async () => {
     if (!canRead) return
+    if (readingOrder.current?.selecting) clearSelection()
+    else invalidateDetail()
     const request = beginLatestRequest('production-orders')
     setLoading(true)
     setStatusCounts(null)
@@ -621,6 +635,8 @@ export default function ProductionOrdersPage() {
     }
   }, [
     beginLatestRequest,
+    clearSelection,
+    invalidateDetail,
     canRead,
     productionOrderListParams,
     query,
@@ -681,10 +697,43 @@ export default function ProductionOrdersPage() {
     [productionReferenceAccess]
   )
 
-  const loadDetail = async (record, mode = 'view') => {
-    setDetailLoading(true)
+  // 行选择和紧随其后的查看共用一次读取。编辑、列表刷新及办理后重新取数。
+  const readOrder = async (record, mode = null) => {
+    const pending = readingOrder.current
+    if (pending?.id === record.id && pending.version === record.version && pending.request.isCurrent()) {
+      if (mode) {
+        pending.mode = mode
+        setDetailLoading(true)
+      }
+      return
+    }
+    const snapshot = selectedDetail.current
+    const reuse = mode === 'view' && snapshot?.value === aggregate &&
+      aggregate?.order.id === record.id && aggregate.order.version === record.version &&
+      performance.now() - snapshot.loadedAt <= 2000
+    selectedDetail.current = null
+    const request = beginLatestRequest('production-order-selection')
+    const operation = { id: record.id, version: record.version, mode, request, selecting: !mode }
+    readingOrder.current = operation
+    setDetailLoading(Boolean(mode))
+    if (!mode) {
+      setSelected(record)
+      setAggregate(null)
+    }
     try {
-      const nextAggregate = await getProductionOrder(record.id)
+      const nextAggregate = reuse ? snapshot.value : await getProductionOrder(record.id, { signal: request.signal })
+      if (!request.isCurrent()) return
+      mode = operation.mode
+      if (!mode) {
+        selectedDetail.current = { value: nextAggregate, loadedAt: performance.now() }
+        setAggregate(nextAggregate)
+        setSelected(nextAggregate.order)
+        return
+      }
+      if (mode === 'edit' && nextAggregate.order.status !== PRODUCTION_ORDER_STATUS.DRAFT) {
+        message.info('订单已不在草稿状态，已按只读方式打开')
+        mode = 'view'
+      }
       const detailAccess = resolveProductionOrderDetailAccess({
         requestedMode: mode,
         items: nextAggregate.items,
@@ -697,20 +746,29 @@ export default function ProductionOrdersPage() {
       }
       const references = await loadHistoricalOptions(nextAggregate.items, {
         mode: detailAccess.mode,
+        signal: request.signal,
         productionOrderID:
           nextAggregate.order.status === PRODUCTION_ORDER_STATUS.DRAFT
             ? nextAggregate.order.id
             : null,
       })
+      if (!request.isCurrent()) return
       setOptionsByType(references)
       setAggregate(nextAggregate)
       setSelected(nextAggregate.order)
       setFormValues(aggregateToForm(nextAggregate))
       setFormMode(detailAccess.mode)
     } catch (error) {
-      showPageLoadError(error, '加载生产订单详情')
+      if (request.isCurrent()) {
+        if (operation.selecting) clearSelection()
+        if (!isRpcAbortError(error)) showPageLoadError(error, '加载生产订单详情')
+      }
     } finally {
-      setDetailLoading(false)
+      if (request.isCurrent()) {
+        readingOrder.current = null
+        setDetailLoading(false)
+      }
+      request.finish()
     }
   }
 
@@ -720,29 +778,10 @@ export default function ProductionOrdersPage() {
       canUpdate &&
       selected?.status === PRODUCTION_ORDER_STATUS.DRAFT &&
       outletContext?.taskBusiness?.contract?.actionKeys.includes('edit'),
-    open: (record) => loadDetail(record, 'edit'),
+    open: (record) => readOrder(record, 'edit'),
   })
 
-  const selectRecord = async (record) => {
-    const request = beginLatestRequest('production-order-selection')
-    setSelected(record)
-    setAggregate(null)
-    try {
-      const nextAggregate = await getProductionOrder(record.id, {
-        signal: request.signal,
-      })
-      if (request.isCurrent() && nextAggregate.order.id === record.id) {
-        setAggregate(nextAggregate)
-        setSelected(nextAggregate.order)
-      }
-    } catch (error) {
-      if (!isRpcAbortError(error) && request.isCurrent()) {
-        showPageLoadError(error, '加载生产订单详情')
-      }
-    } finally {
-      request.finish()
-    }
-  }
+  const selectRecord = (record) => readOrder(record)
 
   const viewProductionFacts = (order = selected) => {
     if (!order?.id) return
@@ -817,6 +856,7 @@ export default function ProductionOrdersPage() {
   }
 
   const beginCreate = (draft) => {
+    invalidateDetail()
     setAggregate(null)
     setOptionsByType(draft?.references || {})
     setFormValues({
@@ -1154,8 +1194,7 @@ export default function ProductionOrdersPage() {
   const handleTableChange = (_pagination, _filters, sorter, { action }) => {
     if (action !== 'sort' || !canSortOrders) return
     const sort = readBusinessServerTableSort(sorter, PRODUCTION_SORT_FIELDS)
-    setSelected(null)
-    setAggregate(null)
+    clearSelection()
     writeQuery({
       sort_by: sort?.sort_by || DEFAULT_QUERY.sort_by,
       sort_direction: sort?.sort_direction || DEFAULT_QUERY.sort_direction,
@@ -1194,7 +1233,7 @@ export default function ProductionOrdersPage() {
   if (!canRead) {
     return (
       <BusinessPageLayout>
-        <PageHeaderCard title={getBusinessDocumentTitle('production_order')} />
+        <PageHeaderCard title={ORDER_TITLES.production_order} />
         <Alert
           type="warning"
           showIcon
@@ -1209,7 +1248,7 @@ export default function ProductionOrdersPage() {
       <TaskPlanSummary aggregate={aggregate} taskBusiness={taskBusiness} loading={loading} />
       <PageHeaderCard
         helpKey="production-orders"
-        title={getBusinessDocumentTitle('production_order')}
+        title={ORDER_TITLES.production_order}
       />
       {routeProductionOrderID > 0 && !taskSource && !outletContext?.taskBusiness && (
         <Alert
@@ -1374,10 +1413,7 @@ export default function ProductionOrdersPage() {
           <SelectionClearAction
             selectedCount={selected ? 1 : 0}
             selectionLabel="生产订单"
-            onClear={() => {
-              setSelected(null)
-              setAggregate(null)
-            }}
+            onClear={clearSelection}
           />
           <BusinessActionTooltip
             disabled={!selected || detailLoading}
@@ -1390,7 +1426,7 @@ export default function ProductionOrdersPage() {
               data-business-action-role="view"
               disabled={!selected || detailLoading}
               icon={recordActionIcons.view}
-              onClick={() => loadDetail(selected, 'view')}
+              onClick={() => readOrder(selected, 'view')}
             >
               查看
             </Button>
@@ -1421,7 +1457,7 @@ export default function ProductionOrdersPage() {
                   detailLoading
                 }
                 icon={recordActionIcons.edit}
-                onClick={() => loadDetail(selected, 'edit')}
+                onClick={() => readOrder(selected, 'edit')}
               >
                 编辑
               </Button>
@@ -1669,17 +1705,14 @@ export default function ProductionOrdersPage() {
           selectedRowKeys: selected ? [selected.id] : [],
           onChange: (_, rows) => {
             if (rows[0]) selectRecord(rows[0])
-            else {
-              setSelected(null)
-              setAggregate(null)
-            }
+            else clearSelection()
           },
         }}
         onRow={(record) => ({
           onClick: () => selectRecord(record),
         })}
         onOpenRecord={(record) =>
-          loadDetail(
+          readOrder(
             record,
             canUpdate && record.status === PRODUCTION_ORDER_STATUS.DRAFT
               ? 'edit'

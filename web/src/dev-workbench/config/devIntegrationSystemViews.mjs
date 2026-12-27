@@ -1,8 +1,10 @@
-import { DEV_DEVELOPMENT_RESOURCES_ROUTE, DEV_INTEGRATION_ROUTE } from './devRoutes.mjs'
+import { withIntegrationLegend } from './devIntegrationLegend.mjs'
 import { projectGraphEdgeKey } from './devProjectGraph.mjs'
 import { layoutProjectGraph } from './devProjectGraphLayout.mjs'
+import { wireSegments } from '../../common/components/diagram/wireGeometry.mjs'
 import {
   DEV_DEPLOYMENT_TOPOLOGY,
+  DEV_SYSTEM_ARCHITECTURE_EXTENSIONS,
   DEV_SYSTEM_ARCHITECTURE_FULL,
   DEV_SYSTEM_ARCHITECTURE_SECTIONS,
   DEV_SYSTEM_ARCHITECTURE_SOURCES,
@@ -25,16 +27,6 @@ function projectArchitecture(nodeIds, extraNodes = [], extraEdges = []) {
 }
 
 const summary = DEV_SYSTEM_ARCHITECTURE_SUMMARY
-const entry = findSection('entry')
-const overview = {
-  ...summary,
-  nodes: [entry.nodes.find(({ id }) => id === 'web'), ...summary.nodes],
-  edges: [
-    ...entry.edges,
-    topology.edges.find(({ from, to }) => from === 'web' && to === 'application'),
-    ...summary.edges.filter(({ from }) => from === 'application'),
-  ],
-}
 const backend = projectArchitecture(['configuration', 'desktop', 'rbac', 'transport', 'service', 'biz', 'repository'])
 const business = projectArchitecture(
   ['source', 'workflow', 'reporting', 'master', 'biz', 'purchase', 'quality', 'inventory'],
@@ -70,59 +62,56 @@ const views = {
 scope: '入口与数据',
 title: summary.name,
     description: '电脑和手机共用 Web 入口。研发控制台从独立入口查工程依据。',
-    legend: '实线表示请求或数据访问，圆柱表示数据库和附件存储。',
-    graph: overview,
+    graph: summary,
     groups: [{ label: '单客户部署 · 应用与数据', nodeKeys: ['web', 'application', 'postgres', 'attachments'] }],
     sources: ['entry', 'compose', 'workbench'],
-    drilldowns: {
-      application: { label: '查看后端分层', view: 'backend', node: 'biz' },
-      workbench: { label: '查看工程交付', view: 'delivery', node: 'workbench' },
-    },
   },
   backend: {
     label: '后端分层',
 scope: '请求与权限',
 title: '后端分层与访问控制',
     description: '沿 server、service、biz 到 data 查一次请求。入口授权与领域校验各有职责。',
-    legend: '实线表示调用。虚线表示客户配置、权限等约束。',
     graph: backend,
     sources: ['layers', 'configuration', 'permissions'],
-    drilldowns: {
-      biz: { label: '查看业务边界', view: 'business', node: 'biz' },
-      repository: { label: '查看部署拓扑', view: 'deployment', node: 'postgres' },
-    },
   },
   business: {
     label: '业务边界',
 scope: '任务与事实',
 title: '业务边界与事实写入',
     description: '任务完成表示协同结束。实际入账须查归属领域动作与正式流水。',
-    legend: '实线表示调用或写入，虚线表示引用。标注「按条件」的箭头遵循流程节点契约。',
     graph: business,
     sources: ['workflow', 'domain', 'rules'],
-    purchaseNodes: ['workflow', 'process', 'purchase', 'quality', 'inventory', 'fact'],
+  },
+  extensions: {
+    label: '六层与内外扩展',
+    scope: '节点与双扩展',
+    title: '六层业务内核、内外双扩展与同源投影',
+    description: '合作方已有订单只读合同。外部适配与节点执行尚未实施。只有领域用例可以写账。',
+    graph: DEV_SYSTEM_ARCHITECTURE_EXTENSIONS,
+    groups: [
+      { label: '六层业务内核', nodeKeys: ['access', 'runtime', 'usecase', 'ledgers'] },
+      { label: '对内配置漏斗', nodeKeys: ['package', 'variant'] },
+      { label: '对外三档防腐接入', nodeKeys: ['partner', 'adapter', 'executor', 'gateway'] },
+      { label: 'SSOT 双界面单向投影', nodeKeys: ['catalog', 'docs', 'harness'] },
+    ],
+    sources: ['integration', 'nodes', 'contracts', 'configuration', 'domain', 'workflow', 'workbench'],
   },
   deployment: {
     label: '部署拓扑',
 scope: '应用与存储',
 title: '部署拓扑',
     description: '单客户部署设计。实际入口、版本、健康与恢复点按登记目标核对。',
-    legend: '应用目标内的 Web 容器代理 Go 请求。附件按目标配置使用受管或外部 S3。',
     graph: topology,
     groups: topology.groups,
     sources: ['compose', 'version', 'recovery'],
-    evidence: ['version', 'recovery'],
   },
   delivery: {
     label: '工程交付',
 scope: '制品与回执',
 title: '工程交付与回读',
     description: '沿 GitLab、固定制品和登记目标查验证、部署及恢复依据。',
-    legend: '目标的实际运行版本、健康与备份以正式入口的回执为准。',
     graph: delivery,
     sources: ['delivery', 'version', 'migration', 'recovery'],
-    evidence: ['version', 'recovery'],
-    drilldowns: { target: { label: '查看部署拓扑', view: 'deployment', node: 'application' } },
   },
 }
 
@@ -130,17 +119,7 @@ export const INTEGRATION_SYSTEM_VIEWS = Object.entries(views).map(([value, { lab
   value, label, description: scope,
 }))
 
-export const INTEGRATION_SYSTEM_QUESTIONS = [
-  { label: '请求从哪里进来？', view: 'overview', node: 'web' },
-  { label: '后端怎样分发并校验请求？', view: 'backend', node: 'service' },
-  { label: '任务完成为何未入账？', view: 'business', node: 'workflow' },
-  { label: '库存事实在哪里写入？', view: 'business', node: 'fact' },
-  { label: '应用和数据部署在哪里？', view: 'deployment', node: 'application' },
-  { label: '怎样查版本与交付证据？', view: 'delivery', node: 'readback' },
-]
-
-export const INTEGRATION_FULL_ARCHITECTURE = `${DEV_DEVELOPMENT_RESOURCES_ROUTE}?view=relationships&example=architecture&architecture=full`
-export const integrationSystemDiagramKey = (view) => view === 'overview' ? 'system' : `system-${view}`
+const integrationSystemDiagramKey = (view) => view === 'overview' ? 'system' : `system-${view}`
 
 export function resolveIntegrationSystemView(params) {
   const value = (key) => params.getAll(key).length === 1 ? params.get(key) : ''
@@ -150,20 +129,8 @@ export function resolveIntegrationSystemView(params) {
   const { graph } = views[view]
   return {
     view,
-    reading: value('systemReading') === 'questions' ? 'questions' : 'layers',
     node: [...graph.nodes, ...(graph.extraNodes || [])].some(({ id }) => id === node) ? node : '',
   }
-}
-
-export function integrationSystemHref(search, { view, node }) {
-  const params = new URLSearchParams(search)
-  params.set('view', 'architecture')
-  params.set('architectureTab', 'system')
-  for (const [key, value] of [['systemView', view === 'overview' ? '' : view], ['systemNode', node]]) {
-    params.delete(key)
-    if (value) params.set(key, value)
-  }
-  return `${DEV_INTEGRATION_ROUTE}?${params}`
 }
 
 function diagramGroup({ label, nodeKeys }, nodes) {
@@ -175,24 +142,70 @@ function diagramGroup({ label, nodeKeys }, nodes) {
   return { label, x: left - 11, y: top - 31, width: right - left + 22, height: bottom - top + 44, tone: 'lane' }
 }
 
+// 各组独立排版，避免多路接入把六层主线挤进配置或投影的分区框。
+function extensionLayout(graph, groups) {
+  const [core, internal, external, projections] = groups.map(({ nodeKeys }) => layoutProjectGraph({
+    directed: true,
+    nodes: graph.nodes.filter(({ id }) => nodeKeys.includes(id)),
+    edges: graph.edges.filter(({ from, to }) => nodeKeys.includes(from) && nodeKeys.includes(to)),
+  }, 'architecture', 1050, 'LR'))
+  const nodes = {}
+  const edges = {}
+  let number = 0
+  function place(group, dx, dy) {
+    for (const [key, node] of Object.entries(group.nodes)) {
+      nodes[key] = { ...node, x: node.x + dx, y: node.y + dy }
+    }
+    for (const [key, { path, label: [x, y], continuation }] of Object.entries(group.edges)) {
+      const segments = wireSegments(path, [1, 1, dx, dy])
+      const shifted = segments.map(({ start, end }, i) => {
+        const move = !i || continuation ? `M ${start.x} ${start.y} ` : ''
+        return `${move}L ${end.x} ${end.y}`
+      })
+      edges[key] = { path: shifted.join(' '), label: [x + dx, y + dy] }
+      if (continuation) edges[key].continuation = { number: ++number, ports: [segments[0].end, segments[1].start] }
+    }
+  }
+  const gap = 72
+  const middle = projections.height + gap
+  const bottom = middle + core.height + gap
+  place(core, 0, middle)
+  place(internal, core.nodes.access.x - internal.nodes.package.x, projections.height - internal.height)
+  place(projections, core.width - projections.width, 0)
+  place(external, core.nodes.usecase.x - external.nodes.gateway.x, bottom)
+  for (const edge of graph.edges) {
+    const key = projectGraphEdgeKey(edge)
+    if (edges[key]) continue
+    const a = nodes[edge.from]
+    const b = nodes[edge.to]
+    const sign = Math.sign(b.y - a.y)
+    const start = a.y + sign * a.height / 2
+    const end = b.y - sign * b.height / 2
+    edges[key] = { path: `M ${a.x} ${start} L ${b.x} ${end}`, label: [(a.x + b.x) / 2, (start + end) / 2] }
+  }
+  return { nodes, edges, width: core.width, height: bottom + external.height }
+}
+
 export function buildIntegrationSystemDiagram(view = 'overview') {
-  const { title, description, legend, graph, groups = [], sources, drilldowns, purchaseNodes, evidence } = views[view]
+  const { title, description, graph, groups = [], sources } = views[view]
   const nodes = [...graph.nodes, ...(graph.extraNodes || [])]
-  const geometry = layoutProjectGraph({ ...graph, nodes, directed: true }, 'architecture', 1050, 'LR')
+  const geometry = view === 'extensions'
+    ? extensionLayout(graph, groups)
+    : layoutProjectGraph({ ...graph, nodes, directed: true }, 'architecture', 1050, 'LR')
   const sourcePaths = (keys) => keys.map((key) => DEV_SYSTEM_ARCHITECTURE_SOURCES[key].path).filter(Boolean)
   const margin = 24
-  return {
+  return withIntegrationLegend({
     key: integrationSystemDiagramKey(view),
     kind: 'system',
+    notation: view === 'deployment' ? topology.notation : summary.notation,
     title,
     description,
-    legend,
     width: geometry.width + 2 * margin,
     height: geometry.height + 2 * margin,
     offset: margin,
     groups: groups.map((group) => diagramGroup(group, geometry.nodes)),
     sourceInfo: {
-      description: '由项目架构登记与正式领域文档提供。',
+      description: `本图依据${sources.map((key) => DEV_SYSTEM_ARCHITECTURE_SOURCES[key].label).join('、')}。`,
       references: [registration, ...sourcePaths(sources)],
       sourceKeys: sources,
     },
@@ -212,24 +225,21 @@ export function buildIntegrationSystemDiagram(view = 'overview') {
         detail,
         tone,
         sourceKeys,
-        drilldown: drilldowns?.[id],
-        purchaseLinks: purchaseNodes?.includes(id),
       }
     }),
     relations: graph.edges.map((edge) => {
       const key = projectGraphEdgeKey(edge)
-      const { path, label: position } = geometry.edges[key]
+      const { path, label: position, continuation } = geometry.edges[key]
       return {
         ...edge,
         key,
         path,
         route: [position],
+        continuation,
         dashed: edge.kind === 'reference',
-        tone: edge.kind === 'conditional' ? 'finance' : 'source',
+        connectionKind: edge.kind === 'conditional' ? 'condition' : undefined,
         sources: [view === 'business' ? stateBoundary : registration],
       }
     }),
-    evidence,
-    purchaseLinks: Boolean(purchaseNodes),
-  }
+  })
 }

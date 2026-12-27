@@ -171,7 +171,7 @@ export default function BOMRevisionAction({ record, canCreate, disabled, onEdit,
       </Button>
       <BusinessModal
         size="confirm"
-        title={drafts.length ? '选择要编辑的 BOM 草稿' : '创建 BOM 修订草稿'}
+        title={drafts.length ? '选择要编辑的物料清单（BOM）草稿' : '创建物料清单（BOM）修订草稿'}
         open={open}
         destroyOnHidden
         closable={!busy}

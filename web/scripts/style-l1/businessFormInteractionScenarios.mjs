@@ -825,7 +825,7 @@ export function createBusinessFormInteractionScenarios({
         )
         assert.equal(
           await page
-            .getByRole('heading', { name: '采购订单', exact: true })
+            .getByRole('heading', { name: '采购订单（PO）', exact: true })
             .count(),
           1,
           '采购订单页面应只有一个可见主标题'
@@ -1869,7 +1869,7 @@ export function createBusinessFormInteractionScenarios({
         await paymentRow.click()
         await page
           .getByRole('button', {
-            name: '选择应收 / 应付核销',
+            name: '入账与核销',
             exact: true,
           })
           .click()
@@ -1877,6 +1877,7 @@ export function createBusinessFormInteractionScenarios({
           .getByRole('dialog')
           .filter({ hasText: '选择核销记录' })
         await allocationDialog.waitFor({ state: 'visible', timeout: 10_000 })
+        await expectText(allocationDialog, '收付款单号 PAY-STYLE-L1')
         const allocationLabel = await allocationDialog
           .getByLabel('应收 / 应付')
           .inputValue()

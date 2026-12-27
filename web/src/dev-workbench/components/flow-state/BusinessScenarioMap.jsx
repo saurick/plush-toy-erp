@@ -1,5 +1,4 @@
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
 import { Typography } from 'antd'
 import {
   ArrowRightOutlined,
@@ -28,10 +27,10 @@ import AppSelect from '@/common/components/select/AppSelect.jsx'
 import TableScrollRegion from '@/common/components/table/TableScrollRegion.jsx'
 import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import DevPageHeader from '../DevPageHeader.jsx'
-import { DevReadingReturn, DevReferenceLink } from '../DevReadingNavigation.jsx'
+import { DevReadingReturn } from '../DevReadingNavigation.jsx'
 import { WorkbenchSection, WorkbenchSurface, WorkbenchToolbar, useWorkbenchPanelFocus } from '../WorkbenchPattern.jsx'
 import { BpmnFlow } from './TaskSwimlanes.jsx'
-import { PRODUCTION_SCENE, SCENE_PANELS, fulfillmentTarget, planReviewActions, sceneRoleLanes } from '../../config/devBusinessScenes.mjs'
+import { ACTION_MAPPING_PANEL, PRODUCTION_SCENE, SCENE_PANELS, planReviewActions, sceneRoleLanes } from '../../config/devBusinessScenes.mjs'
 import BusinessScenarioMapCanvas from './BusinessScenarioMapCanvas.jsx'
 import BusinessSceneLanes, { RoleMatrix } from './BusinessSceneLanes.jsx'
 import { NodeFlow } from './BusinessNodeFlow.jsx'
@@ -39,12 +38,11 @@ import { ProductionHandoffDiagram } from './BusinessConnectionRules.jsx'
 import { connectionCaption, scenePorts } from '../../config/devBusinessComposition.mjs'
 import ProductionCycleCase from './ProductionCycleCase.jsx'
 import BusinessChainDesignPicker from './BusinessChainDesignPicker.jsx'
-import BusinessMapViewSwitch from './BusinessMapViewSwitch.jsx'
+import BusinessMapViewSwitch, { BusinessMapToolbar } from './BusinessMapViewSwitch.jsx'
 import BusinessFlowProposal, { ReadingHelp } from './BusinessFlowProposal.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import PurchaseFlowReceipt, { purchaseScenes } from './PurchaseFlowReceipt.jsx'
 import FlowQuantitySteps from './FlowQuantitySteps.jsx'
-import { productionReadbackLabel } from './productionMaterialReadback.mjs'
 import { layoutScenarioRoute, scenarioWireLabel, SCENE_ROUTE_ARROW_SIZE } from './businessScenarioMapLayout.mjs'
 import './businessScenarioMap.css'
 
@@ -257,9 +255,9 @@ function sceneConnections(scene) {
   }
 }
 
-function SceneHandoff({ handoff, rowId, onBack, initial }) {
+function SceneHandoff({ handoff, onBack }) {
   const { flow, stage, key, label } = handoff
-  const [selected, select] = useState(flow.nodes.some((item) => item.key === initial) ? initial : key)
+  const [selected, select] = useState(key)
   const node = flow.nodes.find((item) => item.key === selected)
   return (
     <WorkbenchSurface className="erp-workbench-stack" aria-label="场景岗位交接">
@@ -277,17 +275,8 @@ function SceneHandoff({ handoff, rowId, onBack, initial }) {
       />
       <WorkbenchToolbar
         view={<strong>{node.label} · {node.role || '按登记条件办理'}</strong>}
-        actions={(
-          <DevReferenceLink
-            buttonType="default"
-            to={fulfillmentTarget(stage, selected)}
-            captureSourceContext={() => ({ sceneHandoff: { rowId, stage, selected } })}
-          >
-            查看履约依据
-          </DevReferenceLink>
-        )}
       >
-        <span aria-live="polite">{node.details[0]?.text}</span>
+        <div aria-live="polite">{node.details.map((detail, i) => <p key={i}>{detail.text}</p>)}</div>
       </WorkbenchToolbar>
     </WorkbenchSurface>
   )
@@ -396,7 +385,7 @@ function Steps({ scene, section, row, select, composition, detailId }) {
                   </th>
                   <td>{action.required && '需核对 · '}{output}</td>
                   <td>
-                    {action.nodeID ? '标准节点' : '履约工序'} · {action.action}
+                    {action.nodeID ? '标准节点' : action.transition ? '状态转换' : '履约工序'} · {action.action}
                   </td>
                 </tr>
               )
@@ -407,6 +396,9 @@ function Steps({ scene, section, row, select, composition, detailId }) {
     </TableScrollRegion>
   )
 }
+
+// 接口调用索引只在对照实现时加载。
+const SceneActionMapping = React.lazy(() => import('./SceneActionMapping.jsx'))
 
 function SceneLookup({ view, display, inlineHandoff, closePanel }) {
   const content = useRef(null)
@@ -443,7 +435,11 @@ function SceneLookup({ view, display, inlineHandoff, closePanel }) {
         <h3>{display === 'roles' ? '全链岗位分工' : view.scene.label}</h3>
         <div data-table-scroll-toolbar />
       </div>
-      {display === 'roles' ? <RoleMatrix {...view} select={closePanel} /> : <Steps {...view} select={closePanel} />}
+      {display === ACTION_MAPPING_PANEL.value ? (
+        <React.Suspense fallback={<span role="status">正在读取动作对应关系…</span>}>
+          <SceneActionMapping key={view.scene.key} {...view} select={closePanel} />
+        </React.Suspense>
+      ) : display === 'roles' ? <RoleMatrix {...view} select={closePanel} /> : <Steps {...view} select={closePanel} />}
     </div>
   )
 }
@@ -508,16 +504,13 @@ export default function BusinessScenarioMap({
   composition,
   selection,
   onSelect,
-  onOpenMaterialReadback,
 }) {
   const { scene, section, row, display, plan, run } = selection
   const panel = SCENE_PANELS.find((item) => item.value === display)
   const panelFocus = useWorkbenchPanelFocus()
   const [stepping, setStepping] = useState(false)
   const handoff = scene.handoffs.get(row)
-  const saved = useLocation().state?.flowRestoreFrame?.sourceContext?.sceneHandoff
-  const [opened, setOpened] = useState(() => saved && saved.rowId === row.id && saved.stage === handoff?.stage
-    ? { row, selected: saved.selected } : null)
+  const [opened, setOpened] = useState(null)
   const [failedRecheck, setFailedRecheck] = useState(false)
   const [cycleOpen, setCycleOpen] = useState(false)
   const [purchaseReview, setPurchaseReview] = useState(false)
@@ -535,10 +528,25 @@ export default function BusinessScenarioMap({
     pendingReveal.current = false
     const reveal = () => revealSceneSelection(detail.current, toolbar.current, locate)
     reveal()
-    // 泳道在画布首次测量后适配宽度，按最终尺寸再定位一次。
+    // 页签与泳道可能分批完成测量。只跟随本次选中项，用户接手后不再抢回滚动位置。
     if (!inlineHandoff || !locate) return undefined
-    const frame = requestAnimationFrame(reveal)
-    return () => cancelAnimationFrame(frame)
+    const lanes = detail.current?.parentElement.querySelector(':scope > .erp-lanes')
+    let frame = 0
+    const schedule = () => {
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(reveal)
+    }
+    const observer = new ResizeObserver(schedule)
+    const targets = [toolbar.current, detail.current, lanes, lanes?.querySelector('.erp-dev-visualization__figure-stage')]
+    targets.filter(Boolean).forEach((target) => observer.observe(target))
+    const inputs = ['wheel', 'pointerdown', 'keydown', 'touchstart']
+    const stop = () => {
+      observer.disconnect()
+      window.cancelAnimationFrame(frame)
+      inputs.forEach((type) => window.removeEventListener(type, stop, true))
+    }
+    inputs.forEach((type) => window.addEventListener(type, stop, { capture: true, passive: true }))
+    return stop
   }, [display, row, section, inlineHandoff, panel])
   const position = section.rows.indexOf(row)
   const home = { scene: scene.key, stage: section.key, at: row.id, display }
@@ -562,9 +570,6 @@ export default function BusinessScenarioMap({
       ? scene.routes[scene.routes.indexOf(section) + 1]
       : null
   const last = position + 1 === section.rows.length || row === planReview?.approved
-  const readbackLabel = scene.key === PRODUCTION_SCENE && section.key === 'short'
-    ? '核对齐套与采购入库'
-    : productionReadbackLabel(row.stepKey)
   const entry = composition.get(row.nodeID || `step:${row.stepKey}`)
   const nodeID = entry?.node.representedBy || entry?.node.id
   const handoffs = entry?.outgoing.filter((edge) => edge.matched || edge.kind === 'dependency') || []
@@ -594,6 +599,20 @@ export default function BusinessScenarioMap({
     row,
     select,
   }
+  const lookupButton = ({ value, label }) => (
+    <ToolbarButton
+      key={value}
+      aria-haspopup="dialog"
+      aria-expanded={display === value}
+      onClick={(event) => {
+        if (display === value) return closePanel()
+        panelFocus.remember(event.currentTarget)
+        onSelect({ ...home, display: value }, { replace: Boolean(panel) })
+      }}
+    >
+      {label}
+    </ToolbarButton>
+  )
   const cycleAction = scene.key === PRODUCTION_SCENE && (
     <ToolbarButton aria-haspopup="dialog" onClick={() => setCycleOpen(true)}>100 只熊 · 整单案例</ToolbarButton>
   )
@@ -612,6 +631,7 @@ export default function BusinessScenarioMap({
         <DevPageHeader title={<Typography.Title level={1}>{title}</Typography.Title>} navigation={<BusinessMapViewSwitch value="scene" />}>
           <DevReadingReturn />
         </DevPageHeader>
+        <BusinessMapToolbar surface />
         <BusinessFlowProposal
           key={plan}
           scene={scene}
@@ -629,7 +649,6 @@ export default function BusinessScenarioMap({
             value="scene"
             chain={scene.key}
             node={nodeID}
-            fulfillment={handoff ? fulfillmentTarget(handoff.stage, handoff.key) : row.href}
           />
         )}
         title={<Typography.Title level={1}>{title}</Typography.Title>}
@@ -637,26 +656,13 @@ export default function BusinessScenarioMap({
         <DevReadingReturn />
       </DevPageHeader>
       <WorkbenchSurface kind="operations" className="erp-scene__tools">
-        <WorkbenchToolbar
+        <BusinessMapToolbar
           className="erp-flow-explorer__toolbar"
           aria-label="场景探索工具"
           role="group"
           tools={(
             <>
-              {SCENE_PANELS.map(({ value, label }) => (
-                <ToolbarButton
-                  key={value}
-                  aria-haspopup="dialog"
-                  aria-expanded={display === value}
-                  onClick={(event) => {
-                    if (display === value) return closePanel()
-                    panelFocus.remember(event.currentTarget)
-                    onSelect({ ...home, display: value }, { replace: Boolean(panel) })
-                  }}
-                >
-                  {label}
-                </ToolbarButton>
-              ))}
+              {SCENE_PANELS.filter((item) => item !== ACTION_MAPPING_PANEL).map(lookupButton)}
               {cycleAction}
               {purchaseAction}
               <ReadingHelp />
@@ -674,16 +680,14 @@ export default function BusinessScenarioMap({
             }}
           />
           <SceneStepPicker sections={view.scene.sections} section={section} row={row} locate={locate} />
-        </WorkbenchToolbar>
+        </BusinessMapToolbar>
         <WorkbenchObject
           embedded
           label={row.label}
           summary={<span>{row.source}{row.action !== row.label && ` · ${row.action}`}</span>}
           actions={(
             <>
-              {onOpenMaterialReadback && readbackLabel && (
-                <ToolbarButton aria-haspopup="dialog" onClick={onOpenMaterialReadback}>{readbackLabel}</ToolbarButton>
-              )}
+              {lookupButton(ACTION_MAPPING_PANEL)}
               <div className="erp-scene__footer">
                 {stepping && (
                   <div>
@@ -792,22 +796,12 @@ export default function BusinessScenarioMap({
       {scene.key === PRODUCTION_SCENE && (
         <AppPanel title="100 只熊 · 整单案例" open={cycleOpen} onClose={() => setCycleOpen(false)} width="min(1050px, 100vw)" destroyOnHidden>
           {cycleOpen && (
-            <ProductionCycleCase
-              scene={scene}
-              onLocate={(item, action) => {
-                setCycleOpen(false)
-                locate(item, action)
-              }}
-              onRead={({ plan, run }) => {
-                setCycleOpen(false)
-                onSelect({ ...home, plan, run })
-              }}
-            />
+            <ProductionCycleCase scene={scene} />
           )}
         </AppPanel>
       )}
       {handoff && opened?.row === row ? (
-        <SceneHandoff key={row.id} handoff={handoff} rowId={row.id} initial={opened.selected} onBack={() => setOpened(null)} />
+        <SceneHandoff key={row.id} handoff={handoff} onBack={() => setOpened(null)} />
       ) : (
         <>
           {scene.key !== PRODUCTION_SCENE && <div className="erp-scene__summary"><h2>业务对象</h2>{handoffButton}</div>}

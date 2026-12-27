@@ -253,7 +253,9 @@ finance_reviewed_at: '2026-09-16T02:38:04Z',
   await render(true)
   assert.match(container.textContent, /已生成 2 张采购订单/)
   assert.match(container.textContent, /面料厂.*辅料厂/)
-  assert.deepEqual([...container.querySelectorAll('a')].map((a) => a.getAttribute('href')), ['/erp/purchase/accessories?purchase_order_id=91', '/erp/purchase/accessories?purchase_order_id=92'])
+  assert.match(container.textContent, /PO-91.*PO-92/u)
+  assert.equal(container.querySelectorAll('a').length, 0, '电脑端的本次分单信息也就地核对')
+  assert.match(container.textContent, /打印本次采购合同/u)
   await render(false)
   assert.equal(container.querySelectorAll('a').length, 0)
   assert.match(container.textContent, /PO-91/)
@@ -351,7 +353,8 @@ test('source and linked process views both keep related task progress on the sam
   }
   t.after(async () => { await act(async () => root.unmount()); container.remove(); JsonRpc.prototype.call = original; dom.restore() })
   const render = (props) => act(async () => root.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Chain, { profile: user, ...props }))))
-  const refreshFlow = () => act(async () => container.querySelector('.workflow-task-progress__button').click())
+  let sourceVersion = task.version || 1
+  const refreshFlow = () => render({ task: { ...task, version: ++sourceVersion } })
   await render({ task })
   assert.ok(container.querySelector('[aria-label="相关工作"] [role="tabpanel"]'))
   const peer = () => container.querySelector('[data-task-row="43"]')
@@ -496,12 +499,14 @@ test('流程切换取消在途请求，过期详情、无权和失败不串用�
     return createElement(Chain, { profile, task: selected, ...process })
   }
   const render = (id, selected = task) => ui.render(createElement(Task, { profile: { id }, selected }))
-  const refreshFlow = () => ui.click(document.querySelector('.workflow-task-progress__button'))
+  let processVersion = task.version || 1
+  const refreshFlow = () => render(1, { ...task, version: ++processVersion })
   const pane = () => document.querySelector('[aria-label="流程详情"]')
   await render(1)
   assert.match(document.body.textContent, /流程进度已变化/u)
   assert.doesNotMatch(document.body.textContent, /经办人|已撤回/u)
   assert.equal(pane().querySelector('[role="alert"] button').textContent.trim(), '重新读取')
+  assert.equal(document.querySelector('.workflow-task-progress__button'), null)
   state = 'ready'
   await ui.click(ui.button('重新读取'))
   assert.equal(reads, 2)

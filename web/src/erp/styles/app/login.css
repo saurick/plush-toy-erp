@@ -288,6 +288,7 @@
 
   .erp-login-logo__title {
     font-size: 18px;
+    text-wrap: balance;
   }
 
   .erp-login-logo__mark.erp-admin-brand__logo-mark {

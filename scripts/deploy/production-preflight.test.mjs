@@ -719,6 +719,10 @@ test("production preflight resolves a packaged source root without Git metadata"
   fs.mkdirSync(path.dirname(packagedContract), { recursive: true });
   fs.copyFileSync(scriptPath, packagedScript);
   fs.copyFileSync(
+    path.join(repoRoot, "scripts/deploy/production-env-contract.json"),
+    path.join(path.dirname(packagedScript), "production-env-contract.json"),
+  );
+  fs.copyFileSync(
     path.join(repoRoot, "scripts/deploy/release-evidence-contract.json"),
     path.join(path.dirname(packagedScript), "release-evidence-contract.json"),
   );
@@ -1137,6 +1141,10 @@ test("production preflight preserves an existing receipt when generation fails",
   fs.mkdirSync(packageDir);
   const packagedScript = path.join(packageDir, "production-preflight.sh");
   fs.copyFileSync(scriptPath, packagedScript);
+  fs.copyFileSync(
+    path.join(repoRoot, "scripts/deploy/production-env-contract.json"),
+    path.join(path.dirname(packagedScript), "production-env-contract.json"),
+  );
   const reportPath = path.join(fixture.root, "receipt.json");
   const contract = fs.readFileSync(
     path.join(repoRoot, "scripts/deploy/release-evidence-contract.json"),
@@ -2412,5 +2420,41 @@ test("production preflight limits the production override to the declared privat
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, /Compose override 只能声明登记 project.*两个私有 \/28 网络/u);
     });
+  }
+});
+
+test("the same environment requirements apply to customer samples and private inputs", (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "preflight-env-keys-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const sample = path.join(root, ".env.example");
+  const content = fs.readFileSync(path.join(repoRoot, "deployments/yoyoosun/env/.env.example"), "utf8");
+  const check = (...args) => spawnSync("bash", [scriptPath, "--example", sample, ...args], {
+    cwd: repoRoot, encoding: "utf8",
+  });
+  fs.writeFileSync(sample, content);
+  for (const [mutation, expected] of [
+    [content.replace(/^TRACE_RATIO=.*$/mu, "TRACE_RATIO"), /缺少等号/u],
+    [content.replace("MODE=provider", "MODE=providre"), /APP_AUTH_SMS_MODE/u],
+    [content.replace(/^ATTACHMENT_STORAGE_MODE=.*$/mu, ""), /显式填写 ATTACHMENT_STORAGE_MODE/u],
+    [content.replace("MODE=managed", "MODE=external"), /外部存储不能/u],
+    [content + "\nTRACE_RATIO=1", /重复变量/u],
+  ]) {
+    fs.writeFileSync(sample, mutation);
+    const result = check();
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, expected);
+  }
+  fs.writeFileSync(sample, content);
+  const wrongCustomer = check("--expected-customer", "demo");
+  assert.notEqual(wrongCustomer.status, 0);
+  assert.match(wrongCustomer.stderr, /ERP_CUSTOMER_KEY 与预期客户不一致/u);
+  const mixed = check("--env-file", sample);
+  assert.notEqual(mixed.status, 0);
+  assert.match(mixed.stderr, /不能同时使用/u);
+  for (const key of ["POSTGRES_IMAGE", "ATTACHMENT_STORE_IMAGE", "APP_AUTH_SMS_ALIYUN_SIGN_NAME"]) {
+    fs.writeFileSync(sample, content.replace("\n" + key + "=", "\n# " + key + "="));
+    const result = check();
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, new RegExp("缺少必需变量: " + key, "u"));
   }
 });

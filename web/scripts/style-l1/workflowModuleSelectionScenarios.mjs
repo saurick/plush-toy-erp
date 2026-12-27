@@ -448,7 +448,7 @@ export function createWorkflowModuleSelectionScenarios(deps) {
       }
       await actionBar(page).locator('[data-business-action-key="edit"]').click()
       await page
-        .getByRole('heading', { name: '编辑 BOM 草稿 · 未生效', exact: true })
+        .getByRole('heading', { name: '编辑物料清单（BOM）草稿 · 未生效', exact: true })
         .waitFor({ state: 'visible' })
       await page.getByRole('button', { name: '返回列表', exact: true }).click()
       await actionBar(page).waitFor({ state: 'visible' })

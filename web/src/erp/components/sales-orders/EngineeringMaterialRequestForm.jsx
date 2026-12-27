@@ -13,7 +13,7 @@ import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { message } from '@/common/utils/antdApp'
 import EngineeringMaterialSummarySheet from './EngineeringMaterialSummarySheet.jsx'
 import { materialNoteFits } from '../../utils/engineeringMaterialSummary.mjs'
-import { ENGINEERING_MATERIAL_STATUS as STATUS } from '../../utils/engineeringMaterialTask.mjs'
+import { engineeringMaterialStatusLabel } from '../../utils/engineeringMaterialTask.mjs'
 import './EngineeringMaterialRequest.css'
 import BusinessForm from '../business-list/BusinessForm.jsx'
 
@@ -128,7 +128,6 @@ export default function EngineeringMaterialRequestForm({
     if (action === 'REJECT' && !String(values.note || '').trim()) {
       form.setFields([{ name: 'note', errors: ['请填写退回原因'] }])
       form.getFieldInstance('note')?.focus?.()
-      message.warning('请填写退回原因')
       return
     }
     if (submitting.current) return
@@ -333,7 +332,7 @@ export default function EngineeringMaterialRequestForm({
           <>
             {!mobile || orderClosed || dirty ? (
               <Space wrap>
-                <Tag>{STATUS[request.status] || request.status}</Tag>
+                <Tag>{engineeringMaterialStatusLabel(request.status)}</Tag>
                 {orderClosed ? <Tag>订单已结束，仅供查看</Tag> : null}
                 {dirty ? <Tag color="orange">审核意见尚未保存</Tag> : null}
               </Space>
@@ -431,8 +430,7 @@ export default function EngineeringMaterialRequestForm({
             )}
             <EngineeringMaterialPurchaseOrders
               request={request}
-              canOpen={!mobile && permissions.purchaseRead && !saving}
-              onOpen={onCancel}
+              canPrint={!mobile && permissions.purchaseRead && !saving}
             />
           </>
         ) : null}

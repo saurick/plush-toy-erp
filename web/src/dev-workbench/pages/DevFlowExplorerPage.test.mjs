@@ -11,9 +11,11 @@ import {
 } from 'react-router-dom'
 import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
 import { registerMermaidTestRenderer } from '../../../scripts/test/mermaidRuntime.mjs'
+import { purchaseReadbackFixture } from '../../../scripts/test/purchaseReadbackFixture.mjs'
 import { productionWipFixture } from '../../../scripts/test/productionWipFixture.mjs'
 import { RpcErrorCode } from '../../common/consts/errorCodes.js'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
+import { WorkflowTaskDiscoveryCatalog } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
 import { canReadProductionProcess } from '../../erp/utils/productionRecordViews.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../config/devFlowStateCatalog.mjs'
 import { CHAIN_EXPLORER_READING_KEY as readingKey } from '../components/flow-state/useBusinessChainReading.mjs'
@@ -113,7 +115,8 @@ test('物料齐套继续在流程图内查看主步骤和调整回接', async (t
   assert.equal(container.querySelector('button[data-picker="relations"]'), null)
   const recheck = container.querySelector('[aria-label="查看连线：调整数量或换料 → 复查物料齐套"]')
   assert.ok(recheck)
-  assert.equal(recheck.getAttribute('data-wire-kind'), 'return')
+  assert.equal(recheck.getAttribute('data-wire-kind'), 'main')
+  assert.equal(recheck.getAttribute('data-path-kind'), 'return')
   // 直接调整使用已发布生产单，齐套复查是调整后的读取。
   assert.equal(container.querySelector('[aria-label="查看连线：复查物料齐套 → 调整数量或换料"]') === null, true)
   await app.ui.act(async () => { Simulate.keyDown(recheck, { key: 'Enter' }) })
@@ -123,13 +126,144 @@ test('物料齐套继续在流程图内查看主步骤和调整回接', async (t
   assert.equal(document.querySelector('[role="dialog"][aria-label="物料齐套"]') === null, true)
 })
 
+test('建模主导航只有一排，专题在操作区直接可见', async (t) => {
+  const app = await setup(t)
+  await app.render('/__dev/flow-explorer')
+  const strip = () => app.ui.container.querySelector('[aria-label="业务地图视图"]')
+  const initial = strip()
+  const views = [...initial.querySelectorAll('[role="tab"]')]
+  assert.equal(views.length, 4)
+  const groups = [
+    ['清单浏览', '全库检索'],
+    ['业务场景', '闭环与反例', '流程编排', '验证场景'],
+    ['履约总图', '链路图', '订单履约', '跨链交接'],
+  ]
+  for (const [i, topic] of [[0, '清单浏览'], [1, '闭环与反例'], [2, '履约总图'], [3, ''], [1, '闭环与反例']]) {
+    if (i !== 0) {
+      await app.ui.act(async () => views[i].click())
+      await app.ui.flush()
+    }
+    assert.equal(strip(), initial)
+    assert.equal(views[i].getAttribute('aria-selected'), 'true')
+    const header = strip().closest('.erp-dev-page-header')
+    assert.equal(header.querySelectorAll('[role="tablist"]').length, 1)
+    assert.equal(header.querySelectorAll('[role="tab"]').length, 4)
+    const pickers = app.ui.container.querySelectorAll('[aria-label="建模内容"]')
+    assert.equal(pickers.length, topic ? 1 : 0)
+    if (topic) {
+      const picker = pickers[0]
+      assert.equal(header.contains(picker), false)
+      assert.ok(picker.closest('[data-workbench-area="operations"]'))
+      assert.ok(picker.matches('[role="tablist"].erp-navigation-tabs--boxed'))
+      assert.deepEqual([...picker.querySelectorAll('[role="tab"]')].map((el) => el.textContent), groups[i])
+      assert.equal(picker.querySelector('[aria-selected="true"]').textContent, topic)
+    }
+  }
+})
+
+test('书签保留原页面和父分段，辅助工具能切回方案，检索能回清单', async (t) => {
+  const app = await setup(t)
+  await import('./modeling/FlowTools.jsx')
+  const selected = (name) => app.ui.container.querySelector(`[aria-label="${name}"] [aria-selected="true"]`)
+  for (const [view, section] of Object.entries({
+    receipt: '闭环与反例',
+    cycle: '业务场景',
+    batch: '闭环与反例',
+    drawing: '流程编排',
+    connections: '流程编排',
+    directory: '全库检索',
+  })) {
+    await app.render(`/__dev/flow-explorer?workspace=${view}`)
+    assert.equal(selected('建模内容').textContent, section)
+    assert.ok(selected('业务地图视图').textContent.startsWith(view === 'directory' ? '建模目录' : '流程编排'))
+    assert.equal(app.location().search, `?workspace=${view}`)
+    if (view === 'cycle') {
+      await app.click('业务场景', selected('建模内容').parentElement)
+      assert.equal(app.location().search, '?scene=production_to_inventory')
+    }
+    if (section === '流程编排') {
+      assert.equal(selected('编排工具').textContent, view === 'drawing' ? '原图对照' : '连线规则')
+      await app.click('候选方案', selected('编排工具').parentElement)
+      assert.match(app.location().search, /workspace=compose/u)
+    }
+  }
+  await app.click('清单浏览')
+  assert.ok(app.ui.container.querySelector('table[aria-label="建模清单"]'))
+})
+
+test('建模内容和编排工具用方向键连续切换后焦点跟随当前页签', async (t) => {
+  const app = await setup(t)
+  await import('./modeling/FlowTools.jsx')
+  await app.render('/__dev/flow-explorer?workspace=process')
+  const selected = (group) => app.ui.container.querySelector(`[aria-label="${group}"] [role="tab"][aria-selected="true"]`)
+  const move = async (group, key, label) => {
+    await app.ui.act(() => Simulate.keyDown(document.activeElement, { key }))
+    await app.ui.flush()
+    assert.equal(selected(group).textContent, label)
+    assert.ok(document.activeElement === selected(group), label)
+  }
+  selected('建模内容').focus()
+  await move('建模内容', 'ArrowRight', '流程编排')
+  selected('编排工具').focus()
+  await move('编排工具', 'ArrowRight', '原图对照')
+  await move('编排工具', 'ArrowRight', '连线规则')
+  await move('编排工具', 'ArrowLeft', '原图对照')
+})
+
+async function openProductionCheck(app) {
+  const source = app.location()
+  assert.doesNotMatch(app.ui.container.textContent, /核对生产单与工序|核对齐套与采购入库|核对同一张收货单/u)
+  await app.click('单据核对')
+  const dialog = document.querySelector('[role="dialog"]')
+  await app.click('生产齐套核对', dialog)
+  assert.equal(app.location(), source)
+  assert.equal(dialog.querySelector('a[href]'), null)
+  return dialog
+}
+
+test('从工作台同一面板核对收货单，错单、换签、关闭都不带出旧结果', async (t) => {
+  const app = await setup(t)
+  const { setToken } = await import('../../common/auth/auth.js')
+  setToken('receipt-readback-test')
+  const fixture = purchaseReadbackFixture()
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+    const { id, method, params } = JSON.parse(body)
+    const result = fixture(String(url).split('/').pop(), method, params)
+    calls.push(method)
+    assert.ok(result, `意外的 ERP 方法 ${method}`)
+    return Response.json({ jsonrpc: '2.0', id, result })
+  })
+  await app.render('/__dev/flow-explorer?scene=purchase_to_inventory')
+  const before = app.location()
+  await app.click('单据核对')
+  const panel = document.querySelector('[role="dialog"]')
+  await app.click('收货单核对', panel)
+  assert.deepEqual(calls, [])
+  await submitReadback(app, panel, '61')
+  assert.match(panel.textContent, /PR-READBACK/u)
+  assert.match(panel.textContent, /确认材料入库 · #81/u)
+  assert.match(panel.textContent, /已读到创建记录 · 已读到进入可办的记录/u)
+  assert.match(panel.textContent, /收货行 #71 · 入库数量 4/u)
+  assert.doesNotMatch(panel.textContent, /别单的应付待办/u)
+  assert.equal(panel.querySelector('[href]'), null)
+  await submitReadback(app, panel, '62')
+  assert.ok(panel.querySelector('[role="alert"]'))
+  assert.doesNotMatch(panel.textContent, /PR-READBACK/u)
+  await app.click('生产齐套核对', panel)
+  await app.click('收货单核对', panel)
+  assert.equal(panel.querySelector('input').value, '')
+  assert.equal(panel.querySelector('[role="alert"]'), null)
+  await app.click('关闭', panel)
+  assert.equal(app.location(), before)
+})
+
 test('从齐套环节核对 ERP 原单和入库流水', async (t) => {
   const app = await setup(t)
   await app.render('/__dev/flow-explorer?scene=production_to_inventory&stage=prepare')
-  await app.click('核对齐套与采购入库')
-  const dialog = document.querySelector('[role="dialog"]')
+  const dialog = await openProductionCheck(app)
   assert.ok(dialog)
-  assert.match(dialog.textContent, /核对同一张生产单/u)
+  assert.match(dialog.textContent, /生产齐套核对/u)
   assert.match(dialog.textContent, /生产单号或 ID/u)
   assert.match(dialog.textContent, /采购收货单号或 ID/u)
   assert.equal(dialog.querySelector('button[type="submit"]').disabled, true)
@@ -175,7 +309,7 @@ function mockProductionReadback(t, overrides = {}) {
   return calls
 }
 
-async function submitProductionReadback(app, dialog, reference) {
+async function submitReadback(app, dialog, reference) {
   const input = dialog.querySelector('input')
   await app.ui.act(() => { input.value = reference; Simulate.change(input) })
   await app.ui.act(() => Simulate.submit(dialog.querySelector('form')))
@@ -219,11 +353,9 @@ test('同单读回从下达场景读取原单、齐套与工序，关闭后恢�
     scene: 'production_to_inventory', stage: 'release', at: 'step:released_production_order:posts_fact:wip_batch', display: 'route',
   })}`)
   const { search } = app.location()
-  const opener = [...app.ui.container.querySelectorAll('button')].find((button) => button.textContent === '核对生产单与工序')
-  assert.equal(Boolean(opener), true)
-  await app.click('核对生产单与工序')
-  const dialog = document.querySelector('[role="dialog"]')
-  await submitProductionReadback(app, dialog, 'PO-SEW-001')
+  const opener = app.ui.container.querySelector('button[aria-label="单据核对"]')
+  const dialog = await openProductionCheck(app)
+  await submitReadback(app, dialog, 'PO-SEW-001')
 
   assert.deepEqual(calls.map(({ method, params }) => [method, params]), [
     ['list_production_orders', { keyword: 'PO-SEW-001', limit: 20 }],
@@ -234,8 +366,7 @@ test('同单读回从下达场景读取原单、齐套与工序，关闭后恢�
   assert.match(dialog.querySelector('[aria-label="生产单"]').textContent, /PO-SEW-001.*已发布.*齐套与工序分别读取/u)
   assert.match(dialog.querySelector('[aria-label="生产单物料齐套结果"]').textContent, /棕色短毛绒布/u)
   assert.match(dialog.querySelector('[aria-label="在制批次与工序"]').textContent, /WIP-001布料加工检验合格.*WIP-002车缝待品质检验/u)
-  assert.equal(dialog.querySelector('a[href="/erp/production/orders?production_order_id=7"]')?.target, '_blank')
-  assert.equal(dialog.querySelector('a[href="/erp/production/progress?display=process&source_type=PRODUCTION_ORDER&source_id=7"]')?.target, '_blank')
+  assert.equal(dialog.querySelector('a[href]'), null)
   assert.equal(app.location().search, search)
   await app.click('关闭', dialog)
   await app.ui.act(() => new Promise((resolve) => window.requestAnimationFrame(resolve)))
@@ -251,9 +382,8 @@ test('同单读回保留可读的齐套，单独提示在制无权或未接通�
   const lateWip = Promise.withResolvers()
   const calls = mockProductionReadback(t, { get_production_wip: () => code ? { code } : lateWip.promise })
   await app.render('/__dev/flow-explorer?scene=production_to_inventory&stage=prepare')
-  await app.click('核对齐套与采购入库')
-  const dialog = document.querySelector('[role="dialog"]')
-  await submitProductionReadback(app, dialog, '7')
+  const dialog = await openProductionCheck(app)
+  await submitReadback(app, dialog, '7')
   const wipSection = () => dialog.querySelector('[aria-label="在制批次与工序"]')
   assert.match(wipSection().textContent, /权限不足/u)
   assert.match(dialog.querySelector('[aria-label="生产单物料齐套结果"]').textContent, /棕色短毛绒布/u)
@@ -276,7 +406,7 @@ test('同单读回保留可读的齐套，单独提示在制无权或未接通�
   assert.equal(wipSection() === null, true)
 })
 
-test('同单读回的工序进度入口标明目标权限，WIP 读取沿用自身权限', async (t) => {
+test('在制批次按自身权限读取，核对面板不提供工序跳转', async (t) => {
   const app = await setup(t)
   const { setToken } = await import('../../common/auth/auth.js')
   setToken('production-readback-test')
@@ -286,8 +416,7 @@ test('同单读回的工序进度入口标明目标权限，WIP 读取沿用自�
     get_production_wip: (data) => wipAllowed ? { code: 0, data } : { code: RpcErrorCode.PERMISSION_DENIED },
   })
   await app.render('/__dev/flow-explorer?scene=production_to_inventory&stage=prepare')
-  await app.click('核对齐套与采购入库')
-  const dialog = document.querySelector('[role="dialog"]')
+  const dialog = await openProductionCheck(app)
   for (const { name, actions, targetAllowed } of [
     { name: '只有在制读取权限', actions: [readWip], targetAllowed: false },
     { name: '同时有在制和生产记录读取权限', actions: [readWip, readFacts], targetAllowed: true },
@@ -298,15 +427,13 @@ test('同单读回的工序进度入口标明目标权限，WIP 读取沿用自�
     wipAllowed = canReadWip
     await t.test(name, async () => {
       assert.equal(canReadProductionProcess({ permissions: actions, effective_session: { actions } }), targetAllowed)
-      await submitProductionReadback(app, dialog, '7')
+      await submitReadback(app, dialog, '7')
       const section = dialog.querySelector('[aria-label="在制批次与工序"]')
       const link = section.querySelector('a')
       assert.match(dialog.querySelector('[aria-label="生产单物料齐套结果"]').textContent, /棕色短毛绒布/u)
       if (canReadWip) {
         assert.match(section.textContent, /WIP-001/u)
-        assert.equal(link?.textContent, '打开 ERP 工序进度')
-        assert.match(section.textContent, /需在制生产和生产记录读取权限/u)
-        assert.equal(new URL(link.href).searchParams.get('source_id'), '7')
+        assert.equal(link, null)
       } else {
         assert.match(section.textContent, /权限不足/u)
         assert.equal(link === null, true)
@@ -384,13 +511,42 @@ test('采购收货流水按实际物料和单位匹配生产需求', async (t) =
   assert.deepEqual(matchingInboundRows(materials, inboundRows).map(({ id }) => id), [11])
 })
 
+test('订单履约总图直接点选所有环节，约定分支与主线共用同一说明栏', async (t) => {
+  const app = await setup(t)
+  await import('./modeling/FlowTools.jsx')
+  await app.render('/__dev/flow-explorer?workspace=atlas')
+  const root = app.ui.container
+  const chart = root.querySelector('[data-chart="fulfillment"]')
+  const flow = WorkflowTaskDiscoveryCatalog.fulfillment_flow
+  assert.ok(chart)
+  const operations = root.querySelectorAll('[data-workbench-area="operations"]')
+  assert.equal(operations.length, 1)
+  assert.equal(operations[0].querySelectorAll('[role="tablist"][aria-label="建模内容"]').length, 1)
+  assert.equal(root.querySelectorAll('[aria-label^="履约环节："]').length, 0)
+  const nodes = [...chart.querySelectorAll('[data-graph-node]')]
+  assert.deepEqual(nodes.map((node) => node.dataset.graphNode), flow.map((step) => step.stage))
+  assert.equal(chart.querySelector('[aria-pressed="true"][data-graph-node]') === nodes[0], true)
+  for (const [index, node] of nodes.entries()) {
+    await app.ui.act(() => Simulate.click(node))
+    const panels = root.querySelectorAll('[aria-label="履约环节说明"]')
+    assert.equal(panels.length, 1)
+    const [panel] = panels
+    assert.equal(root.querySelector('[data-chart="fulfillment"]') === chart, true)
+    assert.equal(chart.querySelectorAll('[data-graph-node][aria-pressed="true"]').length, 1)
+    assert.equal(node.getAttribute('aria-pressed'), 'true')
+    assert.equal(panel.querySelector('h2').textContent, node.getAttribute('aria-label'))
+    assert.ok(panel.textContent.includes(flow[index].result), flow[index].stage)
+  }
+  assert.equal(app.location().search, '?workspace=atlas')
+})
+
 test('流程探索直接读业务地图', async (t) => {
   const app = await setup(t)
   window.localStorage.setItem(workingKey, recent)
   await app.render()
   assert.equal(window.sessionStorage.getItem(workingKey), null)
   assert.equal(app.ui.container.querySelectorAll('[data-design-node^="map:"]').length, 11)
-  assert.equal(app.ui.container.querySelector('[aria-label="业务地图视图"] .erp-segmented-item-selected')?.textContent, '链路图')
+  assert.equal(app.ui.container.querySelector('[aria-label="业务地图视图"] [role="tab"][aria-selected="true"]')?.textContent, '业务地图与订单履约')
   assert.equal(app.ui.container.querySelector('h1').textContent, '建模工作台')
   assert.equal(
     app.ui.container.querySelectorAll('[aria-label="专项链路内容"]').length,
@@ -454,6 +610,23 @@ test('场景和跨链补料环节均不提供按单查询', async (t) => {
   assert.equal(app.ui.container.querySelector('a[href*="view=tracking"]'), null)
 })
 
+test('生产履约步骤没有单独节点时，按登记的工序规则就地查测试依据', async (t) => {
+  const app = await setup(t)
+  await import('./modeling/FlowTools.jsx')
+  await app.render('/__dev/flow-explorer?workspace=process&chain=production_to_inventory')
+  const { container } = app.ui
+  const source = app.location()
+  const panel = container.querySelector('#flow-review-panel')
+  const step = container.querySelector('[data-graph-node="event-7"]')
+  await app.ui.act(() => Simulate.click(step))
+  await app.click('测试依据', panel)
+  assert.match(panel.textContent, /本厂手工与交接/u)
+  assert.match(panel.textContent, /TestProductionCompletionFromOrderDerivesSourceAndReplays/u)
+  assert.equal(panel.querySelectorAll('tbody tr').length, 7)
+  assert.equal(panel.querySelector('a, [href]'), null)
+  assert.equal(app.location(), source)
+})
+
 test('已取消的入口不读写旧记录，返回业务地图后可直接选择环节', async (t) => {
   const app = await setup(t)
   window.localStorage.setItem(workingKey, '{broken')
@@ -468,23 +641,17 @@ test('已取消的入口不读写旧记录，返回业务地图后可直接选�
   }
 })
 
-test('订单环节直达对应链路，返回来源时恢复环节和筛选', async (t) => {
+test('订单环节原位给出对应链路，保留环节和筛选', async (t) => {
   const app = await setup(t)
   window.localStorage.setItem(workingKey, recent)
   const search = '?view=chain&flow_stage=incoming_quality&flow_role=purchase'
   await app.render({ pathname: '/__dev/status-flows', search })
-  await app.click('在流程探索中查看链路')
-  assert.equal(app.location().pathname, '/__dev/flow-explorer')
-  assert.equal(app.location().search, '')
-  const reading = JSON.parse(window.sessionStorage.getItem(readingKey))
-  assert.equal(reading.map.scope, 'whole')
-  assert.equal(reading.map.chainKey, 'purchase_to_inventory')
-  assert.equal(window.sessionStorage.getItem(workingKey), null)
+  const section = document.querySelector('[aria-label="关联业务链"]')
+  assert.equal(section.querySelector('a'), null)
+  assert.match(section.textContent, /采购下单到入库应付/u)
   assert.equal(window.localStorage.getItem(workingKey), recent)
-  await app.back()
   assert.equal(app.location().pathname, '/__dev/status-flows')
   assert.equal(app.location().search, search)
-  assert.equal(app.location().state.flowRestoreFrame.focus, '在流程探索中查看链路')
 })
 
 test('无效节点不改写本地视图，可回业务地图', async (t) => {
@@ -535,7 +702,7 @@ test('关闭节点详情后焦点回到查找结果', async (t) => {
   assert.equal(document.activeElement === original, true)
 })
 
-test('生产场景没有本机回执仍能查案例，选补制入库回到场景路线', async (t) => {
+test('生产场景没有本机回执仍能在原行查补制入库，保留场景和步骤', async (t) => {
   const app = await setup(t)
   const calls = []
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -543,6 +710,7 @@ test('生产场景没有本机回执仍能查案例，选补制入库回到场�
     return Response.json({ runs: [] })
   })
   await app.render('/__dev/flow-explorer?scene=production_to_inventory&stage=prepare&display=route')
+  const original = app.location()
   assert.equal(calls.length, 0)
   await app.click('100只熊·整单案例')
   const dialog = document.querySelector('[role="dialog"]')
@@ -553,10 +721,10 @@ test('生产场景没有本机回执仍能查案例，选补制入库回到场�
   assert.equal(replacement.querySelector('button'), null)
   await app.ui.act(() => replacement.cells[1].click())
   await app.ui.flush()
-  const params = new URLSearchParams(app.location().search)
-  assert.equal(params.get('stage'), 'rework')
-  assert.equal(params.get('at'), 'action:wip_batch:posts_fact:production_completion:post')
-  assert.equal(params.get('display'), 'route')
+  assert.equal(replacement.getAttribute('aria-selected'), 'true')
+  assert.match(replacement.textContent, /输入 · .*条件 · .*结果 · /u)
+  assert.equal(document.querySelector('[role="dialog"]'), dialog)
+  assert.equal(app.location(), original)
   assert.deepEqual(calls, [['/__dev/api/qa/testing/flow-proposals/production-cycle', 'GET']])
 })
 
@@ -577,12 +745,62 @@ test('清单拒绝与回执遗失分别提示，返回原齐套动作，不自�
   assert.match(dialog.textContent, /仅限本机独立控制台/u)
   await app.click('重新读取', dialog)
   await app.click('核对整单回执', dialog)
-  assert.match(app.ui.container.textContent, /未找到匹配的本机方案或完整回执/u)
+  assert.match(dialog.textContent, /未找到匹配的本机方案或完整回执/u)
   assert.equal(calls.length, 3)
   assert.deepEqual(calls.at(-1), [`/__dev/api/qa/testing/flow-proposals/${plan}/${run}`, 'GET'])
-  await app.back()
+  await app.click('收起整单回执', dialog)
+  assert.doesNotMatch(dialog.textContent, /未找到匹配的本机方案或完整回执/u)
   const query = new URLSearchParams(app.location().search)
   assert.equal(query.get('stage'), 'prepare')
   assert.equal(query.has('run'), false)
   assert.equal(query.has('plan'), false)
+})
+
+test('动作对应表在批次缺失时保留登记，查看具名用例后按环节返回补制收仓', async (t) => {
+  const app = await setup(t)
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push(options.method)
+    return Response.json(url.endsWith('production-cycle') ? { runs: [] } : { batches: [] })
+  })
+  await app.render('/__dev/flow-explorer?scene=production_to_inventory&stage=prepare')
+  await app.click('动作对应表')
+  await app.ui.act(async () => { await import('../components/flow-state/SceneActionMapping.jsx') })
+  await app.ui.flush()
+  const table = document.querySelector('[aria-label="场景动作对应关系"]')
+  assert.ok(table)
+  assert.match(table.querySelector('tr[data-active="true"]').textContent, /GetProductionOrderPreparation/u)
+  const receipts = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.textContent.includes('过账成品入库'))
+  assert.equal(receipts.length, 2)
+  assert.match(receipts[1].textContent, /返工与复检/u)
+  await app.click('显示用例名')
+  assert.match(table.textContent, /TestProductionReworkFromCompletionOwnsSourceQuantityAndReversal/u)
+  assert.doesNotMatch(table.textContent, /所属步骤 · 通过|隔离试跑通过/u)
+  await app.ui.act(() => receipts[1].cells[0].click())
+  await app.ui.flush()
+  const params = new URLSearchParams(app.location().search)
+  assert.equal(params.get('stage'), 'rework')
+  assert.equal(params.get('display'), 'route')
+  assert.equal(params.get('at'), 'action:wip_batch:posts_fact:production_completion:post')
+  assert.deepEqual(calls, ['GET', 'GET'])
+})
+
+test('按派发后的任务入口查到审批和分派，任务完成与领域执行分列', async (t) => {
+  const app = await setup(t)
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    Response.json(url.endsWith('production-cycle') ? { runs: [] } : { batches: [] }))
+  await app.render('/__dev/flow-explorer?scene=production_to_inventory&stage=exception&display=mapping')
+  await app.ui.act(async () => { await import('../components/flow-state/SceneActionMapping.jsx') })
+  await app.ui.flush()
+  const search = document.querySelector('input[aria-label="搜索动作对应表"]')
+  await app.ui.act(() => {
+    search.value = 'workflow.complete_task_action'
+    Simulate.change(search)
+  })
+  await app.click('搜索', search.closest('.erp-scene__mapping-tools'))
+  const rows = [...document.querySelectorAll('[aria-label="场景动作对应关系"] tbody tr')]
+  assert.equal(rows.length, 2)
+  assert.match(rows[0].textContent, /老板审核异常申请/u)
+  assert.match(rows[1].textContent, /批准后按收仓情况分派/u)
+  for (const row of rows) assert.match(row.textContent, /派发后办理任务 · 不代表过账/u)
 })

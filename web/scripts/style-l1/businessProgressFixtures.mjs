@@ -108,6 +108,7 @@ export function progressFixtureData(
     const sections = { lines: [record] }
     if (!restricted) {
       const production = view === 'orders' ? progressFixtureRow(9, 'production') : row
+      row.material_total = 1
       Object.assign(sections, {
         production: [
           {
@@ -127,11 +128,14 @@ export function progressFixtureData(
             kind: 'material',
             number: 'MAT-01',
             label: '短毛绒面料',
-            status: 'PENDING',
+            status: row.material_pending ? 'PENDING' : 'ISSUED',
             quantity: '120',
+            original_quantity: '120',
+            issued_quantity: row.material_pending ? '80.000000' : '120.000000',
+            material_replaced: false,
             unit: '米',
-            note: '已领 80',
-            parent_id: 10,
+            note: '',
+            parent_id: production.id,
           },
         ],
         batches: [

@@ -2,6 +2,7 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { cancelMobileListSearch, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { assertNoHorizontalOverflow } from './pageAssertions.mjs'
+import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 
 export function createTaskIdentitySearchScenarios({ assert }) {
   const task = {
@@ -111,7 +112,8 @@ export function createTaskIdentitySearchScenarios({ assert }) {
             taskTitle: heading?.textContent.trim(),
             productTitle: node.querySelector('.erp-task-identity__product')?.textContent.trim(),
             headingBottom: heading?.getBoundingClientRect().bottom,
-            bodyTop: body?.getBoundingClientRect().top,
+            titleBesideImage: body?.contains(heading) && heading.getBoundingClientRect().left >= image.right,
+            productTop: body?.querySelector('.erp-task-identity__item')?.getBoundingClientRect().top,
             statusRight: status?.getBoundingClientRect().right,
             rowRight: node.getBoundingClientRect().right,
             footer: Boolean(node.querySelector('.erp-business-card__footer [aria-label^="办理人"]')),
@@ -124,7 +126,8 @@ export function createTaskIdentitySearchScenarios({ assert }) {
         assert.equal(metrics.image.width, 64)
         assert.equal(metrics.image.height, 64)
         if (mobile) {
-          assert.equal(metrics.bodyTop - metrics.headingBottom, 4, JSON.stringify(metrics))
+          assert.ok(metrics.titleBesideImage, JSON.stringify(metrics))
+          assert.equal(metrics.productTop, metrics.headingBottom, '产品行紧接标题，和缩略图分列')
           assert(metrics.statusRight <= metrics.rowRight - 8, JSON.stringify(metrics))
           assert(metrics.footer, '手机版办理人集中在卡片底部')
           assert(new URL(page.url()).pathname.startsWith('/m/'))
@@ -187,7 +190,14 @@ export function createTaskIdentitySearchScenarios({ assert }) {
       await submit(task.task_no.toLowerCase())
       await row.waitFor()
       assert.equal(await row.getByText(task.task_no, { exact: true }).filter({ visible: true }).count(), mobile ? 1 : 0, '手机搜索结果标记命中的任务编号')
-      await row.getByRole('button', { name: '查看核对产品资料详情', exact: true }).click()
+      const open = row.getByRole('button', { name: '查看核对产品资料详情', exact: true })
+      if (mobile) {
+        await open.waitFor()
+        // 卡片中心可能是独立的产品清单按钮，标题区才是打开任务的点击目标。
+        await clickTaskCardContent(row, row.getByText(task.task_name, { exact: true }))
+      } else {
+        await open.click()
+      }
       await openTaskData(page)
       const info = page.locator('.workflow-task-info-card__details')
       const field = info.locator('.workflow-task-info-card__number')

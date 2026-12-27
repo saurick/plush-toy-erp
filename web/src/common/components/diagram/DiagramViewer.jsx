@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ConnectionProvider, ConnectionToolbar, DiagramLegendProvider, useConnectionLegendId, useDiagramLegendVisibility } from './DiagramConnections.jsx'
+import { ConnectionProvider, ConnectionToolbar, DiagramLegendProvider } from './DiagramConnections.jsx'
+import { useConnectionLegendId, useDiagramLegendVisibility } from './useDiagramLegend.mjs'
 import { viewerConnectionLegend } from './diagramConnections.mjs'
 import { resolveDiagramNotation, mermaidSourceType } from './diagramNotation.mjs'
 import DiagramViewControls from './DiagramViewControls.jsx'
@@ -53,11 +54,12 @@ export function DiagramViewer({ connectionLegend, connectionScope, diagramKind, 
   )
   const chart = graph?.chart ?? props.chart
   const type = resolveDiagramNotation({
-    notation: notation ?? graph?.notation,
+    notation,
+    graph,
     sourceType: mermaidSourceType(chart),
     diagram,
     diagramKind,
-    legend: legend ?? graph?.connections,
+    legend: connectionLegend,
   })
   return (
     <DiagramLegendProvider notation={type}>

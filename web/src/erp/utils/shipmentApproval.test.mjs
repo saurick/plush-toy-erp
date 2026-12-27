@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { shipmentApprovalPath, shipmentApprovalState } from './shipmentApproval.mjs'
+import { shipmentApprovalSource, shipmentApprovalState } from './shipmentApproval.mjs'
 
 test('shipment approval displays authoritative release states without inventing submission or shipment facts', () => {
   for (const [status, label] of [['PENDING', '待放行'], ['APPROVED', '已放行'], ['REJECTED', '已退回']]) {
@@ -10,16 +10,12 @@ test('shipment approval displays authoritative release states without inventing 
   assert.equal(shipmentApprovalState({ finance_release_status: 'unknown' }).label, '待核对')
 })
 
-test('shipment approval links preserve the exact shipment and optional process for task management', () => {
-  const pending = new URL(shipmentApprovalPath({ id: 21, sales_order_id: 9 }), 'http://localhost')
-  assert.equal(pending.pathname, '/erp/task-board')
-  assert.equal(pending.searchParams.get('tracking'), 'visible')
-  assert.equal(pending.searchParams.get('track_source_type'), 'shipment')
-  assert.equal(pending.searchParams.get('track_source_id'), '21')
-  assert.equal(pending.searchParams.has('track_id'), false)
-  const approved = new URL(shipmentApprovalPath({ id: 22, finance_release_process_instance_id: 7 }), 'http://localhost')
-  assert.equal(approved.searchParams.get('track_source_id'), '22')
-  assert.equal(approved.searchParams.get('track_kind'), 'process')
-  assert.equal(approved.searchParams.get('track_id'), '7')
-  for (const record of [null, {}, { id: 0 }, { id: '21' }]) assert.equal(shipmentApprovalPath(record), '')
+test('出货审批按出货单查阅，已有流程只读对应实例，不把销售订单当出货单', () => {
+  const pending = shipmentApprovalSource({ id: 21, sales_order_id: 9 })
+  assert.equal(pending.sourceID, 21)
+  assert.equal(pending.sourceType, 'shipment')
+  assert.equal(pending.processID, null)
+  const approved = shipmentApprovalSource({ id: 22, shipment_no: 'S-22', finance_release_process_instance_id: 7 })
+  assert.deepEqual(approved, { sourceID: 22, sourceType: 'shipment', sourceNo: 'S-22', processID: 7 })
+  for (const record of [null, {}, { id: 0 }, { id: '21' }]) assert.equal(shipmentApprovalSource(record).sourceID, null)
 })

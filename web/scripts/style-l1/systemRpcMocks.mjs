@@ -210,6 +210,10 @@ export async function installSystemRpcMocks(page, context) {
     menus: [],
   }
 
+  const loginSessions = [
+    { current: true, client_label: 'iPhone · Safari', issued_at: nowUnix() - 90 },
+    { current: false, client_label: 'Mac · Chrome', issued_at: nowUnix() - 3600 },
+  ]
   await page.route('**/rpc/admin', async (route) => {
     const body = route.request().postDataJSON() || {}
     const { id = 'mock-id', method, params = {} } = body
@@ -217,7 +221,13 @@ export async function installSystemRpcMocks(page, context) {
     let data = {}
     switch (method) {
       case 'me':
-        data = adminProfile
+        data = { last_login_at: loginSessions[0].issued_at, ...adminProfile }
+        break
+      case 'list_my_sessions':
+        data = { sessions: loginSessions }
+        break
+      case 'revoke_other_sessions':
+        data = { revoked_session_count: loginSessions.splice(1).length }
         break
       case 'set_erp_appearance':
         adminProfile.erp_preferences.appearance = normalizeERPAccountAppearance(

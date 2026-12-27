@@ -23,11 +23,15 @@ import {
   DETAIL_STRATEGY,
   REVIEW_DECLARATIONS,
   REVIEW_EXTENSIONS,
+  REVIEW_IMPACT,
+  RELEASE_TASK,
+  VALIDATION_TASK,
   REVIEW_FIELDS,
   REVIEW_FLOW,
 } from './navigation.mjs'
 
 const { Text } = Typography
+const Impact = lazy(() => import('../model-review/Impact.jsx'))
 const CustomerStrategyReview = lazy(() => import('./CustomerStrategyReview.jsx'))
 const CustomerApprovalPolicy = lazy(() => import('./CustomerApprovalPolicy.jsx'))
 const detailTitles = {
@@ -79,6 +83,7 @@ function OtherProcessDrafts({ summary, registryChecks }) {
 
 export function CustomerConfigReview({
   route,
+  children,
 }) {
   const [tableTools, setTableTools] = useState(null)
   const { overview, activeSection, activeDetail } = route
@@ -98,12 +103,16 @@ export function CustomerConfigReview({
     ...overview.registeredCustomers.filter(({ customerKey }) => customerKey !== overview.customerKey)
       .map(({ customerKey, label }) => ({ value: customerKey, label })),
   ]
+  const impact = activeSection === REVIEW_IMPACT
+  const extensions = activeSection === REVIEW_EXTENSIONS
+  const task = [VALIDATION_TASK, RELEASE_TASK].includes(activeSection)
   const fields = activeSection === REVIEW_FIELDS
   const declarations = activeSection === REVIEW_DECLARATIONS
   const { customerPackageSummary, packageConsoleSummary, menuSummary } = overview
   const boundaryIssues = customerPackageSummary.boundaries.filter((item) => !item.ok)
+  const boundaryChecks = { 'no-code-sql-secret': 'forbiddenPayload', 'runtime-loader': 'runtimeEnabled', 'unregistered-extension': 'extensionPoints' }
   const reviewIssues = packageConsoleSummary.validationChecks.filter((item) =>
-    item.status === 'blocked' && (boundaryIssues.length === 0 || !['no-code-sql-secret', 'runtime-loader'].includes(item.key))
+    item.status === 'blocked' && !boundaryIssues.some(({ key }) => key === boundaryChecks[item.key])
   )
   const hasIssues = boundaryIssues.length + reviewIssues.length > 0
   const blockers = hasIssues ? (
@@ -152,15 +161,16 @@ export function CustomerConfigReview({
         </Space>
       )}
     >
-      <span role="heading" aria-level={2}><strong>对照与证据</strong></span>
-      <DevTaskNav
-        compact
-        idPrefix="dev-customer-review"
-        ariaLabel="配置核对内容"
-        items={CUSTOMER_CONFIG_REVIEW_TABS}
-        value={activeSection}
-        onChange={route.selectSection}
-      />
+      {extensions ? <strong>扩展登记与接入方式</strong> : (
+        <DevTaskNav
+          boxed
+          idPrefix="dev-customer-review"
+          ariaLabel="配置核对内容"
+          items={CUSTOMER_CONFIG_REVIEW_TABS}
+          value={activeSection}
+          onChange={route.selectSection}
+        />
+      )}
     </WorkbenchToolbar>
   )
   const fieldProps = {
@@ -180,18 +190,23 @@ export function CustomerConfigReview({
       setPicked(route.selectedField)
     },
   }
-  const panelProps = {
+  const panelProps = extensions ? {} : {
     role: 'tabpanel',
     id: `dev-customer-review-panel-${activeSection}`,
     'aria-labelledby': `dev-customer-review-tab-${activeSection}`,
     className: 'erp-dev-customer-review-content',
   }
   return (
-    <div className="erp-dev-customer-panel-grid" data-dev-customer-view="配置核对">
-      <section aria-label="对照与证据" className="erp-dev-customer-review erp-dev-customer-panel--wide">
+    <>
+      <section
+        aria-label={extensions ? '扩展与 SDK 边界' : '对照与证据'}
+        className={impact ? 'erp-dev-customer-review erp-customer-impact' : 'erp-dev-customer-review'}
+      >
         <WorkbenchSurface kind="operations">
           {navigation}
-          {activeSection === REVIEW_FLOW && <div ref={setTableTools} aria-label="流程核对条件" role="group" />}
+          {(activeSection === REVIEW_FLOW || impact || task) && (
+            <div ref={setTableTools} aria-label={activeSection === REVIEW_FLOW ? '流程核对条件' : '核对条件'} role="group" />
+          )}
           {(fields || declarations) && (
             <section
               aria-label={fields ? '配置字段对照' : '配置声明查询'}
@@ -200,27 +215,38 @@ export function CustomerConfigReview({
             />
           )}
         </WorkbenchSurface>
-        <WorkbenchSurface as="section" flush={fields || declarations} {...panelProps}>
-          {blockers}
-          {declarations && <CustomerConfigDeclarationPanel overview={overview} controlsHost={tableTools} />}
-          {fields && (
-            <DiffPanel {...fieldProps} controlsHost={tableTools} baselineSelect={baselineSelect} />
-          )}
-          {activeSection === REVIEW_FLOW ? (
-            <Suspense fallback={<p role="status">正在载入客户包的流程定义</p>}>
-              <CustomerStrategyReview
-                key={customerPackageSummary.customerKey}
-                route={route}
-                summary={customerPackageSummary}
-                controlsHost={tableTools}
-                onOpenReference={() => route.selectDetail(DETAIL_STRATEGY)}
-              />
-            </Suspense>
-          ) : null}
-          {activeSection === REVIEW_EXTENSIONS ? (
-            <CustomerExtensionRegistry summary={customerPackageSummary} />
-          ) : null}
-        </WorkbenchSurface>
+        {impact || task ? (
+          <div {...panelProps}>
+            {blockers}
+            {impact ? (
+              <Suspense fallback={<p role="status">正在读取规则与验证依据…</p>}>
+                <Impact route={route} controlsHost={tableTools} />
+              </Suspense>
+            ) : children(tableTools)}
+          </div>
+        ) : (
+          <WorkbenchSurface as="section" flush={fields || declarations} {...panelProps}>
+            {blockers}
+            {declarations && <CustomerConfigDeclarationPanel overview={overview} controlsHost={tableTools} />}
+            {fields && (
+              <DiffPanel {...fieldProps} controlsHost={tableTools} baselineSelect={baselineSelect} />
+            )}
+            {activeSection === REVIEW_FLOW ? (
+              <Suspense fallback={<p role="status">正在载入客户包的流程定义</p>}>
+                <CustomerStrategyReview
+                  key={customerPackageSummary.customerKey}
+                  route={route}
+                  summary={customerPackageSummary}
+                  controlsHost={tableTools}
+                  onOpenReference={() => route.selectDetail(DETAIL_STRATEGY)}
+                />
+              </Suspense>
+            ) : null}
+            {activeSection === REVIEW_EXTENSIONS ? (
+              <CustomerExtensionRegistry summary={customerPackageSummary} />
+            ) : null}
+          </WorkbenchSurface>
+        )}
       </section>
 
       <AppModal
@@ -255,6 +281,6 @@ export function CustomerConfigReview({
           <OtherProcessDrafts summary={customerPackageSummary} registryChecks={packageConsoleSummary.registryChecks} />
         ) : null}
       </AppModal>
-    </div>
+    </>
   )
 }

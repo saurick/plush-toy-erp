@@ -187,7 +187,7 @@ func (d *jsonrpcDispatcher) applyProductionOrderAction(ctx context.Context, pm m
 }
 
 func (d *jsonrpcDispatcher) getProductionOrder(ctx context.Context, pm map[string]any) *v1.JsonrpcResult {
-	if !jsonRPCParamsAllowed(pm, "production_order_id") {
+	if !jsonRPCParamsAllowed(pm, "production_order_id", "include_material_review") {
 		return invalidParamResult()
 	}
 	if res := d.RequireAdminAnyPermission(ctx, biz.PermissionPMCPlanRead, biz.PermissionProductionWIPRead); res != nil {
@@ -199,6 +199,33 @@ func (d *jsonrpcDispatcher) getProductionOrder(ctx context.Context, pm map[strin
 	orderID, ok := productionOrderRequiredPositiveInt(pm, "production_order_id")
 	if !ok {
 		return invalidParamResult()
+	}
+	review, ok := getOptionalJSONRPCBool(pm, "include_material_review")
+	if !ok {
+		return invalidParamResult()
+	}
+	if review != nil && *review {
+		if res := d.RequireAdminPermission(ctx, biz.PermissionFinanceReportRead); res != nil {
+			return res
+		}
+		if res := d.requireCustomerConfigModulesReadable(ctx, "production", "finance"); res != nil {
+			return res
+		}
+		scope := biz.WarehouseDataScope{Mode: biz.DataScopeModeNone}
+		if d.RequireAdminPermission(ctx, biz.PermissionProductionFactRead) == nil {
+			var res *v1.JsonrpcResult
+			scope, res = d.currentWarehouseDataScope(ctx)
+			if res != nil {
+				return res
+			}
+		}
+		aggregate, rows, err := d.productionOrderUC.GetMaterialReview(ctx, orderID, scope)
+		if err != nil {
+			return d.mapProductionOrderError(ctx, err)
+		}
+		data := productionOrderAggregateData(aggregate)
+		data["material_review"] = productionMaterialReviewRows(rows)
+		return okData(data)
 	}
 	aggregate, err := d.productionOrderUC.Get(ctx, orderID)
 	return d.productionOrderAggregateResult(ctx, aggregate, err)
@@ -542,16 +569,32 @@ func (d *jsonrpcDispatcher) productionOrderAggregateResult(ctx context.Context, 
 	if aggregate == nil || aggregate.Order == nil || aggregate.Order.ID <= 0 || aggregate.Order.Version <= 0 || len(aggregate.Items) == 0 {
 		return productionOrderInternalResult()
 	}
+	return okData(productionOrderAggregateData(aggregate))
+}
+
+func productionMaterialReviewRows(rows []biz.ProductionMaterialReview) []any {
+	out := make([]any, 0, len(rows))
+	for _, row := range rows {
+		entries := make([]any, 0, len(row.Entries))
+		for _, f := range row.Entries {
+			entries = append(entries, map[string]any{"fact_no": f.FactNo, "fact_type": f.FactType, "quantity": f.Quantity.String(), "occurred_at": f.OccurredAt})
+		}
+		out = append(out, map[string]any{"requirement_id": row.RequirementID, "returned_quantity": row.Returned.String(), "net_quantity": row.Net.String(), "difference": optionalDecimalString(row.Difference), "entries": entries})
+	}
+	return out
+}
+
+func productionOrderAggregateData(aggregate *biz.ProductionOrderAggregate) map[string]any {
 	items := make([]any, 0, len(aggregate.Items))
 	for _, item := range aggregate.Items {
 		items = append(items, productionOrderItemToMap(item))
 	}
-	return okData(map[string]any{
+	return map[string]any{
 		"production_order":                 productionOrderToMap(aggregate.Order),
 		"production_order_items":           items,
 		"production_material_requirements": productionOrderMaterialRequirementsToAny(aggregate.MaterialRequirements),
 		"material_requirements_state":      aggregate.MaterialRequirementsState,
-	})
+	}
 }
 
 func productionOrderToMap(order *biz.ProductionOrder) map[string]any {
@@ -653,8 +696,6 @@ func (d *jsonrpcDispatcher) mapProductionOrderError(ctx context.Context, err err
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "生产订单仍有未过账或未取消的领料、完工或返工记录，请先处理后再关闭或取消"}
 	case errors.Is(err, biz.ErrProductionOrderCloseReasonRequired):
 		return &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "生产数量尚未全部完成，请填写短关闭原因"}
-	case errors.Is(err, biz.ErrProductionOrderSchedulingTaskRequired):
-		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该生产订单缺少来源生成的排产任务，不能继续；请检查订单发布链路"}
 	case errors.Is(err, biz.ErrProductionOrderSchedulingTaskActive):
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "排产任务尚未结束，请先到生产订单或任务中心完成处理"}
 	case errors.Is(err, biz.ErrProductionOrderWIPActive):

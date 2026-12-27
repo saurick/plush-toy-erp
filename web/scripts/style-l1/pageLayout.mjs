@@ -16,7 +16,7 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 const business = [
   '.erp-business-page-header-card',
   '.erp-business-operation-panel, .erp-progress-controls, [data-page-area="operations"]',
-  '.erp-workbench-inbox, .erp-business-data-table-card, .erp-progress-list-panel, [data-page-area="content"]',
+  '.erp-business-data-table-card, .erp-progress-list-panel, [data-page-area="content"]',
 ]
 
 function layoutSelectors(route) {
@@ -25,6 +25,9 @@ function layoutSelectors(route) {
   }
   if (route.startsWith('/__dev/ui-design')) {
     return ['.erp-workbench-layout-example', ...['title', 'operations', 'content'].map((kind) => `[data-workbench-area="${kind}"]`)]
+  }
+  if (route === '/__dev/flow-explorer' || route.startsWith('/__dev/flow-explorer?library=')) {
+    return ['.erp-dev-workspace-page', '.erp-dev-page-header', '.erp-dev-flow-node-catalog [data-workbench-area="operations"]', '.erp-model-detail']
   }
   if (route.startsWith('/__dev/flow-explorer')) {
     return ['.erp-dev-workspace-page', '.erp-dev-page-header', '.erp-scene__tools', '.erp-scene__drawing']

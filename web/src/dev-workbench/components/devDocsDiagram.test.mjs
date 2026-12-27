@@ -18,15 +18,17 @@ const groupedArchitecture = {
   layers: [
     { title: '交互', summary: '查看可办入口', group: 'interaction' },
     { title: '岗位', summary: '提交办理或审批', group: 'interaction' },
-    { ...architecture.layers[0], group: 'operation', examples: ['检验判定', '确认入库'], boundary: '所属领域确认正式结果' },
+    { title: '业务协同', summary: '交接任务', group: 'operation' },
+    { ...architecture.layers[0], group: 'operation', extension: '校验规则', examples: ['检验判定', '确认入库'], boundary: '所属领域确认正式结果' },
     { title: '持久化', summary: '保存正式结果', group: 'data' },
   ],
   integration: {
     title: '系统接入边界',
     paths: {
       direct: { title: '合同直连', from: '合作方人员', through: '遵守正式契约', note: '只读授权数据', status: '已有只读合同', state: 'existing' },
-      adapter: { title: '按需翻译', from: '外部 QMS', through: '字段与语义转换', note: '回执先核验', status: '设计示例 · QMS', state: 'example' },
+      adapter: { title: '按需翻译', from: '外部系统', through: '字段与语义转换', note: '业务规则由所属领域核验', status: '按需适配 · 未接入', state: 'example' },
     },
+    client: { direct: '直接调用 API', sdk: '调用方 SDK', status: '可选 · 按需提取' },
     entry: { title: 'ERP 受控接口', summary: '身份、授权与对象范围' },
     usecase: { title: 'ERP 领域用例', summary: '核验正式结果' },
     targetLayer: '业务能力',
@@ -84,6 +86,7 @@ test('structured diagrams validate both known types and reject unsupported decla
   reject({ ...architecture, crosscutting: Array(13).fill('事项') }, /12 项/u)
   reject({ ...architecture, integration: null }, /integration.*需要对象/u)
   const { integration } = groupedArchitecture
+  reject({ ...groupedArchitecture, integration: { ...integration, client: { ...integration.client, status: ' ' } } }, /integration\.client\.status.*非空文本/u)
   reject({ ...groupedArchitecture, integration: { ...integration, paths: { direct: integration.paths.direct } } }, /integration\.paths\.adapter.*必填/u)
   reject({ ...groupedArchitecture, integration: { ...integration, paths: { ...integration.paths, adapter: { ...integration.paths.adapter, state: 'approved' } } } }, /integration\.paths\.adapter\.state/u)
   reject({ ...groupedArchitecture, integration: { ...integration, entry: { ...integration.entry, title: '' } } }, /integration\.entry\.title.*非空文本/u)
@@ -91,8 +94,9 @@ test('structured diagrams validate both known types and reject unsupported decla
   reject({ ...groupedArchitecture, integration: { ...integration, evidence: [] } }, /integration\.evidence.*至少一项/u)
   reject({ ...groupedArchitecture, integration: { ...integration, path: '旧的摘要路径' } }, /integration.*未登记字段/u)
   reject({ ...groupedArchitecture, integration: { ...groupedArchitecture.integration, targetLayer: '未知职责' } }, /integration\.targetLayer.*职责名称/u)
-  reject({ ...groupedArchitecture, layers: [...groupedArchitecture.layers.slice(0, 3), groupedArchitecture.layers[2], groupedArchitecture.layers[3]] }, /integration\.targetLayer.*职责名称/u)
+  reject({ ...groupedArchitecture, layers: groupedArchitecture.layers.flatMap((layer) => layer.title === integration.targetLayer ? [layer, layer] : [layer]) }, /integration\.targetLayer.*职责名称/u)
   reject({ ...architecture, layers: [{ ...architecture.layers[0], boundary: ' ' }] }, /layers\[0\]\.boundary.*非空文本/u)
+  reject({ ...architecture, layers: [{ ...architecture.layers[0], extension: ' ' }] }, /layers\[0\]\.extension.*非空文本/u)
   reject({ ...node, integration: groupedArchitecture.integration }, /业务节点图.*未登记字段/u)
   reject({ ...node, input: [] }, /input/u)
   reject({ ...node, output: ['字'.repeat(241)] }, /240 字符/u)
@@ -157,6 +161,7 @@ test('workbench reading renders diagrams and formal examples without exposing im
   const [flat, grouped] = container.querySelectorAll('figure[data-doc-diagram="architecture"]')
   assert.equal(flat.querySelectorAll('[data-emphasis="true"]').length, 1)
   assert.equal(flat.querySelectorAll('[data-layer-group]').length, 0)
+  assert.equal(flat.querySelectorAll('[data-layer-extension]').length, 0)
   assert.equal(flat.querySelectorAll('[aria-label="系统接入边界"]').length, 0)
   assert.deepEqual([...grouped.querySelectorAll('.erp-doc-diagram__group-title')].map(({ textContent }) => textContent), [
     '交互与岗位', '协同与业务能力', '数据与持久化',
@@ -170,7 +175,13 @@ test('workbench reading renders diagrams and formal examples without exposing im
   assert.equal(integration?.nextElementSibling === constraints, true)
   assert.equal(integration.querySelectorAll('button').length, 0)
   const assertExchange = (diagram) => {
-    const { paths, entry, usecase, targetLayer, evidence } = groupedArchitecture.integration
+    assert.equal(diagram.querySelectorAll('[data-layer-extension]').length, 1)
+    assert.equal(diagram.querySelector('[data-exchange-target] [data-layer-extension]').textContent, '可扩展 · 校验规则')
+    const { paths, client, entry, usecase, targetLayer, evidence } = groupedArchitecture.integration
+    assert.ok(diagram.querySelector('.erp-doc-diagram__exchange .erp-doc-diagram__scope').textContent.includes('L4 业务能力'))
+    const modes = diagram.querySelector('[aria-label="调用方式"]')
+    assert.deepEqual([...modes.children].map((item) => item.textContent), [client.direct, '或', client.sdk + client.status])
+    assert.ok(modes.nextElementSibling.classList.contains('erp-doc-diagram__exchange-join'))
     assert.deepEqual([...diagram.querySelectorAll('[data-exchange-path]')].map(({ dataset }) => dataset.exchangePath), ['direct', 'adapter'])
     for (const [key, details] of Object.entries(paths)) {
       const path = diagram.querySelector(`[data-exchange-path="${key}"]`)

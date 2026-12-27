@@ -10,13 +10,13 @@ import {
   WorkbenchFacts,
   WorkbenchSection,
   WorkbenchSurface,
-  WorkbenchToolbar,
   useWorkbenchPanelFocus,
 } from '../WorkbenchPattern.jsx'
 import { WORKFLOW_TASK_COLLABORATION_ACTIONS } from '../../../erp/utils/workflowTaskActionFlow.mjs'
 import { workflowTaskActionInput } from '../../../erp/utils/workflowTaskActionContract.mjs'
 import { getRoleDisplayName } from '../../../erp/utils/roleKeys.mjs'
 import BusinessActionRelations from './BusinessActionRelations.jsx'
+import { buildTaskResponsibilityView } from '../../config/devRoleResponsibilities.mjs'
 import WorkbenchRecordList from '../WorkbenchRecordList.jsx'
 import TaskHandlingFilters from './TaskHandlingFilters.jsx'
 import TaskHandlingExample, { TASK_HANDLING_EXAMPLES } from './TaskHandlingExample.jsx'
@@ -45,10 +45,11 @@ const INPUT_RULE_ROWS = [
 ].map((row) => ({ ...row, input: workflowTaskActionInput(row.task, row.mode || row.key) }))
 
 const roleLabel = (row) => row.roleKeys.map((key) => getRoleDisplayName(key)).join('、') || '按任务分派'
+const responsibilityCount = buildTaskResponsibilityView('all', 'all').total
 const exampleRows = TASK_HANDLING_ROWS.filter(({ key }) => Object.hasOwn(TASK_HANDLING_EXAMPLES, key))
 const exampleButtonId = (key) => `dev-task-example-${encodeURIComponent(key)}`
 
-export default function TaskHandlingMatrix({ businessCatalog, onShowRules, onShowFlow }) {
+export default function TaskHandlingMatrix({ businessCatalog }) {
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
   const [example, setExample] = useState('')
@@ -134,7 +135,6 @@ export default function TaskHandlingMatrix({ businessCatalog, onShowRules, onSho
       <TaskHandlingFilters
         values={{ role, kind, mobile, q, examples }}
         onChange={patch}
-        rulesAction={<ToolbarButton onClick={onShowRules}>通用办理规则</ToolbarButton>}
         examplesAction={(
           <ToolbarButton
             aria-haspopup="dialog"
@@ -156,8 +156,8 @@ export default function TaskHandlingMatrix({ businessCatalog, onShowRules, onSho
         })}
       />
       <p className="erp-dev-task-matrix__scope" role="status">
-        {filtered.length} / {rows.length} 项{examples ? ' · 仅查看附办理示例的事项' : '办理'} ·
-        按本项办理责任筛选；可配置审批列示流程默认岗位，实际以生效配置和任务分派为准。
+        {filtered.length} / {rows.length} 项办理入口（含分阶段办理项）。岗位职责矩阵列出有默认岗位的 {responsibilityCount} 项，另 {rows.length - responsibilityCount} 项按任务分派。
+        {examples && '仅查看附办理示例的事项。'}按本项办理责任筛选，审批岗位以生效配置和任务分派为准。
       </p>
     </>
   )
@@ -244,6 +244,7 @@ export default function TaskHandlingMatrix({ businessCatalog, onShowRules, onSho
   return (
     <section ref={surface} className="erp-dev-task-matrix" aria-label="任务清单">
       <WorkbenchRecordList
+        aria-label="岗位办理事项清单"
         filters={filters}
         selectedKey={selected?.key}
         onOpen={(row) => selectStage(row.key)}
@@ -327,15 +328,10 @@ export default function TaskHandlingMatrix({ businessCatalog, onShowRules, onSho
         closable={{ placement: 'end', 'aria-label': '关闭办理条件' }}
         onClose={() => selectStage(null)}
         destroyOnHidden
-        extra={selected && (
-          <>
-            <ToolbarButton onClick={onShowFlow}>查看任务流</ToolbarButton>
-            {TASK_HANDLING_EXAMPLES[selected.key] && (
-              <ToolbarButton onClick={(event) => openExample(selected.key, event.currentTarget)}>
-                {receipts[selected.key] ? '查看模拟回执' : '办理示例'}
-              </ToolbarButton>
-            )}
-          </>
+        extra={selected && TASK_HANDLING_EXAMPLES[selected.key] && (
+          <ToolbarButton onClick={(event) => openExample(selected.key, event.currentTarget)}>
+            {receipts[selected.key] ? '查看模拟回执' : '办理示例'}
+          </ToolbarButton>
         )}
       >
         {details}
@@ -389,12 +385,9 @@ export default function TaskHandlingMatrix({ businessCatalog, onShowRules, onSho
   )
 }
 
-export function TaskHandlingRules({ onBrowseTasks }) {
+export function TaskHandlingRules() {
   return (
     <div className="erp-dev-task-rules">
-      <WorkbenchToolbar surface view={<strong>通用办理规则</strong>}>
-        <ToolbarButton onClick={onBrowseTasks}>筛选全部办理合同（{TASK_HANDLING_ROWS.length} 项）</ToolbarButton>
-      </WorkbenchToolbar>
       <WorkbenchSurface className="erp-workbench-stack">
         <WorkbenchSection flat title="操作分组与显示条件">
           <p>第二步底部将通用任务协作与当前业务办理分开。业务办理使用原编辑器的保存、提交、审批或执行动作；当前对象、状态及权限决定具体按钮。附件作为资料入口保留，复制操作放在页头。</p>

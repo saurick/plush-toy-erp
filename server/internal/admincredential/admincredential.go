@@ -8,16 +8,15 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"server/internal/biz"
+	"server/internal/commandconfig"
 	"server/internal/data"
 	"server/internal/devdbguard"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -39,14 +38,6 @@ type options struct {
 	password string
 	confirm  string
 	timeout  time.Duration
-}
-
-type bootstrapConfig struct {
-	Data struct {
-		Postgres struct {
-			DSN string `yaml:"dsn"`
-		} `yaml:"postgres"`
-	} `yaml:"data"`
 }
 
 // ExpectedConfirmation binds the destructive confirmation to the one account
@@ -173,51 +164,7 @@ func resolvePostgresDSN(confPath string, getenv func(string) string) (string, er
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	if dsn := strings.TrimSpace(getenv(PostgresDSNEnv)); dsn != "" {
-		return dsn, nil
-	}
-
-	cfg, err := readBootstrapConfig(confPath)
-	if err != nil {
-		return "", err
-	}
-	dsn := strings.TrimSpace(cfg.Data.Postgres.DSN)
-	localPath := resolveLocalConfigPath(confPath)
-	if localPath != "" {
-		localCfg, err := readBootstrapConfig(localPath)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return "", err
-		}
-		if err == nil {
-			if localDSN := strings.TrimSpace(localCfg.Data.Postgres.DSN); localDSN != "" {
-				dsn = localDSN
-			}
-		}
-	}
-	if dsn == "" {
-		return "", fmt.Errorf("postgres dsn is empty in %s", confPath)
-	}
-	return dsn, nil
-}
-
-func readBootstrapConfig(path string) (*bootstrapConfig, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read config %s failed: %w", path, err)
-	}
-	var cfg bootstrapConfig
-	if err := yaml.Unmarshal(raw, &cfg); err != nil {
-		return nil, fmt.Errorf("parse config %s failed", path)
-	}
-	return &cfg, nil
-}
-
-func resolveLocalConfigPath(confPath string) string {
-	ext := filepath.Ext(confPath)
-	if ext == "" || strings.HasSuffix(confPath, ".local"+ext) {
-		return ""
-	}
-	return strings.TrimSuffix(confPath, ext) + ".local" + ext
+	return commandconfig.ResolvePostgresDSNWithEnv(confPath, getenv)
 }
 
 func requireLocalDevelopmentTarget(confPath, dsn string, getenv func(string) string) error {

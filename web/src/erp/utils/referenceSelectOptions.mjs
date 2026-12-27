@@ -113,7 +113,7 @@ export function productSKUOption(sku = {}) {
     value,
     identity: { name: compactParts([sku.sku_name || sku.customer_sku || sku.barcode]), code: sku.sku_code || '' },
     label: compactParts([
-      sku.sku_code || 'SKU已关联',
+      sku.sku_code || `${PRODUCT_SKU_LABEL}已关联`,
       sku.sku_name || sku.customer_sku || sku.barcode,
       sku.color,
       sku.size,

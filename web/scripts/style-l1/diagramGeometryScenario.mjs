@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'playwright/test'
+import { DEV_PERMISSION_RELATIONSHIPS_API } from '../../src/dev-workbench/config/devPermissionRelationshipApi.mjs'
 import { assertCompleteDiagramTools } from './diagramViewControlsAssertions.mjs'
 import { inspectDrawing } from './diagramGeometryChecks.mjs'
 import { readDrawing, readScene, readExample, readWorkbenchCanvas } from './diagramMeasurements.mjs'
@@ -214,7 +215,9 @@ export async function verifyDiagramInventory(page, outputDir) {
       key: graph.key,
       empty: graph.scopeEmpty,
       wires: graph.edges?.length,
-      separated: graph.edges?.filter(({ d, paintD }) => paintD && paintD !== d).length,
+      continuations: graph.edges?.filter((e) => e.continuation).length,
+      crossings: issues.filter((e) => e.reason === 'wire crossing').length,
+      overlaps: issues.filter((e) => e.reason === 'wire overlap').length,
       controls: graph.controls?.length,
       labels: graph.labels,
       reading: graph.reading,
@@ -264,7 +267,7 @@ export async function verifyDiagramInventory(page, outputDir) {
       })
     }
   }
-  const { installPermissionRelationshipMock } = await import('./permissionRelationshipScenarios.mjs')
+  const { financeSalesOrderSnapshot, installPermissionRelationshipMock } = await import('./permissionRelationshipScenarios.mjs')
   await installPermissionRelationshipMock(page)
   for (const target of ['sales', 'finance']) {
     await page.goto(new URL(`/__dev/permission-relationships?tab=graph&target=${target}`, page.url()).href)
@@ -278,6 +281,52 @@ export async function verifyDiagramInventory(page, outputDir) {
       check({ ...await viewer.evaluate(readDrawing, key), fit })
     }
   }
+
+  const url = '/__dev/permission-relationships?tab=graph&dutyRole=all&target=finance&pageKey=sales-orders&module=sales_order'
+  const financeSales = (route) => route.fulfill({ json: financeSalesOrderSnapshot() })
+  await page.route(`**${DEV_PERMISSION_RELATIONSHIPS_API}`, financeSales)
+  await page.setViewportSize({ width: 1920, height: 817 })
+  await page.goto(new URL(url, page.url()).href)
+  const section = page.getByRole('region', { name: '权限生效关系图', exact: true })
+  const viewer = section.locator('.erp-markdown-mermaid')
+  for (const direction of ['LR', 'TB']) {
+    if (direction === 'TB') await viewer.getByRole('button', { name: /切换权限生效关系图为.*布局/u }).click()
+    await expect(viewer).toHaveAttribute('data-mermaid-direction', direction)
+    await expect(viewer).toHaveAttribute('data-mermaid-status', 'rendered')
+    await expect(viewer.locator('g.node')).toHaveCount(11)
+    await expect(viewer).toContainText('不可进入')
+    for (const width of [1920, 1024]) {
+      await page.setViewportSize({ width, height: 817 })
+      const key = `permission/finance/sales_order/${direction}/${width}`
+      const fit = await assertFitCenter(page, key, true)
+      const graph = await viewer.evaluate(readDrawing, key)
+      assert.equal(graph.edges.length, 14, key)
+      assert.equal(graph.edges.filter(({ text }) => text === '影响').length, 8, key)
+      assert(graph.edges.every((edge) => !edge.continuation && edge.d === edge.hitD && edge.marker[1] > 0), key)
+      check({ ...graph, fit })
+      if (width === 1920) {
+        const [file] = await Promise.all([page.waitForEvent('download'), viewer.getByRole('button', { name: '导出 SVG' }).click()])
+        const svg = await readFile(await file.path(), 'utf8')
+        const exported = await page.evaluate((text) => [...new DOMParser().parseFromString(text, 'image/svg+xml')
+          .querySelectorAll('g.edgePaths path[data-edge]')].map((p) => [p.dataset.id, p.getAttribute('d')]), svg)
+        assert.deepEqual(exported, graph.edges.map((edge) => [edge.id, edge.d]), key)
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1920, height: 817 })
+  const labels = viewer.locator('g.edgeLabel').filter({ hasText: '影响' })
+  const selected = section.locator('.erp-workbench-facts')
+  const names = new Set()
+  for (const [i, label] of (await labels.all()).entries()) {
+    const name = await label.getAttribute('aria-label')
+    names.add(name)
+    if (i % 2) await label.click()
+    else await label.press('Enter')
+    await expect(selected).toContainText(name)
+  }
+  assert.equal(names.size, 8)
+  await expect(section.getByRole('button', { name: '查当前权限依据' })).toBeVisible()
+  await page.unroute(`**${DEV_PERMISSION_RELATIONSHIPS_API}`, financeSales)
 
   console.log('[diagram] 核对拓扑、交接、链路、职责和场景路线页面')
   await checkWorkbenchCanvases(page, check)
@@ -330,7 +379,7 @@ export async function verifyDiagramInventory(page, outputDir) {
     await expect(lanes).toBeVisible()
     await expect(lanes.locator('[data-graph-node][role="button"]')).toHaveCount(4)
     await expect(lanes.locator('[data-gateway="exclusive"]')).toHaveCount(3)
-    await expect(lanes.locator('[data-route] text')).toHaveText(['提交审批', '申请人撤回', '驳回', '批准'])
+    await expect(lanes.locator('[data-route] > text')).toHaveText(['提交审批', '申请人撤回', '驳回', '批准'])
     await expect(lanes.locator('path[marker-end]')).toHaveCount(7)
     await assertFitCenter(page, key, true)
     widths.add(await board.evaluate((el) => el.getBoundingClientRect().width))
@@ -350,6 +399,7 @@ export async function verifyDiagramInventory(page, outputDir) {
         return {
           id: path.dataset.graphEdge,
           d: path.getAttribute('d'),
+          hitD: group.querySelector('path.erp-connections__hit')?.getAttribute('d'),
           marker: [0, 10],
           placement: line ? 'callout' : 'inline',
           leader: line && ['x1', 'y1', 'x2', 'y2'].map((key) => Number(line.getAttribute(key))),

@@ -596,9 +596,9 @@ export function mobileTaskRefreshScenario({ assert, path, outputDir }) {
       assert.equal(await indicator.count(), 0)
       assert.equal(await refresh.count(), 0)
       await page.getByRole('button', { name: /^显示设置/u }).waitFor()
-      assert.equal(await page.getByRole('button', { name: /^查看岗位/u }).count(), 0, '普通账号不提供管理员查看范围')
+      assert.equal(await page.getByRole('button', { name: /^任务查看范围/u }).count(), 0, '普通账号不提供管理员查看范围')
       assert.equal(await page.getByTestId('mobile-role-work-entry-switch').count(), 0, '没有桌面入口的账号不能换端')
-      assert.equal(await page.locator('.mobile-mine-card').count(), 3, '只保留身份、个人设置和退出分组')
+      assert.equal(await page.locator('.mobile-mine-card').count(), 4, '身份、账号安全、个人设置和退出分组')
       assert.deepEqual(await page.getByRole('region', { name: '登录与工作入口', exact: true }).getByRole('button').allTextContents(), ['退出登录'])
       await openMobileDisplaySettings(page)
       for (const width of [320, 390, 430]) {

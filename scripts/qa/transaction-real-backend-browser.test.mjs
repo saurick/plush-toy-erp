@@ -16,6 +16,7 @@ import {
   TRANSACTION_FLOW_KEYS,
 } from "./transaction-real-backend-browser.mjs";
 import { databaseNameForRun } from "./database-target.mjs";
+import { redactTransactionDiagnostic } from "./lib/transaction-request-logs.mjs";
 import { PRODUCTION_BROWSER_ACTIONS } from "./transaction-production-shipment-browser.mjs";
 import { closePage, dropRealResponse, navigate } from "./transaction-browser-ui.mjs";
 import {
@@ -388,15 +389,9 @@ function completeReport() {
     stock: { quantity: 2, net: 2, txns: 1 },
     fulfillment: [
       { stage: "handwork_completed", stock: { quantity: 0, net: 0, txns: 0 } },
+      { stage: "finished_quality_passed", stock: { quantity: 0, net: 0, txns: 0 } },
       {
         stage: "finished_goods_inbound",
-        stock: { quantity: 2, net: 2, txns: 1 },
-        readiness: { pendingInspection: 2, pendingPackaging: 0, ready: 0 },
-        visibleReadiness: { pendingInspection: 2, pendingPackaging: 0, ready: 0 },
-        inventoryRecordID: 301,
-      },
-      {
-        stage: "finished_quality_passed",
         stock: { quantity: 2, net: 2, txns: 1 },
         readiness: { pendingInspection: 0, pendingPackaging: 2, ready: 0 },
         visibleReadiness: { pendingInspection: 0, pendingPackaging: 2, ready: 0 },
@@ -589,12 +584,17 @@ test("real request logs must correlate success, rejection and lost responses wit
       ),
     /private credential/u,
   );
-  assert.throws(() =>
-    verifyTransactionRequestLogs(
-      report,
-      serialize(logs) + " Bearer private-token",
-    ),
-  );
+  assert.equal(verifyTransactionRequestLogs(report, serialize(logs)).traceExport,
+    "disabled; RPC trace and span IDs checked in completion logs");
+  for (const privateValue of ["Bearer private-token", "postgresql://private-token", "bearer private-token", "eyJexample.private-token.test"]) {
+    const safe = redactTransactionDiagnostic(`result ${privateValue} issued-by-fixture`, ["issued-by-fixture"]);
+    assert.equal(safe, "result <redacted> <redacted>");
+    assert.throws(() => verifyTransactionRequestLogs(report, serialize(logs) + " " + privateValue), (error) => {
+      assert.match(error.message, /脱敏/u);
+      assert.doesNotMatch(error.stack, /private-token|request completed/u);
+      return true;
+    });
+  }
 });
 
 test("partial flows, zero execution, browser errors and failed real writes cannot become a green report", () => {
@@ -665,10 +665,13 @@ test("partial flows, zero execution, browser errors and failed real writes canno
     (report) => {
       report.flows.find(
         ({ key }) => key === "production",
-      ).fulfillment[1].readiness.ready = 2;
+      ).fulfillment[2].readiness.ready = 2;
     },
+    (report) => { report.flows.find(({ key }) => key === 'production').fulfillment[1].stock.txns = 1; },
+    (report) => { report.flows.find(({ key }) => key === 'production').fulfillment[1].inventoryRecordID = 301; },
+    (report) => { report.flows.find(({ key }) => key === 'production').fulfillment[2].readiness.pendingInspection = 2; },
     (report) => {
-      report.flows.find(({ key }) => key === 'mobile_production').fulfillment[1].visibleReadiness.ready = 2;
+      report.flows.find(({ key }) => key === 'mobile_production').fulfillment[2].visibleReadiness.ready = 2;
     },
     (report) => {
       delete report.flows.find(({ key }) => key === 'mobile_production').fulfillment[2].inventoryRecordID;

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircleOutlined, CloseCircleOutlined, FileDoneOutlined, InboxOutlined, InfoCircleOutlined, StopOutlined } from '@ant-design/icons'
 import { Alert, Button } from 'antd'
 import {
-  useNavigate,
   useOutletContext,
   useSearchParams,
 } from 'react-router-dom'
@@ -28,6 +27,7 @@ import {
 import { listBOMVersions } from '../api/bomApi.mjs'
 import { listProductionOrders } from '../api/productionOrderApi.mjs'
 import {
+  BusinessActionTooltip,
   BusinessDataTable,
   BusinessOperationPanel,
   BusinessPageLayout,
@@ -35,7 +35,6 @@ import {
   BusinessSearchInput,
   SelectionActionBar,
   SelectionClearAction,
-  BusinessActionTooltip,
   SelectFilter,
 } from '../components/business-list/BusinessListLayout.jsx'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
@@ -107,7 +106,6 @@ export default function HistoryRecordsPage() {
 }
 
 function HistoryWorkspace({ context: outletContext }) {
-  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const beginLatestRequest = useLatestRequestCoordinator()
   const adminProfile = useMemo(
@@ -356,6 +354,7 @@ function HistoryWorkspace({ context: outletContext }) {
     setDetailView('details')
   }
   const closeDetail = () => {
+    if (!selectedRecord?.documentType) setSelectedKey(null)
     setDetailView(null)
     trigger.current?.focus({ preventScroll: true })
   }
@@ -451,33 +450,22 @@ function HistoryWorkspace({ context: outletContext }) {
             onClear={clearSelection}
           />
           {(activeSource ? activeSource.documentType : availableSources.some((source) => source.documentType)) && (
-            <Button
-              icon={recordActionIcons.history}
-              size="small"
+            <BusinessActionTooltip
               disabled={loading || !selectedRecord?.documentType}
-              title={!selectedRecord?.documentType ? '请选择支持状态追踪的历史单据' : undefined}
-              data-business-action-key="history-view-status"
-              data-business-action-group="query"
-              onClick={openHistory}
+              disabledReason={loading ? '请等待历史记录加载完成' : '请选择支持状态追踪的历史单据'}
             >
-              状态记录
-            </Button>
+              <Button
+                icon={recordActionIcons.history}
+                size="small"
+                disabled={loading || !selectedRecord?.documentType}
+                data-business-action-key="history-view-status"
+                data-business-action-group="query"
+                onClick={openHistory}
+              >
+                状态记录
+              </Button>
+            </BusinessActionTooltip>
           )}
-          <BusinessActionTooltip
-            disabled={!selectedRecord || loading}
-            disabledReason={selectedRecord ? '请等待历史记录加载完成' : '请先选择一条历史记录'}
-          >
-            <Button
-              icon={recordActionIcons.openSource}
-              size="small"
-              disabled={!selectedRecord || loading}
-              data-business-action-key="history-source-module"
-              data-business-action-group="query"
-              onClick={() => navigate(selectedRecord.link)}
-            >
-              前往所属模块
-            </Button>
-          </BusinessActionTooltip>
         </SelectionActionBar>
       </BusinessOperationPanel>
       {loadError ? (
@@ -518,7 +506,7 @@ function HistoryWorkspace({ context: outletContext }) {
               selectedRowKeys: selectedRecord ? [selectedRecord.key] : [],
               onSelect: (record, _selected, _rows, event) => {
                 const row = event.target.closest('tr')
-                if (preview.wide) openDetail(record, row)
+                if (preview.wide || !record.documentType) openDetail(record, row)
                 else {
                   trigger.current = row
                   setSelectedKey(record.key)
@@ -559,16 +547,7 @@ function HistoryWorkspace({ context: outletContext }) {
         columns={detailColumns}
         title={detailTitle}
         onClose={closeDetail}
-        extraActions={
-          <>
-            {statusButton}
-            {detailRecord?.link && (
-              <Button type="primary" onClick={() => navigate(detailRecord.link)}>
-                前往所属模块查看完整记录
-              </Button>
-            )}
-          </>
-        }
+        extraActions={statusButton}
       />
     </BusinessPageLayout>
   )

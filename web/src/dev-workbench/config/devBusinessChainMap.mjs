@@ -1,4 +1,5 @@
 import {
+  CHAIN_DESIGN_NODE_SIZE,
   businessChainNeighbors,
   businessChainPathKey,
   expandBusinessChainView,
@@ -449,15 +450,20 @@ export function projectBusinessChainMap(draft, library, mode = 'mainline', { aut
     const positions = arrangeBusinessChainReading(full, library, layout)
     return { ...graph, nodes: graph.nodes.map((node) => ({ ...node, ...positions.get(node.id) })) }
   }
-  if (!map.focusPositions) return graph
-  const positions = focusPositionsById(map)
-  return {
-    ...graph,
-    nodes: graph.nodes.map((node) => {
-      const position = positions.get(node.id)
-      return position ? { ...node, ...position } : node
-    }),
+  const focus = map.focusPositions && focusPositionsById(map)
+  const nodes = focus ? graph.nodes.map((node) => ({ ...node, ...focus.get(node.id) })) : graph.nodes
+  // 恢复旧阅读位置时，完全盖住的卡片没有可用接点。只重排当前投影，保留保存的人工位置。
+  const { width, height } = CHAIN_DESIGN_NODE_SIZE
+  if (automaticLayout && nodes.some((node) => node.manual && nodes.some((other) =>
+    other.id !== node.id && Math.abs(node.x - other.x) < width && Math.abs(node.y - other.y) < height))) {
+    const positions = arrangeBusinessChainReading(graph, library, layout)
+    return {
+      ...graph,
+      adjustedOverlap: true,
+      nodes: nodes.map(({ manual: _manual, ...node }) => ({ ...node, ...positions.get(node.id) })),
+    }
   }
+  return focus ? { ...graph, nodes } : graph
 }
 
 function extendFocusPositions(draft, library) {

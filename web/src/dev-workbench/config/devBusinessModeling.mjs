@@ -1,5 +1,3 @@
-import { CUSTOMER_CHAIN_REVIEW_KEYS } from './devCustomerChainReview.mjs'
-import { DEV_CUSTOMER_CONFIG_ROUTE } from './devRoutes.mjs'
 import { checkBusinessPath } from './devBusinessComposition.mjs'
 import { isBusinessChainStep } from './devBusinessChainDesignView.mjs'
 import { PRODUCTION_SCENE } from './devBusinessScenes.mjs'
@@ -54,12 +52,6 @@ export function registeredModelReference(chain, library, scene) {
     }
   }
   return reference && modelPathIsKnown(library, reference.path) ? reference : null
-}
-
-export function modelConfigurationURL(chainKey) {
-  const params = new URLSearchParams({ view: 'preflight', section: 'flow' })
-  if (CUSTOMER_CHAIN_REVIEW_KEYS.includes(chainKey)) params.set('reviewChain', chainKey)
-  return `${DEV_CUSTOMER_CONFIG_ROUTE}?${params}`
 }
 
 export function modelSubprocesses(chain, library) {

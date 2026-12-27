@@ -26,11 +26,11 @@
 }
 
 :is(.erp-infra, .erp-workbench-check-graph) [data-tone="external"] { --station: var(--erp-primary); }
-:is(.erp-infra, .erp-workbench-check-graph) [data-tone="app"] { --station: light-dark(#08735f, #69d6ba); }
+:is(.erp-infra, .erp-workbench-check-graph) :is([data-tone="app"], [data-tone="success"]) { --station: light-dark(#08735f, #69d6ba); }
 :is(.erp-infra, .erp-workbench-check-graph) [data-tone="admin"] { --station: light-dark(#7352af, #c6aafa); }
-:is(.erp-infra, .erp-workbench-check-graph) [data-tone="provider"] { --station: light-dark(#98510c, #ffbd79); }
+:is(.erp-infra, .erp-workbench-check-graph) :is([data-tone="provider"], [data-tone="warning"]) { --station: light-dark(#98510c, #ffbd79); }
 :is(.erp-infra, .erp-workbench-check-graph) [data-tone="failure"] { --station: light-dark(#b43b33, #ff978d); }
-:is(.erp-infra, .erp-workbench-check-graph) [data-tone="muted"] { --station: var(--erp-text-muted); }
+:is(.erp-infra, .erp-workbench-check-graph) :is([data-tone="muted"], [data-tone="neutral"]) { --station: var(--erp-text-muted); }
 
 .erp-infra-graph {
   position: relative;

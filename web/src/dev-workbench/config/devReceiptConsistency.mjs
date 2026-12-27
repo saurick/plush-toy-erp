@@ -16,12 +16,21 @@ const destinations = new Map([
 export function receiptComparison(cases, vectors, simulation, flow = receiptFlow) {
   const byKey = new Map(vectors.map(({ key, gate }) => [key, gate]))
   if (cases.length !== 4 || new Set(cases.map(({ key }) => key)).size !== 4 ||
-      byKey.size !== vectors.length || vectors.some(({ key, gate }) =>
-        !cases.some((item) => item.key === key) || !destinations.has(gate))) {
+      byKey.size !== vectors.length || vectors.some(({ key, label, gate }) =>
+        !cases.some((item) => item.key === key && item.label === label) || !destinations.has(gate))) {
     return { error: '收货行决策或用例定义不完整、重复或未知，请核对采购入库依据。' }
   }
-  if (!flow || !receiptLaneDiagram(flow, 'inspect', false)) {
+  const handoff = flow && receiptLaneDiagram(flow, 'inspect', false)
+  if (!handoff) {
     return { error: '来料检验缺少接手岗位或交接出口，请核对任务流。' }
+  }
+  // 先查登记的完整出口，再叠加演示。按完整条件比对，避免“不合格”误命中“合格”。
+  for (const edge of handoff.edges.filter((item) => item.from === 'result')) {
+    const labels = cases.filter((item) => receiptCaseFocus(item.key) === edge.to).map((item) => item.label)
+    const options = edge.label.split('或')
+    if (options.length !== labels.length || labels.some((label) => !options.includes(label))) {
+      return { error: '岗位图的交接条件与收货行用例不一致，请核对放行和拒收出口。' }
+    }
   }
   const before = simulation?.before
   const stale = !before && simulation?.mode === 'drift' && !simulation.fixed

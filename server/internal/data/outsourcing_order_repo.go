@@ -12,6 +12,7 @@ import (
 	"server/internal/data/model/ent/outsourcingfact"
 	"server/internal/data/model/ent/outsourcingorder"
 	"server/internal/data/model/ent/outsourcingorderitem"
+	"server/internal/data/model/ent/predicate"
 	"server/internal/data/model/ent/process"
 	"server/internal/data/model/ent/product"
 	"server/internal/data/model/ent/productionwipbatch"
@@ -69,11 +70,15 @@ func (r *outsourcingOrderRepo) ListOutsourcingOrders(ctx context.Context, filter
 	return orders, total, nil
 }
 
+func stageOutsourcingOrder() predicate.OutsourcingOrder {
+	return outsourcingorder.Or(outsourcingorder.SourceWipBatchIDNotNil(), outsourcingorder.HasItemsWith(outsourcingorderitem.HasProductionWipOutsourcingAllocations()))
+}
+
 func (r *outsourcingOrderRepo) outsourcingOrderListQuery(filter biz.OutsourcingOrderFilter) *ent.OutsourcingOrderQuery {
 	query := r.data.postgres.OutsourcingOrder.Query()
 	// A contract may have acquired a production batch through a line allocation.
 	if filter.ContractKind != "" {
-		stage := outsourcingorder.Or(outsourcingorder.SourceWipBatchIDNotNil(), outsourcingorder.HasItemsWith(outsourcingorderitem.HasProductionWipOutsourcingAllocations()))
+		stage := stageOutsourcingOrder()
 		if filter.ContractKind == "ordinary" {
 			stage = outsourcingorder.Not(stage)
 		}
@@ -377,6 +382,9 @@ func validateOutsourcingOrderFullySettled(ctx context.Context, client *ent.Clien
 	}
 	if len(items) == 0 {
 		return nil
+	}
+	if err := requireOutsourcingReturnDecisions(ctx, client, outsourcingOrderID); err != nil {
+		return err
 	}
 	settledByItem, err := outsourcingOrderSettledQuantities(ctx, client, outsourcingOrderID, items)
 	if err != nil {

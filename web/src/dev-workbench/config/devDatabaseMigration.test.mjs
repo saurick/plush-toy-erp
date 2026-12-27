@@ -19,6 +19,12 @@ import {
 
 const OPERATION_ID = '11111111-1111-4111-8111-111111111111'
 
+test('指定操作的只读核对拒绝另一条格式合法的迁移回执', async () => {
+  const client = createDevDatabaseMigrationClient({ fetchImpl: async () => Response.json({ operation: operation() }) })
+  assert.equal((await client.operation(OPERATION_ID)).id, OPERATION_ID)
+  await assert.rejects(client.operation('22222222-2222-4222-8222-222222222222'), /与本次迁移操作不一致/u)
+})
+
 test('an older healthy bundle cannot complete recovery while workspace migrations are pending', () => {
   const value = summary()
   value.runtime = { available: true, bundleId: 'previous-runtime' }
@@ -637,7 +643,7 @@ test('database migration client refreshes an expired session on the next explici
     action: 'prepare',
     idempotencyKey: operation().idempotencyKey,
   }
-  await assert.rejects(client.act(action), /会话已失效.*本次请求未执行/u)
+  await assert.rejects(client.act(action), (error) => error.notExecuted === true && /会话已失效.*本次请求未执行/u.test(error.message))
   assert.equal(actions, 1)
   await client.act(action)
   assert.equal(sessions, 2)

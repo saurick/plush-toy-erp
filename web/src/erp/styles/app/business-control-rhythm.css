@@ -4,7 +4,7 @@
   padding: 0;
 }
 
-:is([data-workbench-area="operations"], [data-workbench-list]) :is(.app-select.ant-select-single, .erp-anchored-control-trigger) {
+:is([data-workbench-area="operations"], [data-workbench-list]) :is(.app-select.ant-select-single, .erp-anchored-control-trigger, .erp-business-filter-clear) {
   min-height: var(--erp-control-height);
   transition-property: color, background-color, border-color, box-shadow;
 }

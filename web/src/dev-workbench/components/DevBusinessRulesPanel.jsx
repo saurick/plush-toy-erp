@@ -12,7 +12,8 @@ import SearchInput from '@/common/components/SearchInput'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE } from '@/common/utils/pagination.mjs'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
-import { DEV_TESTING_ROUTE } from '../config/devRoutes.mjs'
+import { DEV_TESTING_NAV_ITEMS, DEV_TESTING_ROUTE } from '../config/devRoutes.mjs'
+import { BUSINESS_CASE_MAPPING } from '../config/devWorkspaceTools.mjs'
 import { readIntegrationEvidence } from '../config/devIntegration.mjs'
 import {
   BUSINESS_RULE_CATEGORIES,
@@ -44,6 +45,28 @@ function caseCounts(tests, field, labels) {
     const count = tests.filter((test) => test[field] === key).length
     return count ? [`${label} ${count}`] : []
   }).join(' · ')
+}
+
+const caseSources = [
+  { value: 'rules', label: '按规则' },
+  { value: 'mapping', label: '按节点映射' },
+  { value: 'source-cases', label: '按链路' },
+]
+
+export function BusinessCaseIndex({ value }) {
+  const navigate = useNavigate()
+  const { search, state } = useLocation()
+  const select = (key) => {
+    if (value === key) return
+    const target = key === 'mapping'
+      ? BUSINESS_CASE_MAPPING
+      : DEV_TESTING_NAV_ITEMS.find((item) => item.key === key)
+    const params = new URLSearchParams(search)
+    const next = new URLSearchParams(target.search)
+    if (params.getAll('customer').length === 1) next.set('customer', params.get('customer'))
+    navigate({ pathname: target.route, search: `?${next}` }, { state, preventScrollReset: true })
+  }
+  return <Segmented aria-label="业务用例索引" value={value} options={caseSources} onChange={select} />
 }
 
 export default function DevBusinessRulesPanel({ navigation, report, reportCurrent, reportReadStatus, reportReadout, pageTabs = false }) {

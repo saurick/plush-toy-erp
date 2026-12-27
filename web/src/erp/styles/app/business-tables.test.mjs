@@ -19,15 +19,9 @@ test('business page headers share compact layout without decorative count tiles'
   assert.match(rule[1], /flex-wrap:\s*wrap/u)
 })
 
-test('copyable table cells reveal a real button on hover and keyboard focus', () => {
-  assert.match(
-    copyStyles,
-    /\[data-copy-reveal='hover'\]:is\(:hover, :focus-within\)\s*>\s*\.erp-business-copy-button\.ant-btn\s*\{\s*opacity:\s*1\s*;/u
-  )
-  assert.match(
-    copyStyles,
-    /@media\s*\(hover:\s*hover\)\s+and\s+\(pointer:\s*fine\)\s*\{[^}]*opacity:\s*0\s*;/u
-  )
+test('可复制字段直接提供可操作的入口，触屏继续扩大点按区域', () => {
+  assert.doesNotMatch(copyStyles, /data-copy-reveal|opacity:\s*0\s*;|pointer-events:\s*none|visibility:\s*hidden/u)
+  assert.match(copyStyles, /@media \(pointer: coarse\)[^}]*--erp-copy-target:\s*44px/u)
 })
 
 test('copyable table content keeps the project full-text wrapping contract', () => {

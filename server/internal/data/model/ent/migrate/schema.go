@@ -52,6 +52,7 @@ var (
 		{Name: "session_key", Type: field.TypeString, Size: 64},
 		{Name: "admin_user_id", Type: field.TypeInt},
 		{Name: "auth_version", Type: field.TypeInt64},
+		{Name: "client_label", Type: field.TypeString, Nullable: true, Size: 64},
 		{Name: "issued_at", Type: field.TypeTime},
 		{Name: "expires_at", Type: field.TypeTime},
 		{Name: "revoked_at", Type: field.TypeTime, Nullable: true},
@@ -73,12 +74,12 @@ var (
 			{
 				Name:    "adminsession_admin_user_id_revoked_at",
 				Unique:  false,
-				Columns: []*schema.Column{AdminSessionsColumns[2], AdminSessionsColumns[6]},
+				Columns: []*schema.Column{AdminSessionsColumns[2], AdminSessionsColumns[7]},
 			},
 			{
 				Name:    "adminsession_expires_at",
 				Unique:  false,
-				Columns: []*schema.Column{AdminSessionsColumns[5]},
+				Columns: []*schema.Column{AdminSessionsColumns[6]},
 			},
 		},
 	}

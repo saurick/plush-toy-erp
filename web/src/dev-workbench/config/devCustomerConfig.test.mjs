@@ -751,6 +751,35 @@ test('devCustomerConfig: 客户配置包流程结构只作为 preview', () => {
   assert.equal(summary.boundaryOk, true)
 })
 
+test('扩展清单缺失、开关未声明、错误类型与明确关闭分别核对', () => {
+  const source = DEV_CUSTOMER_CONFIG_REGISTRY.yoyoosun.customerPackage
+  const summary = (extensionPoints) => buildCustomerPackagePreviewSummary({ ...source, extensionPoints })
+  assert.equal(summary([]).extensionRegistryChecks[0].status, 'controlled_empty')
+  for (const value of [undefined, null, {}]) {
+    const missing = summary(value)
+    assert.equal(missing.boundaryOk, false)
+    assert.deepEqual(missing.extensionRegistryChecks, [])
+    assert.equal(missing.compiledCatalogSummary.find(({ key }) => key === 'extension-point-catalog').status, 'blocked')
+  }
+  const entry = { key: 'sample', label: '扩展样本', status: 'preview_only' }
+  for (const [runtimeEnabled, expected] of [[undefined, '未声明'], ['false', '声明格式有误'], [false, '声明关闭'], [true, '声明开启（未生效）']]) {
+    const result = summary([{ ...entry, runtimeEnabled }])
+    const [check] = result.extensionRegistryChecks
+    assert.equal(check.runtimeEnabledLabel, expected)
+    assert.equal(check.status, runtimeEnabled === false ? 'contract_preview_only' : 'blocked')
+    assert.equal(result.boundaryOk, runtimeEnabled === false)
+  }
+  assert.equal(summary([{ ...entry, status: undefined, runtimeEnabled: false }]).extensionRegistryChecks[0].status, 'blocked')
+  const blocked = (customerPackageSummary) => buildCustomerPackageConsoleSummary({ customerPackageSummary })
+    .validationChecks.filter((check) => check.status === 'blocked' && ['runtime-loader', 'unregistered-extension', 'no-code-sql-secret'].includes(check.key))
+    .map((check) => check.key)
+  assert.deepEqual(blocked(summary([entry])), ['unregistered-extension'])
+  assert.deepEqual(blocked(buildCustomerPackagePreviewSummary({ ...source, runtimeEnabled: undefined })), ['runtime-loader'])
+  const forbidden = buildCustomerPackagePreviewSummary({ ...source, nested: { secret: 'do-not-display' } })
+  assert.deepEqual(blocked(forbidden), ['no-code-sql-secret'])
+  assert.doesNotMatch(JSON.stringify(forbidden), /do-not-display/u)
+})
+
 test('devCustomerConfig: 注册检查保留机器 key 但可见 label 不 fallback 到 raw key', () => {
   const defaultSummary = buildCustomerPackagePreviewSummary()
   const registeredCommand = defaultSummary.commandBindingChecks.find(
@@ -965,7 +994,7 @@ test('devCustomerConfig: 视图、子任务和证据批次 query 恢复唯一值
   const value = resolveCustomerConfigLocation('customer=yoyoosun&view=import&action=test-apply&section=flow&release=a&release=b')
   assert.equal(value.canonicalSearch, 'customer=yoyoosun&view=import')
   assert.equal(value.activeTask, 'validation')
-  assert.equal(resolveCustomerConfigLocation('customer=invalid&view=assets').canonicalSearch, 'customer=invalid&detail=preview')
+  assert.equal(resolveCustomerConfigLocation('customer=invalid&view=assets').canonicalSearch, 'customer=invalid&view=preflight&section=fields&detail=preview')
   assert.equal(resolveCustomerConfigLocation('view=diff&view=assets&section=flow').activeTask, 'review')
   assert.equal(resolveCustomerConfigLocation('view=preflight&section=evidence').activeDetail, 'evidence')
 })

@@ -1,49 +1,54 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Alert, Button, Spin } from 'antd'
-import { ArrowDownOutlined, ArrowRightOutlined, ArrowUpOutlined, SortAscendingOutlined } from '@ant-design/icons'
+import { TableOutlined, VerticalRightOutlined } from '@ant-design/icons'
 import { useSearchParams } from 'react-router-dom'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import SearchMatch from '@/common/components/SearchMatch'
+import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
+import Table from '@/common/components/table/AppTable.jsx'
+import ProductAttachmentThumbnail from '../media/ProductAttachmentThumbnail.jsx'
+import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { BusinessOperationPanel, BusinessSearchInput, SelectFilter } from '../business-list/BusinessListLayout.jsx'
 import { DateRangeFilter } from '../business-list/BusinessDateInputs.jsx'
-import { clearTrackingFilters, readTrackingFilters, writeTrackingFilters, readTrackingPagination, writeTrackingPagination, TRACKING_STATUS_OPTIONS, TRACKING_ROLE_OPTIONS, TRACKING_SOURCE_OPTIONS } from '../../utils/workflowTrackingFilters.mjs'
+import { clearTrackingSource, clearTrackingSelection, clearTrackingFilters, readTrackingFilters, writeTrackingFilters, readTrackingPagination, writeTrackingPagination, TRACKING_SCOPE_OPTIONS, TRACKING_STATUS_OPTIONS, TRACKING_ROLE_OPTIONS, TRACKING_SOURCE_OPTIONS } from '../../utils/workflowTrackingFilters.mjs'
 import { listWorkflowTracking } from '../../api/workflowApi.mjs'
 import { formatWorkflowTaskEventTime } from '../../utils/workflowTaskEventPresentation.mjs'
 import { WORKFLOW_TASKS_CHANGED } from '../../utils/workflowTaskChanges.mjs'
 import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
 import { getWorkflowTaskIdentityPresentation } from '../../utils/workflowTaskIdentity.mjs'
 import BusinessStatusFilter from '../business-list/BusinessStatusFilter.jsx'
+import { applyBusinessServerColumnSorters, readBusinessServerTableSort } from '../../utils/moduleTableColumns.mjs'
 import { resolveBusinessStatusCounts } from '../../utils/businessStatusCounts.mjs'
 import WorkflowTrackingDrawer, { WorkflowTrackingDetailPane } from './WorkflowTrackingDrawer.jsx'
 import { trackingEntryLabel, WorkflowTrackingProgress } from './WorkflowTrackingListItem.jsx'
 import { WorkflowTaskSource } from './WorkflowTaskCopy.jsx'
-import { WorkflowTrackingAttentionFilter, WorkflowTrackingScopeFilter } from './WorkflowTrackingQuickFilters.jsx'
+import { WorkflowTrackingAttentionFilter } from './WorkflowTrackingQuickFilters.jsx'
 import WorkflowTaskPagination from './WorkflowTaskPagination.jsx'
-import { isWorkflowTrackingKind } from '../../utils/workflowTracking.mjs'
+import { isWorkflowTrackingKind, trackingTitle, trackingStatus, trackingStatusColor, MATERIAL_REVIEW_TRACKING_KIND } from '../../utils/workflowTracking.mjs'
 import SplitDivider, { useSplitWidth } from '@/common/components/layout/SplitDivider.jsx'
 import './workflowTracking.css'
 
-const SPLIT_MIN_WIDTH = 840
+const sortFields = { started_at: 'started_at' }
+const SPLIT_MIN_WIDTH = 930
 const DIVIDER_WIDTH = 12
 const DETAIL_MIN = 480
 const entryKey = (entry) => entry ? `${entry.kind}:${entry.id}` : ''
 
-function clearTrackingSelection(params) {
-  params.delete('track_kind')
-  params.delete('track_id')
-  return params
-}
-
-export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sessionKey, refreshKey, onOpenTask, onScopeChange, taskHandlingOpen = false, toolbarContainer = null }) {
+export default function WorkflowTrackingPanel({ scope, recordType, queryActions, profile, sessionKey, refreshKey, onOpenTask, onScopeChange, taskHandlingOpen = false, toolbarContainer = null }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const [result, setResult] = useState(null)
   const [reload, setReload] = useState(0)
   const [panelWidth, setPanelWidth] = useState(0)
-  const split = panelWidth >= SPLIT_MIN_WIDTH
+  const [inspection, setInspection] = useState(null)
+  const [listOnly, setListOnly] = useState(false)
+  const wide = panelWidth >= SPLIT_MIN_WIDTH
+  const split = wide && !listOnly
   const listWidth = useSplitWidth({
     storageKey: 'plush_erp_tracking_list_width',
-    initial: Math.round((panelWidth - DIVIDER_WIDTH) * 0.65),
-    min: 300,
+    initial: Math.round((panelWidth - DIVIDER_WIDTH) * 0.55),
+    min: 430,
     max: panelWidth - DIVIDER_WIDTH - DETAIL_MIN,
   })
   const listID = useId()
@@ -54,9 +59,9 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
   const pageScrollScope = useRef(null)
   const returnEntry = useRef('')
   const drawerOpen = useRef(false)
-  const followups = recordType === 'task'
-  const filterScope = followups ? `task_${scope}` : scope
-  const recordLabel = followups ? '跟进记录' : '流程记录'
+  const filterScope = scope
+  const isTask = recordType === 'task'
+  const recordLabel = isTask ? '任务记录' : '流程记录'
   const keyword = searchParams.get(`track_search_${filterScope}`) || ''
   const sourceType = searchParams.get('track_source_type') || ''
   const sourceID = Number(searchParams.get('track_source_id'))
@@ -76,12 +81,14 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
     pageScrollScope.current = filterScope
     setSearchParams((current) => clearTrackingSelection(writeTrackingPagination(current, filterScope, number, size)), { replace: true })
   }
-  const changeSort = () => {
+  const changeSort = (_pagination, _filters, sorter, extra) => {
+    if (extra.action !== 'sort') return
+    const sort = readBusinessServerTableSort(sorter, sortFields)
     pageScrollScope.current = filterScope
     setSearchParams((current) => {
       const next = clearTrackingSelection(writeTrackingPagination(current, filterScope, 1, pageSize))
-      if (direction === 'desc') next.delete(sortKey)
-      else next.set(sortKey, direction === 'asc' ? 'desc' : 'asc')
+      if (sort) next.set(sortKey, sort.sort_direction)
+      else next.delete(sortKey)
       return next
     }, { replace: true })
   }
@@ -136,6 +143,7 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
     pageScrollScope.current = null
   }, [page, outOfRange, filterScope, split])
   const select = (entry) => {
+    setListOnly(wide && !entry)
     const next = new URLSearchParams(searchParams)
     if (entry) { next.set('track_kind', entry.kind); next.set('track_id', String(entry.id)) }
     else clearTrackingSelection(next)
@@ -147,6 +155,12 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
     ? { kind: selectedKind, id: selectedID } : null
   const preview = selected || (split && !outOfRange ? page?.items[0] : null)
   const selectedKey = entryKey(preview)
+  // 办理栏打开时分栏可能改为单栏。节点选择跟随事项身份，不能跟随展示容器。
+  const inspectionKey = JSON.stringify([sessionKey, selectedKey])
+  const journey = {
+    journeyStep: inspection?.key === inspectionKey ? inspection.step : null,
+    onJourneyStepChange: (step) => setInspection({ key: inspectionKey, step }),
+  }
   useLayoutEffect(() => {
     // 办理栏展开时清单可能暂时不再独立滚动。只有原查询恢复分栏后才能回填位置。
     const saved = returnScroll.current
@@ -179,10 +193,21 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
   } : undefined
   const loading = !current || outOfRange
   const emptyText = hasFilters || source.source_id ? '当前筛选下没有匹配记录' : `暂无${scope === 'started' ? '你发起的' : scope === 'participated' ? '你参与的' : '可查看的'}${recordLabel}`
+  const scopeSwitch = onScopeChange ? (
+    <SlidingSegmented aria-label="跟踪范围" options={TRACKING_SCOPE_OPTIONS} value={scope} onChange={onScopeChange} />
+  ) : null
   const controls = (
     <div className="erp-workflow-tracking-controls" data-page-table-toolbar={toolbarContainer ? undefined : true}>
       <BusinessOperationPanel
         compact
+        contentSwitch={queryActions || scopeSwitch}
+        viewSwitch={queryActions && scopeSwitch}
+        commandSummary={(
+          <div className="erp-workflow-tracking-quick">
+            <BusinessStatusFilter aria-label="流转状态" allLabel="全部" value={filters.status} options={TRACKING_STATUS_OPTIONS} counts={resolveBusinessStatusCounts(page)} loading={!current} onChange={(status) => changeFilters({ status })} />
+            <WorkflowTrackingAttentionFilter value={filters.attention} disabled={completed} onChange={(attention) => changeFilters({ attention })} />
+          </div>
+        )}
         activeFilterCount={[filters.owner_role_key, !source.source_id && filters.source_type, filters.date_from || filters.date_to].filter(Boolean).length}
         onClearFilters={() => {
           pageScrollScope.current = filterScope
@@ -202,25 +227,23 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
             />
           </>
         )}
-        actions={source.source_id ? (
-          <Button onClick={() => {
-            const next = clearTrackingSelection(new URLSearchParams(searchParams))
-            next.delete('track_source_type')
-            next.delete('track_source_id')
-            for (const view of ['started', 'participated', 'visible', 'task_started', 'task_participated', 'task_visible']) next.delete(`track_page_${view}`)
-            pageScrollScope.current = filterScope
-            setSearchParams(next)
-          }}
-          >
-            清除单据范围
-          </Button>
+        actions={wide || source.source_id ? (
+          <>
+            {wide && <ToolbarButton icon={split ? <TableOutlined /> : <VerticalRightOutlined />} onClick={() => setListOnly(split)}>{split ? '清单' : '分栏'}</ToolbarButton>}
+            {source.source_id && (
+              <Button
+                onClick={() => {
+                  const next = clearTrackingSource(searchParams)
+                  pageScrollScope.current = filterScope
+                  setSearchParams(next)
+                }}
+              >
+                清除单据范围
+              </Button>
+            )}
+          </>
         ) : null}
       />
-      <div className="erp-workflow-tracking-filter-row" role="group" aria-label="快捷筛选">
-        {onScopeChange ? <WorkflowTrackingScopeFilter value={scope} onChange={onScopeChange} /> : null}
-        <WorkflowTrackingAttentionFilter value={filters.attention} disabled={completed} onChange={(attention) => changeFilters({ attention })} />
-        <BusinessStatusFilter aria-label="流转状态" allLabel="全部状态" value={filters.status} options={TRACKING_STATUS_OPTIONS} counts={resolveBusinessStatusCounts(page)} loading={!current} onChange={(status) => changeFilters({ status })} />
-      </div>
     </div>
   )
   return (
@@ -231,54 +254,89 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
         style={{ '--app-split-width': `${listWidth.value}px`, '--tracking-divider-width': `${DIVIDER_WIDTH}px` }}
       >
         <section id={listID} className="erp-workflow-tracking-list" aria-label={recordLabel} aria-busy={loading}>
-          <div className="erp-workflow-tracking-list-header">
-            <strong>{recordLabel}</strong>
-            <Button type="text" size="small" onClick={changeSort} icon={direction === 'asc' ? <ArrowUpOutlined /> : direction === 'desc' ? <ArrowDownOutlined /> : <SortAscendingOutlined />} aria-label={`发起时间排序${direction === 'asc' ? '，从早到晚' : direction === 'desc' ? '，从晚到早' : ''}`}>
-              发起时间
-            </Button>
-          </div>
           <div className="erp-workflow-tracking-list-body" ref={listRef}>
-            {current?.error ? <Alert type="error" showIcon message="任务进度加载失败" action={<Button onClick={() => setReload((value) => value + 1)}>重新读取</Button>} /> : !page || outOfRange ? (
+            {current?.error ? <Alert type="error" showIcon message={isTask ? '任务进度加载失败' : '流程进度加载失败'} action={<Button onClick={() => setReload((value) => value + 1)}>重新读取</Button>} /> : !page || outOfRange ? (
               <Spin tip="正在读取流转记录"><div className="erp-workflow-tracking-loading" /></Spin>
             ) : page.items.length ? (
-              <ul className="erp-workflow-tracking-entries">
-                {page.items.map((entry) => {
-                  const identity = entryKey(entry)
-                  const active = identity === selectedKey
-                  const { first, compactCountLabel } = getWorkflowTaskIdentityPresentation(entry, keyword)
-                  const subject = first?.name || first?.code
-                  return (
-                    <li key={identity} className="erp-workflow-tracking-entry" data-selected={active || undefined}>
-                      <div className="erp-workflow-tracking-entry-row" role="presentation" onClick={(event) => openWorkflowTaskRow(event, () => select(entry))}>
-                        <div className="erp-workflow-tracking-entry-content">
-                          <strong className="erp-workflow-tracking-document"><WorkflowTaskSource task={entry} showUnavailable={false} /></strong>
-                          {subject ? <span className="erp-workflow-tracking-subject">{subject}{compactCountLabel ? ` · ${compactCountLabel}` : ''}</span> : null}
-                          <div className="erp-workflow-tracking-entry-meta">
-                            <WorkflowTrackingProgress entry={entry} />
-                            <span className="erp-workflow-tracking-started-at">{formatWorkflowTaskEventTime(entry.started_at).replace(/:\d{2}$/u, '')}</span>
+              <Table
+                size="middle"
+                scrollToolbar
+                pagination={false}
+                onChange={changeSort}
+                rowKey={entryKey}
+                dataSource={page.items}
+                tableLayout="fixed"
+                scroll={{ x: 560 }}
+                sticky={split ? { getContainer: () => listRef.current } : false}
+                onRow={(entry) => ({
+                  className: 'erp-workflow-tracking-entry',
+                  'data-selected': entryKey(entry) === selectedKey || undefined,
+                  onClick: (event) => openWorkflowTaskRow(event, () => select(entry)),
+                })}
+                columns={applyBusinessServerColumnSorters([
+                  {
+                    key: 'subject',
+                    title: isTask ? '任务与单据' : '流程与单据',
+                    align: 'left',
+                    width: '45%',
+                    render: (_, entry) => {
+                      const { first, imageItem, compactCountLabel } = getWorkflowTaskIdentityPresentation(entry, keyword)
+                      const kind = entry.kind === MATERIAL_REVIEW_TRACKING_KIND ? '用料审批' : ''
+                      return (
+                        <div className="erp-workflow-tracking-entry-row">
+                          {imageItem ? <ProductAttachmentThumbnail item={imageItem} /> : null}
+                          <div className="erp-workbench-task-cell">
+                            <button
+                              type="button"
+                              className="erp-task-title-entry erp-task-title-entry--compact"
+                              data-task-entry
+                              data-tracking-entry={entryKey(entry)}
+                              aria-current={entryKey(entry) === selectedKey || undefined}
+                              aria-controls={split ? paneID : undefined}
+                              aria-haspopup={wide ? undefined : 'dialog'}
+                              aria-label={trackingEntryLabel(entry)}
+                              onClick={(event) => {
+                                event.currentTarget.focus({ preventScroll: true })
+                                select(entry)
+                              }}
+                            >
+                              <span><SearchMatch>{trackingTitle(entry)}</SearchMatch></span>
+                            </button>
+                            <span className="erp-workflow-tracking-subject">
+                              <SearchMatch>{[kind, first?.name || first?.code, compactCountLabel].filter(Boolean).join(' · ')}</SearchMatch>
+                            </span>
+                            <span className="erp-workflow-tracking-document"><WorkflowTaskSource task={entry} showUnavailable={false} /></span>
                           </div>
                         </div>
-                        <Button
-                          type="text"
-                          icon={<ArrowRightOutlined />}
-                          data-task-entry
-                          data-tracking-entry={identity}
-                          aria-current={active || undefined}
-                          aria-controls={split ? paneID : undefined}
-                          aria-haspopup={split ? undefined : 'dialog'}
-                          aria-label={trackingEntryLabel(entry)}
-                          title="查看流程详情"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            event.currentTarget.focus({ preventScroll: true })
-                            select(entry)
-                          }}
-                        />
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
+                      )
+                    },
+                  },
+                  {
+                    key: 'progress',
+                    title: isTask ? '当前负责' : '当前进度',
+                    align: 'left',
+                    render: (_, entry) => <WorkflowTrackingProgress entry={entry} concise />,
+                  },
+                  {
+                    dataIndex: 'started_at',
+                    title: '发起时间',
+                    width: 110,
+                    align: 'left',
+                    render: (value) => (
+                      <time className="erp-workflow-tracking-started-at" title={formatWorkflowTaskEventTime(value)}>
+                        {formatWorkflowTaskEventTime(value).replace(/:\d{2}$/u, '')}
+                      </time>
+                    ),
+                  },
+                  {
+                    key: 'status',
+                    title: '状态',
+                    align: 'left',
+                    width: 94,
+                    render: (_, entry) => <BusinessStatusTag color={trackingStatusColor(entry)}>{trackingStatus(entry)}</BusinessStatusTag>,
+                  },
+                ], sortFields, direction ? { sort_by: 'started_at', sort_direction: direction } : null)}
+              />
             ) : <Empty description={emptyText} />}
           </div>
           <WorkflowTaskPagination
@@ -295,17 +353,23 @@ export default function WorkflowTrackingPanel({ scope, recordType = 'flow', sess
         {split && <SplitDivider size={listWidth} label="调整流转记录列表宽度" controls={listID} />}
         {split ? (
           <WorkflowTrackingDetailPane
+            inWorkspace
+            {...journey}
+            profile={profile}
             paneID={paneID}
             trackingRef={preview}
             onOpenTask={openTask}
             refreshKey={key}
             suspended={taskHandlingOpen}
-            overview={<Empty description={loading ? '正在读取流转记录' : '暂无可预览的流程'} />}
+            overview={<Empty description={loading ? '正在读取流转记录' : isTask ? '暂无可预览的任务' : '暂无可预览的流程'} />}
           />
         ) : (
           <WorkflowTrackingDrawer
+            inWorkspace
+            {...journey}
+            profile={profile}
             trackingRef={selected}
-            open={Boolean(selected && !taskHandlingOpen)}
+            open={Boolean(!wide && selected && !taskHandlingOpen)}
             suspended={taskHandlingOpen}
             onClose={() => select(null)}
             onOpenTask={openTask}

@@ -6,7 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { selectLayoutPlan } from "./lib/page-layout-plan.mjs";
+import { resolvePlanLayout } from "./lib/page-layout-plan.mjs";
 import { sha256File } from "../lib/file-digest.mjs";
 import {
   parseGateStageTimings,
@@ -204,7 +204,7 @@ function readPlan(root, planFile, rangeFile, shard) {
   }
   return Object.freeze({
     range,
-    ...(shard === "browser" ? selectLayoutPlan(plan.changedFiles) : {}),
+    ...(shard === "browser" ? resolvePlanLayout(plan) : {}),
     planSha256: sha256File(absolutePlan),
     rangeSha256: sha256File(absoluteRange),
   });

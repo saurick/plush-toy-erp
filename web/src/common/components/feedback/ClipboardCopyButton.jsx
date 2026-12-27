@@ -8,8 +8,10 @@ export async function copyWithFeedback(text, label, trigger, { failureMessage, p
   try {
     await copyTextToClipboard(text, { preserveWhitespace })
     showCopySuccess(label, trigger, messageApi)
+    return true
   } catch {
     showCopyFailure(failureMessage, messageApi)
+    return false
   } finally {
     if (releaseFocus && document.activeElement === trigger) trigger.blur()
     else if (!releaseFocus && trigger?.isConnected && document.activeElement === document.body) trigger.focus({ preventScroll: true })

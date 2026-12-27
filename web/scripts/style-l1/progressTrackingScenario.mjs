@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { checkSiblingTabs } from './slidingMotionAssertions.mjs'
 import { trackingData } from './taskTrackingScenarios.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -118,13 +119,18 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
         })
       }
       await open('SO-0001')
-      const trackingTab = page.getByRole('tab', { name: '流程跟踪', exact: true })
+      const viewFlow = page.getByRole('tab', { name: '本单流程', exact: true })
+      const overview = page.getByRole('tab', { name: '业务追溯', exact: true })
       const openTracking = () => mobile
         ? panel.waitFor()
-        : trackingTab.click()
+        : viewFlow.click()
+      const tabs = page.getByRole('tablist', { name: '进度明细分类' })
+      const checkTabs = !mobile && await checkSiblingTabs(tabs, assert, ['业务追溯', '本单任务', '本单流程'])
       if (!mobile) {
         assert.equal(await panel.count(), 0)
-        assert.equal(await page.getByRole('tab', { name: '阶段进度', selected: true }).count(), 1)
+        assert.equal(await page.getByRole('tabpanel', { name: '业务追溯', exact: true }).count(), 1)
+        await checkTabs('业务追溯')
+        assert.equal(detailReads, 0)
       }
       await capture('overview')
       assert.equal(reads, mobile ? 1 : 0)
@@ -210,15 +216,19 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
         await page.getByRole('tab', { name: '总览', exact: true }).click()
       } else {
         assert.equal(await related.count(), 0)
-        await page.getByRole('tab', { name: '当前关注', exact: true }).click()
-        await page.getByRole('button', { name: '关联任务', exact: true }).click()
-        await page.getByRole('region', { name: '关联任务', exact: true }).waitFor()
+        await checkTabs('本单流程')
+        await page.getByRole('tab', { name: '本单任务', exact: true }).click()
+        await page.getByRole('tabpanel', { name: '本单任务', exact: true }).waitFor()
         assert.equal(await panel.count(), 0)
-        await trackingTab.click()
+        await checkTabs('本单任务')
+        await overview.click()
+        await checkTabs('业务追溯')
+        assert.equal(reads, 2, '查任务和返回业务进度不请求流程')
+        await viewFlow.click()
         await panel.getByRole('combobox', { name: '本单流程' }).waitFor()
         await history.waitFor()
         assert.equal(await history.isVisible(), true)
-        assert.equal(reads, 3, '重新进入流程跟踪时同步更新本单流程列表')
+        assert.equal(reads, 3, '重新进入流程追溯时同步更新本单流程列表')
         assert.equal(detailReads, 2, '重新进入时读取最新的流程明细')
         assert.equal(page.url(), url)
         const viewport = page.viewportSize()
@@ -230,11 +240,12 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
           return scroller.scrollWidth <= scroller.clientWidth + 1 &&
             node.scrollWidth <= node.clientWidth + 1 && !node.querySelector('.erp-workflow-tracking-pane-footer')
         }), '窄栏保留多流程选择且没有额外操作条和横向溢出')
+        await (await checkSiblingTabs(tabs, assert, ['业务追溯', '本单任务', '本单流程']))('本单流程')
         await capture('narrow')
         await page.setViewportSize(viewport)
       }
       await page
-        .getByRole('button', { name: '返回进度看板', exact: true })
+        .getByRole('button', { name: mobile ? '返回进度看板' : '关闭订单进度', exact: true })
         .last()
         .click()
       await open('SO-0002')

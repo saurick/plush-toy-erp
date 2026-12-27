@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { modelReadingTarget, workspaceURL } from '../config/devModelWorkspace.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../config/devFlowStateCatalog.mjs'
 import { devFlowExplorerChainURL, devFlowExplorerFocusURL, devFlowExplorerLibraryURL } from '../config/devRoutes.mjs'
 import { arrangeBusinessChainMap, projectBusinessChainMap, showBusinessChainWhole } from '../config/devBusinessChainMap.mjs'
@@ -79,7 +80,7 @@ test('节点目录兼容全库入口，地图和登记节点定位使用有效�
   assert.equal(overview.presentation.mode, 'overview')
 })
 
-test('节点库允许在卡片和清单中恢复每页条数，拒绝无效、重复或跨视图参数', () => {
+test('节点库恢复每页条数和历史清单链接，拒绝无效、重复或跨视图参数', () => {
   const resolve = (search) => resolveDevFlowExplorerEntry(new URLSearchParams(search), catalog)
   for (const size of [50, 100, 200, 300, 500]) {
     assert.ok(resolve(`library=all&page=3&pageSize=${size}`).nodeDirectory)
@@ -89,6 +90,50 @@ test('节点库允许在卡片和清单中恢复每页条数，拒绝无效、�
     assert.ok(resolve(`library=all&pageSize=${size}`).error)
   }
   assert.ok(resolve('chain=all&pageSize=100').error)
+  assert.ok(resolve('library=all&list=other').error)
+  assert.ok(resolve('library=all&list=table&list=cards').error)
+})
+
+test('节点角色只接受节点库中的单值，未指定时保留全库', () => {
+  const resolve = (search) => resolveDevFlowExplorerEntry(new URLSearchParams(search), catalog)
+  for (const query of ['', '&kind=object', '&kind=flow', '&kind=group', '&kind=rule', '&kind=standard&pane=events', '&kind=reference', '&kind=process', '&kind=direct', '&kind=action&role=warehouse', '&kind=carrier&list=table&page=2']) {
+    assert.deepEqual(resolve(`library=all${query}`), { entry: null, nodeDirectory: true })
+  }
+  for (const kind of ['', 'bad', 'all', 'constructor', 'flow&kind=standard', 'action&kind=carrier', 'action&kind=action']) {
+    assert.equal(resolve(`library=all&kind=${kind}`).error, '建模目录入口无效，请重新选择。')
+  }
+  assert.ok(resolve('chain=all&kind=action').error)
+})
+
+test('档案的查阅入口限于登记的控制台目的地', () => {
+  const target = workspaceURL('process', 'purchase_to_inventory')
+  assert.equal(modelReadingTarget(target), target)
+  for (const to of ['https://example.org', '//example.org', '/erp/dashboard', '/__dev/api/run', { pathname: '/__dev/other' }]) {
+    assert.throws(() => modelReadingTarget(to), /未登记/u)
+  }
+})
+
+test('建模工具只接受所属范围与已登记的选择，和旧设计入口隔离', () => {
+  const resolve = (query) => resolveDevFlowExplorerEntry(new URLSearchParams(query), catalog)
+  assert.equal(resolve('workspace=compose&chain=purchase_to_inventory').scope, 'purchase_to_inventory')
+  assert.equal(resolve('workspace=directory').workspace, 'directory')
+  assert.equal(resolve('workspace=process').scope, 'purchase_to_inventory')
+  assert.equal(resolve('workspace=atlas').workspace, 'atlas')
+  assert.ok(resolve('workspace=process&chain=sales_to_production').error)
+  for (const pane of ['inputs', 'conditions', 'states', 'facts', 'roles', 'exceptions', 'uses', 'technology']) {
+    assert.ok(resolve(`library=all&pane=${pane}`).nodeDirectory)
+    assert.ok(resolve(`library=all&pane=${pane}&pane=states`).error)
+  }
+  assert.equal(resolve('workspace=checks&selection=happy_path').workspace, 'checks')
+  assert.equal(resolve('workspace=versions').scope, null)
+  assert.ok(resolve('library=all&list=cards&pane=uses').nodeDirectory)
+  for (const query of ['workspace=compose&chain=all', 'workspace=directory&node=tmp', 'workspace=checks&selection=other',
+    'workspace=versions&workspace=compose', 'workspace=compose&plan=x', 'workspace=unknown', 'library=all&pane=other',
+    'library=all&domain=bogus', 'workspace=versions&selection=other', 'workspace=compose&scene=production_to_inventory',
+    'workspace=versions&chain=purchase_to_inventory&selection=sales_order_acceptance%2Fapproval_engineering_pmc',
+    'workspace=handoffs&chain=purchase_to_inventory&selection=unknown']) {
+    assert.ok(resolve(query).error, query)
+  }
 })
 
 test('来源节点按现有目录展开分支，保留手动位置', () => {

@@ -31,6 +31,9 @@ test('tracking shows actual assignee or role pool and does not invent a next han
   assert.equal(trackingResponsibility(approval), '岗位：老板 · 待审批')
   assert.equal(trackingResponsibility({ ...approval, assignee_name: '张三' }), '岗位：老板 · 处理人：张三 · 待审批')
   assert.equal(trackingResponsibility({ ...approval, status: 'done' }), '岗位：老板')
+  const blocked = { ...approval, status: 'blocked' }
+  assert.equal(trackingResponsibility(blocked), '岗位：老板 · 已阻塞')
+  assert.equal(trackingHandoff({ ...value.summary, current_tasks: [blocked] }), '岗位：老板 · 已阻塞')
 })
 
 test('tracking rejects wrong identity, foreign events, node mismatches and broken pagination', () => {
@@ -128,6 +131,7 @@ test('submission and source links bind the exact returned process or selected do
   assert.equal(submittedProcessRef({ id: 12 }), null)
   assert.equal(submittedProcessRef({ process_instance: { id: '10' } }), null)
   assert.match(trackingURL({ kind: 'process', id: 10 }), /tracking=started&track_kind=process&track_id=10/)
+  assert.equal(new URL(trackingURL(null, { type: 'sales_order', id: 1 }), 'https://erp.invalid').searchParams.get('view'), 'flow')
   assert.match(trackingURL(null, { type: 'sales_order', id: 1 }), /tracking=visible&track_source_type=sales_order&track_source_id=1/)
 })
 
@@ -278,4 +282,28 @@ rejected_by_name: '',
   const mismatched = structuredClone(value)
   mismatched.summary.current_tasks[0].task_group = boss.task_group
   assert.throws(() => requireTrackingDetail(mismatched, ref), { isInvalidResponse: true })
+})
+
+test('修订任务受阻时只展示本任务的当前受阻原因', () => {
+  const task = { task_id: 24, task_group: 'engineering_material_revision', owner_role_key: 'engineering', status: 'blocked' }
+  const summary = { kind: 'material_review', current_tasks: [task] }
+  const events = [{ task_id: 23, event_type: 'status_changed', to_status_key: 'rejected', reason: '上次审批意见' }]
+  const progress = () => buildTrackingCurrentProgress({ summary, nodes: [], events })[0]
+  assert.equal(progress().reasonLabel, '受阻原因')
+  assert.equal(progress().reason, '')
+  events.unshift({ task_id: 24, event_type: 'status_changed', to_status_key: 'blocked', reason: '缺少供应商资料' })
+  assert.equal(progress().reason, '缺少供应商资料')
+  task.status = 'ready'
+  assert.equal(progress().reasonLabel, '退回原因')
+  assert.equal(progress().reason, '上次审批意见')
+})
+
+test('限定类型时拒绝返回混合记录，未限定类型时仍支持同单混查', () => {
+  const flow = trackingFixture().summary
+  const task = { ...flow, kind: 'task', process_key: '', title: '确认材料入库', status: 'ready' }
+  const page = { items: [flow, task], total: 2, status_counts: { active: 2 }, limit: 20, offset: 0 }
+  assert.equal(requireTrackingPage(page), page)
+  for (const record_type of ['task', 'flow']) {
+    assert.throws(() => requireTrackingPage(page, { record_type }), { isInvalidResponse: true })
+  }
 })

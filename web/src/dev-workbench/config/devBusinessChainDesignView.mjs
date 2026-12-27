@@ -1,12 +1,15 @@
 import { CONNECTIONS } from '../../common/components/diagram/diagramConnections.mjs'
 import { alignedTrack, PORT_ALIGNMENT_TOLERANCE, visibleRun } from '../../common/components/diagram/diagramRouting.mjs'
+import { routeWires } from '../../common/components/diagram/wireRouting.mjs'
+import { wireSegments } from '../../common/components/diagram/wireGeometry.mjs'
 import { planBusinessChainTracks } from './devBusinessChainTracks.mjs'
+import { chainMark } from './devChainSymbols.mjs'
 
 // Presentation only: every condensed path retains its original draft edges.
 export const CHAIN_DISPLAY_OPTIONS = {
-  overview: { label: '链路概览', description: '每条链路一张卡' },
-  mainline: { label: '业务步骤', description: '看办理顺序和参与岗位' },
-  all: { label: '节点明细', description: '进一步显示单据、记录和结果' },
+  overview: { label: '链路概览', description: '每条链路一张卡', notation: 'dependency' },
+  mainline: { label: '业务步骤', description: '看办理顺序和参与岗位', notation: 'bpmn' },
+  all: { label: '节点明细', description: '进一步显示单据、记录和结果', notation: 'bpmn' },
 }
 export const CHAIN_LAYOUT_OPTIONS = {
   lanes: { label: '业务泳道', description: '按业务领域分组' },
@@ -20,30 +23,33 @@ export const CHAIN_EDGE_LABEL_SIZE = Object.freeze({ height: 28, horizontalPaddi
 export const CHAIN_RELATION_CUES = Object.freeze({ reference: '引用', handoff: '接手', continuation: '接续' })
 
 export const CHAIN_DESIGN_OUTLINE_GROUPS = Object.freeze([
-  { key: 'rectangular', label: '直角' },
-  { key: 'rounded', label: '圆角' },
-  { key: 'double', label: '双边框' },
-  { key: 'shallow-cut', label: '四角浅切' },
+  { key: 'rounded', label: '活动' },
+  { key: 'object', label: '数据对象' },
+  { key: 'store', label: '数据存储' },
+  { key: 'end', label: '结束事件' },
+  { key: 'annotation', label: '文本注释' },
+  { key: 'rectangular', label: '分组' },
 ])
 
-const NODE_OUTLINE_BY_TYPE = {
-  business_action: 'rounded',
-  record: 'double',
-  system: 'shallow-cut',
-}
-
 export function businessChainNodeOutline(type, terminal = false) {
-  if (terminal && type === 'result') return 'capsule'
-  return NODE_OUTLINE_BY_TYPE[type] || 'rectangular'
+  const mark = chainMark(type, terminal)
+  if (mark === 'user' || mark === 'service') return 'rounded'
+  return mark === 'group' ? 'rectangular' : mark
 }
 
-export function businessChainSystemOutlinePath({ x = 0, y = 0, width, height }, inset = 0) {
+export function businessChainDataOutlinePath(outline, { x = 0, y = 0, width, height }, inset = 0) {
   const left = x + inset
   const top = y + inset
   const right = x + width - inset
   const bottom = y + height - inset
-  const cut = Math.min(11, (right - left) / 3, (bottom - top) / 4)
-  return `M ${left + cut} ${top} H ${right - cut} L ${right} ${top + cut} V ${bottom - cut} L ${right - cut} ${bottom} H ${left + cut} L ${left} ${bottom - cut} V ${top + cut} Z`
+  if (outline === 'store') {
+    const ry = Math.min(5, height / 8)
+    const arc = `A ${(right - left) / 2} ${ry} 0 0 1`
+    const rings = [1, 2, 3].map((line) => `M ${right} ${top + ry * line} ${arc} ${left} ${top + ry * line}`)
+    return `M ${left} ${top + ry} ${arc} ${right} ${top + ry} V ${bottom - ry} ${arc} ${left} ${bottom - ry} Z ${rings.join(' ')}`
+  }
+  const fold = Math.min(15, height / 3)
+  return `M ${left} ${top} H ${right - fold} L ${right} ${top + fold} V ${bottom} H ${left} Z M ${right - fold} ${top} V ${top + fold} H ${right}`
 }
 
 // The same mapping converts a vertical drop position back to the saved coordinates.
@@ -707,7 +713,6 @@ export function roundedBusinessChainRoute(points) {
     vertices.push(next)
   }
   const segments = []
-  const corners = new Map()
   const lengthOf = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
   const towards = (a, b, distance) => ({
     x: a.x + Math.sign(b.x - a.x) * distance,
@@ -730,7 +735,6 @@ export function roundedBusinessChainRoute(points) {
     segments.push({ start, end, horizontal, length })
     start = radius ? towards(corner, after, radius) : corner
     if (radius) {
-      corners.set(segments.length - 1, { start: end, control: corner, end: start })
       d.push(`Q ${corner.x} ${corner.y} ${start.x} ${start.y}`)
     }
   }
@@ -738,7 +742,7 @@ export function roundedBusinessChainRoute(points) {
     // Dragging two ports together can leave a labelled exit at a single point.
     segments.push({ start, end: start, horizontal: true, length: 0 })
   }
-  return { d: d.join(' '), segments, corners }
+  return { d: d.join(' '), segments }
 }
 
 // Both axes use the same upright label centered over the straight run.
@@ -900,209 +904,6 @@ export function businessChainRoutePoints({ nodes, edges, routePoints = new Map()
   return routes
 }
 
-const crossingSamples = 12
-const crossingTolerance = 1e-7
-
-const vector = (a, b) => ({ x: b.x - a.x, y: b.y - a.y })
-const determinant = (a, b) => a.x * b.y - a.y * b.x
-const interpolate = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
-
-function strokePoint({ start, control, end }, t) {
-  if (t === 0) return start
-  if (t === 1) return end
-  if (!control) return interpolate(start, end, t)
-  return interpolate(interpolate(start, control, t), interpolate(control, end, t), t)
-}
-
-function strokeTangent({ start, control, end }, t) {
-  return control ? interpolate(vector(start, control), vector(control, end), t) : vector(start, end)
-}
-
-function strokeParts({ segments, corners }) {
-  const parts = []
-  let length = 0
-  const add = (shape) => {
-    const steps = shape.control ? crossingSamples : 1
-    const samples = [{ point: shape.start, t: 0, distance: length }]
-    for (let index = 1; index <= steps; index++) {
-      const t = index / steps
-      const point = strokePoint(shape, t)
-      const delta = vector(samples.at(-1).point, point)
-      length += Math.hypot(delta.x, delta.y)
-      samples.push({ point, t, distance: length })
-    }
-    if (length === samples[0].distance) return
-    const { start, end } = shape
-    parts.push({
-      ...shape,
-      samples,
-      from: samples[0].distance,
-      to: length,
-      left: Math.min(start.x, end.x),
-      right: Math.max(start.x, end.x),
-      top: Math.min(start.y, end.y),
-      bottom: Math.max(start.y, end.y),
-    })
-  }
-  segments.forEach((segment, index) => {
-    add(segment)
-    if (corners.has(index)) add(corners.get(index))
-  })
-  return { parts, length, gaps: [], crossings: [] }
-}
-
-function findStrokeCrossings(a, b, lengthA, lengthB, visit) {
-  if (a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top) return
-  for (let i = 1; i < a.samples.length; i++) {
-    const p = a.samples[i - 1]
-    const q = a.samples[i]
-    const u = vector(p.point, q.point)
-    for (let j = 1; j < b.samples.length; j++) {
-      const r = b.samples[j - 1]
-      const s = b.samples[j]
-      const v = vector(r.point, s.point)
-      const det = determinant(u, v)
-      if (Math.abs(det) < crossingTolerance) continue
-      const positions = vector(p.point, r.point)
-      const crossA = determinant(positions, v) / det
-      const crossB = determinant(positions, u) / det
-      if (crossA < -crossingTolerance || crossA > 1 + crossingTolerance ||
-        crossB < -crossingTolerance || crossB > 1 + crossingTolerance) continue
-      const t = Math.min(1, Math.max(0, crossA))
-      const w = Math.min(1, Math.max(0, crossB))
-      const first = p.distance + t * (q.distance - p.distance)
-      const second = r.distance + w * (s.distance - r.distance)
-      if (!strictlyBetween(first, 0, lengthA, crossingTolerance) || !strictlyBetween(second, 0, lengthB, crossingTolerance)) continue
-      const slopeA = strokeTangent(a, p.t + t * (q.t - p.t))
-      const slopeB = strokeTangent(b, r.t + w * (s.t - r.t))
-      if (Math.abs(determinant(slopeA, slopeB)) < crossingTolerance) continue
-      visit(first, second)
-    }
-  }
-}
-
-const gapContains = (gaps, distance) => gaps.some(([start, end]) => strictlyBetween(distance, start, end))
-
-function crossingGap({ route, stroke, part, distance }, keepStraight, short = false) {
-  // The 18-unit reserve covers the hovered arrow's 16.38-unit reach and the round cap.
-  const tip = stroke.length - (route.kind === 'unknown' ? 1 : 18)
-  let low = keepStraight ? part.from + 1 : 1
-  let high = Math.min(tip, keepStraight ? part.to - 1 : stroke.length)
-  // Nearby openings can overlap. Keep this stroke at a crossing whose other
-  // stroke has already been interrupted.
-  for (const { at, peerGaps, peerDistance } of stroke.crossings) {
-    if (!gapContains(peerGaps, peerDistance)) continue
-    if (at < distance) low = Math.max(low, at + 1)
-    else high = Math.min(high, at - 1)
-  }
-  const half = keepStraight || short ? 5 : 3.5
-  const before = Math.min(half, distance - low)
-  const after = Math.min(half, high - distance)
-  const minimum = short ? 1.75 : 3
-  return before >= minimum && after >= minimum && before + after >= 6 ? [distance - before, distance + after] : null
-}
-
-function mergeCrossingGaps(intervals) {
-  const spans = []
-  for (const [start, end] of intervals.sort(([a], [b]) => a - b)) {
-    const previous = spans.at(-1)
-    if (previous && start <= previous[1]) previous[1] = Math.max(previous[1], end)
-    else spans.push([start, end])
-  }
-  return spans
-}
-
-function retainCrossingDirection(crossings, short = false) {
-  for (const [upper, lower] of crossings) {
-    const opened = ({ stroke, distance }) => gapContains(stroke.gaps, distance)
-    if (opened(upper) || opened(lower)) continue
-    // Preserve the higher priority line when both sides have room. Prefer a
-    // straight run before cutting an original rounded corner.
-    const options = [lower, upper]
-    let choice
-    for (const keepStraight of short ? [false] : [true, false]) {
-      const candidates = keepStraight ? options.filter(({ part }) => !part.control) : options
-      choice = candidates.map((run) => ({ run, span: crossingGap(run, keepStraight, short) })).find(({ span }) => span)
-      if (choice) break
-    }
-    if (!choice) continue
-    choice.run.stroke.gaps.push(choice.span)
-  }
-}
-
-function businessChainCrossingGaps(routes, points) {
-  const length = ({ key }) => {
-    const path = points.get(key)
-    return path.slice(1).reduce((total, point, index) => {
-      const previous = path[index]
-      return total + Math.abs(point.x - previous.x) + Math.abs(point.y - previous.y)
-    }, 0)
-  }
-  const ordered = routes.map((route) => ({ route, length: length(route), stroke: strokeParts(route) }))
-    .sort((a, b) => routingRank(a.route) - routingRank(b.route) || a.length - b.length || a.route.key.localeCompare(b.route.key))
-  const intersections = []
-  ordered.forEach((upper, index) => {
-    for (const lower of ordered.slice(index + 1)) {
-      for (const a of upper.stroke.parts) {
-        for (const b of lower.stroke.parts) {
-          findStrokeCrossings(a, b, upper.stroke.length, lower.stroke.length, (first, second) => {
-            intersections.push([{ ...upper, part: a, distance: first }, { ...lower, part: b, distance: second }])
-            upper.stroke.crossings.push({ at: first, peerGaps: lower.stroke.gaps, peerDistance: second })
-            lower.stroke.crossings.push({ at: second, peerGaps: upper.stroke.gaps, peerDistance: first })
-          })
-        }
-      }
-    }
-  })
-  retainCrossingDirection(intersections)
-  // Fit asymmetric gaps only after the ordinary gaps have been reserved.
-  retainCrossingDirection(intersections, true)
-  return new Map(ordered.filter(({ stroke }) => stroke.gaps.length).map(({ route, stroke }) => [route.key, stroke]))
-}
-
-function strokeParameter(part, distance) {
-  if (distance === part.from) return 0
-  if (distance === part.to) return 1
-  const index = part.samples.findIndex((sample) => sample.distance >= distance)
-  const before = part.samples[index - 1]
-  const after = part.samples[index]
-  return before.t + (after.t - before.t) * (distance - before.distance) / (after.distance - before.distance)
-}
-
-function drawStrokeRange(parts, start, end) {
-  const commands = []
-  for (const part of parts) {
-    if (end <= part.from || start >= part.to) continue
-    const from = strokeParameter(part, Math.max(start, part.from))
-    const to = strokeParameter(part, Math.min(end, part.to))
-    const first = strokePoint(part, from)
-    const last = strokePoint(part, to)
-    if (!commands.length) commands.push(`M ${first.x} ${first.y}`)
-    if (part.control) {
-      const tangent = strokeTangent(part, from)
-      const control = from === 0 && to === 1 ? part.control : {
-        x: first.x + tangent.x * (to - from),
-        y: first.y + tangent.y * (to - from),
-      }
-      commands.push(`Q ${control.x} ${control.y} ${last.x} ${last.y}`)
-    } else {
-      commands.push(part.horizontal ? `H ${last.x}` : `V ${last.y}`)
-    }
-  }
-  return commands.join(' ')
-}
-
-function drawSeparatedStroke({ parts, length, gaps }) {
-  let start = 0
-  const paths = []
-  for (const [low, high] of mergeCrossingGaps(gaps)) {
-    paths.push(drawStrokeRange(parts, start, low))
-    start = high
-  }
-  paths.push(drawStrokeRange(parts, start, length))
-  return paths.join(' ')
-}
-
 export function routeBusinessChainEdges(graph, direction = 'LR') {
   // Overview cards are much wider than they are tall. Route them in display
   // coordinates so rotating a narrow overview still leaves room at the ports.
@@ -1122,16 +923,23 @@ export function routeBusinessChainEdges(graph, direction = 'LR') {
     const end = roundedBusinessChainRoute(path.slice(2))
     return {
       ...edge,
-d: `${start.d} ${end.d}`,
-segments: [...start.segments, ...end.segments],
-corners: new Map(),
+      d: `${start.d} ${end.d}`,
+      segments: [...start.segments, ...end.segments],
       continuation: { number: ++number, ports: path.slice(1, 3) },
     }
   })
-  const openings = businessChainCrossingGaps(routes, points)
-  return routes.map(({ corners: _corners, ...edge }) => {
-    const stroke = openings.get(edge.key)
-    // The hit area and label placement still use the continuous route.
-    return stroke ? { ...edge, paintD: drawSeparatedStroke(stroke) } : edge
+  // 人工坐标和展开的邻接区也按最终屏幕方向检查，命中、标注和导出只保留这一份路线。
+  const size = graph.nodeSize || CHAIN_DESIGN_NODE_SIZE
+  const boxes = graph.nodes.map((node) => {
+    const { x, y } = orientBusinessChainPoint(node, direction, size)
+    return [x, y, x + size.width, y + size.height]
+  })
+  const planned = routeWires(routes, boxes, { nodeKeys: graph.nodes.map((node) => node.id) })
+  if (planned === routes) return routes
+  return planned.map((edge, i) => {
+    if (edge === routes[i]) return edge
+    const segments = wireSegments(edge.d).map(({ start, end, from, to }) =>
+      ({ start, end, horizontal: start.y === end.y, length: to - from }))
+    return { ...edge, segments }
   })
 }

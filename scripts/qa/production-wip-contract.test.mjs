@@ -31,7 +31,7 @@ test("production route review fixes sewing before handwork and keeps every quali
     [
       'done["手工完工"] --> quality["成品检验"]',
       'quality --> sample["抽检"]',
-      'sample --> gate{"订单要求客户验货？"}',
+      'sample --> gate{"订单要求客户验货"}',
       'gate -->|是| customer["客户验货"]',
       'gate -->|否| accepted["手工批已接收"]',
       "customer -->|合格| accepted",

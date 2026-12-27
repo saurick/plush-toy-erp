@@ -1,7 +1,7 @@
 import React from 'react'
 import BusinessFormModal from '../business-list/BusinessFormModal.jsx'
 import EngineeringMaterialRequestForm from './EngineeringMaterialRequestForm.jsx'
-import { ENGINEERING_MATERIAL_STATUS as STATUS } from '../../utils/engineeringMaterialTask.mjs'
+import { engineeringMaterialStatusLabel } from '../../utils/engineeringMaterialTask.mjs'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import useWorkflowTaskBusinessResult from '../../hooks/useWorkflowTaskBusinessResult.js'
 
@@ -28,7 +28,7 @@ export default function EngineeringMaterialRequestModal(props) {
           }
           title={
             mobile
-              ? `${title}${readOnly && request?.status ? ` · ${STATUS[request.status] || request.status}` : ''}`
+              ? `${title}${readOnly && request ? ` · ${engineeringMaterialStatusLabel(request.status)}` : ''}`
               : `${title}${request?.order_no ? ` · ${request.order_no}` : ''}`
           }
           description={

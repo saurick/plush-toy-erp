@@ -191,6 +191,9 @@ func (r *operationalFactRepo) SaveProductionFactDraft(ctx context.Context, in *b
 
 	switch in.FactType {
 	case biz.ProductionFactMaterialIssue:
+		if err := requireProductionSchedulingNotRejected(ctx, tx.client, orderID); err != nil {
+			return nil, err
+		}
 		if err := validateProductionMaterialIssueDraftSave(ctx, tx, current, in); err != nil {
 			return nil, err
 		}
@@ -482,6 +485,9 @@ func (r *operationalFactRepo) CreateProductionMaterialIssueFromOrder(
 	}
 	if orderRow.Status != biz.ProductionOrderStatusReleased {
 		return nil, biz.ErrProductionOrderInvalidState
+	}
+	if err := requireProductionSchedulingNotRejected(ctx, tx.client, orderRow.ID); err != nil {
+		return nil, err
 	}
 	if err := validateProductionOrderMaterialRequirementReferences(ctx, tx.client, requirement); err != nil {
 		return nil, err
@@ -2343,6 +2349,9 @@ func (r *operationalFactRepo) postProductionOrderLinkedFact(ctx context.Context,
 		}
 		if row.Status != biz.OperationalFactStatusDraft {
 			return nil, biz.ErrBadParam
+		}
+		if err := requireProductionSchedulingNotRejected(ctx, tx.client, orderID); err != nil {
+			return nil, err
 		}
 		switch row.FactType {
 		case biz.ProductionFactFinishedGoodsReceipt:

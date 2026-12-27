@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { once } from "node:events";
+import { stopOwnedService } from "./lib/owned-service.mjs";
 import { promisify } from "node:util";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
@@ -24,12 +24,12 @@ import { allocateLocalAcceptancePorts, allocateLocalAcceptanceWebEndpoint } from
 import { findListenerPids, runProcessInspection } from '../dev-process-inspection.mjs';
 import { verifyDatabaseRuntimeIdentity } from "./browser-write-target.mjs";
 import { verifyGoTestJson } from "./verify-go-test-json.mjs";
-import { verifyTransactionRequestLogs } from "./lib/transaction-request-logs.mjs";
+import { redactTransactionDiagnostic, verifyTransactionRequestLogs } from "./lib/transaction-request-logs.mjs";
 import {
   PRODUCTION_GUARDS, PRODUCTION_GUARD_FILE, PRODUCTION_GUARD_SCOPE,
   RELEASE_REPLAY_FILE, RELEASE_REPLAY_SCOPE, verifyReleaseReplay,
 } from "./transaction-production-guards.mjs";
-export { verifyTransactionRequestLogs };
+export { stopOwnedService, verifyTransactionRequestLogs };
 
 const execFileAsync = promisify(execFile);
 const root = path.resolve(import.meta.dirname, "../..");
@@ -56,20 +56,6 @@ export async function ownedServiceIsListening(child, port, inspect = runProcessI
   const pids = await findListenerPids(port, { inspect });
   assert.ok(pids.every((pid) => pid === child.pid), 'listener must belong to the exact owned service process');
   return pids.length > 0;
-}
-
-export async function stopOwnedService(child, graceMs = 5000) {
-  const running = () =>
-    child.pid && child.exitCode === null && child.signalCode === null;
-  if (!running()) return;
-  const exited = once(child, "exit");
-  child.kill("SIGTERM");
-  await Promise.race([exited, delay(graceMs, undefined, { ref: false })]);
-  if (running()) {
-    child.kill("SIGKILL");
-    await Promise.race([exited, delay(5000, undefined, { ref: false })]);
-  }
-  assert.ok(!running(), "owned service did not stop");
 }
 
 async function snapshot(source, destination) {
@@ -195,13 +181,7 @@ export async function runIsolatedTransactionBrowser({
   const children = [];
   const logs = [];
   const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GOMAXPROCS: "4" };
-  const redact = (text) =>
-    Object.values(secrets)
-      .reduce(
-        (value, secret) => value.replaceAll(secret, "<redacted>"),
-        String(text),
-      )
-      .replace(/Bearer\s+[a-z0-9._-]+/giu, "Bearer <redacted>");
+  const redact = (text) => redactTransactionDiagnostic(text, Object.values(secrets));
   async function command(file, args, options = {}) {
     try {
       const { stdout } = await execFileAsync(file, args, {
@@ -665,7 +645,6 @@ export async function runIsolatedTransactionBrowser({
         await fs.readFile(path.join(directory, "backend.log"), "utf8"),
         Object.values(secrets),
       );
-      if (qualityHandoffOnly) report.requestLogs.traceExport = "disabled; RPC trace and span IDs checked in completion logs";
       if (fulfillmentOnly) {
         const records = (await fs.readFile(path.join(directory, "backend.log"), "utf8")).split("\n").flatMap(line => {
           try {
@@ -922,7 +901,7 @@ export async function runIsolatedTransactionBrowser({
       if (log)
         await fs.writeFile(
           path.join(out, `${key}-diagnostic.log`),
-          redact(log.slice(-40000)),
+          redact(log).slice(-40000),
           { mode: 0o600 },
         );
     }

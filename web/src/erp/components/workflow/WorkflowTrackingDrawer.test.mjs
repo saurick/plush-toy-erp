@@ -148,6 +148,10 @@ test('tracking exceptions read the current process and cancel stale requests', a
   let pending
   JsonRpc.prototype.call = async (method, params, options) => {
     calls.push({ method, params, options })
+    if (method === 'get_tracking' && params.kind === 'task') {
+      const summary = { ...detail.summary, kind: 'task', id: params.id, title: '确认材料入库', process_key: '', status: 'done', current_tasks: [] }
+      return { data: { tracking: { ...detail, summary, nodes: [], tasks: [], current_task_access: [] } } }
+    }
     if (method === 'get_tracking') return { data: { tracking: { ...detail, summary: { ...detail.summary, id: params.id }, nodes: detail.nodes.map((node) => ({ ...node, process_instance_id: params.id })) } } }
     assert.equal(method, 'list_exceptions')
     if (mode === 'failure') throw new Error('unavailable')
@@ -176,6 +180,10 @@ test('tracking exceptions read the current process and cancel stale requests', a
   assert.doesNotMatch(document.querySelector('.erp-workflow-tracking-detail').textContent, /EX-CONTEXT/u)
   assert.equal(calls.at(-1).params.tracking_id, 11)
   assert.match(panel().textContent, /本流程暂无可见异常/u)
+  await render({ kind: 'task', id: 11 })
+  assert.equal(calls.at(-1).params.tracking_kind, 'task')
+  assert.match(panel().textContent, /本任务暂无可见异常/u)
+  assert.doesNotMatch(panel().textContent, /本流程/u)
   mode = 'pending'
   await render(ref)
   await render(null)
@@ -185,4 +193,91 @@ test('tracking exceptions read the current process and cancel stale requests', a
   mode = 'empty'
   await render(ref)
   assert.match(panel().textContent, /本流程暂无可见异常/u)
+})
+
+test('工作跟踪在原位查阅可读任务，底栏只保留可办环节', async (t) => {
+  const tasks = [task, { ...task, task_id: 31, task_name: '核对资料' }, { ...task, task_id: 32, task_name: '评估交期' }]
+  const calls = []
+  const opened = []
+  const harness = await businessFormHarness(t, { rpc: async (method, params) => {
+    if (method === 'list_exceptions') return { data: { items: [], total: 0, view_total: 0 } }
+    if (method === 'get_task') {
+      calls.push(params.task_id)
+      return { data: { task: { id: params.task_id, version: 1, task_status_key: 'ready' } } }
+    }
+    return { data: { tracking: {
+      ...detail,
+summary: { ...detail.summary, current_tasks: tasks },
+tasks,
+      current_task_access: tasks.map(({ task_id }) => ({ task_id, can_read: task_id !== 30, can_handle: task_id === 32 })),
+    } } }
+  } })
+  const { WorkflowTrackingDetailPane } = await import('./WorkflowTrackingDrawer.jsx')
+  await harness.render(createElement(WorkflowTrackingDetailPane, { inWorkspace: true, trackingRef: { kind: 'process', id: 10 }, onOpenTask: (item) => opened.push(item.id) }))
+  const actions = [...document.querySelectorAll('.tracking-reading__actions button')]
+  assert.deepEqual(actions.map((button) => button.textContent), ['去审批'])
+  assert.equal(document.querySelector('.erp-workflow-tracking-footer'), null)
+  assert.doesNotMatch(document.body.textContent, /查看任务|同单事项/u)
+  assert.deepEqual(calls, [])
+  await harness.click(actions[0])
+  assert.deepEqual(calls, [32])
+  assert.deepEqual(opened, [32])
+})
+
+test('独立入库任务从已授权的任务详情补齐初始阻塞原因，切页签复用读取，撤权后清除旧值', async (t) => {
+  const item = { ...task, task_name: '确认材料入库', node_instance_id: null, owner_role_key: 'warehouse', status: 'blocked' }
+  const summary = {
+    ...detail.summary,
+    kind: 'task',
+    id: item.task_id,
+    title: item.task_name,
+    process_key: '',
+    source_type: 'purchase_receipt',
+    source_no: 'IN-031',
+    display_context: {
+      available: true,
+      source_no: 'IN-031',
+      source_line_count: 1,
+      items: [{ kind: 'material', name: '短毛绒', code: 'M-031', style_no: '', supplier_item_no: '', order_no: '', product_id: 0, image_attachment_id: 0 }],
+    },
+    current_tasks: [item],
+    status: 'blocked',
+  }
+  let readable = true
+  const reads = []
+  const ui = await businessFormHarness(t, { rpc: async (method, params) => {
+    if (method === 'list_exceptions') return { data: { items: [], total: 0, view_total: 0 } }
+    if (method === 'get_task') {
+      reads.push(params.task_id)
+      return { data: { task: { id: item.task_id, version: 2, task_status_key: item.status, blocked_reason: '等待其余收货行检验或拒收处置', task_name: item.task_name, owner_role_key: 'warehouse' } } }
+    }
+    assert.equal(method, 'get_tracking')
+    return { data: { tracking: {
+      ...detail,
+      summary,
+      tasks: [item],
+      nodes: [],
+      current_task_access: [{ task_id: item.task_id, can_read: readable, can_handle: false }],
+    } } }
+  } })
+  const { WorkflowTrackingDetailPane } = await import('./WorkflowTrackingDrawer.jsx')
+  const render = (refreshKey) => ui.render(createElement(WorkflowTrackingDetailPane, { inWorkspace: true, trackingRef: { kind: 'task', id: item.task_id }, refreshKey }))
+  await render('allowed')
+  const notice = () => document.querySelector('.tracking-reading__notice').textContent
+  const tab = (label) => [...document.querySelectorAll('[aria-label="详情查阅"] [role="tab"]')].find((node) => node.textContent === label)
+  assert.match(notice(), /等待其余收货行检验或拒收处置/u)
+  const activePanel = () => document.querySelector('.tracking-reading__body > [role="tabpanel"]:not([hidden])')
+  assert.match(activePanel().textContent, /关联产品与物料.*短毛绒/u)
+  await ui.click(tab('任务资料'))
+  assert.doesNotMatch(activePanel().textContent, /关联产品与物料/u)
+  assert.equal(document.querySelectorAll('.erp-workflow-tracking-identity').length, 1)
+  assert.match(document.querySelector('.tracking-reading__task').textContent, /等待其余收货行检验或拒收处置/u)
+  await ui.click(tab('任务追溯'))
+  assert.deepEqual(reads, [30])
+  readable = false
+  await render('revoked')
+  assert.match(notice(), /受阻原因暂不可见/u)
+  await ui.click(tab('任务资料'))
+  assert.doesNotMatch(document.body.textContent, /等待其余收货行|查看任务|去处理/u)
+  assert.deepEqual(reads, [30])
 })

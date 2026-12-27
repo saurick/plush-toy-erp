@@ -147,7 +147,7 @@ export default function DevDrillRecoveryPage() {
           />
         ) : null}
 
-        <SecurityPanel activeView={activeView} customerKey={customerScope.customerKey} overview={overview} stale={stale} summary={summary}>
+        <SecurityPanel activeView={activeView} selectView={selectView} customerKey={customerScope.customerKey} overview={overview} stale={stale} summary={summary}>
           {summary && activeView === 'security' ? (
             <WorkbenchSection
               flat

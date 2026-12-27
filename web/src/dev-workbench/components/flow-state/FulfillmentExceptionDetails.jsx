@@ -1,8 +1,8 @@
 import React from 'react'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { BpmnFlow } from './TaskSwimlanes.jsx'
-import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker'
+import { WorkflowTaskDiscoveryCatalog as tasks } from '@/common/consts/workflowTaskDiscovery.generated.mjs'
 import { getFulfillmentStageCopy } from '../../config/devFulfillmentPresentation.mjs'
 
 export default function FulfillmentExceptionDetails({
@@ -10,23 +10,11 @@ export default function FulfillmentExceptionDetails({
   onSelectPlan,
   onSelectStep,
   onSelectOrigin,
-  onSelectStage,
 }) {
   const { guide, plan, selected, origins, origin } = selection
+  const destination = selected?.stage && tasks.fulfillment_flow.find((item) => item.stage === selected.stage)
   const titleRef = React.useRef(null)
   const focusTitle = React.useRef(false)
-  // Without a chosen plan, the diagram is a menu of registered alternatives.
-  const flow = React.useMemo(
-    () =>
-      selection.graph || {
-        nodes: [
-          { key: 'source', label: guide.diagram.branch_label },
-          ...guide.plans.map((item) => ({ key: item.key, label: item.label })),
-        ],
-        edges: guide.plans.map((item) => ({ from: 'source', to: item.key })),
-      },
-    [selection.graph, guide]
-  )
   React.useLayoutEffect(() => {
     if (focusTitle.current) {
       focusTitle.current = false
@@ -70,20 +58,14 @@ export default function FulfillmentExceptionDetails({
         data-exception-handling={plan ? '' : undefined}
         data-exception-plan={plan?.key}
       >
-        {plan ? <BpmnFlow
+        <BpmnFlow
+          key={plan?.key ?? 'overview'}
           stage={guide.key}
-          flow={flow}
-          label={`${guide.label}流程图`}
-          selectedKey={selected?.key}
-          onSelect={selectNode}
-        /> : <BusinessFlowDiagram
-          notation="flowchart"
-          flow={flow}
+          flow={selection.graph}
           label={`${guide.label}流程图`}
           selectedKey={selected?.key ?? 'source'}
           onSelect={selectNode}
-          legend="点选方案查看办理路径。"
-        />}
+        />
       </div>
       {selected ? (
         <div
@@ -93,17 +75,16 @@ export default function FulfillmentExceptionDetails({
         >
           <strong>{selected.label}</strong>
           <p>{selected.result || selected.condition}</p>
-          {selected.stage ? (
-            <ToolbarButton
-              size="small"
-              onClick={() => onSelectStage(selected.stage)}
-            >
-              查看该环节
-            </ToolbarButton>
-          ) : null}
+          {destination && (
+            <section aria-label="关联环节">
+              <strong>{getFulfillmentStageCopy(destination).label} · {destination.role}</strong>
+              <p>{destination.result}</p>
+              {destination.handling?.resume && <p>恢复条件 · {destination.handling.resume}</p>}
+            </section>
+          )}
         </div>
       ) : (
-        <p>{guide.source}</p>
+        <p>{guide.source} 点选方案查看办理路径。</p>
       )}
       {plan ? (
         <section

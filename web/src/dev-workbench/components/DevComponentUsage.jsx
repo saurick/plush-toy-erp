@@ -1,9 +1,38 @@
 import React, { useState } from 'react'
 import { Button } from 'antd'
+import { CheckOutlined } from '@ant-design/icons'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppModal from '@/common/components/modal/AppModal.jsx'
+import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
+import ChoicePopover from '@/common/components/overlay/ChoicePopover.jsx'
 import SearchInput from '@/common/components/SearchInput'
 import { USAGE_LABELS } from '../config/devComponentUsage.mjs'
+
+export function UsageFilter({ triggerRef, value, options, onChange }) {
+  return (
+    <ChoicePopover
+      kind="fixed"
+      triggerRef={triggerRef}
+      title="选择引用状态"
+      current={value ? `引用检查 · ${USAGE_LABELS[value]}` : '引用检查'}
+      modeLabel="按样例计数，变体可分属不同状态"
+      closeLabel="关闭引用检查"
+      singleChoice
+    >
+      {(dismiss) => (
+        <FilterChipGroup
+          aria-label="引用状态"
+          className="erp-control-usage-options"
+          options={options}
+          value={value}
+          selectedIndicator={<CheckOutlined aria-hidden="true" />}
+          onChange={onChange}
+          onSelect={dismiss}
+        />
+      )}
+    </ChoicePopover>
+  )
+}
 
 export function UsageLabel({ status }) {
   if (!status || status === 'erp') return null

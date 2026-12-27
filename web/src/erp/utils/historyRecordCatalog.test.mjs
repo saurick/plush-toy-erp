@@ -120,7 +120,7 @@ test('历史读取参数始终带只读 history scope，并沿用对象自己的
   )
 })
 
-test('历史记录只投影岗位可读字段，跳转链接保留所属模块和历史范围', () => {
+test('历史记录只投影岗位可读字段，按本单身份核对状态', () => {
   const salesSource = HISTORY_RECORD_SOURCES.find(
     (source) => source.key === 'sales_orders'
   )
@@ -136,8 +136,9 @@ test('历史记录只投影岗位可读字段，跳转链接保留所属模块�
   assert.equal(record.primary, 'SO-007')
   assert.equal(record.secondary, '示例客户')
   assert.equal(record.status, '已关闭')
-  assert.match(record.link, /scope=history/u)
-  assert.match(record.link, /sales_order_id=7/u)
+  assert.equal(record.documentID, 7)
+  assert.equal(record.documentType, 'sales_order')
+  assert.equal(Object.hasOwn(record, 'link'), false)
   assert.equal(Object.hasOwn(record, 'id'), false)
 })
 
@@ -189,8 +190,8 @@ test('11 个历史来源使用各自的字段、筛选和真实状态，缺失�
     } else {
       const [bom] = normalizeHistoryRecords(source, [{ id: 9, status: 'ARCHIVED', product_id: 54, version: 'V3' }])
       assert.equal(bom.statusTone, 'closed')
-      assert.match(bom.link, /scope=history&product_id=54&keyword=V3/u)
-      assert.doesNotMatch(bom.link, /unused/u)
+      assert.equal(bom.primary, 'V3')
+      assert.equal(Object.hasOwn(bom, 'link'), false)
     }
   }
 })

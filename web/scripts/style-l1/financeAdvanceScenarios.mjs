@@ -287,7 +287,7 @@ export function createFinanceAdvanceScenarios({
         }
         await allocation.getByRole('button', { name: '确认抵扣', exact: true }).click()
         await allocation.waitFor({ state: 'hidden' })
-        await expectText(page, '已抵扣应收应付，剩余款项继续保留')
+        await expectText(page, '原抵扣请求已确认，请核对当前抵扣明细和余额')
         await page.screenshot({
           path: path.join(outputDir, reopen ? 'finance-full-balance-recovery-4k.png' : 'finance-advance-balance-4k.png'),
           fullPage: false,

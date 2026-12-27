@@ -31,7 +31,7 @@ test('recorded receipts read each real source through its existing API and rejec
     assert.equal(Object.hasOwn(value, 'actorLabel'), false, 'a later source editor cannot become the historical task actor')
     assert.equal(Object.hasOwn(value, 'timeLabel'), false)
     wrongID = true
-    await assert.rejects(() => loadWorkflowTaskBusinessReadback(task), /来源资料已变化/u)
+    await assert.rejects(() => loadWorkflowTaskBusinessReadback(task), { message: '来源资料已变化，请刷新当前任务后重试' }, source_type)
   }
 })
 

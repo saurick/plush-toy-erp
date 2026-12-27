@@ -149,7 +149,6 @@ function FinancePaymentRecords() {
     suppliers,
     tableLoading,
     referenceLoading,
-    setReferenceLoading,
     paymentTotal,
     paymentTotals,
     paymentFilters,
@@ -199,7 +198,8 @@ function FinancePaymentRecords() {
 
   const {
     allocationOpen,
-    setAllocationOpen,
+    allocationLoading,
+    closeAllocation,
     allocationForm,
     ensurePaymentApprovalProcess,
     openAllocation,
@@ -210,7 +210,6 @@ function FinancePaymentRecords() {
     currentPayment,
     setFinanceFacts,
     setLoading,
-    setReferenceLoading,
     attemptsRef,
     rememberPayment,
     recoverPayment,
@@ -301,7 +300,7 @@ function FinancePaymentRecords() {
         attemptsRef.current.peek(`finance-allocation:${currentPayment?.id}`)
       ),
       busy: loading,
-      referenceLoading,
+      referenceLoading: referenceLoading || allocationLoading,
     }),
     approval: resolveFinancePaymentActionAvailability({
       action: 'approval',
@@ -758,7 +757,7 @@ function FinancePaymentRecords() {
         currentPayment={currentPayment}
         loading={loading}
         allocationOpen={allocationOpen}
-        setAllocationOpen={setAllocationOpen}
+        closeAllocation={closeAllocation}
         allocationForm={allocationForm}
         attemptsRef={attemptsRef}
         allocationCandidates={allocationCandidates}

@@ -85,7 +85,7 @@
           "engineering_material_requests": "sales_order_id status"
         },
         "note": "PMC 另行建生产草稿。发布核对同一销售行的 BOM 与指纹、对应销售单已有 APPROVED 用料审核，冻结物料与路线后记为 RELEASED。生产行保留销售行和 BOM 外键。",
-        "refs": ["server/internal/data/production_order_repo.go:438", "server/internal/data/production_order_repo.go:471", "server/internal/data/production_order_repo.go:1149", "server/internal/data/production_order_repo.go:1172", "server/internal/data/production_order_repo.go:1200"]
+        "refs": ["server/internal/data/production_order_repo.go#productionOrderRepo.ApplyProductionOrderAction", "server/internal/data/production_order_repo.go#validateProductionEngineeringRelease", "server/internal/data/production_order_repo.go#createProductionOrderItem"]
       }
     },
     "logical": [
@@ -122,7 +122,7 @@
         "to": "production_order_items",
         "label": "核对生产发布条件",
         "note": "沿生产行的 sales_order_item_id → 销售行 sales_order_id 查 APPROVED 用料审核。仅销售来源的生产行适用。",
-        "refs": ["server/internal/data/production_order_repo.go:1149", "server/internal/data/production_order_repo.go:1172"]
+        "refs": ["server/internal/data/production_order_repo.go#validateProductionEngineeringRelease"]
       }
     ],
     "steps": {
@@ -159,12 +159,12 @@
       "material_request:requires:production_order": {
         "caption": "发布前核对用料与版本",
         "note": "生产行的销售订单行 → 所属销售订单已有 APPROVED 用料审核才可发布。",
-        "refs": ["server/internal/data/production_order_repo.go:1149", "server/internal/data/production_order_repo.go:1172"]
+        "refs": ["server/internal/data/production_order_repo.go#validateProductionEngineeringRelease"]
       },
       "effective_bom:creates_source:production_order": {
         "caption": "发布时冻结 BOM 与路线",
         "note": "生产订单显式发布以 BOM 与路线为输入，冻结需求和工序，建立 PLANNED 在制起始批。",
-        "refs": ["server/internal/data/production_order_repo.go:438", "server/internal/data/production_order_repo.go:450", "server/internal/data/production_order_repo.go:471", "server/internal/data/production_wip_repo.go:176"]
+        "refs": ["server/internal/data/production_order_repo.go#productionOrderRepo.ApplyProductionOrderAction", "server/internal/data/production_order_repo.go#freezeProductionOrderMaterialRequirements", "server/internal/data/production_wip_repo.go#freezeProductionOrderWIPRoute"]
       },
       "sales_tasks:returns:sales_order": {
         "note": "拒绝分支执行销售拒绝命令，记录 canceled 状态、原因与受影响的行。",
@@ -203,7 +203,7 @@
           "production_order_material_requirements": "production_order_item_id bom_item_id planned_quantity"
         },
         "note": "显式发布在同一事务冻结物料需求和工序路线，记录订单版本、发布身份与时间，并建立起始在制批次。",
-        "refs": ["server/internal/data/production_order_repo.go:438", "server/internal/data/production_order_repo.go:455", "server/internal/data/production_order_repo.go:471", "server/internal/data/production_order_repo.go:1336", "server/internal/data/production_wip_repo.go:76"]
+        "refs": ["server/internal/data/production_order_repo.go#productionOrderRepo.ApplyProductionOrderAction", "server/internal/data/production_order_repo.go#freezeProductionOrderMaterialRequirements", "server/internal/data/production_wip_repo.go#freezeProductionOrderWIPRoute"]
       },
       "production_preparation": {
         "fields": {
@@ -402,7 +402,7 @@
       },
       "released_production_order:posts_fact:wip_batch": {
         "note": "发布订单冻结工序线路 → 建立起始 PLANNED 批次；实做通过工序受控动作。",
-        "refs": ["server/internal/data/production_order_repo.go:471", "server/internal/data/production_wip_repo.go:176", "server/internal/data/production_wip_repo.go:582"]
+        "refs": ["server/internal/data/production_order_repo.go#productionOrderRepo.ApplyProductionOrderAction", "server/internal/data/production_wip_repo.go#freezeProductionOrderWIPRoute"]
       },
       "wip_batch:posts_fact:production_completion": {
         "caption": "质检放行后过账入库",

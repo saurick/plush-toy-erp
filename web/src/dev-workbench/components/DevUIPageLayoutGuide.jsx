@@ -36,7 +36,7 @@ const AREAS = [
   {
     key: 'tabs',
     title: '页签',
-    description: '订单列表和采购跟进是同一批采购单的两种看法，所以页签放在查询区左侧。像生产订单和生产执行这样的独立办理入口，页签靠近模块标题。',
+    description: '主页签靠近标题，点选后直接显示内容，保持原来一排。子项多时使用收起的选择框。已有页签可以直接切回时，不再增加返回按钮。订单列表和采购跟进共用一批采购单，切换入口放在查询区左侧。',
     example: sample('navigation'),
     exampleLabel: '页签与视图样例',
     rule: toolbarRule,

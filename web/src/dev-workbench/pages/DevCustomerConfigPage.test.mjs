@@ -15,30 +15,41 @@ import {
 } from './customer-config/navigation.mjs'
 
 registerJSXTestLoader()
+test('配置影响图只展示四条影响与约束关系', async () => {
+  const { impactGraph } = await import('./model-review/ReviewGraph.mjs')
+  const graph = impactGraph({ key: 'scope', label: '授权范围', nodes: ['stock'] }, 1)
+  assert.equal(graph.notation, 'dependency')
+  assert.deepEqual(graph.labels, { main: '影响与约束' })
+  assert.deepEqual(graph.edges.map(({ from, to, kind }) => [from, to, kind]), [
+    ['config', 'nodes', 'main'], ['config', 'tests', 'main'],
+    ['nodes', 'guard', 'main'], ['tests', 'guard', 'main'],
+  ])
+})
+
 test('route defaults preserve explicit invalid customer identity and clear stale task parameters', () => {
   assert.equal(
     resolveCustomerConfigLocation('').canonicalSearch,
-    'customer=yoyoosun'
+    'customer=yoyoosun&review=impact'
   )
   assert.equal(
     resolveCustomerConfigLocation('customer=%20').canonicalSearch,
-    'customer=yoyoosun'
+    'customer=yoyoosun&review=impact'
   )
   assert.equal(
     resolveCustomerConfigLocation('customer=unknown').canonicalSearch,
-    'customer=unknown'
+    'customer=unknown&review=impact'
   )
   assert.equal(
     resolveCustomerConfigLocation('customer=yoyoosun&customer=unknown')
       .canonicalSearch,
-    'customer=yoyoosun&customer=unknown'
+    'customer=yoyoosun&customer=unknown&review=impact'
   )
   const value = resolveCustomerConfigLocation(
     'customer=yoyoosun&view=diff&section=runtime&action=test-apply&release=batch-a'
   )
   assert.equal(
     value.canonicalSearch,
-    'customer=yoyoosun&release=batch-a'
+    'customer=yoyoosun&release=batch-a&view=preflight&section=fields'
   )
   assert.equal(
     resolveCustomerConfigLocation('view=assets&view=diff&release=a&release=b')
@@ -76,6 +87,28 @@ test('validation drops obsolete actions while release keeps its deep link', () =
   assert.throws(() => customerConfigTaskSearch('', '__proto__'), /Unknown/u)
 })
 
+test('SDK 接入链指向受控 API 和领域账本，禁止直写与五个节点的职责可就地查阅', async (t) => {
+  const { container, render, runtimeWindow } = await createReactTestHarness(t)
+  const { default: CustomerExtensionBoundary } = await import('./customer-config/CustomerExtensionBoundary.jsx')
+  await render(h(MemoryRouter, null, h(CustomerExtensionBoundary)))
+  const chart = container.querySelector('[data-chart="sdk"]')
+  assert(chart.querySelector('[data-diagram-notation="c4Container"]'))
+  const nodes = [...chart.querySelectorAll('[data-graph-node]')]
+  assert.deepEqual(nodes.map((node) => node.dataset.graphNode), ['adapter', 'sdk', 'gateway', 'usecase', 'ledgers'])
+  const note = container.querySelector('.erp-archive-note')
+  const details = ['外部编码和单位', '不自动重试写操作', '对象范围授权', '唯一写入口', '受控事务']
+  for (const [index, node] of nodes.entries()) {
+    await act(() => node.dispatchEvent(new runtimeWindow.MouseEvent('click', { bubbles: true })))
+    assert.equal(node.getAttribute('aria-pressed'), 'true')
+    assert(note.textContent.includes(details[index]), node.dataset.graphNode)
+  }
+  const blocked = chart.querySelector('path[data-connection-kind="exception"][role="button"]')
+  assert.equal(blocked.getAttribute('aria-label'), '禁止越过 L4 直写核心表')
+  await act(() => blocked.dispatchEvent(new runtimeWindow.MouseEvent('click', { bubbles: true })))
+  assert.match(note.textContent, /禁止越过 L4 直写核心表/u)
+  assert.match(container.querySelector('table[aria-label="扩展与 SDK 边界"]').textContent, /未联调/u)
+})
+
 test('preflight keeps strategy and extension states visible with different package contents', async (t) => {
   const { container, render } = await createReactTestHarness(t)
   const { buildCustomerConfigDevOverview, DEV_CUSTOMER_CONFIG_REGISTRY } = await import('../config/devCustomerConfig.mjs')
@@ -105,18 +138,42 @@ test('preflight keeps strategy and extension states visible with different packa
   assert.equal(Boolean(container.querySelector('[role="combobox"], [aria-label="当前流程或策略"]')), false)
 
   await render(h(CustomerExtensionRegistry, { summary: customerPackageSummary }))
+  const checkBoundaries = () => {
+    const table = container.querySelector('table[aria-label="对内配置收窄边界"][data-table-lines="appearance"]')
+    assert.deepEqual(Array.from(table.querySelectorAll('tbody tr'), (row) => row.cells[1].textContent), [
+      '配置包声明收窄', '客户私有仓隔离', '受控流程与策略变体', '单客私有部署红线',
+    ])
+    assert.match(table.textContent, /ActiveRevision.*在途.*冻结.*tenant_id/u)
+    assert.doesNotMatch(table.textContent, /对外/u)
+    assert.equal(container.querySelectorAll('[data-workbench-area="content"], a, [role="link"], [href]').length, 0)
+  }
+  checkBoundaries()
   assert.match(container.textContent, /样本扩展/u)
   assert.match(container.textContent, /仅记录待评审扩展候选，当前没有运行时实现/u)
   assert.doesNotMatch(container.textContent, /暂无扩展登记/u)
   const extension = container.querySelector('table[aria-label="客户包扩展登记"] tbody tr')
+  assert.match(extension.textContent, /声明状态 · 仅预览.*执行开关 · 声明关闭/u)
+  assert.doesNotMatch(extension.textContent, /test_extension|preview_only|false/u)
   assert.equal(extension.getAttribute('aria-expanded'), 'false')
   await act(() => extension.click())
   assert.equal(extension.getAttribute('aria-expanded'), 'true')
   const detail = document.querySelector('[role="dialog"]')
   assert.match(detail.textContent, /样本扩展/u)
+  assert.match(detail.textContent, /test_extension/u)
   assert.match(detail.textContent, /编译去向/u)
   await act(() => detail.querySelector('button[aria-label="关闭详情"]').click())
   assert.equal(extension.getAttribute('aria-expanded'), 'false')
+  const empty = buildCustomerConfigDevOverview({
+    customerKey: 'yoyoosun', customerPackage: { ...customerPackage, extensionPoints: [] },
+  })
+  await render(h(CustomerExtensionRegistry, { summary: empty.customerPackageSummary }))
+  assert.match(container.textContent, /暂无扩展登记.*当前没有运行时扩展能力/u)
+  assert.doesNotMatch(container.textContent, /extensionPoints: \[\]/u)
+  assert.equal(container.querySelectorAll('table[aria-label="客户包扩展登记"]').length, 0)
+  checkBoundaries()
+  await render(h(CustomerExtensionRegistry, { summary: { ...empty.customerPackageSummary, extensionRegistryChecks: [] } }))
+  assert.match(container.textContent, /无法核对扩展登记/u)
+  assert.doesNotMatch(container.textContent, /暂无扩展登记/u)
 })
 
 test('release history is bound to the explicitly selected evidence batch', () => {
@@ -134,6 +191,25 @@ test('release history is bound to the explicitly selected evidence batch', () =>
   assert.equal(releaseHistoryForBatch([first, second], 'batch-a'), first)
   assert.equal(releaseHistoryForBatch([first], ''), null)
   assert.equal(releaseHistoryForBatch([first], 'batch-b'), null)
+})
+
+test('客户配置专题书签保留筛选和选择，显式任务优先且规范化可重复执行', () => {
+  const impact = resolveCustomerConfigLocation('review=impact&customer=reference-customer&origin=step&scope=config&item=warehouse')
+  assert.equal(impact.activeTask, 'review')
+  assert.equal(impact.activeSection, 'impact')
+  const query = new URLSearchParams(impact.canonicalSearch)
+  assert.deepEqual(Object.fromEntries(query), {
+    customer: 'reference-customer', origin: 'step', scope: 'config', item: 'warehouse', review: 'impact',
+  })
+  assert.equal(resolveCustomerConfigLocation(query).canonicalSearch, impact.canonicalSearch)
+  const extension = resolveCustomerConfigLocation('review=extensions')
+  assert.equal(extension.activeSection, 'extensions')
+  assert.equal(extension.canonicalSearch, 'customer=yoyoosun&review=extensions')
+  assert.equal(resolveCustomerConfigLocation('review=impact&view=import&action=release').activeTask, 'release')
+  assert.equal(resolveCustomerConfigLocation('view=preflight&section=extensions').canonicalSearch, extension.canonicalSearch)
+  assert.equal(resolveCustomerConfigLocation('view=import&section=impact').activeSection, 'impact')
+  assert.equal(resolveCustomerConfigLocation('review=impact&review=extensions').activeSection, 'impact')
+  assert.equal(resolveCustomerConfigLocation('field=brand.brandMark').activeSection, 'fields')
 })
 
 test('URL restores tasks, review tabs, details, and browser history', async () => {
@@ -179,14 +255,25 @@ test('URL restores tasks, review tabs, details, and browser history', async () =
     assert.equal(controls.activeDetail, 'evidence')
     assert.equal(controls.activeSection, 'flow')
     await act(() => controls.selectDetail(''))
-    await act(() => controls.navigate('validation'))
-    assert.equal(controls.activeTask, 'validation')
-    await act(() => controls.navigate('release'))
-    await act(() => controls.navigate('review'))
+    await act(() => controls.selectView('extensions'))
+    assert.equal(controls.activeSection, 'extensions')
+    await act(() => controls.selectView('impact'))
     assert.equal(controls.activeSection, 'flow')
     await act(() => controls.selectSection('fields'))
-    assert.equal(controls.location.search.includes('section='), false)
+    assert.equal(controls.activeSection, 'fields')
+    await act(() => controls.selectSection('impact'))
+    await act(() => controls.selectImpact({ origin: 'step', item: 'warehouse', scope: 'config' }))
+    const impactSearch = controls.location.search
+    await act(() => controls.selectSection('validation'))
+    assert.equal(controls.activeTask, 'validation')
+    await act(() => controls.selectSection('release'))
+    assert.equal(controls.activeTask, 'release')
+    await act(() => controls.selectSection('impact'))
+    assert.equal(controls.activeSection, 'impact')
+    assert.equal(controls.location.search, impactSearch)
+    assert.equal(new URLSearchParams(controls.location.search).get('item'), 'warehouse')
     await act(() => controls.selectCustomer('unknown'))
+    assert.doesNotMatch(controls.location.search, /(?:origin|item|scope)=/u)
     assert.equal(controls.overview.status, 'missing')
   } finally {
     await act(() => root.unmount())

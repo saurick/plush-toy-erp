@@ -70,6 +70,26 @@ test('historical packaging receipts reserve ancestor handwork capacity without r
   assert.equal(buildProductionCompletionChoices([item], [{ ...fact, status: 'CANCELLED' }], aggregate)[0].remaining, '10')
 })
 
+test('跨仓手工批使用整批可收余量，只有本仓草稿可加回', () => {
+  const item = { id: 11, route_code: 'PLUSH_SEW_HAND_V1', planned_quantity: '10' }
+  const batch = { id: 101, production_order_item_id: 11, production_order_operation_id: 21, status: 'ACCEPTED', quantity: '10', receipt_scope_limited: true, receipt_remaining_quantity: '0' }
+  const draft = { id: 12, fact_type: 'FINISHED_GOODS_RECEIPT', source_type: 'PRODUCTION_ORDER', source_line_id: 11, production_wip_batch_id: 101, status: 'DRAFT', quantity: '2' }
+  const aggregate = {
+    initialized: true,
+    productionOrder: { status: 'RELEASED' },
+    operations: [{ id: 21, production_order_item_id: 11, operation_code: 'HANDWORK' }],
+    batches: [batch],
+    finishedGoodsReceipts: [draft],
+  }
+  const read = (excludeFactID) => buildProductionCompletionChoices([item], [draft], aggregate, { excludeFactID })[0]
+  assert.equal(read().remaining, '0')
+  assert.equal(read().disabled, true)
+  assert.equal(read(12).remaining, '2')
+  assert.equal(read(13).remaining, '0')
+  batch.receipt_remaining_quantity = '1'
+  assert.equal(read(12).remaining, '3')
+})
+
 test('production completion edit excludes only the current draft from the available cap', () => {
   const choices = buildProductionCompletionChoices(
     [

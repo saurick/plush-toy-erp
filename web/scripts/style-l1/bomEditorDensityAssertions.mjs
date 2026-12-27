@@ -8,14 +8,14 @@ export async function readBOMVersion(editor) {
 
 export async function isBOMVersionReadOnly(editor) {
   const display = await readBOMVersion(editor)
-  const summary = editor.getByLabel('BOM 版本', { exact: true })
+  const summary = editor.getByLabel('物料清单（BOM）版本', { exact: true })
   await summary.waitFor({ state: 'visible' })
   const metadata = editor.locator('input[id$="version"]')
   const value = await metadata.inputValue()
   return !(await metadata.isVisible()) &&
     await summary.locator('input, textarea, select, [contenteditable="true"]').count() === 0 &&
     display === (value || '保存后自动生成') &&
-    await summary.getByRole('button', { name: '复制BOM 版本', exact: true }).count() === (value ? 1 : 0)
+    await summary.getByRole('button', { name: '复制物料清单（BOM）版本', exact: true }).count() === (value ? 1 : 0)
 }
 
 export async function assertBOMEditorDensity(editor) {

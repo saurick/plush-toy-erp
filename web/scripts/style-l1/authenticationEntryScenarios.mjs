@@ -6,6 +6,7 @@ import {
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { createMockAdminToken, installAdminRpcMocks } from './adminRpcMocks.mjs'
 import { createMobileAdminReviewScenarios } from './mobileAdminReviewScenarios.mjs'
+import { assertMobileSheetDismiss } from './mobileGestureAssertions.mjs'
 import { expectAdminLoginHeading } from './loginAssertions.mjs'
 import { readStyleL1BuildExpectation } from './systemRpcMocks.mjs'
 
@@ -1308,13 +1309,13 @@ export function createAuthenticationEntryScenarios({
         await waitForPath(page, '/m/all/tasks')
         await page.getByTestId('mobile-role-nav-mine').click()
         await page.locator('[aria-label="管理员查看范围"] .mobile-mine-summary').filter({ hasText: '全部岗位' }).waitFor()
-        await page.getByRole('button', { name: /^查看岗位/u }).click()
+        await page.getByRole('button', { name: /^任务查看范围/u }).click()
         await page
-          .getByRole('dialog', { name: '查看岗位' }).getByRole('button')
+          .getByRole('dialog', { name: '任务查看范围' }).getByRole('button')
           .filter({ hasText: '仓库' })
           .click()
         await waitForPath(page, '/m/warehouse/tasks')
-        await page.getByRole('button', { name: /^查看岗位/u }).waitFor()
+        await page.getByRole('button', { name: /^任务查看范围/u }).waitFor()
         await page.reload()
         await waitForPath(page, '/m/warehouse/tasks')
         await page.getByTestId('mobile-role-nav-mine').click()
@@ -1330,11 +1331,20 @@ export function createAuthenticationEntryScenarios({
       viewport: { width: 390, height: 844 },
       verify: async (page) => {
         await page.getByTestId('mobile-role-nav-mine').click()
-        await page.getByRole('button', { name: /^查看岗位/u }).waitFor()
+        const trigger = page.getByRole('button', { name: /^任务查看范围/u })
+        await trigger.waitFor()
         await waitForPath(page, '/m/boss/tasks')
-        await page.getByRole('button', { name: /^查看岗位/u }).click()
+        await page.setViewportSize({ width: 320, height: 420 })
+        await trigger.click()
+        const roles = page.getByRole('dialog', { name: '任务查看范围' })
+        await assertMobileSheetDismiss(page, roles, { longList: true })
+        assert.equal(await trigger.evaluate((node) => node === document.activeElement), true)
+        await waitForPath(page, '/m/boss/tasks')
+        await page.setViewportSize({ width: 390, height: 844 })
+        await trigger.click()
+        await roles.getByRole('button', { name: '老板', pressed: true }).waitFor()
         await page
-          .getByRole('dialog', { name: '查看岗位' }).getByRole('button')
+          .getByRole('dialog', { name: '任务查看范围' }).getByRole('button')
           .filter({ hasText: '全部岗位' })
           .click()
         await waitForPath(page, '/m/all/tasks')

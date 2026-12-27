@@ -6,7 +6,11 @@ import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
 import { MOBILE_HANDLING_LABELS, TASK_HANDLING_ROWS, taskHandlingPermissionKeys } from './devTaskHandling.mjs'
 
 const stages = buildFulfillmentRelations(DEV_FLOW_STATE_CATALOG)
-export const linkedPermissions = new Set(stages.flatMap(({ actions }) => actions.flatMap((action) => action.permissionKeys)))
+export function permissionStageLabels(permissionKey, roleKey) {
+  return stages.filter(({ actions }) => actions.some((action) =>
+    action.permissionKeys.includes(permissionKey) && (!roleKey || action.roleKeys.includes(roleKey))
+  )).map(({ stage }) => stage.label)
+}
 
 const duties = TASK_HANDLING_ROWS.flatMap((row) => row.roleKeys.map((role) => ({
   role,

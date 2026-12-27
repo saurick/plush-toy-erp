@@ -24,8 +24,6 @@ import (
 	"server/pkg/logger"
 
 	"github.com/go-kratos/kratos/v2"
-	"github.com/go-kratos/kratos/v2/config"
-	"github.com/go-kratos/kratos/v2/config/file"
 	"github.com/go-kratos/kratos/v2/log"
 	"github.com/go-kratos/kratos/v2/transport/http"
 
@@ -58,7 +56,7 @@ func init() {
 	_, _ = maxprocs.Set(maxprocs.Logger(nil))
 
 	// 默认给空，真正用的时候再自动探测
-	flag.StringVar(&flagconf, "conf", "", "config path, eg: -conf ./server/configs/dev or -conf ./server/configs/prod")
+	flag.StringVar(&flagconf, "conf", "", "config.yaml or its directory, e.g. -conf ./configs/dev/config.yaml")
 }
 
 func newApp(logger log.Logger, hs *http.Server, processRuntimeUC *biz.ProcessRuntimeUsecase) *kratos.App {
@@ -121,21 +119,6 @@ func resolveConfPath(flagVal string) string {
 	}
 
 	return "./configs/dev/config.yaml"
-}
-
-func resolveLocalConfPath(confPath string) string {
-	ext := filepath.Ext(confPath)
-	if ext == "" {
-		return ""
-	}
-	if strings.HasSuffix(confPath, ".local"+ext) {
-		return ""
-	}
-	localPath := strings.TrimSuffix(confPath, ext) + ".local" + ext
-	if fi, err := os.Stat(localPath); err == nil && !fi.IsDir() {
-		return localPath
-	}
-	return ""
 }
 
 func replaceListenPort(addr, rawPort, envKey string) (string, error) {
@@ -527,19 +510,6 @@ func validateCustomerTrialConfigRuntime(dataCfg *conf.Data, getenv func(string) 
 	return err
 }
 
-func buildConfigSources(confPath string) []config.Source {
-	paths := []string{confPath}
-	// 本地联调兜底：若存在未跟踪的 config.local.yaml，则覆盖公共 dev 配置，避免把私有 DSN 提交进仓库。
-	if localPath := resolveLocalConfPath(confPath); localPath != "" {
-		paths = append(paths, localPath)
-	}
-	sources := make([]config.Source, 0, len(paths))
-	for _, path := range paths {
-		sources = append(sources, file.NewSource(path))
-	}
-	return sources
-}
-
 // 采样率统一夹到 [0,1]，避免配置脏值把 tracing 行为搞成不可预期。
 func normalizeTraceRatio(ratio float64) float64 {
 	switch {
@@ -687,21 +657,9 @@ func main() {
 	fmt.Println("using conf path:", confPath)
 
 	// ===== 1. 加载配置文件 =====
-	sources := buildConfigSources(confPath)
-	c := config.New(
-		config.WithSource(
-			sources...,
-		),
-	)
-	defer func() { _ = c.Close() }()
-
-	if err := c.Load(); err != nil {
-		panic(fmt.Errorf("load config failed: %w (conf=%s)", err, confPath))
-	}
-
-	var bc conf.Bootstrap
-	if err := c.Scan(&bc); err != nil {
-		panic(fmt.Errorf("scan bootstrap config failed: %w", err))
+	bc, localPath, err := conf.LoadBootstrap(confPath)
+	if err != nil {
+		panic(fmt.Errorf("load config failed: %w", err))
 	}
 
 	// ===== 2. 安全地读取 Log 配置 =====
@@ -798,7 +756,7 @@ func main() {
 		customerKey = biz.DefaultCustomerKey
 	}
 	log.NewHelper(logger).Infow("msg", "runtime configuration",
-		"config_path", confPath, "local_config_path", resolveLocalConfPath(confPath),
+		"config_path", confPath, "local_config_path", localPath,
 		"log_debug", debug, "sql_debug", dataCfg.Postgres.Debug, "customer_key", customerKey)
 
 	// ===== 6. 组装应用（wireApp） =====

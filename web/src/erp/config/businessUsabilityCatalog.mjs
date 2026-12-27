@@ -1,5 +1,6 @@
 import {
   businessModuleDefinitions,
+  ORDER_TITLES,
   getBusinessModule,
 } from './businessModules.mjs'
 import { getCommandCenterView } from './commandCenter.mjs'
@@ -559,7 +560,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     completion:
       '订单号、客户需求、数量、价格和提交状态都能查到；需要审批的事项已经生成。只有显示“已生效”的订单，才可以继续按已批准订单办理。',
     handoff:
-      '已生效订单交给 PMC、工程和生产继续准备；实际出货、应收、发票和收款仍分别到对应页面办理。',
+      '已生效订单交给计划人员（PMC）、工程和生产继续准备；实际出货、应收、发票和收款仍分别到对应页面办理。',
     requiredHelpTypes: [
       BUSINESS_HELP_TYPES.TERM,
       BUSINESS_HELP_TYPES.FORMULA,
@@ -574,6 +575,12 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       '业务确认实际出货后，财务再办理应收、发票和收款。',
     ],
     items: [
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
+        'sales-order-term',
+        ORDER_TITLES.sales_order,
+        'SO 是 Sales Order 的缩写。销售订单记录客户订购的产品、数量、价格和交期。'
+      ),
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
         'active-order',
@@ -700,6 +707,12 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       '品质逐行检验，仓库确认当前合格行入库；每行入库或拒收处置完成后，财务按实际入库来源登记应付。',
     ],
     items: [
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
+        'purchase-order-term',
+        ORDER_TITLES.purchase_order,
+        'PO 是 Purchase Order 的缩写。采购订单记录向供应商采购的材料、数量、价格和交期。'
+      ),
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
         'purchase-commitment',
@@ -935,7 +948,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       '补齐每行数量、单价和金额后提交并确认合同；零单价须明确填写，空价不能确认。',
       '选中合同后打开“办理明细”：材料行办理“委外发料”；普通产品委外办理“登记回货”；关联生产工序的明细点击“办理工序回货”，按批次点数并送检。',
       '普通回货按已过账回货和质量结论生成应付；工序委外全部验收后，在“办理明细”中点击“生成合同应付”，再到应付管理核对并确认。',
-      '足量履约且没有待办依赖时可正常关闭合同；确定不再完成的欠量按短结办理并填写原因。',
+      '普通混合合同逐行核对材料实发量和产品净回货量，发料不能抵回货。普通回货已送检的先完成检验，拒收的须全部处置，返厂后再核对净回货量。工序合同另查工序验收。足量履约且没有待办依赖时可正常关闭合同，确定不再完成的欠量按短结办理并填写原因。',
     ],
     items: [
       helpItem(
@@ -996,12 +1009,18 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
     flowSteps: [
       '从销售来源、产品和当前生效物料清单准备生产订单。',
-      '发布时冻结产品、物料需求和固定工序路线，并向计划人员（PMC）发送排程待办。',
+      '发布时冻结产品、物料需求和固定工序路线，并向计划人员（PMC）发送排程待办。排产退回前先取消尚未分配和执行的工序委外合同。退回后撤回工序和包材待办，旧领料草稿可撤销。合同已分配、已开工或已有有效领料、发料、入库时，请标记受阻，处理后恢复并确认。',
       '打开「物料齐套」查看还需领、可领库存和缺口。调整数量或换料后，按新计划重新检查物料是否齐套。',
       '生产按在制批次推进布料加工、车缝、手工、包装及必要质检。',
       '手工全部完成后，仓库可从原领料办理余料退仓。成品按批质检放行后入库，完成查货与包装后再发货。',
     ],
     items: [
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
+        'production-order-term',
+        ORDER_TITLES.production_order,
+        'MO 是 Manufacturing Order 的缩写。生产订单安排要生产的产品、数量、用料和工序。'
+      ),
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
         'production-planning',
@@ -1047,7 +1066,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       BUSINESS_HELP_TYPES.DISABLED,
     ],
     flowSteps: [
-      '从销售订单准备出货草稿，核对客户、产品、规格、仓库、批次和数量。',
+      '从销售订单准备出货草稿，核对客户、产品、规格、仓库、批次和数量。本行在同一批次的预留须一次用完。检验或包装不足时，先完成相关作业或调整预留。',
       '出货不重复厂内质检。客户要求验货时，品质从待办登记客户验货结果。不合格时发货仍受阻，合格或让步接收后再申请财务放行。',
       '提交出货审批后，在任务管理的待我审批中办理；出货单显示财务审批状态，查看审批直达本单流程。',
       '业务确认实际出货后才扣减库存，再由财务生成应收或发票记录。',
@@ -1087,7 +1106,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     flowSteps: [
       '选核算月份，按生产订单号查找并添加已发布或已关闭的工单。',
       '录入期末进度、已核对的费用和来源。无发生额明确填 0。',
-      '应用试算，查看合计及待核项，再进入同月的月末检查。',
+      '应用试算后，在工单行点「用料核对」。核对差异和成本依据后，进入同月的月末检查。',
     ],
     items: [
       helpItem(
@@ -1144,7 +1163,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     flowSteps: [
       '选择收款或付款方向，填写真实往来方、币种、金额和日期。',
       '订单首款关联原订单，审批后确认实际收付；可用余额保留到应收应付产生后再抵扣。',
-      '普通结算款批准后全额分配；首款可分批抵扣同订单、同往来方和币种的应收应付。',
+      '普通结算款批准后全额分配；核销前核对收付款单号，切单后重新选择核销记录。首款可分批抵扣同订单、同往来方和币种的应收应付。',
       '抵扣错误可撤销；实际退款须关联原款另建退款单，重新审批并登记凭据。',
     ],
     items: [

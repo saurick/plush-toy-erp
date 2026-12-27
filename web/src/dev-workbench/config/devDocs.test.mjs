@@ -21,7 +21,10 @@ import {
   buildDevDocsItems,
   buildDevDocsTree,
   buildDevDocsDirectoryGraph,
+  documentSyncOptions,
+  documentSyncSummary,
   filterDevDocsItems,
+  matchesDocumentSync,
   getDevDocsDisplayTitle,
   resolveDevDocsDirectory,
   getDefaultDevDocsPinnedPaths,
@@ -136,6 +139,7 @@ test('devDocs: Vite serves registered documents and withholds controlled and unl
     publicPath,
     'progress.md',
     'config/README.md',
+    'server/docs/api.md',
     'server/internal/biz/README.md',
     'deployments/example/evidence/releases/release-evidence-template.md',
     '.agents/skills/plush-example/SKILL.md',
@@ -150,6 +154,7 @@ test('devDocs: Vite serves registered documents and withholds controlled and unl
       [DOCUMENT_INVENTORY_PATH]: registered.map((file) => `| \`${file}\` | title |`).join('\n'),
       ...Object.fromEntries(approvedPaths.map((file) => [file, '# Registered document\n'])),
       [publicPath]: publicSource,
+      'server/docs/api.md': '# 接口\n<!-- BEGIN GENERATED RPC FIELD CONTRACTS -->\n值\n<!-- END GENERATED RPC FIELD CONTRACTS -->',
       ...Object.fromEntries([...withheldPaths, unlisted].map((file) => [file, '# fictitious-withheld-source\n'])),
       '.agents/skills/plush-example/SKILL.md': '# Skill contract\n\n[Detail](references/detail.md#scope)\n',
       '.agents/skills/plush-example/references/detail.md': '# Detail\n\n## Scope\n',
@@ -180,6 +185,18 @@ test('devDocs: Vite serves registered documents and withholds controlled and unl
     assert.equal(publicDoc.title, 'Public contract')
     assert.equal(typeof publicDoc.loadSource, 'function')
     const items = buildDevDocsItems(modules.default)
+    const mixed = items.find((item) => item.path === 'server/docs/api.md')
+    assert.deepEqual(mixed.sync, { kind: 'mixed', state: 'unverified', reason: 'api' })
+    assert.equal(documentSyncSummary(mixed.sync).label, '缺少依据')
+    assert.equal(matchesDocumentSync(mixed, 'mixed'), true)
+    assert.equal(matchesDocumentSync(mixed, 'verified'), false)
+    assert.equal(matchesDocumentSync({ ...mixed, bookmarks: {} }, 'mixed'), false)
+    const options = documentSyncOptions([...items, { ...mixed, bookmarks: {} }])
+    assert.deepEqual(options.find((item) => item.value === 'mixed'), { value: 'mixed', label: '混合维护', count: 1 })
+    assert.equal(options.find((item) => item.value === 'verified').count, 0)
+    const transformed = await server.transformRequest(`/@fs/${root}/server/docs/api.md?dev-doc-meta`)
+    assert.ok(transformed.code.includes('unverified'))
+    assert.doesNotMatch(transformed.code, /verified\.json|fingerprint|internal\/service/u)
     assert.equal(items.find((item) => item.path === publicPath)?.source, '')
     assert.equal(filterDevDocsItems(items, 'Public contract', DEV_DOCS_SEARCH_SCOPE_TITLE).length, 1)
     assert.deepEqual(
@@ -204,6 +221,10 @@ test('devDocs: Vite serves registered documents and withholds controlled and unl
     unavailable = false
     const loadedSource = await publicDoc.loadSource()
     assert.equal(loadedSource, publicSource)
+    await writeFile(path.join(root, publicPath), '# 另一版正文')
+    await assert.rejects(publicDoc.loadSource(), /Document request failed/u)
+    await writeFile(path.join(root, publicPath), publicSource)
+    assert.equal(await publicDoc.loadSource(), publicSource)
     const loadedItems = applyDevDocsSourceState(items, {
       [publicPath]: { status: 'ready', source: loadedSource, loadSource: publicDoc.loadSource },
     })
@@ -472,17 +493,28 @@ test('devDocs: 支持在全部与仅标题范围之间筛选', () => {
   )
 })
 
-test('devDocs: 搜索方式和目录范围各有可见名称', () => {
-  assert.match(devDocsPageSource, /label="方式"\s+aria-label="项目文档搜索方式"/u)
+test('正式规范和普通说明区分来源身份，已绑定及异常状态优先', () => {
+  const sync = { kind: 'authored', state: 'unbound', reason: 'author' }
+  for (const path of ['docs/README.md', 'docs/architecture/README.md', 'docs/architecture/业务节点驱动规范.md',
+    'docs/design/可视化表达规范.md', 'docs/engineering/前端实现与交互约定.md']) {
+    assert.equal(documentSyncSummary(sync, path).label, '正式规范真源')
+    assert.equal(documentSyncSummary({ ...sync, state: 'review' }, path).issue, true)
+    const bound = documentSyncSummary({ ...sync, state: 'unchanged', reason: 'baseline' }, path)
+    assert.equal(bound.kind, '正式规范真源')
+    assert.equal(bound.label, '关联未变')
+    assert.equal(documentSyncSummary({ kind: 'generated', state: 'verified' }, path).label, '生成内容一致')
+  }
+  for (const path of ['web/README.md', 'docs/design/普通说明.md', 'progress.md']) {
+    assert.equal(documentSyncSummary(sync, path).label, '人工维护文档')
+  }
+})
+
+test('devDocs: 浮层显示完整的搜索方式、目录范围与核对条件', () => {
+  assert.match(devDocsPageSource, /label="搜索方式"\s+aria-label="项目文档搜索方式"/u)
   assert.match(devDocsPageSource, /label="目录范围"\s+aria-label="项目文档目录范围"/u)
-  assert.match(
-    devDocsPageSource,
-    /\{ label: compactFilterLabel\('全文', '全文搜索'\), value: DEV_DOCS_SEARCH_SCOPE_ALL \}/u
-  )
-  assert.match(
-    devDocsPageSource,
-    /\{ label: compactFilterLabel\('标题', '仅标题'\), value: DEV_DOCS_SEARCH_SCOPE_TITLE \}/u
-  )
+  assert.match(devDocsPageSource, /label="核对状态与维护方式（全库）"\s+aria-label="文档核对范围"/u)
+  assert.match(devDocsPageSource, /label: '全文搜索', value: DEV_DOCS_SEARCH_SCOPE_ALL/u)
+  assert.match(devDocsPageSource, /label: '仅标题', value: DEV_DOCS_SEARCH_SCOPE_TITLE/u)
   assert.match(
     devDocsPageSource,
     /标题中没有匹配文档，可切换到全文搜索查路径和正文/u

@@ -1,3 +1,5 @@
+import { purchaseReadbackFixture } from '../test/purchaseReadbackFixture.mjs'
+import { selectModelTool } from './modelWorkspaceMenu.mjs'
 import { expect } from 'playwright/test'
 import { chooseChainScope } from './devFlowExplorerControls.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
@@ -66,7 +68,13 @@ export function createDevPurchaseChainVerificationScenarios({
         const reportData = (id, matches) => ({
           batch: id,
           freshness: 'historical',
-          definitionComparison: { status: 'changed', differences: [] },
+          definitionComparison: {
+            status: 'changed',
+            chains: [{
+              key: chainKey, label: '采购拒收与补换', status: 'changed', currentExists: true, recorded: true,
+              stepChanges: [{ key: actionKey, label: action.label, status: 'changed' }], unrecordedSteps: [],
+            }],
+          },
           files: matches ? [attachment] : [unrelated],
           report: {
             title: '隔离采购拒收报告',
@@ -149,10 +157,33 @@ export function createDevPurchaseChainVerificationScenarios({
         await expect(step).toContainText('历史报告')
         await expect(step).toContainText('本批结果')
         await expect(step.getByText('通过', { exact: true })).toBeVisible()
-        await expect(page.getByText(/历史报告.*定义已变化，需复验/u)).toBeVisible()
+        const run = page.getByRole('region', { name: '本批执行' })
+        await expect(run.getByText(/历史报告.*1 条业务链定义已变化，需复验/u)).toBeVisible()
+        await expect(run.getByText('运行回执未核验', { exact: true })).toBeVisible()
+        await expect(run.getByText(/1\/1 环节通过/u)).toBeVisible()
+        await expect(run.locator('.ant-tag-success, .ant-typography-success')).toHaveCount(0)
+        const changes = run.getByRole('button', { name: '查看定义变化' })
+        await changes.click()
+        const comparison = page.getByRole('dialog', { name: '批次资料' })
+        await expect(comparison.getByRole('region', { name: '业务链定义核对' })).toContainText('登记拒收处置')
+        await comparison.press('Escape')
+        await expect(changes).toBeFocused()
+        await expect(step).toContainText(observed)
+        reports[matchingBatch].execution = { status: 'missing' }
+        await page.getByRole('button', { name: '重读链路实测' }).click()
+        await expect(run).toContainText('缺少运行回执')
+        await run.getByRole('button', { name: '运行信息' }).click()
+        await expect(comparison).toContainText('缺少运行回执')
+        await comparison.press('Escape')
+        await expect(comparison).toBeHidden()
         const preview = step.getByRole('button', { name: attachment.label })
         await preview.click()
         const record = page.getByRole('dialog', { name: attachment.label })
+        await expect(record.getByText('6', { exact: true })).toBeVisible()
+        const fieldSearch = record.getByRole('searchbox', { name: '查找回执字段或内容' })
+        await fieldSearch.fill('quantity')
+        await fieldSearch.press('Enter')
+        await expect(record.getByText('quantity', { exact: true })).toBeVisible()
         await expect(record.getByText('6', { exact: true })).toBeVisible()
         await record.press('Escape')
         await expect(preview).toBeFocused()
@@ -220,17 +251,20 @@ export function createDevPurchaseChainVerificationScenarios({
       },
       verify: async (page) => {
         const views = page.getByLabel('业务地图视图', { exact: true })
-        await views.getByText('标准节点库', { exact: true }).click()
-        await expect(page).toHaveURL((url) => url.pathname === '/__dev/flow-explorer' && url.searchParams.get('library') === 'all')
-        const selectedNode = new URL(page.url()).searchParams.get('node')
-        if (selectedNode) {
-          const detail = page.getByRole('dialog')
-          await detail.getByRole('button', { name: '关闭', exact: true }).click()
-          await expect(page).toHaveURL((url) => url.pathname === '/__dev/flow-explorer' && url.searchParams.get('library') === 'all' && !url.searchParams.has('node'))
-          await expect(page.locator(`[id="dev-flow-directory-node-${selectedNode}"]`)).toBeVisible()
-        }
-        await expect(page.getByRole('heading', { name: '标准节点库', exact: true })).toBeVisible()
-        await views.getByText('链路图', { exact: true }).click()
+        await expect(views.getByRole('tab', { name: /^建模目录/u })).toHaveAttribute('aria-selected', 'true')
+        await expect(page.getByRole('heading', { name: /^建模清单/u })).toBeVisible()
+        await expect(page.locator('[data-selected-node]')).toHaveAttribute('data-selected-node', 'step:purchase_accepted:posts_fact:purchase_lot')
+        const archivePath = page.getByRole('region', { name: '输入、办理与结果', exact: true })
+        await expect(archivePath).toContainText('已入库的合格批次')
+        await expect(page.getByRole('dialog')).toHaveCount(0)
+        await views.getByRole('tab', { name: '业务地图与订单履约', exact: true }).click()
+        // 链路图应用入口后即清理定位参数，分别核对导航目标和落地范围。
+        await Promise.all([
+          page.waitForURL((url) => url.searchParams.get('chain') === 'all', { timeout: 5000 }),
+          selectModelTool(page, '链路图'),
+        ])
+        await expect(page).toHaveURL(/\/__dev\/flow-explorer$/u)
+        await expect(page.getByRole('button', { name: '流程范围：业务全流程地图', exact: true })).toBeVisible()
         await chooseChainScope(page, '采购下单到入库应付')
         const editor = page.getByRole('region', { name: '流程探索', exact: true })
         await expect(editor.getByRole('button', { name: '流程范围：采购下单到入库应付', exact: true })).toBeVisible()
@@ -248,24 +282,29 @@ export function createDevPurchaseChainVerificationScenarios({
         await expect(value('前置状态', card)).toHaveText('采购入库为“已过账”')
         await expect(path.getByRole('button', { name: '过账采购应付', exact: true })).toBeVisible()
         await expect(path.locator('[data-graph-node][aria-pressed="true"]')).toBeInViewport({ ratio: 1 })
+        const chainLegend = editor.locator('.erp-chain-design__drawing > .erp-connections__legend')
+        await expect(chainLegend).toBeVisible()
         const wide = page.viewportSize()
         await page.setViewportSize({ width: 1024, height: 900 })
+        await expect(chainLegend).toBeHidden()
+        await expect(path.getByRole('complementary', { name: '画布图例' })).toBeVisible()
         await expect(path.locator('[data-graph-node][aria-pressed="true"]')).toBeInViewport({ ratio: 1 })
         await assertNoHorizontalOverflow(page)
         await page.setViewportSize(wide)
+        await expect(chainLegend).toBeVisible()
         await closeCard()
 
         await editor.getByRole('button', { name: '查看节点：提交采购订单', exact: true }).click()
         await editor.getByRole('button', { name: '查看节点资料', exact: true }).click()
         await expect(value('必需输入')).toHaveText('启动时登记的来源单据')
         await path.getByRole('button', { name: '采购订单审批', exact: true }).click()
-        await expect(card.locator('h2')).toHaveText('提交采购订单')
+        await expect(card.locator(':scope > header h2')).toHaveText('提交采购订单')
         const approval = card.getByRole('region', { name: '审批', exact: true })
         await approval.locator('[data-graph-node="approve_purchase_order"]').click()
         await expect(approval).toContainText('批准采购订单')
         await expect(approval).toContainText('物料供应完成')
         await expect(approval.locator('[data-graph-node="reject_purchase_order"]')).toBeVisible()
-        await expect(card.locator('h2')).toHaveText('提交采购订单')
+        await expect(card.locator(':scope > header h2')).toHaveText('提交采购订单')
         await closeCard()
 
         assert.deepEqual(writes.get(page), [], '查看流程和审批分支保持只读')
@@ -277,64 +316,56 @@ export function createDevPurchaseChainVerificationScenarios({
       viewport: { width: 1280, height: 900 },
       auth: 'admin',
       beforeNavigate: async (page) => {
-        const receipt = { id: 61, receipt_no: 'PR-READBACK', posted_lines: 1, pending_inbound_lines: 1, items: [{ id: 71, receipt_id: 61 }, { id: 72, receipt_id: 61 }] }
+        const fixture = purchaseReadbackFixture()
         const mock = (domain, respond) => page.route(`**/rpc/${domain}`, async (route) => {
           const { id, method, params } = route.request().postDataJSON()
           const result = respond(method, params)
           return result ? route.fulfill({ json: { jsonrpc: '2.0', id, result } }) : route.fallback()
         })
-        const pageOf = (key, records, limit) => ({ code: 0, data: { [key]: records, total: records.length, limit, offset: 0 } })
-        await mock('purchase', (method, params) => method === 'get_purchase_receipt'
-          ? { code: 0, data: { purchase_receipt: params.id === 61 ? receipt : { ...receipt, id: 62 } } }
-          : null)
-        await mock('workflow', (method, params) => {
-          if (method === 'list_tasks') {
-            assert.equal(params.source_id, 61)
-            assert.equal(params.source_type, 'purchase_receipt')
-            const row = params.task_group === 'handoff_receipt_inbound'
-              ? [{ id: 81, task_name: '确认材料入库', task_status_key: 'blocked', source_type: 'purchase_receipt', source_id: 61, task_group: params.task_group }]
-              : [{ id: 82, task_name: '别单的应付待办', source_type: 'purchase_receipt', source_id: 62, task_group: params.task_group }]
-            return pageOf('tasks', row, params.limit)
-          }
-          if (method !== 'list_task_events') return null
-          return {
-            code: 0,
-            data: {
-              items: [
-                { id: 91, task_id: 81, event_type: 'status_changed', to_status_key: 'ready' },
-                { id: 90, task_id: 81, event_type: 'created', to_status_key: 'blocked' },
-              ],
-              truncated: false,
-            },
-          }
-        })
-        await mock('inventory', (method, params) => method === 'list_inventory_txns' ? pageOf('inventory_txns', [{ id: 101, source_type: 'PURCHASE_RECEIPT', source_id: 61, source_line_id: 71, txn_type: 'IN', quantity: '4' }], params.limit) : null)
-        await mock('operational_fact', (method, params) => method === 'list_finance_facts' ? pageOf('finance_facts', [], params.limit) : null)
+        for (const domain of ['purchase', 'workflow', 'inventory', 'operational_fact']) {
+          await mock(domain, (method, params) => fixture(domain, method, params))
+        }
       },
       verify: async (page) => {
         const card = page.getByRole('dialog', { name: '已入库的合格批次', exact: true })
-        const open = card.getByRole('button', { name: '核对同一张收货单', exact: true })
+        await expect(card.getByRole('button', { name: '核对同一张收货单' })).toHaveCount(0)
+        await card.press('Escape')
+        await expect(card).toBeHidden()
+        const source = page.url()
+        await expect(page.getByRole('button', { name: '全部功能', exact: true })).toHaveCount(0)
+        const open = page.getByRole('button', { name: '单据核对', exact: true })
+        const calls = []
+        page.on('request', (req) => { if (new URL(req.url()).pathname.startsWith('/rpc/')) calls.push(req.url()) })
+        if (!await open.count()) {
+          await expect(page.getByRole('tab', { name: /收货单核对|生产齐套核对/u })).toHaveCount(0)
+          await expect(page).toHaveURL(source)
+          assert.deepEqual(calls, [])
+          return
+        }
         await open.click()
-        const dialog = page.getByRole('dialog', { name: '核对同一张收货单', exact: true })
+        const dialog = page.getByRole('dialog', { name: '单据核对', exact: true })
+        await expect(dialog.locator('a[href]')).toHaveCount(0)
+        await dialog.getByRole('tab', {name:'收货单核对', exact:true}).click()
         const input = dialog.getByLabel('采购收货单号或 ID')
         const read = dialog.getByRole('button', { name: '读取记录', exact: true })
         await input.fill('61')
         await read.click()
         await expect(dialog.getByRole('heading', { name: 'PR-READBACK', exact: true })).toBeVisible()
-        await expect(dialog.getByRole('link', { name: '确认材料入库', exact: true })).toHaveAttribute('href', '/task-link/81')
+        await expect(dialog).toContainText('确认材料入库 · #81')
         await expect(dialog).toContainText('已读到创建记录 · 已读到进入可办的记录')
-        const originals = dialog.getByRole('group', { name: '收货单原始记录' })
-        await expect(originals.locator('a.erp-business-toolbar-button')).toHaveCount(2)
-        await expect(originals.getByRole('link', { name: '打开库存变动记录', exact: true })).toHaveAttribute('href', '/erp/warehouse/inventory?view=txns&source_type=PURCHASE_RECEIPT&source_id=61')
+        await expect(dialog.locator('[href]')).toHaveCount(0)
+        await expect(dialog).toContainText('已入库 1 行 · 待办结 1 行')
         await expect(dialog).toContainText('收货行 #71 · 入库数量 4')
-        await expect(dialog.getByRole('link', { name: '别单的应付待办' })).toHaveCount(0)
+        await expect(dialog).not.toContainText('别单的应付待办')
         await input.fill('62')
+        await expect(dialog).not.toContainText('PR-READBACK')
         await expect(dialog.getByRole('link')).toHaveCount(0)
         await read.click()
         await expect(dialog.getByRole('alert')).toBeVisible()
         await expect(dialog.getByRole('link')).toHaveCount(0)
         await dialog.getByRole('button', { name: '关闭', exact: true }).click()
         await expect(open).toBeFocused()
+        await expect(page).toHaveURL(source)
         await assertNoHorizontalOverflow(page)
       },
     },
@@ -465,7 +496,16 @@ facts: [],
         await expect(assertions.getByText('2 笔', { exact: true })).toBeVisible()
         await expect(evidence.getByRole('table', { name: '库存流水' }).locator('tbody tr')).toHaveCount(2)
         await expect(evidence.getByRole('table', { name: '匹配请求日志' }).locator('tbody tr')).toHaveCount(2)
-        await expect(evidence.locator('a[download], .anticon-download')).toHaveCount(0)
+        const requests = evidence.getByRole('table', { name: '匹配请求日志' })
+        await expect(requests.getByText('接口返回成功', { exact: true })).toHaveCount(2)
+        await expect(requests).not.toContainText('first-request')
+        await evidence.getByRole('checkbox', { name: '显示请求与追踪编号' }).check()
+        await expect(requests.getByText('c'.repeat(32), { exact: true })).toHaveCount(2)
+        // 执行时序保留统一的 SVG 导出，原始回执不能作为文件下载。
+        await expect(evidence.locator('a[download]')).toHaveCount(0)
+        await expect(evidence.locator('.anticon-download')).toHaveCount(1)
+        await expect(evidence.getByRole('button', { name: '导出 SVG', exact: true }).locator('.anticon-download')).toHaveCount(1)
+        await expect(evidence.getByRole('button', { name: /下载.*回执|下载.*日志/u })).toHaveCount(0)
         await expect(evidence.getByText('first-request', { exact: true }).first()).toBeVisible()
         await expect(evidence.getByText('replay-request', { exact: true }).first()).toBeVisible()
         assert.deepEqual(writes.get(page), [])
@@ -482,6 +522,7 @@ facts: [],
           return expected.left >= Math.max(clip.left, 0) - 1 && actual.right <= Math.min(clip.right, innerWidth) + 1
         }), '窄屏直接比较预期与实际')
         await assertNoHorizontalOverflow(page, '窄屏采购入库失败回执')
+        assert(await requests.evaluate((table) => table.scrollWidth <= table.clientWidth + 1), '完整追踪编号窄屏换行')
         await page.keyboard.press('Escape')
         await replayDialog.waitFor({ state: 'hidden' })
         await expect(replayTrigger).toBeFocused()
@@ -492,6 +533,9 @@ facts: [],
         await expect(recoveryAssertions.getByText('页面显示已过账', { exact: true })).toBeVisible()
         await expect(recovery.getByRole('region', { name: '采购入库响应丢失恢复回执' }).getByText('purchase-recovery-fixture', { exact: true })).toBeVisible()
         await expect(recovery.locator('a[download], .anticon-download')).toHaveCount(0)
+        await expect(recovery.getByRole('table', { name: '匹配请求日志' })).toContainText('接口返回成功，浏览器未收到响应')
+        await expect(recovery.getByRole('checkbox', { name: '显示请求与追踪编号' })).not.toBeChecked()
+        await recovery.getByRole('checkbox', { name: '显示请求与追踪编号' }).check()
         await expect(recovery.getByText('recovery-request', { exact: true }).first()).toBeVisible()
         assert.equal(await recovery.getByRole('table', { name: '重复确认断言' }).count(), 0)
         assert.equal(page.url(), origin)

@@ -13,6 +13,19 @@ function TextList({ items }) {
   return <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
 }
 
+function LayerSummary({ layer }) {
+  return (
+    <>
+      {layer.summary}
+      {layer.extension && (
+        <span className="erp-doc-diagram__layer-examples" data-layer-extension>
+          <span>可扩展 · {layer.extension}</span>
+        </span>
+      )}
+    </>
+  )
+}
+
 function ArchitectureLayers({ layers, label, selectedLayer, onSelectLayer, targetLayer }) {
   return (
     <ul className="erp-doc-diagram__layers" aria-label={label}>
@@ -22,7 +35,7 @@ function ArchitectureLayers({ layers, label, selectedLayer, onSelectLayer, targe
             <button type="button" className="erp-doc-diagram__layer-control" aria-label={layer.title} aria-pressed={selectedLayer === layer.title} onClick={() => onSelectLayer(layer.title)}>
               <strong>{layer.title}</strong>
               <span>
-                {layer.summary}
+                <LayerSummary layer={layer} />
                 {layer.examples && <small>已登记动作 · {layer.examples.join(' · ')}</small>}
               </span>
             </button>
@@ -30,7 +43,7 @@ function ArchitectureLayers({ layers, label, selectedLayer, onSelectLayer, targe
             <>
               <strong>{layer.title}</strong>
               <div>
-                {layer.summary}
+                <LayerSummary layer={layer} />
                 {layer.examples && (
                   <div className="erp-doc-diagram__layer-examples">
                     <span>已登记动作</span>
@@ -86,15 +99,16 @@ function ArchitectureExchangeConnector() {
   )
 }
 
-function ArchitectureIntegrationPaths({ integration, activePath, onPathChange, selectedLayer, onSelectLayer }) {
-  const { title, paths, entry, usecase, targetLayer, evidence } = integration
+function ArchitectureIntegrationPaths({ diagram, activePath, onPathChange, selectedLayer, onSelectLayer }) {
+  const { title, paths, client, entry, usecase, targetLayer, evidence } = diagram.integration
+  const layerNumber = diagram.layers.findIndex((layer) => layer.title === targetLayer) + 1
   const Path = onPathChange ? 'button' : 'div'
   const DomainEndpoint = onSelectLayer ? 'button' : 'div'
   return (
     <section className="erp-doc-diagram__side erp-doc-diagram__exchange" aria-label={title}>
       <div>
         <strong>{title}</strong>
-        <div className="erp-doc-diagram__scope">侧向连接外部系统与 ERP</div>
+        <div className="erp-doc-diagram__scope">外部系统通过受控 API 接入 <strong>L{layerNumber} {targetLayer}</strong></div>
       </div>
       <div className="erp-doc-diagram__exchange-paths" role={onPathChange ? 'group' : undefined} aria-label={onPathChange ? '选择接入路径' : undefined}>
         {Object.entries(paths).map(([key, path]) => (
@@ -117,6 +131,11 @@ function ArchitectureIntegrationPaths({ integration, activePath, onPathChange, s
             {!onPathChange && <small>{path.note}</small>}
           </Path>
         ))}
+      </div>
+      <div className="erp-doc-diagram__exchange-flow" role="group" aria-label="调用方式">
+        <span>{client.direct}</span>
+        <span>或</span>
+        <span><strong>{client.sdk}</strong><small>{client.status}</small></span>
       </div>
       <div className="erp-doc-diagram__exchange-join">任一路径均经受控入口 <span aria-hidden="true">↓</span></div>
       <div className="erp-doc-diagram__exchange-flow" data-controlled="true">
@@ -170,7 +189,7 @@ function ArchitectureDiagram({ diagram, selectedLayer, onSelectLayer, activePath
       <div className="erp-doc-diagram__architecture-notes">
         {integration && (
           <ArchitectureIntegrationPaths
-            integration={integration}
+            diagram={diagram}
             activePath={activePath}
             onPathChange={onPathChange}
             selectedLayer={selectedLayer}

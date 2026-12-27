@@ -6,7 +6,7 @@ import Table from '@/common/components/table/AppTable'
 import SearchInput from '@/common/components/SearchInput'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { useWorkbenchPanelFocus, WorkbenchNotice } from './WorkbenchPattern.jsx'
-import { evidenceType, readEvidence, receiptRows } from '../config/devEvidenceReading.mjs'
+import { evidenceType, readEvidence, receiptRows, requestResultLabel } from '../config/devEvidenceReading.mjs'
 import { useWorkbenchPagination } from '../config/devPagination.mjs'
 import '../styles/dev-evidence-reader.css'
 
@@ -61,7 +61,7 @@ export function EvidenceButton({ file, label }) {
   )
 }
 
-function EvidenceBody({ batch, file, label }) {
+export function EvidenceBody({ batch, file, label }) {
   const [content, setContent] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const failed = () => setContent({ error: '无法读取凭据，请核对文件格式或重新读取。' })
@@ -120,7 +120,7 @@ function ReceiptFields({ value }) {
   const [search, setSearch] = useState('')
   const rows = useMemo(() => receiptRows(value).map((row, id) => ({ ...row, id })), [value])
   const query = search.trim().toLowerCase()
-  const visible = query ? rows.filter((row) => [row.path, row.value].some((field) => field.toLowerCase().includes(query))) : rows
+  const visible = query ? rows.filter((row) => [row.path, row.field, row.value].some((field) => field.toLowerCase().includes(query))) : rows
   const pagination = useWorkbenchPagination(visible.length, query)
   return (
     <div className="erp-evidence-records">
@@ -131,7 +131,13 @@ function ReceiptFields({ value }) {
         dataSource={visible}
         pagination={pagination}
         columns={[
-          { title: '记录与字段', dataIndex: 'path', width: '46%' },
+          {
+            title: '记录与字段',
+            dataIndex: 'path',
+            width: '46%',
+            render: (path, row) => query && row.field.toLowerCase().includes(query) && !path.toLowerCase().includes(query)
+              ? <>{path}<br /><code>{row.field}</code></> : path,
+          },
           { title: '实际值', dataIndex: 'value' },
         ]}
       />
@@ -242,7 +248,11 @@ function Handoff({ receipt }) {
               render: (method, row) => <>{roleNames[row.role] ?? row.role} · {operations[method] ?? method}</>,
             },
             { title: '请求编号', dataIndex: 'requestID' },
-            { title: '返回码', dataIndex: 'code', width: 76 },
+            {
+              title: '接口结果',
+              dataIndex: 'code',
+              render: (code) => <>{requestResultLabel(code)}{Number.isSafeInteger(code) && <code> {code}</code>}</>,
+            },
           ]}
         />
       </section>

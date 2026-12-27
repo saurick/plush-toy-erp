@@ -33,12 +33,13 @@ test('所有环节保留办理规则和受阻处理，关联岗位路径只读�
       })
     )
     assert(!rules.querySelector('a[href^="/erp/"]'))
-    const chainLink = [...root.querySelectorAll('a')].find((link) => link.textContent === '在流程探索中查看链路')
-    assert.equal(chainLink?.getAttribute('href'), `/__dev/flow-explorer?chain=${step.business_chain}`)
+    const related = root.querySelector('[aria-label="关联业务链"]')
+    assert.equal(related.querySelector('strong').textContent, businessCatalog.businessChains.find((chain) => chain.key === step.business_chain).label)
+    assert.equal(related.querySelector('a'), null)
   }
 })
 
-test('异常详情只展示当前方案和链路入口，财务关联概览使用独立页签', async (t) => {
+test('异常详情只展示当前方案和链路说明，财务关联概览使用独立页签', async (t) => {
   const harness = await createReactTestHarness(t)
   const { default: Guide } = await import('./TaskFulfillmentGuide.jsx')
   const exception = catalog.exception_guides.find((guide) => guide.key === 'production_quality')
@@ -54,10 +55,8 @@ test('异常详情只展示当前方案和链路入口，财务关联概览使�
   assert(detail.querySelector(`[data-exception-plan="${plan.key}"] [data-business-flow]`))
   assert(!root.querySelector('[data-relation-filters]'))
   assert.deepEqual([...detail.querySelectorAll('.erp-dev-reading-section > h3')].map((heading) => heading.textContent), ['完成条件与撤销规则'])
-  const links = [...detail.querySelectorAll('a')]
-  assert.deepEqual(links.map((link) => link.textContent), ['在流程探索中查看链路'])
-  const [chainLink] = links
-  assert.equal(chainLink?.getAttribute('href'), `/__dev/flow-explorer?chain=${exception.business_chain}`)
+  assert.equal(detail.querySelector('a'), null)
+  assert.equal(detail.querySelector('[aria-label="关联业务链"] p').textContent, businessCatalog.businessChains.find((chain) => chain.key === exception.business_chain).summary)
   await render('flow_tab=finance&flow_role=purchase')
   await harness.flush()
   assert.deepEqual([...root.querySelectorAll('[aria-label="流程视图"] [role="tab"]')].map((node) => node.textContent),

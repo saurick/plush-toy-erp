@@ -92,9 +92,9 @@ test('任务清单直接显示三组筛选，组合筛选、清空和历史导�
   const main = v.container.querySelector('main')
   assert.equal(v.container.querySelectorAll('[aria-label="岗位与任务视图"][role="tablist"]').length, 1)
   assert.equal(main.querySelector('[role="tablist"]'), null)
-  assert.deepEqual(tabs.map((tab) => tab.textContent), ['任务清单', '任务流', '岗位职责', '有效权限'])
-  assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-selected')), ['true', 'false', 'false', 'false'])
-  for (const tab of tabs.slice(0, 2)) {
+  assert.deepEqual(tabs.map((tab) => tab.textContent), ['任务清单', '任务流', '通用办理规则', '岗位职责', '有效权限'])
+  assert.deepEqual(tabs.map((tab) => tab.getAttribute('aria-selected')), ['true', 'false', 'false', 'false', 'false'])
+  for (const tab of tabs.slice(0, 3)) {
     const panel = document.getElementById(tab.getAttribute('aria-controls'))
     assert.equal(toolbar.contains(tab), true)
     assert.equal(main.contains(panel), true)
@@ -170,14 +170,22 @@ test('有筛选的独立深链直接打开，动作清空不回选且保留环�
   const listTab = v.tab('任务清单')
   const listPanel = document.getElementById(listTab.getAttribute('aria-controls'))
   const savedSearch = v.params().toString()
-  await v.click(v.button('通用办理规则'))
-  assert.equal(listTab.getAttribute('aria-selected'), 'true')
-  assert.equal(listPanel.firstElementChild.hidden, true)
+  const rulesTab = v.tab('通用办理规则')
+  assert.equal(v.button('通用办理规则'), undefined)
+  await v.click(rulesTab)
+  assert.equal(rulesTab.getAttribute('aria-selected'), 'true')
+  assert.equal(listTab.getAttribute('aria-selected'), 'false')
+  assert.equal(listPanel.hidden, true)
+  const rulesPanel = document.getElementById(rulesTab.getAttribute('aria-controls'))
+  assert.equal(rulesPanel.getAttribute('aria-labelledby'), rulesTab.id)
+  assert.equal(rulesPanel.hidden, false)
+  assert.doesNotMatch(rulesPanel.textContent, /筛选全部办理合同|返回任务清单/u)
   assert(v.container.querySelector('[aria-label="任务处理填写规则"]'))
   await v.click(listTab)
   assert.equal(listTab.getAttribute('aria-selected'), 'true')
   assert.equal(document.getElementById(listTab.getAttribute('aria-controls')) === listPanel, true)
-  assert.equal(listPanel.firstElementChild.hidden, false)
+  assert.equal(listPanel.hidden, false)
+  assert.equal(rulesPanel.hidden, true)
   assert.equal(v.params().toString(), savedSearch)
   assert(v.container.querySelector('[data-task-detail]'))
   assert(v.container.querySelector('.erp-dev-task-catalog tr[data-task-entry="sewing_execute"][aria-selected="true"]'))
@@ -196,7 +204,7 @@ test('有筛选的独立深链直接打开，动作清空不回选且保留环�
 test('任务协作只说明后端条件，审批动作明确属于对应办理事项', async (t) => {
   const v = await mount(t)
   const listTab = v.tab('任务清单')
-  await v.click(v.button('通用办理规则'))
+  await v.click(v.tab('通用办理规则'))
   const conditions = v.container.querySelector('[aria-label="通用任务协作条件"]')
   assert.deepEqual([...conditions.querySelectorAll('dt')].map((node) => node.textContent), ['标记任务受阻', '解除任务阻塞', '转交任务', '催办任务'])
   assert.equal(conditions.querySelector('button'), null, 'the workbench never grants live task operations')
@@ -244,6 +252,8 @@ test('非法、重复和跨环节动作参数停止显示，清空不是字符�
 test('审核清单展示具体事项及办理岗位，岗位和类型组合筛选可刷新恢复', async (t) => {
   const v = await mount(t, '/__dev/task-handling?kind=decision')
   assert.match(v.container.textContent, /办理岗位/)
+  assert.ok(v.container.querySelector('table[aria-label="岗位办理事项清单"]'))
+  assert.match(v.container.textContent, /63 项办理入口.*岗位职责矩阵.*60 项，另 3 项按任务分派/u)
   for (const label of [
     '订单审批',
     '订单评审',
@@ -426,14 +436,14 @@ test('已移除的演示参数可恢复任务清单，回退保留先前视图',
     v.container.querySelectorAll('.erp-dev-task-catalog .ant-table-row').length,
     TASK_HANDLING_PAGE_SIZE
   )
-  await v.click(v.button('通用办理规则'))
+  await v.click(v.tab('通用办理规则'))
   await v.go('/__dev/task-handling?kind=missing')
   await v.flush()
   assert(v.container.querySelector('[role="alert"]'))
   await v.go(-1)
   await v.flush()
   assert.equal(v.params().get('view'), 'rules')
-  assert.equal(v.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, '任务清单')
+  assert.equal(v.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, '通用办理规则')
   assert(v.container.querySelector('[aria-label="任务处理填写规则"]'))
 })
 
@@ -464,7 +474,8 @@ test('任务流按登记分支和变体取数，退回只到重新送审，目�
 
 test('没有正式路径的事项保留登记分工，返回清单保留原来的查询与选中行', async (t) => {
   const v = await mount(t, '/__dev/task-handling?stage=followup')
-  await v.click(v.button('查看任务流', document))
+  assert.equal(v.button('查看任务流', document), undefined)
+  await v.click(v.tab('任务流'))
   assert.equal(v.tab('任务流').getAttribute('aria-selected'), 'true')
   assert.match(v.container.querySelector('.erp-task-flow').textContent, /没有可核对的上下游连线/u)
   assert.equal(v.container.querySelector('.erp-task-pool'), null)

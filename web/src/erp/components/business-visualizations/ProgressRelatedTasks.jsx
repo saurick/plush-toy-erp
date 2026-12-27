@@ -11,7 +11,7 @@ import { TaskCopyField } from '../workflow/WorkflowTaskCopy.jsx'
 import WorkflowTaskPagination from '../workflow/WorkflowTaskPagination.jsx'
 import { getWorkflowTaskOwnerRoleLabel, TASK_BOARD_ROLE_OPTIONS } from '../../utils/workflowTaskBoard.mjs'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
-import { progressStatusLabel } from '../../utils/businessProgress.mjs'
+import { progressTaskStatus } from '../../utils/businessProgress.mjs'
 
 const statusOptions = [
   { value: 'all', label: '全部任务' },
@@ -130,35 +130,39 @@ export default function ProgressRelatedTasks({ detail, source = detail?.row, mob
       </Space>
       {detail && <p className="erp-progress-hint">仅显示当前账号可见的关联任务。任务完成不代表已经生产、入库或出货。</p>}
       {current?.error && !local && (!mobile || !shown?.rows?.length) && <Alert type="error" showIcon message={current.error} action={<Button onClick={() => setRetry((n) => n + 1)}>重新读取</Button>} />}
-      {shown?.rows?.map((record) => (
-        <article className="erp-progress-record" key={record.id}>
-          <div className="erp-progress-record-main">
-            <strong>{getWorkflowTaskDisplayName({ task_name: record.label })}</strong>
-            {record.number && (
-              <TaskCopyField value={record.number} label="任务编号" failureMessage="复制失败，请选中编号手动复制">
-                {record.number}
-              </TaskCopyField>
-            )}
-            {record.note && <p>{record.note}</p>}
-            <span>{record.owner || '未分配处理人'} · {getWorkflowTaskOwnerRoleLabel({ owner_role_key: record.role })}</span>
-            {record.date && <span>日期 {record.date}</span>}
-          </div>
-          <div className="erp-progress-record-actions">
-            <Tag color={record.status === 'blocked' ? 'red' : undefined}>{progressStatusLabel(record.status)}</Tag>
+      {shown?.rows?.map((record) => {
+        const { label, color } = progressTaskStatus(record)
+        return (
+          <article className="erp-progress-record erp-progress-task-record" key={record.id}>
+            <div className="erp-progress-record-main">
+              <strong><Tag color={color}>{label}</Tag>{getWorkflowTaskDisplayName({ task_name: record.label, task_group: record.task_group })}</strong>
+              {record.note && <p className={color === 'red' ? 'erp-progress-danger' : undefined}>{record.note}</p>}
+              <span className="erp-progress-task-details">
+                <span>{getWorkflowTaskOwnerRoleLabel({ owner_role_key: record.role })} · <span>{record.owner || '未分配处理人'}</span></span>
+                {record.date && <span>日期 {record.date}</span>}
+                {record.number && (
+                  <TaskCopyField value={record.number} label="任务编号" failureMessage="复制失败，请选中编号手动复制">
+                    {record.number}
+                  </TaskCopyField>
+                )}
+              </span>
+            </div>
             {onOpen && (
-              <Button
-                type={mobile ? 'default' : 'link'}
-                size={mobile ? 'middle' : 'small'}
-                data-progress-task-id={record.id}
-                aria-label={`打开任务详情 ${record.number || record.label}`}
-                onClick={() => onOpen(record, { ...query, scrollTop: scrollRef.current?.scrollTop || 0 })}
-              >
-                打开任务详情
-              </Button>
+              <div className="erp-progress-record-actions">
+                <Button
+                  type={mobile ? 'default' : 'link'}
+                  size={mobile ? 'middle' : 'small'}
+                  data-progress-task-id={record.id}
+                  aria-label={`打开任务详情 ${record.number || record.label}`}
+                  onClick={() => onOpen(record, { ...query, scrollTop: scrollRef.current?.scrollTop || 0 })}
+                >
+                  打开任务详情
+                </Button>
+              </div>
             )}
-          </div>
-        </article>
-      ))}
+          </article>
+        )
+      })}
       {busy && (!mobile || !shown?.rows?.length) && <Spin aria-label="正在读取本单任务" />}
       {shown?.total === 0 && !busy && <Empty description="暂无可见记录" />}
       {mobile ? shown?.rows?.length > 0 && <MobileListContinuation

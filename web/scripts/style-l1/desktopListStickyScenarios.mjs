@@ -35,11 +35,11 @@ const extraViews = [
   { key: 'permission-page-access', path: '/erp/system/permissions?tab=navigation', tab: '页面访问' },
   { key: 'permission-role-impact', path: '/erp/system/permissions?tab=navigation', tab: '页面访问', impact: true },
   { key: 'history', path: '/erp/history?source=customers' },
-  { key: 'task-exceptions', path: '/erp/task-board?view=exceptions', readySelector: '.workflow-exceptions__overview' },
+  { key: 'task-exceptions', path: '/erp/task-board?view=exceptions', readySelector: '.workflow-exceptions__list .erp-business-data-table-card' },
 ]
 
 const widthReviewViews = [
-  { key: 'task-tracking', path: '/erp/task-board?tracking=visible', readySelector: '[data-tracking-entry]' },
+  { key: 'task-tracking', path: '/erp/task-board?tracking=visible&view=task', readySelector: '[data-tracking-entry]' },
   { key: 'progress-statistics-products', path: '/erp/business-dashboard?view=statistics&display=table&group=product' },
   { key: 'inventory-operations', path: '/erp/warehouse/inventory?workspace=operations' },
   { key: 'receivables-due', path: '/erp/finance/receivables?workspace=due', selectedTab: '到期顺序' },

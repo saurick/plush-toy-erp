@@ -6,6 +6,7 @@ import {
   DEV_DRILL_RECOVERY_CATALOG,
   buildDevRecoveryOverview,
   restoreCoverage,
+  recoveryVerification,
   resolveDevRecoveryTarget,
   validateDevDrillRecoveryCatalog,
 } from './devRecovery.mjs'
@@ -228,6 +229,10 @@ test('devRecovery: 只把近期精确幂等和同一演练链的回滚再前滚�
   )
   assert.equal(overview.target.label, '项目方演练造数环境')
   assert.equal(overview.currentSha, CURRENT_SHA)
+  const { steps } = recoveryVerification(overview, false)
+  assert.match(steps.access.detail, /aaaaaaaaaaaa · 入口未核验/u)
+  assert.equal(steps.restore.tone, 'warning')
+  assert.equal(steps.receipt.tone, 'warning', '幂等和回滚回执不能代替成套还原')
   assert.equal(overview.publicSha, CURRENT_SHA)
   assert.deepEqual(
     overview.drills.slice(0, 3).map((drill) => drill.status),
@@ -324,6 +329,9 @@ test('devRecovery: 当前版本的近期隔离恢复回执显示为最近证据'
     'br-yoyoosun-20260814T225613+0800'
   )
   assert.match(drill.evidenceState.note, /隔离恢复回执已通过/u)
+  const { steps } = recoveryVerification(overview, false)
+  assert.equal(steps.restore.detail, '仅数据库恢复已核验')
+  assert.equal(steps.restore.tone, 'warning')
   assert.match(
     drill.evidenceState.note,
     new RegExp(CURRENT_SHA.slice(0, 12), 'u')
@@ -488,6 +496,7 @@ test('paired restore keeps business verification separate and becomes current on
     partial.securityChecks.find((item) => item.key === 'backup').statusLabel,
     '数据库与附件恢复已核验'
   )
+  assert.equal(recoveryVerification(partial, false).steps.restore.detail, '业务读取待核验')
   const complete = buildDevRecoveryOverview(
     summary({ recoveryReceipt: { ...receipt, businessSmoke: 'passed' } }),
     options
@@ -502,6 +511,16 @@ test('paired restore keeps business verification separate and becomes current on
       .evidenceState.note,
     /79 张表、45 份附件/
   )
+  const { steps } = recoveryVerification(complete, false)
+  assert.equal(steps.restore.tone, 'success')
+  assert.equal(steps.receipt.tone, 'success')
+  assert.equal(steps.receipt.detail, '有效演练回执 1 项')
+  assert.equal(steps.backup.tone, 'warning')
+  assert.equal(steps.reconcile.detail, '待核对')
+  for (const state of [recoveryVerification(complete, true), recoveryVerification(buildDevRecoveryOverview(), false)]) {
+    assert.ok(Object.values(state.steps).every(({ tone }) => ['neutral', 'warning'].includes(tone)))
+    assert.doesNotMatch(state.receipt, /有效演练回执 \d+ 项/u)
+  }
   const stale = buildDevRecoveryOverview(
     summary({ recoveryReceipt: receipt }),
     { nowMs: Date.parse('2026-10-22T00:00:00Z') }

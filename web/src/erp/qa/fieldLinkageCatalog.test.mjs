@@ -31,6 +31,11 @@ function getRegisteredCaseIdsFromFiles() {
     const absolutePath = path.join(projectRoot, relativePath)
     const content = readFileSync(absolutePath, 'utf8')
     const matches = content.match(/FL_[A-Za-z0-9_]+/gu) || []
+    for (const entry of FIELD_LINKAGE_CASE_CATALOG) {
+      if (entry.testFile === relativePath) {
+        assert.ok(matches.includes(entry.caseId), `${relativePath} 缺少 ${entry.caseId}`)
+      }
+    }
     for (const caseId of matches) {
       caseIds.add(caseId)
     }

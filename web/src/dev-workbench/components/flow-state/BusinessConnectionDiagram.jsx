@@ -1,11 +1,11 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef } from 'react'
 import { ConnectionTarget } from '../../../common/components/diagram/DiagramConnections.jsx'
 import DiagramCaption from '../../../common/components/diagram/DiagramCaption.jsx'
-import { CONNECTIONS, CONNECTION_TONES } from '../../../common/components/diagram/diagramConnections.mjs'
+import { CONNECTIONS, CONNECTION_TONES, LINEAGE_LINKS } from '../../../common/components/diagram/diagramConnections.mjs'
 import { straightRuns, visibleRun } from '../../../common/components/diagram/diagramRouting.mjs'
 import { Gateway } from './BpmnLegend.jsx'
 
-export const isLineageLink = (rule) => ['supply', 'reference', 'correction'].includes(rule.key)
+export const isLineageLink = (rule) => Object.hasOwn(LINEAGE_LINKS, rule.key)
 
 const readOnly = {}
 const Interaction = createContext(readOnly)
@@ -102,7 +102,7 @@ function Split({ rule }) {
       </Outcome>
       <Outcome tone={parallel ? 'textMuted' : 'danger'}>
         <Wire path={second} route="M118 62 V76 H214" y={63} showLabel={!parallel} />
-        <Endpoint x={256} y={76} width={84} label={second.to} terminal={rule.key === 'exception-return'} />
+        <Endpoint x={256} y={76} width={84} label={second.to} />
       </Outcome>
       {parallel && <DiagramCaption x={161.2} y={50}>{first.label}</DiagramCaption>}
     </>
@@ -145,13 +145,41 @@ function Loop({ paths: [forward, repeat, back] }) {
   )
 }
 
+// 返工回到检验任务的下边缘，不再创建第二个检验节点。两处判断各有独立出口。
+function ExceptionReturn({ paths: [pass, failed, back, stop] }) {
+  return (
+    <>
+      <Endpoint x={45} y={22} width={78} label={pass.from} />
+      <SequenceStem d="M84 22 H141" tip="141 22" />
+      <Gateway kind="exclusive" x={153} y={22} />
+      <Outcome tone="success">
+        <Wire path={pass} route="M165 22 H215" y={9} />
+        <Endpoint x={256} y={22} width={82} label={pass.to} />
+      </Outcome>
+      <Outcome tone="warning">
+        <Wire path={failed} route="M153 34 V46 H78 V57" y={34} />
+        <Endpoint x={78} y={74} width={72} label={failed.to} />
+      </Outcome>
+      <SequenceStem d="M114 74 H141" tip="141 74" />
+      <Gateway kind="exclusive" x={153} y={74} />
+      <Outcome tone="success">
+        <Wire path={back} route="M153 86 V114 H25 V39" y={102} />
+      </Outcome>
+      <Outcome tone="danger">
+        <Wire path={stop} route="M165 74 H215" y={61} />
+        <Endpoint x={256} y={74} label={stop.to} terminal />
+      </Outcome>
+    </>
+  )
+}
+
 // Small, fixed topologies keep line labels readable inside the legend and side panel.
 export default function BusinessConnectionDiagram({ rule, interaction }) {
   const { key, paths, label, example } = rule
   const [first] = paths
   const relation = isLineageLink(rule)
   const kind = relation ? key : 'main'
-  const height = key === 'loop' ? 114 : paths.length === 1 ? 56 : 100
+  const height = key === 'exception-return' ? 118 : key === 'loop' ? 114 : paths.length === 1 ? 56 : 100
   const drawing = useRef(null)
   useLayoutEffect(() => {
     const svg = drawing.current
@@ -183,7 +211,8 @@ export default function BusinessConnectionDiagram({ rule, interaction }) {
       aria-label={`${label}示例 · ${example}`}
     >
       <Interaction.Provider value={interaction ?? readOnly}>
-        {key === 'loop' ? <Loop paths={paths} /> : key === 'join' ? <Join paths={paths} /> :
+        {key === 'exception-return' ? <ExceptionReturn paths={paths} /> :
+          key === 'loop' ? <Loop paths={paths} /> : key === 'join' ? <Join paths={paths} /> :
           paths.length === 2 ? <Split rule={rule} /> : (
             <>
               <Endpoint x={50} y={30} label={first.from} />

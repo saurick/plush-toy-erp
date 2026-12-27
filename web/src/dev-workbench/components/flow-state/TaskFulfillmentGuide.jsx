@@ -1,13 +1,12 @@
 import React from 'react'
 import { Button } from 'antd'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { useLocation, useOutletContext, useSearchParams } from 'react-router-dom'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { FlowDiagramPrintContext } from './FlowDiagramPrintContext.mjs'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker'
 import { DEV_FLOW_FINANCE_RELATIONS_TAB, DEV_FLOW_STATE_QUERY_KEYS as queryKeys, readDevFlowRelationFilters, patchDevFlowRelationFilters } from '../../pages/devFlowStateQuery.mjs'
-import { devFlowExplorerChainURL } from '../../config/devRoutes.mjs'
 import { FLOW_READING_CONTEXT_KEYS } from '../../pages/devFlowViewContext.mjs'
 import { buildFulfillmentRelations, relationMatches, relationFiltersActive } from '../../config/devFulfillmentRelations.mjs'
 import { BusinessChainRoleFilter } from './BusinessRelationFilters.jsx'
@@ -28,8 +27,7 @@ import FulfillmentChainCanvas from './FulfillmentChainCanvas.jsx'
 import FulfillmentExceptionDetails from './FulfillmentExceptionDetails.jsx'
 import FinanceRelationshipsView from './FinanceRelationshipsView.jsx'
 import './taskFulfillmentGuide.css'
-import { ChainCapabilityLinks } from '../DevProductCoreRelations.jsx'
-import { DevReadingLink } from '../DevReadingNavigation.jsx'
+import { productCapabilitiesForChain } from '../../config/devProductCoreRelations.mjs'
 
 const exceptionKeys = [
   queryKeys.exception,
@@ -58,6 +56,8 @@ export default function TaskFulfillmentGuide({
 }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
+  const modelTopic = useOutletContext()?.modelTopic
+  const separateControls = !scoped || Boolean(modelTopic)
   const role = normalizeFulfillmentRole(searchParams.get(queryKeys.role))
   const filters = readDevFlowRelationFilters(searchParams)
   const filtered = relationFiltersActive(filters)
@@ -99,7 +99,7 @@ export default function TaskFulfillmentGuide({
     : null
   const canReturn = Boolean(selection && current)
   const relatedChainKey = selection?.guide ? selection.guide.business_chain : current?.business_chain
-  const relatedChainKnown = businessCatalog.businessChains.some((chain) => chain.key === relatedChainKey)
+  const relatedChain = businessCatalog.businessChains.find((chain) => chain.key === relatedChainKey)
   const detailStep = selection
     ? steps.find((step) => step.stage === selection.origin?.stage) ||
       selection.origin
@@ -177,10 +177,12 @@ export default function TaskFulfillmentGuide({
   }
   const controls = (
     <WorkbenchGroups className="erp-dev-fulfillment-guide__heading">
+      {!printing && modelTopic}
       {scoped ? (
         <h2>办理环节</h2>
       ) : (
         <SlidingTabList
+          boxed
           aria-label="流程视图"
           value={view}
           options={structureTabs}
@@ -242,7 +244,6 @@ export default function TaskFulfillmentGuide({
                 : next.delete(queryKeys.exceptionOrigin)
             )
           }
-          onSelectStage={selectStage}
           onSelectPlan={(key) =>
             update((next) => {
               if (key) next.set(queryKeys.exceptionDecision, key)
@@ -322,23 +323,20 @@ export default function TaskFulfillmentGuide({
           </section>
         </div>
       ) : null}
-      {!scoped && !selection?.invalid && relatedChainKnown ? (
-        <>
-          <DevReadingLink
-            buttonType="default"
-            to={devFlowExplorerChainURL(relatedChainKey)}
-            fromLabel={selection ? '异常详情' : '订单全流程'}
-          >
-            在流程探索中查看链路
-          </DevReadingLink>
-          {!selection && <ChainCapabilityLinks chainKey={relatedChainKey} fromLabel="业务链路" />}
-        </>
-      ) : null}
+      {!scoped && !selection?.invalid && relatedChain && (
+        <section aria-label="关联业务链">
+          <strong>{relatedChain.label}</strong>
+          <p>{relatedChain.summary}</p>
+          {!selection && productCapabilitiesForChain(relatedChain.key).length > 0 && (
+            <p>关联产品能力 · {productCapabilitiesForChain(relatedChain.key).join('、')}</p>
+          )}
+        </section>
+      )}
     </section>
   ) : null
   return (
-    <WorkbenchSection className="erp-dev-fulfillment-guide" id="task-fulfillment-guide" controls={scoped ? null : controls}>
-      {scoped && controls}
+    <WorkbenchSection className="erp-dev-fulfillment-guide" id="task-fulfillment-guide" controls={separateControls ? controls : null}>
+      {!separateControls && controls}
       {showFinance ? <FinanceRelationshipsView catalog={businessCatalog} /> : showMain ? (
         <>
           <p className="erp-dev-fulfillment-guide__scope-bar" role="status">

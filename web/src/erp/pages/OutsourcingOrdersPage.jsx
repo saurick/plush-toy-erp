@@ -1149,13 +1149,7 @@ export default function OutsourcingOrdersPage() {
               unitOptions={unitOptions}
               canReadQuality={canReadQualityInspection}
               loadQuality={loadRelatedOutsourcingQualityInspections}
-              onViewStage={canReadWIP ? (line) => {
-                setDetailOrder(null)
-                const path = BUSINESS_ROUTE_PATHS.productionOrders
-                navigate(line?.production_order_id
-                  ? `${path}?production_order_id=${line.production_order_id}&wip_batch_id=${line.production_wip_batch_id}`
-                  : path)
-              } : undefined}
+              canReadWIP={canReadWIP}
             />
             )
           : undefined}

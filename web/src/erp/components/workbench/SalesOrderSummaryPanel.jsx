@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Space, Tag } from 'antd'
 import { DownloadOutlined, SettingOutlined } from '@ant-design/icons'
 import {
-  useNavigate,
   useSearchParams,
 } from 'react-router-dom'
+import BusinessAttachmentModalButton from '../business-list/BusinessAttachmentModalButton.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
@@ -32,6 +32,7 @@ import {
 } from '../../utils/masterDataOrderView.mjs'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
 import {
+  orderSheetColumns,
   readSalesSummaryFilters,
   SALES_SUMMARY_STATUSES,
   SALES_SUMMARY_SORT_FIELDS,
@@ -56,9 +57,10 @@ export default function SalesOrderSummaryPanel({
   summaryTypeControl = null,
 }) {
   const { adminProfile } = useBusinessPageContext() || {}
-  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const filters = useMemo(() => readSalesSummaryFilters(params), [params])
+  const compare = params.get('sales.layout') === 'sheet'
+  const expanded = compare || params.get('sales.layout') === 'full' || filters.offset > 0
   const hasDateRange = Boolean(filters.date_from || filters.date_to)
   const requestFilters = hasDateRange ? filters : { ...filters, date_field: 'order_date' }
   const requestKey = JSON.stringify(requestFilters)
@@ -101,18 +103,17 @@ export default function SalesOrderSummaryPanel({
         title: '订单编号',
         dataIndex: 'order_no',
         width: 180,
-        render: (value, row) => (
-          <Button
-            type="link"
-            onClick={() =>
-              navigate(
-                `/erp/sales/project-orders/sales-orders?sales_order_id=${row.sales_order_id}`
-              )
-            }
-          >
-            {value}
-          </Button>
-        ),
+        render: (value, row) => hasActionPermission(adminProfile, PermissionCode.SALES_ORDER_READ) && row.sales_order_id ? (
+          <BusinessAttachmentModalButton
+            ownerType="sales_order"
+            ownerId={row.sales_order_id}
+            buttonText={value}
+            buttonProps={{ type: 'link', icon: null, 'aria-label': `${value} 的订单附件` }}
+            modalTitle={`${value} · 订单附件`}
+            canUpload={false}
+            canWithdraw={false}
+          />
+        ) : value,
       },
       { align: 'left', title: '客户', dataIndex: 'customer_name', width: 150 },
       {
@@ -223,9 +224,9 @@ export default function SalesOrderSummaryPanel({
         dataIndex: 'order_category',
         defaultHidden: true,
         width: 90,
-        render: (value) => (value === 'REPEAT' ? '返单' : '新单'),
+        render: (value) => value === 'REPEAT' ? '返单' : value === 'NEW' ? '新单' : '—',
         exportValue: (row) =>
-          row.order_category ? row.order_category === 'REPEAT' ? '返单' : '新单' : '',
+          row.order_category === 'REPEAT' ? '返单' : row.order_category === 'NEW' ? '新单' : '',
       },
       ...(hasActionPermission(adminProfile, PermissionCode.FIELD_SALES_COMMERCIAL_READ)
         ? [
@@ -268,7 +269,7 @@ export default function SalesOrderSummaryPanel({
         render: valueOrDash,
       },
     ],
-    [adminProfile, navigate]
+    [adminProfile]
   )
   const { tableColumns, exportColumns, openColumnOrder, columnOrderModal } =
     useBusinessColumnOrder({
@@ -278,12 +279,33 @@ export default function SalesOrderSummaryPanel({
       columns,
     })
 
+  const sheetColumns = useMemo(() => {
+    const product = exportColumns.find((column) => column.dataIndex === 'product' && !column.hiddenByEffectiveFieldPolicy)
+    const sheet = orderSheetColumns(exportColumns)
+    if (!product) return sheet
+    const name = sheet.find((column) => column.dataIndex === 'product')
+    name.render = (_, row) => productName(row)
+    const index = sheet.findIndex((column) => column.dataIndex === 'sales_owner')
+    if (hasActionPermission(adminProfile, PermissionCode.PRODUCT_READ)) {
+      sheet.splice(index >= 0 ? index + 1 : sheet.indexOf(name) + 1, 0, {
+        title: '图片（产品图）',
+dataIndex: 'picture',
+width: 120,
+        render: (_, row) => row.product_id ? <ProductAttachmentThumbnail item={{
+          kind: 'product', name: productName(row), productID: row.product_id, imageAttachmentID: row.product_image_attachment_id,
+        }}
+        /> : '—',
+        exportValue: (row) => row.product_image_attachment_id ? '有产品图' : '',
+      })
+    }
+    return sheet
+  }, [adminProfile, exportColumns])
   const { exporting, exportRows } = useBusinessListExport({
     requestKey: `sales-summary:${requestKey}`,
     loadRows: async (options) =>
       (await listAllSalesOrderSummary(requestFilters, options)).items,
     filename: () => `销售订单汇总-${currentBusinessDate()}`,
-    columns: exportColumns,
+    columns: compare ? sheetColumns : exportColumns,
     recordLabel: '产品明细',
   })
   return (
@@ -338,12 +360,12 @@ export default function SalesOrderSummaryPanel({
         }
         actions={
           <Space wrap>
-            <Button
-              icon={<SettingOutlined aria-hidden="true" />}
-              onClick={openColumnOrder}
-            >
-              列设置
+            <Button aria-pressed={compare} onClick={() => update({ layout: compare ? 'full' : 'sheet', page: params.get('sales.page') })}>
+              {compare ? '返回汇总' : '按原表核对'}
             </Button>
+            {!compare && (
+              <Button icon={<SettingOutlined aria-hidden="true" />} onClick={openColumnOrder}>列设置</Button>
+            )}
             <Button
               icon={<DownloadOutlined aria-hidden="true" />}
               loading={exporting}
@@ -355,6 +377,11 @@ export default function SalesOrderSummaryPanel({
           </Space>
         }
       />
+      {compare && (
+        <p className="erp-workbench-summary-note">
+          产品编号对应客户款号，出货日期指计划交付。生产数量含船头版，未出货数按实际出货核算。产品图和设计师取系统资料，点订单编号可在本页查看订单附件。
+        </p>
+      )}
       {error ? (
         <Alert
           type="error"
@@ -369,21 +396,26 @@ export default function SalesOrderSummaryPanel({
       ) : (
         <BusinessDataTable
           rowKey="id"
-          columns={applyBusinessServerColumnSorters(tableColumns, SALES_SUMMARY_SORT_FIELDS, filters)}
+          columns={applyBusinessServerColumnSorters(compare ? sheetColumns : tableColumns, SALES_SUMMARY_SORT_FIELDS, filters)}
           onChange={(_pagination, _filters, sorter, extra) => {
             if (extra.action === 'sort') update(readBusinessServerTableSort(sorter, SALES_SUMMARY_SORT_FIELDS) || { sort_by: '', sort_direction: '' })
           }}
-          dataSource={result.items}
+          dataSource={expanded ? result.items : result.items.slice(0, 5)}
           loading={loading}
           emptyDescription="暂无符合条件的销售订单明细"
-          pagination={{
+          pagination={expanded && {
             current: filters.offset / filters.limit + 1,
             pageSize: filters.limit,
             total: result.total,
             showSizeChanger: false,
-            onChange: (page) => update({ page }),
+            onChange: (page) => update({ page, layout: compare ? 'sheet' : 'full' }),
           }}
         />
+      )}
+      {!compare && !error && result.total > 5 && (
+        <Button type="link" disabled={loading} onClick={() => update({ layout: expanded ? '' : 'full' })}>
+          {expanded ? '返回优先摘要' : `查看全部 ${result.total} 条明细`}
+        </Button>
       )}
       {columnOrderModal}
     </>

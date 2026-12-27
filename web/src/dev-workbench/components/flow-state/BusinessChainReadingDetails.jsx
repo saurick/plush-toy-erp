@@ -1,23 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Button } from 'antd'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
-import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import AppTable from '@/common/components/table/AppTable.jsx'
-import { WorkbenchFacts, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
+import { WorkbenchFacts } from '../WorkbenchPattern.jsx'
 import { BpmnFlow } from './TaskSwimlanes.jsx'
 import { approvalGraph } from '../../config/devBpmn.mjs'
 import { businessChainStepStates, describeDevBusinessChainResponsibility, describeDevBusinessChainStep } from '../../config/devBusinessChainProjection.mjs'
 import {
   businessChainApprovalReading,
   businessChainHandoffDestination,
-  businessChainHandoffPeer,
   describeBusinessChainReading,
   businessChainRelationLayer,
   CHAIN_READING_LAYERS,
 } from '../../config/devBusinessChainReading.mjs'
 
-export function BusinessChainActions({ catalog, chain, onLocate, selected, setSelected, search }) {
+export function BusinessChainActions({ catalog, chain, selected, setSelected, search }) {
   const rows = useMemo(() => {
     const names = new Map(chain.nodes.map((node) => [node.key, node.label]))
     return chain.steps.map((step) => {
@@ -61,8 +59,8 @@ export function BusinessChainActions({ catalog, chain, onLocate, selected, setSe
     { title: '输出或交接', dataIndex: 'after' },
   ]
   return (
-    <section className="erp-chain-actions" aria-label="动作清单">
-      <strong role="status">{chain.label} · {matches.length} / {rows.length} 条动作</strong>
+    <section className="erp-chain-actions" aria-label="动作核对">
+      <strong role="status">动作核对 · {matches.length} / {rows.length} 条动作</strong>
       <SplitLayout
         resizable
         active={Boolean(current)}
@@ -98,9 +96,6 @@ export function BusinessChainActions({ catalog, chain, onLocate, selected, setSe
         {current && (
           <aside className="erp-chain-reading-details" aria-label="办理条件与结果">
             <h3>{current.label}</h3>
-            <WorkbenchToolbar>
-              <ToolbarButton onClick={() => onLocate(current.step)}>在图中定位</ToolbarButton>
-            </WorkbenchToolbar>
             <dl>
               <dt>办理岗位</dt>
               <dd>{current.responsibility}</dd>
@@ -110,6 +105,11 @@ export function BusinessChainActions({ catalog, chain, onLocate, selected, setSe
               <dd>{current.conditions.length ? current.conditions.map((text) => <div key={text}>{text}</div>) : '未另列条件'}</dd>
               <dt>输出或交接</dt>
               <dd>{current.output}</dd>
+              <dt>相同对象的接续动作</dt>
+              <dd>
+                {rows.filter(({ step }) => step.key !== current.key && step.fromNodeKey === current.step.toNodeKey)
+                  .map((row) => row.label).join('、') || '本链未登记后续动作'}
+              </dd>
               <dt>结果状态</dt>
               <dd>{current.results.length ? current.results.map((text) => <div key={text}>{text}</div>) : '未另列状态'}</dd>
             </dl>
@@ -158,10 +158,9 @@ export function ChainPurposeDetails({ catalog, chainKey, listedHandoffs, onRelat
   )
 }
 
-export function ChainHandoffDetails({ catalog, relation, originChainKey, onNavigate }) {
+export function ChainHandoffDetails({ catalog, relation, originChainKey }) {
   const source = catalog.businessChains.find((chain) => chain.key === relation.fromChainKey)
   const target = catalog.businessChains.find((chain) => chain.key === relation.toChainKey)
-  const peerKey = businessChainHandoffPeer(relation, originChainKey)
   const endpoint = businessChainHandoffDestination(relation, originChainKey)
   const destination = describeBusinessChainReading(catalog, endpoint.chainKey)
   const peerNode = destination.chain.nodes.find(({ key }) => key === endpoint.nodeKey)
@@ -177,11 +176,7 @@ export function ChainHandoffDetails({ catalog, relation, originChainKey, onNavig
       />
       <p>{destination.chain.summary}</p>
       {peerNode ? null : <p className="erp-chain-design__muted">此关系登记到链路，具体接点待核对。</p>}
-      {onNavigate && (
-        <ToolbarButton type="primary" onClick={() => onNavigate(destination.chain.key, peerKey ? 'mainline' : undefined, undefined, peerNode?.key)}>
-          {peerKey ? '查看对方步骤' : '进入目标链'}
-        </ToolbarButton>
-      )}
+      {peerNode?.definition && <p>{peerNode.definition}</p>}
     </div>
   )
 }

@@ -2,9 +2,31 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createElement as h } from 'react'
 import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
-import { evidenceType, readEvidence, receiptRows } from './devEvidenceReading.mjs'
+import { evidenceType, readEvidence, receiptRows, requestResultLabel } from './devEvidenceReading.mjs'
+import { describeFulfillmentReadback } from './devChainReadback.mjs'
 
 const reply = (type, body) => async () => new Response(body, { headers: { 'Content-Type': type } })
+
+test('接口响应不推断库存结果，缺码不等于成功', () => {
+  assert.equal(requestResultLabel(0), '接口返回成功')
+  assert.equal(requestResultLabel(42), '接口返回异常')
+  for (const value of [null, undefined, '0']) assert.equal(requestResultLabel(value), '未取得业务结果')
+})
+
+test('履约摘要只展示已知读数，核验明细可按名称或原始键查找', () => {
+  const values = { salesOrderID: 21, plannedQuantity: '9.012300', balance: 0, taskID: null, txns: [], password: 'private' }
+  assert.equal(describeFulfillmentReadback(values), '销售订单 21，计划数量 9.012300，库存余额 0，任务未记录，库存流水 0 笔')
+  const fields = receiptRows(values)
+  assert.deepEqual(fields[0], { path: '销售订单', field: 'salesOrderID', value: '21' })
+  assert.equal(fields.find(({ path }) => path === '库存余额').field, 'balance')
+  assert.equal(fields.some((row) => row.value === 'private'), false)
+  assert.equal(describeFulfillmentReadback({ before: [10, 0], after: [8, 2] }), '操作前 10 / 0，操作后 8 / 2')
+  assert.equal(describeFulfillmentReadback({ before: { quantity: 0 }, after: { quantity: null } }), '操作前 0，操作后未记录')
+  assert.equal(describeFulfillmentReadback({ returnID: 18, orderID: 3 }), '关联记录 18，单据编号 3')
+  assert.equal(describeFulfillmentReadback({ facts: [{ key: 'receivable', factID: 1, outstandingCents: 0 }] }), '应收 1，未结金额（分） 0')
+  assert.equal(describeFulfillmentReadback({ status: 'NOT_REGISTERED' }), '状态待核对')
+  assert.equal(describeFulfillmentReadback({ unknownKey: 7, token: 'private' }), '请查阅本批原始读回')
+})
 
 test('回执按记录保留零值、否、空值和顺序，跳过工作区与凭证信息', () => {
   assert.deepEqual(receiptRows({
@@ -14,11 +36,11 @@ test('回执按记录保留零值、否、空值和顺序，跳过工作区与�
     identity: { proof: 'private' },
     extra: [],
   }), [
-    { path: '步骤 / 第 1 项 / 数量', value: '0' },
-    { path: '步骤 / 第 1 项 / 通过', value: '否' },
-    { path: '步骤 / 第 2 项 / 数量', value: '未记录' },
-    { path: '步骤 / 第 2 项 / 请求编号', value: '空字符串' },
-    { path: 'extra', value: '无记录' },
+    { path: '步骤 / 第 1 项 / 数量', field: 'steps[0].quantity', value: '0' },
+    { path: '步骤 / 第 1 项 / 通过', field: 'steps[0].passed', value: '否' },
+    { path: '步骤 / 第 2 项 / 数量', field: 'steps[1].quantity', value: '未记录' },
+    { path: '步骤 / 第 2 项 / 请求编号', field: 'steps[1].requestID', value: '空字符串' },
+    { path: 'extra', field: 'extra', value: '无记录' },
   ])
 })
 

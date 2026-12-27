@@ -14,7 +14,7 @@ import {
 import { buildDevDocsItems } from './devDocs.mjs'
 import { buildProjectRules, filterProjectRules, projectRuleSkillLocation } from './devProjectSkillsRules.mjs'
 import { PROJECT_RULES_LOCATION, resolveEngineeringDocumentView } from './devWorkspaceDocumentViews.mjs'
-import { filterAgentTasks, readAgentRoles } from './devProjectSkillsRoles.mjs'
+import { filterAgentTasks, NODE_RULES_REFERENCE, readAgentRoles } from './devProjectSkillsRoles.mjs'
 import { resolveDevDocsMarkdownHref } from '../pages/devDocsNavigation.mjs'
 
 const skills = [
@@ -284,6 +284,13 @@ test('agent roles reflect changes to the collaboration Skill and reject ambiguou
   const roles = readAgentRoles(source)
   assert.match(roles.jointRule, /负责人.*Codex.*ChatGPT.*按需.*Gemini.*两端不互调/u)
   assert.ok(roles.geminiRule.includes('Antigravity'))
+  assert.ok(roles.boundaryRule.includes('单一写入者'))
+  const spec = readFileSync(new URL(`../../../../${NODE_RULES_REFERENCE.path}`, import.meta.url), 'utf8')
+  assert.ok(spec.includes(`id="${NODE_RULES_REFERENCE.headingId}"`))
+  assert.equal(NODE_RULES_REFERENCE.command, 'node scripts/qa/business-map.mjs --rules')
+  const cli = readFileSync(new URL('../../../../scripts/qa/business-map.mjs', import.meta.url), 'utf8')
+  assert.ok(cli.includes(`${NODE_RULES_REFERENCE.path}#${NODE_RULES_REFERENCE.headingId}`))
+  assert.ok(cli.includes('--rules'))
   assert.ok(roles.boundaryRule.includes('百分比额度'))
   assert.ok(roles.boundaryRule.includes('严禁 Codex 调用 Gemini'))
   assert.deepEqual(roles.entryRoutes.map(({ entry }) => entry), ['Gemini 起手', 'Codex 起手'])
@@ -616,6 +623,12 @@ test('project rules bind each scenario to the current AGENTS paragraph and a val
     for (const item of row.sources) assert.equal(source.split(/\r?\n/u)[item.line - 1], `- ${item.text}`)
   }
   assert.deepEqual(filterProjectRules(rows, 'delivery', '开发库 恢复演练').map((item) => item.id), ['migration'])
+  const [reading] = filterProjectRules(rows, 'implementation', '人类可读 AI')
+  assert.equal(reading.id, 'workbench-reading')
+  assert.equal(reading.destination.to, '/__dev/business-chain-audit')
+  assert.match(projectRuleSkillLocation(reading), /skill=plush-workbench-visualization&topic=visual-review&step=verify/u)
+  const lostRule = buildProjectRules(source.replace('禁止让人解读机器输出才能判断', '待核实'), catalog)
+  assert.deepEqual(filterProjectRules(lostRule, 'issues', '').map((row) => row.id), [reading.id])
   assert.deepEqual(filterProjectRules(rows, '', '数据库迁移').map((item) => item.id), ['migration'])
   assert.equal(filterProjectRules(rows, 'implementation', 'Git 提交').length, 0)
   assert.ok(filterProjectRules(rows, 'collaboration', 'worktree').some(({ id }) => id === 'collaboration'))

@@ -106,7 +106,7 @@ export function createMobileSurfaceScenarios({
                 passive: divider.pointerEvents === 'none',
               },
               navWidth: tabs.width,
-              heights: [...nav.querySelectorAll('.erp-sliding-segmented'), ...actions.querySelectorAll('.erp-filter-chip, .mobile-filter-control, .mobile-list-view-trigger, .erp-sliding-segmented, .mobile-task-workbench__shortcuts button')].map((el) =>
+              heights: [...nav.querySelectorAll('.erp-sliding-segmented'), ...actions.querySelectorAll('.erp-filter-chip, .mobile-filter-control, .mobile-list-view-trigger, .erp-sliding-segmented')].map((el) =>
                 el.matches('.erp-filter-chip') ? parseFloat(getComputedStyle(el, '::before').height) : el.getBoundingClientRect().height
               ),
               touch: [...actions.querySelectorAll('.mobile-filter-trigger, .mobile-list-view-trigger, .ant-segmented-item-label')].map((el) => {

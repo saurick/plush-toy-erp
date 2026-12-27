@@ -250,6 +250,9 @@ async function assertBusinessMainTableInitialSelectionEmpty(
       document.querySelectorAll('.erp-business-module-current-action')
     ).filter((node) => node.checkVisibility())
     const actionBar = actionBars[0]
+    const buttons = actionBars.flatMap((bar) => [...bar.querySelectorAll('button')])
+      .filter((button) => button.checkVisibility() && !button.disabled)
+    const guide = '.erp-record-action-context > button.erp-record-action-summary'
     return {
       hasTable: Boolean(tableCard),
       dataRowCount: dataRows.length,
@@ -257,10 +260,10 @@ async function assertBusinessMainTableInitialSelectionEmpty(
       checkedWrapperCount: checkedWrappers.length,
       selectedRowCount: selectedRows.length,
       actionBarCount: actionBars.length,
-      enabledActionButtonCount: actionBars.reduce(
-        (count, node) => count + [...node.querySelectorAll('button')].filter((button) => button.checkVisibility() && !button.disabled && !button.classList.contains('erp-business-selection-action-bar__compact-more')).length,
-        0
-      ),
+      guideLabels: buttons.filter((button) => button.matches(guide)).map((button) => button.getAttribute('aria-label')),
+      enabledActionButtonCount: buttons.filter((button) =>
+        !button.matches(guide) && !button.classList.contains('erp-business-selection-action-bar__compact-more')
+      ).length,
       actionText: actionBar?.textContent?.replace(/\s+/g, ' ').trim() || '',
       actionHasEmptyClass:
         actionBar?.classList.contains(
@@ -301,6 +304,11 @@ async function assertBusinessMainTableInitialSelectionEmpty(
     false,
     `${scenarioName} 初始操作栏不应处于选中态: ${JSON.stringify(metrics)}`
   )
+  // 操作说明可在未选单时查看，同时校验说明和实际记录操作都显示零项可用。
+  assert(metrics.guideLabels.length <= 1, `${scenarioName} 操作说明不应重复`)
+  for (const label of metrics.guideLabels) {
+    assert.match(label, /^操作说明，0 \/ \d+ 可用$/u, `${scenarioName} 初始操作说明不应包含可用动作`)
+  }
   assert.equal(
     metrics.enabledActionButtonCount,
     0,

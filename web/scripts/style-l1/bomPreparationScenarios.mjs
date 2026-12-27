@@ -139,7 +139,7 @@ export function createBOMPreparationScenarios(deps) {
           await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: 'V3（草稿）' }).click()
         }
         await chooseWorkspaceEditor(page, 'bom')
-        await editor.getByLabel('BOM 版本', { exact: true }).waitFor()
+        await editor.getByLabel('物料清单（BOM）版本', { exact: true }).waitFor()
         if (mode === 'read-failure') {
           const failure = editor.getByRole('alert')
           await failure.waitFor()
@@ -147,7 +147,7 @@ export function createBOMPreparationScenarios(deps) {
           await failure.getByRole('button', { name: '重新读取', exact: true }).click()
         }
         if (mode === 'stale') {
-          await editor.getByRole('heading', { name: /查看 BOM 版本.*只读/u }).waitFor()
+          await editor.getByRole('heading', { name: /查看物料清单（BOM）版本.*只读/u }).waitFor()
           deps.assert.equal(await editor.getByRole('button', { name: '保存草稿', exact: true }).count(), 0)
         } else {
           await page.waitForFunction(() => document.querySelector('.erp-bom-editor')?.getAttribute('aria-busy') === 'false')

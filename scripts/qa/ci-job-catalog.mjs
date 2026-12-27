@@ -108,8 +108,9 @@ export const CI_JOB_CATALOG = Object.freeze([
       check("fast 测试组", "核对该组登记的 Node 测试", "非零执行，全部通过", "存在跳过或失败", { step: "fast" }),
       check("database 测试组", "核对该组登记的 Node 测试", "非零执行，全部通过", "存在跳过或失败", { step: "database" }),
       check("browser 测试组", "核对该组登记的 Node 测试", "非零执行，全部通过", "存在跳过或失败", { step: "browser" }),
+      check("业务动作对应关系", "检查接口、调用目标、流程与具名测试", "同版清单非空且无缺项", "入口失效、测试缺失或版本不符"),
     ],
-    outcome: "生成 Node 核心分片回执。",
+    outcome: "生成 Node 核心分片回执和同一提交的业务动作对应清单。",
   },
   {
     name: "quality_resource_contract_a",

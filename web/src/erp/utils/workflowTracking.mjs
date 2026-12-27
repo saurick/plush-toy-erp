@@ -75,6 +75,7 @@ export function requireTrackingPage(value, params = {}) {
   if (!counts || Object.keys(counts).some((status) => !['active', 'completed'].includes(status)) ||
     businessStatusCount(counts, params.status || '') !== value.total) invalidTracking()
   value.items.forEach(requireTrackingSummary)
+  if (params.record_type && value.items.some((item) => params.record_type !== (isFlowTracking(item) ? 'flow' : 'task'))) invalidTracking()
   if (new Set(value.items.map((item) => `${item.kind}:${item.id}`)).size !== value.items.length) invalidTracking()
   return value
 }
@@ -179,7 +180,14 @@ export function trackingStatusColor(summary) {
 }
 
 export function trackingResponsibilityParts(task) {
-  return getWorkflowResponsibilityParts({ roleKey: task.owner_role_key, assigneeName: task.assignee_name, pending: [WorkflowTaskStatus.READY, WorkflowTaskStatus.BLOCKED].includes(task.status), approval: isWorkflowApprovalTask(task) })
+  const parts = getWorkflowResponsibilityParts({
+    roleKey: task.owner_role_key,
+    assigneeName: task.assignee_name,
+    pending: task.status === WorkflowTaskStatus.READY,
+    approval: isWorkflowApprovalTask(task),
+  })
+  if (task.status === WorkflowTaskStatus.BLOCKED) parts.push(getWorkflowTaskEventStatusLabel(task.status))
+  return parts
 }
 
 export function trackingResponsibility(task) {
@@ -200,7 +208,7 @@ export function buildTrackingCurrentProgress({ summary, nodes, events }) {
     const lastTransition = blocked ? events.find((event) => event.task_id === task.task_id && event.event_type === 'status_changed') : null
     const material = summary.kind === MATERIAL_REVIEW_TRACKING_KIND
     const revision = material && task.task_group === 'engineering_material_revision'
-    const rejected = revision ? events.find((event) => event.event_type === 'status_changed' && event.to_status_key === WorkflowTaskStatus.REJECTED) : null
+    const rejected = revision && !blocked ? events.find((event) => event.event_type === 'status_changed' && event.to_status_key === WorkflowTaskStatus.REJECTED) : null
     const responsibility = getWorkflowResponsibilityParts({ roleKey: task.owner_role_key, assigneeName: task.assignee_name })
     if (!task.assignee_name) responsibility.push(task.owner_role_key ? '由岗位人员处理' : '办理人待确认')
     const nextStep = blocked ? '解决受阻事项后继续办理'
@@ -209,6 +217,8 @@ export function buildTrackingCurrentProgress({ summary, nodes, events }) {
         : approval ? '核对单据并给出审批结果' : '核对任务要求并提交办理结果'
     return {
       key: `task:${task.task_id}`,
+      taskID: task.task_id,
+      dueAt: task.due_at,
       nodeID: material ? task.task_group?.replace(/^engineering_material_/u, '') : task.node_instance_id,
       label: isFlowTracking(summary) ? getWorkflowTaskDisplayName(task) : '',
       responsibility,
@@ -273,8 +283,8 @@ export function buildTrackingStageModel(detail) {
 export function trackingURL(ref, source) {
   const params = new URLSearchParams({ tracking: source ? 'visible' : 'started' })
   if (ref) { params.set('track_kind', ref.kind); params.set('track_id', String(ref.id)) }
-  if (ref?.kind === 'task') params.set('view', 'followups')
   if (source) { params.set('track_source_type', source.type); params.set('track_source_id', String(source.id)) }
+  if (!ref && source) params.set('view', 'flow')
   return `/erp/task-board?${params}`
 }
 

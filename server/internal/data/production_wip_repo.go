@@ -55,7 +55,7 @@ func (r *productionOrderRepo) GetProductionWIP(ctx context.Context, productionOr
 	}
 	defer func() { _ = sqlTx.Rollback() }()
 	client := productionWIPClientForSQLTx(r.data, sqlTx)
-	aggregate, err := loadProductionWIPAggregate(ctx, client, productionOrderID)
+	aggregate, err := loadVisibleProductionWIP(ctx, client, productionOrderID)
 	if err != nil {
 		return nil, err
 	}
@@ -604,7 +604,7 @@ func (r *productionOrderRepo) ApplyProductionWIPCommand(ctx context.Context, in 
 	if err != nil {
 		return nil, err
 	}
-	if replay, found, err := resolveProductionWIPEventReceipt(ctx, r.data.postgres, in.BatchID, in.ActorID, eventAction, in.IdempotencyKey, in.IntentHash); err != nil || found {
+	if replay, found, err := resolveProductionWIPEventReceipt(ctx, r.data.postgres, in, eventAction); err != nil || found {
 		return replay, err
 	}
 	preflightBatch, err := r.data.postgres.ProductionWIPBatch.Get(ctx, in.BatchID)
@@ -666,7 +666,7 @@ func (r *productionOrderRepo) ApplyProductionWIPCommand(ctx context.Context, in 
 	}
 	// Resolve once more after the ordered row locks because a concurrent exact
 	// command may have committed while this transaction waited.
-	if replay, found, resolveErr := resolveProductionWIPEventReceipt(ctx, tx.client, in.BatchID, in.ActorID, eventAction, in.IdempotencyKey, in.IntentHash); resolveErr != nil || found {
+	if replay, found, resolveErr := resolveProductionWIPEventReceipt(ctx, tx.client, in, eventAction); resolveErr != nil || found {
 		return replay, resolveErr
 	}
 	orderRow, err := tx.client.ProductionOrder.Get(ctx, in.ProductionOrderID)
@@ -736,6 +736,9 @@ func (r *productionOrderRepo) ApplyProductionWIPCommand(ctx context.Context, in 
 	if err != nil {
 		return nil, err
 	}
+	if err := restrictProductionWIPReceipts(ctx, tx.client, aggregate); err != nil {
+		return nil, err
+	}
 	fromStatus := outcome.FromStatus
 	if _, err := tx.client.ProductionWIPEvent.Create().
 		SetProductionWipBatchID(outcome.Batch.ID).
@@ -776,6 +779,11 @@ func applyProductionWIPBatchMutation(
 	batch := entProductionWIPBatchToBiz(batchRow)
 	operation := entProductionOrderOperationToBiz(operationRow)
 	fromStatus := batch.Status
+	if in.Action == biz.ProductionWIPActionAssignExecution || in.Action == biz.ProductionWIPActionStartOperation {
+		if err := requireProductionSchedulingNotRejected(ctx, client, batch.ProductionOrderID); err != nil {
+			return nil, err
+		}
+	}
 	switch in.Action {
 	case biz.ProductionWIPActionCancelBatch:
 		nextStatus, err := biz.NextProductionWIPBatchStatus(in.Action, batch, operation, nil, 0)
@@ -880,6 +888,7 @@ func applyProductionWIPBatchMutation(
 			return nil, biz.ErrProductionWIPInvalidTransition
 		}
 	case biz.ProductionWIPActionStartOperation:
+
 		// Reject stale/terminal batches before loading execution dependencies.
 		// This keeps the state machine as the first boundary and avoids returning
 		// an unrelated outsourcing or packaging error for a cancelled batch.
@@ -973,11 +982,16 @@ func applyProductionWIPBatchMutation(
 		if err != nil {
 			return nil, err
 		}
+		allocated := sumActiveProductionWIPBatchQuantity(children)
 		validateTransfer := biz.ValidateProductionWIPTransferAllocation
 		if target.OperationCode == biz.ProductionWIPOperationPackaging {
+			allocated, err = packagingTransferQuantity(ctx, client, children, allocated)
+			if err != nil {
+				return nil, err
+			}
 			validateTransfer = biz.ValidateProductionPackagingTransferAllocation
 		}
-		if err := validateTransfer(batch.Quantity, sumActiveProductionWIPBatchQuantity(children), in.Quantity); err != nil {
+		if err := validateTransfer(batch.Quantity, allocated, in.Quantity); err != nil {
 			return nil, err
 		}
 		affected, err := client.ProductionWIPBatch.Update().Where(
@@ -1344,6 +1358,9 @@ func (r *productionOrderRepo) confirmProductionWIPPackagingMaterial(ctx context.
 	if orderRow.Status != biz.ProductionOrderStatusReleased {
 		return nil, biz.ErrProductionWIPInvalidTransition
 	}
+	if err := requireProductionSchedulingNotRejected(ctx, tx.client, in.ProductionOrderID); err != nil {
+		return nil, err
+	}
 	itemRow, err := tx.client.ProductionOrderItem.Get(ctx, in.ProductionOrderItemID)
 	if err != nil {
 		return nil, err
@@ -1385,7 +1402,7 @@ func (r *productionOrderRepo) confirmProductionWIPPackagingMaterial(ctx context.
 	if affected != 1 {
 		return nil, biz.ErrProductionWIPInvalidTransition
 	}
-	aggregate, err := loadProductionWIPAggregate(ctx, tx.client, in.ProductionOrderID)
+	aggregate, err := loadVisibleProductionWIP(ctx, tx.client, in.ProductionOrderID)
 	if err != nil {
 		return nil, err
 	}
@@ -1421,7 +1438,7 @@ func resolveProductionPackagingConfirmationReceipt(ctx context.Context, client *
 	if row.ConfirmationIntentHash == nil || *row.ConfirmationIntentHash != in.IntentHash || row.ConfirmedBy == nil || *row.ConfirmedBy != in.ActorID {
 		return nil, false, biz.ErrIdempotencyConflict
 	}
-	aggregate, err := loadProductionWIPAggregate(ctx, client, in.ProductionOrderID)
+	aggregate, err := loadVisibleProductionWIP(ctx, client, in.ProductionOrderID)
 	return aggregate, err == nil, err
 }
 
@@ -1568,17 +1585,20 @@ func (r *productionOrderRepo) lockProductionWIPStartDependencies(ctx context.Con
 func resolveProductionWIPEventReceipt(
 	ctx context.Context,
 	client *ent.Client,
-	batchID, actorID int,
-	action, idempotencyKey, intentHash string,
+	in *biz.ProductionWIPCommand, action string,
 ) (*biz.ProductionWIPAggregate, bool, error) {
-	if client == nil || batchID <= 0 || actorID <= 0 {
+	if client == nil || in == nil || in.BatchID <= 0 || in.ActorID <= 0 {
 		return nil, false, biz.ErrBadParam
 	}
+	// 首次办理、锁后重查和失败回读均按当前授权检查，不用旧回执代替权限。
+	if err := validatePackagingWarehouse(ctx, client, in); err != nil {
+		return nil, false, err
+	}
 	row, err := client.ProductionWIPEvent.Query().Where(
-		productionwipevent.ProductionWipBatchID(batchID),
-		productionwipevent.ActorID(actorID),
+		productionwipevent.ProductionWipBatchID(in.BatchID),
+		productionwipevent.ActorID(in.ActorID),
 		productionwipevent.Action(action),
-		productionwipevent.IdempotencyKey(idempotencyKey),
+		productionwipevent.IdempotencyKey(in.IdempotencyKey),
 	).Only(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {
@@ -1586,7 +1606,7 @@ func resolveProductionWIPEventReceipt(
 		}
 		return nil, false, err
 	}
-	if row.IntentHash != intentHash {
+	if row.IntentHash != in.IntentHash {
 		return nil, false, biz.ErrIdempotencyConflict
 	}
 	if row.ResultContract != biz.ProductionWIPMutationResultV1 {
@@ -1602,6 +1622,9 @@ func resolveProductionWIPEventReceipt(
 	}
 	if result.Contract != biz.ProductionWIPMutationResultV1 || result.Aggregate == nil || result.Aggregate.ProductionOrderID <= 0 {
 		return nil, false, biz.ErrProductionWIPInvalidRoute
+	}
+	if err := restrictProductionWIPReceipts(ctx, client, result.Aggregate); err != nil {
+		return nil, false, err
 	}
 	return result.Aggregate, true, nil
 }
@@ -1624,7 +1647,7 @@ func (r *productionOrderRepo) resolveProductionWIPAfterWriteFailure(
 	eventAction string,
 	writeErr error,
 ) (*biz.ProductionWIPAggregate, error) {
-	replay, found, err := resolveProductionWIPEventReceipt(ctx, r.data.postgres, in.BatchID, in.ActorID, eventAction, in.IdempotencyKey, in.IntentHash)
+	replay, found, err := resolveProductionWIPEventReceipt(ctx, r.data.postgres, in, eventAction)
 	if err != nil {
 		return nil, err
 	}

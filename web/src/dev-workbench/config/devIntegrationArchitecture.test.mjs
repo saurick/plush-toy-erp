@@ -24,6 +24,8 @@ test('purchase request diagram presents eight real contract steps and distinguis
   assert.match(messages[4].detail, /实.*收货数量/u)
   assert(activation.y < messages[2].y && activation.end > messages[5].y)
   const markup = renderIntegrationArchitectureSvg(INTEGRATION_SEQUENCE)
+  assert.match(markup, /<desc>消息交互 · /u)
+  assert.doesNotMatch(markup, /推进流|数据与账据流/u)
   for (const outcome of outcomes) assert(markup.includes(outcome.copy))
   assert.doesNotMatch(markup, /posting_ref|幂等记录/u)
 })
@@ -78,6 +80,7 @@ test('purchase ERD reads field types, key roles and card joins from generated sc
   assert(diagram.relations.every(({ route }) => route))
   assert.equal(buildIntegrationERD({}), null)
   const markup = renderIntegrationArchitectureSvg(diagram)
+  assert.match(markup, /<desc>实体关系 · /u)
   assert.match(markup, /PK id : int/u)
   assert.match(markup, /FK purchase_order_item_id : int\?/u)
   assert.match(markup, /数据库约束以迁移和实库为准/u)
@@ -124,7 +127,9 @@ test('purchase lineage keeps independent stock and finance readbacks and links t
   assert.deepEqual(vertical.relations.map(({ key, dashed }) => [key, dashed]),
     relations.map(({ key, dashed }) => [key, dashed]))
   assert.equal(INTEGRATION_SEQUENCE.layouts, undefined)
-  assert.match(renderIntegrationArchitectureSvg(lineage), /拒收处置完成/u)
+  const svg = renderIntegrationArchitectureSvg(lineage)
+  assert.match(svg, /拒收处置完成/u)
+  assert.match(svg, /<desc>数据与账据流 · /u)
   for (const entry of [...nodes, ...relations, ...INTEGRATION_SEQUENCE.messages]) {
     assert(entry.sources.length)
     for (const file of entry.sources) assert(existsSync(end(file.split('#')[0])), file)

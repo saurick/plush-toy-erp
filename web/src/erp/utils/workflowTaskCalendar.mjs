@@ -5,6 +5,9 @@ import {
 } from './businessDate.mjs'
 
 export const TASK_CALENDAR_PAGE_SIZE = 30
+export const TASK_CALENDAR_MIN_YEAR = 1900
+export const TASK_CALENDAR_MAX_YEAR = 9998
+export const TASK_CALENDAR_YEARS_PER_PAGE = 12
 
 export const TASK_CALENDAR_SELECTION_OPTIONS = Object.freeze([
   { value: 'date', label: '按日期' },
@@ -26,8 +29,8 @@ export function isCalendarDate(value) {
   return (
     !Number.isNaN(date.getTime()) &&
     date.toISOString().slice(0, 10) === value &&
-    value >= '1900-01-01' &&
-    value < '9999-01-01'
+    date.getUTCFullYear() >= TASK_CALENDAR_MIN_YEAR &&
+    date.getUTCFullYear() <= TASK_CALENDAR_MAX_YEAR
   )
 }
 
@@ -66,6 +69,12 @@ export function shiftCalendarMonth(month, amount) {
   const date = new Date(`${month}-01T00:00:00Z`)
   date.setUTCMonth(date.getUTCMonth() + amount)
   return date.toISOString().slice(0, 7)
+}
+
+export function calendarYearPage(year) {
+  const start = year - ((year - TASK_CALENDAR_MIN_YEAR) % TASK_CALENDAR_YEARS_PER_PAGE)
+  const length = Math.min(TASK_CALENDAR_YEARS_PER_PAGE, TASK_CALENDAR_MAX_YEAR - start + 1)
+  return Array.from({ length }, (_, index) => start + index)
 }
 
 export function calendarMonthDays(month) {

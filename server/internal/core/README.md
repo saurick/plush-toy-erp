@@ -8,19 +8,15 @@
 
 <!-- dev-docs:overview -->
 
-| 类型 | 示例 | 约束 |
+| 规则类型 | 现行实现 | 责任边界 |
 | --- | --- | --- |
-| 值对象 | 已有 `Quantity`、`Money`、`IdempotencyKey`；后续候选 `Percentage`、`SourceRef` | 只做基础校验和规范化 |
-| 状态机 | 已有 `ShipmentStatus`、`InventoryLotStatus`、`PurchaseReceiptStatus`、`PurchaseReturnStatus`、`PurchaseReceiptAdjustmentStatus`、`QualityInspectionStatus`、`SalesOrderLifecycleStatus`；后续候选 `BOMStatus`、`FinanceFactStatus` | 只判断状态迁移是否合法 |
-| 业务不变量 | 防负库存、BOM item 数量、出货数量、财务事实重复来源 | 只判断规则，不加载或保存数据 |
-| 纯计算器 | 已有库存可用量；后续候选 BOM 展开需求、收货状态、结算状态 | 公式只能有一处真源 |
-| 领域错误 | 已有 `ErrInvalidQuantity`、`ErrInvalidMoney`、`ErrInvalidIdempotencyKey`；后续候选 `ErrInvalidStatusTransition`、`ErrInsufficientInventory` | 表达领域规则失败，不负责 transport 映射 |
-| 领域事件定义 | `ShipmentShipped`、`InventoryReserved` | 只定义结构，不发布、不持久化 |
-| Policy 类型 | 超收、超发、负库存、旧 BOM 设为历史版本 | 由 `biz` 构造 policy，`core` 只消费参数 |
+| 值对象与领域错误 | `Quantity`、`Money`、`IdempotencyKey` 及对应校验错误 | 校验和规范化输入，协议错误映射归服务层 |
+| 来源单据 | [采购订单](status/purchase_order.go)、[销售订单](status/sales_order.go) | 限定状态和允许的迁移 |
+| 过账与检验 | [过账单据](status/posting_document.go)、[质检](status/quality_inspection.go) | 识别合法转换与重复动作，不写业务记录 |
+| 出货与库存 | [出货](status/shipment.go)、[库存批次](status/inventory_lot.go) | 判定状态转换。`ShipmentShipped` 是出货状态常量 |
+| 库存计算 | [库存可用量](calc/inventory.go) | 可用量等于结存减有效预留，数据由调用方传入 |
 
-当前状态：已建立边界文档、import guard、第一批低风险值对象 / 领域错误、当前出货三态状态机、当前库存批次 `ACTIVE / HOLD / REJECTED / DISABLED` 状态机、采购入库 / 采购退货 / 采购入库调整单 `DRAFT / POSTED / CANCELLED` 过账单据状态机、来料质检 `DRAFT / SUBMITTED / PASSED / REJECTED / CANCELLED` 状态机、销售订单 `draft / submitted / active / closed / canceled` 生命周期状态机，以及当前库存可用量纯计算：`available = balance - active_reserved`。
-
-已替换 `biz/data` 中明确重复的纯校验、出货状态判断、库存批次状态迁移判断、采购过账单据重复动作判断、质检状态判断、销售订单生命周期判断和库存预留可用量公式；其他状态机、计算器或应用编排不迁入；不接 runtime，不改 schema / migration，不改变 JSON-RPC / 前端主路径。
+`biz` 负责应用编排，`data` 负责数据访问和事务。纯规则不读取配置或登录态，不改变 schema / migration、JSON-RPC 或前端入口。
 
 ## 禁止放入
 
@@ -28,7 +24,7 @@
 
 - JSON-RPC / HTTP handler、Kratos service、transport DTO。
 - Ent query、SQL、repository 实现、数据库事务、行锁、advisory lock。
-- 应用编排 usecase，例如 `CreateShipment`、`PostPurchaseReceipt`、`ApplyImport`。
+- 应用编排与事务控制，采购收货用例归 [biz](../biz/purchase_receipt.go)。
 - 权限 session 解析、JWT / header 解析、管理员上下文读取。
 - 配置文件读取、环境变量读取、客户配置 loader。
 - 文件、网络、短信、邮件、webhook、部署、备份恢复、导入脚本。
@@ -77,7 +73,7 @@ core -> config / env / filesystem
 
 ```bash
 cd "$(git rev-parse --show-toplevel)"
-node --test scripts/qa/core-boundary.test.mjs
+node scripts/qa/run-test-gate.mjs --kind node --label core-boundary -- node --test scripts/qa/core-boundary.test.mjs
 
 cd "$(git rev-parse --show-toplevel)/server"
 go test ./internal/core/...

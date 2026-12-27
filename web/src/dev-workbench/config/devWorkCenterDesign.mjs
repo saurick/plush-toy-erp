@@ -26,13 +26,14 @@ export const WORK_CENTER_DESIGN_TOPICS = Object.freeze([
   topic('work-progress', '进度数字应该怎样读', '先分清交付和生产，再读分子、分母与单位。', [
     note('identity', '怎样定位订单或生产单？', '桌面看板分订单交付和生产执行。先核对产品、单号和独立的状态列，再看交期或计划结束日期。', '多产品保留多项标识，未定交期明确说明。任务截止不代替订单交期。', '先确定对象和时间，再比较完成量，避免把另一张单据或另一道工序的进度混进来。'),
     note('quantity', '交付和生产分别计算什么？', '同单位订单并列订购、已出和待交。订购 1000 只，已出 720 只，待交 280 只。生产看当前工序和有效完工 / 计划。', '多单位不合计件数。桌面按已交齐条数 / 有效明细条数显示明细交齐比例。缺少可靠依据时只读提示，不计为零。', '同单位比数量，多单位比明细交齐情况。交齐 2 条不代表出货 2 只，生产完工也不等于出货。'),
+    note('materials', '哪些材料还没领齐？', '点订单阶段目录的领料，逐项对照计划、已领和单位。可筛未领齐，点物料名核对所属生产单。', '调量后核对现计划，保留原计划。换料后查看生效物料。', '同一料号的不同需求分别核对，未领齐不表示库存短缺。'),
     note('details', '当前关注和进度有什么区别？', '在「当前关注 / 处理人」核对待办及责任。数量来自单据，待办来自当前可见的任务。', '有权限时一项待办可直达，多项先查清单。暂无可见待办不能证明订单已交齐。', '把业务数量和待办分开，避免用办完的任务数推算出货量。'),
-  ], ['pages/BusinessDashboardPage.jsx', 'mobile/components/MobileProgressPanel.jsx', 'components/business-visualizations/ProgressCompactContent.jsx', 'utils/businessProgress.mjs', 'components/business-visualizations/BusinessProgressDrawer.jsx', 'components/business-visualizations/useBusinessStatistics.jsx']),
-  topic('work-tracking', '当前环节和历史怎样区分', '当前去向回答轮到谁，历史记录回答已经发生什么。', [
+  ], ['pages/BusinessDashboardPage.jsx', 'mobile/components/MobileProgressPanel.jsx', 'components/business-visualizations/ProgressCompactContent.jsx', 'utils/businessProgress.mjs', 'components/business-visualizations/BusinessProgressDrawer.jsx', 'components/business-visualizations/ProgressDetailRecords.jsx', 'components/business-visualizations/OrderStageDirectory.jsx', 'components/business-visualizations/useBusinessStatistics.jsx']),
+  topic('work-tracking', '当前环节和历史怎样区分', '电脑分栏保留事项清单，右侧显示当前由谁办理以及已发生的处理记录。', [
     note('summary', '事项名、岗位和发起人指向谁？', '事项名与来源单号识别整件流转，当前岗位与办理人说明现在轮到谁，发起人表示最初由谁发起。', '“我参与的”不等于“待我办理”；发起人与当前办理人不互相替代。', '先定位事项与当前去向，发起信息退居辅助位置，避免把历史参与者当作下一位处理人。'),
-    note('flow', '这些节点为什么不能当作完整订单流水线？', '「任务进度」依次显示本次流程和相关工作。摘要下方可核对步骤、发起信息、异常和节点处理记录。相关工作的数量注明当前账号可见。', '切换任务后读取当前明细。读取失败或进度变化时在提示旁重新读取。未关联和无查看权限各有说明。', '财务放行结束后，业务仍可能有发货待办。展开详情时保留本任务、已选单据和当前分类。'),
-    note('history', '处理记录为什么另放一组？', '处理记录按时间倒序显示。图标区分催办、受阻、恢复和处理结果，普通更新用小圆点。', '记录来自已保存的事件。办理人、时间和意见直接可见，点「详情」查看精确时间、任务状态与版本。', '切到「含关联任务」后，逐条核对「本任务」和「关联任务」标签及关联任务名。标题统计记录条数，时间轴只表示先后。'),
-    note('footer', '分栏与单页的返回和底栏有什么不同？', '滚动查看处理记录，再从底栏打开任务。返回流程后，核对刚才看到的记录。', '选中待处理流程，切换可办理、仅查看和仅刷新。再从任务进入，对比左上角的返回去向。', '滚动核对记录时仍能操作。回到来源后保留原查询和选中项，避免换错流程。'),
+    note('flow', '这些节点为什么不能当作完整订单流水线？', '任务进度与同单工作分开查阅。摘要下方可核对步骤、发起信息、异常和节点处理记录。相关工作的数量注明当前账号可见。', '切换任务后读取当前明细。读取失败或进度变化时在提示旁重新读取。未关联和无查看权限各有说明。', '财务放行结束后，业务仍可能有发货待办。展开详情时保留本任务、已选单据和当前分类。'),
+    note('history', '处理记录为什么另放一组？', '电脑追溯默认最近在前，也可以按办理先后查看已加载的记录。图标区分催办、受阻、恢复和处理结果，普通更新用小圆点。', '记录来自已保存的事件。办理人、时间和意见直接可见，点「详情」查看精确时间、任务状态与版本。', '切到「含关联任务」后，逐条核对「本任务」和「关联任务」标签及关联任务名。标题统计记录条数，时间轴只表示先后。'),
+    note('footer', '从哪个环节办理？', '电脑从右栏核对同单事项和资料，底部仅保留可办环节的操作。手机在底栏选择任务。返回后继续核对刚才的记录。', '选择待处理流程，分别核对可办理、仅查看和仅摘要。只读流程时不能打开其中未授权的任务。', '并行环节分开授权，进入任务前可核对处理人。返回后保留原查询和选中项。'),
   ], ['components/workflow/WorkflowTrackingDrawer.jsx', 'components/workflow/WorkflowTrackingPanel.jsx', 'components/workflow/WorkflowTaskHandlingChain.jsx', 'components/workflow/WorkflowBusinessChain.jsx', 'components/workflow/WorkflowTaskEventTrail.jsx']),
   topic('work-exceptions', '异常为什么单独强调', '先说明卡点与责任，再看已有处理和解除条件。', [
     note('reason', '醒目的那句话说明什么？', '异常名称识别事项，原因直接说明卡在哪里、影响什么，以及还缺哪些资料或支持。', '受阻、超时与其他风险分别表达；不能仅凭任务名猜测原因。', '把阻碍继续办理的信息放在前面，使用者无需翻历史才能知道为什么不能推进。'),
@@ -44,14 +45,14 @@ export const WORK_CENTER_DESIGN_TOPICS = Object.freeze([
     note('effect', '任务已完成，为什么还要写影响范围？', '同一任务的本次动作、办理人和处理时间用于核对；影响范围说明改变了协同任务还是正式业务记录。', '任务完成、审批通过、异常解除分别按真实回执解释，不自动表示已出货、入库或收付款。', '先确认“这是谁的哪次结果”，再明确结果边界，防止成功提示被理解成整件业务都结束。'),
     note('next', '返回和继续查看为什么放在最后？', '根据当前结果提供返回原列表、查看任务、修正或核对结果的适用入口。', '返回保留原查询和定位；另一任务的结果与草稿不能带进当前任务。', '读完结果再决定下一步，避免重复放多个同等显眼的按钮，让恢复路径更明确。'),
   ], ['mobile/components/MobileTaskReceiptScreen.jsx', 'components/workflow/WorkflowTaskActionDrawer.jsx']),
-  topic('work-overview', '工作概览、日历与数量', '工作概览按权限看优先任务和汇总，任务管理查待办、审批和风险，日历按任务截止日期展示。', [
+  topic('work-overview', '工作概览、日历与数量', '电脑工作概览按权限显示任务数量和汇总，点数量直达待办、审批或风险清单。手机保留岗位待办预览。日历按任务截止日期展示。', [
     note('mobile-risk', '风险清单在哪里？', '任务管理可以切到风险范围，超时是风险的一部分。手机还可从工作概览的风险数字进入。', '跨岗监督按授权范围独立查询，查看权限不授予办理权限。', '进度看板按单据提示逾期和受阻。普通受阻直接展示原因，紧急事项优先强调。'),
-    note('counts', '几个数量为什么不能直接相加？', '待我处理、审批、受阻或超时表示不同范围，同一任务可能落入多个范围。', '数量跟随账号、权限和当前查询；任务数不等于订单数、产品数或数量。', '用少量入口找需要先处理的事项；完整筛选与责任追踪集中在任务管理，避免维护两套任务。'),
-    note('calendar', '日历里的日期是哪一种？', '日历按任务截止日期组织，选定日期后查看当天可见任务；订单交期在进度页另读。', '没有任务截止的事项不补造日期，仍可从列表查询。', '日期是另一种找任务的方式，不取代任务列表，也不把业务交期和办理期限混为一谈。'),
-  ], ['components/workflow/WorkflowDashboardViews.jsx', 'components/workflow/WorkflowTaskCalendar.jsx']),
+    note('counts', '几个数量为什么不能直接相加？', '待我处理、审批、受阻或超时表示不同范围，同一任务可能落入多个范围。', '数量跟随账号、权限和当前查询；任务数不等于订单数、产品数或数量。', '用少量入口找需要先处理的事项；完整队列在任务管理，流程追溯在工作跟踪，避免维护两套任务。'),
+    note('calendar', '日历里的日期是哪一种？', '日历按任务截止日期组织，选定日期后查看当天可见任务。订单交期在进度页另读。', '左右箭头翻月，点年月标题选年后仍看同一个月。没有截止日期的任务可从列表查询。', '选年时保留月份，便于直接查往年同月。「今天」可以随时回到当天。'),
+  ], ['pages/WorkbenchPage.jsx', 'components/workflow/WorkflowDashboardViews.jsx', 'components/workflow/WorkflowTaskCalendar.jsx']),
   topic('mobile-entry', '我的、岗位与换端', '账号、当前岗位、显示设置和工作入口各自承担不同职责。', [
-    note('account', '姓名与岗位为什么放在一起？', '账号资料显示本人所属岗位。超级管理员可另选查看岗位，查看权限和可办理动作仍按有效授权核对。', '切换岗位不改变账号身份，也不凭岗位名称补造权限。', '先确认账号身份，再核对正在查看的任务范围。'),
-    note('entry', '哪些操作直接可见？', '查看岗位从底部单选，勾选项表示当前范围。显示设置、修改密码和关于系统进入二级页。版本异常或外观未保存时，入口直接提示。', '有电脑端权限时，“切换至电脑版”位于退出登录上方。换端和退出都需要确认，取消后留在原处。', '收起色板和构建号，修改密码、隐私与使用规则和退出登录更容易找到。'),
+    note('account', '姓名与岗位为什么放在一起？', '资料显示所属岗位和账号最近登录时间。超级管理员可另选任务查看范围，底栏数字跟随所选范围。', '切换范围不改变账号岗位或办理权限。', '先确认本人身份，再核对正在查看的任务范围。'),
+    note('entry', '哪些操作直接可见？', '任务查看范围从底部单选，下拉顶部横线可保留原范围并返回。登录手机号、修改密码、登录设备、显示设置、规则、关于系统与问题反馈可直接打开。', '退出其他登录会保留本次登录。换端和退出均需确认，反馈仅供复制。', '手机号脱敏，设备列表按有效登录计数。版本异常或外观未保存时，入口直接提示。'),
   ], ['mobile/components/MobileMinePanel.jsx', 'mobile/components/MobileSubPage.jsx'], ['mobile']),
 ])
 
@@ -98,9 +99,22 @@ export const DESIGN_PROGRESS = Object.freeze([
   { key: 'mixed', title: '多单位订单', code: 'DEMO-XD-003', view: 'orders', delivery_known: true, ordered_quantity: null, shipped_quantity: null },
   { key: 'missing', title: '', code: '', view: 'orders', delivery_known: false, ordered_quantity: null, shipped_quantity: null, customer: '', sales_owner: '', due_date: '', product_count: 0 },
 ].map((entry) => Object.freeze({ product_id: 0, product_count: entry.key === 'mixed' ? 3 : 1, status: 'active', active: true, customer: '示例客户', due_date: entry.key === 'mixed' ? '' : '2026-10-24', open_tasks: 0, sales_owner: '示例业务员', ...entry, product: entry.title, order_no: entry.code, delivery: progressDelivery(entry) })))
+export const DESIGN_PROGRESS_MATERIALS = {
+  row: { order_no: 'DEMO-SC-01', view: 'production', material_total: 2, material_pending: 1 },
+  access: { production: true },
+  sections: {
+    materials: [
+      { id: 1, label: '替代绒布', number: 'ML-01', material_replaced: true, quantity: '0.6', original_quantity: '0.8', issued_quantity: '0', unit: '码', status: 'PENDING' },
+      { id: 2, label: '填充棉', number: 'ML-02', material_replaced: false, quantity: '1.56', original_quantity: '1.56', issued_quantity: '1.56', unit: '千克', status: 'ISSUED' },
+    ],
+  },
+  has_more: { materials: false },
+}
+
 const mobileProgressPoints = [
   note('identity', '卡片上方标识哪一笔业务？', '手机顶部用图片、产品、状态、客户和单号定位单据。下方左栏看交期或计划结束日期，右栏核对数量。', '多产品保留多项标识，未定交期明确说明。任务截止不代替订单交期。', '先定位单据，再看日期和进度，减少窄屏来回核对。'),
   note('quantity', '720 / 1000 与 800 / 1000 分别是什么？', '订单交付读作已出货 / 订购，生产执行读作有效完工 / 计划。数量必须连同单位阅读。', '多单位看已交齐的明细条数或逐款核对，不把不同单位相加。数量缺失或来源待核对时不显示数量百分比。', '把分子分母放在同一行，避免将生产完工误认成已经出货。'),
+  note('materials', '手机怎样核对领料？', '打开生产中的领料分类，按行对照计划、已领和单位。', '未领齐时可筛选，窄栏将编码和单位放在料名旁。', '同一料号的不同需求分别核对，未领齐不表示库存短缺。'),
   note('details', '待办为什么单列在下方？', '点卡片主体看进度总览，在下方核对待办和责任。', '一项待办可直达，多项在本单详情的任务清单选择。暂无可见待办不能证明订单已交齐。', '任务数与实际完成量分别展示，避免在查看进度时误入任务。'),
 ]
 

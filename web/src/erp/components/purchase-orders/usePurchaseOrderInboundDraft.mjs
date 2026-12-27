@@ -28,7 +28,7 @@ import {
 
 export function usePurchaseOrderInboundDraft({
   form,
-  navigate,
+  onRegistered,
   selectedOrder,
   warehouseOptions = [],
 }) {
@@ -196,15 +196,21 @@ export function usePurchaseOrderInboundDraft({
       )
       mutationAttemptsRef.current.settle(scope, attempt)
       closeInboundDraftModal()
-      reportBusinessResult('到货已登记，已生成待检记录；检验通过后由仓库确认入库', receipt)
-      message.success('到货已登记，已生成待检记录；检验通过后由仓库确认入库')
-      if (taskBusiness) return
-      navigate(
-        routeWithQuery(BUSINESS_ROUTE_PATHS.purchaseReceipts, {
-          receipt_id: receipt?.id,
+      const confirmation = '到货已登记，已生成待检记录；检验通过后由仓库确认入库'
+      reportBusinessResult(confirmation, receipt)
+      if (taskBusiness) {
+        message.success(confirmation)
+        return
+      }
+      onRegistered({
+        message: confirmation,
+        number: receipt.receipt_no,
+        label: '打开采购收货单',
+        to: routeWithQuery(BUSINESS_ROUTE_PATHS.purchaseReceipts, {
+          receipt_id: receipt.id,
           purchase_order_id: selectedOrder.id,
-        })
-      )
+        }),
+      })
     } catch (error) {
       if (error?.errorFields) {
         if (error.errorFields[0]) {
@@ -232,7 +238,7 @@ export function usePurchaseOrderInboundDraft({
       submittingRef.current = false
       setGeneratingInboundDraft(false)
     }
-  }, [closeInboundDraftModal, form, inboundDraftModalOpen, navigate, selectedOrder, reportBusinessResult, taskBusiness])
+  }, [closeInboundDraftModal, form, inboundDraftModalOpen, onRegistered, selectedOrder, reportBusinessResult, taskBusiness])
 
   const hasInboundDraftRemaining = useMemo(
     () => inboundDraftPreviewRows.some((row) => row.canGenerate),

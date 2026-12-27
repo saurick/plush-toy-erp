@@ -101,6 +101,28 @@ export const DEV_TESTING_COVERAGE_ACCEPTANCE_ITEMS = Object.freeze([
   Object.freeze({ key: 'uat', label: '客户验收 / UAT' }),
 ])
 
+const coverageDomainNames = new Map([
+  ['master-data', '主数据'],
+  ['source-documents', '来源单据'],
+  ['fact-inventory', '库存事实'],
+  ['fact-purchase', '采购事实'],
+  ['fact-quality', '质检事实'],
+  ['fact-production', '生产事实'],
+  ['fact-outsourcing', '委外事实'],
+  ['fact-shipment', '出货事实'],
+  ['fact-finance', '财务事实'],
+  ['workflow', '协同工作流'],
+  ['rbac-api', '权限与接口'],
+  ['frontend', '前端'],
+  ['print', '打印'],
+  ['import', '导入'],
+])
+
+export function coverageDomainLabel({ key, label }) {
+  const name = coverageDomainNames.get(key)
+  return name && label !== name ? `${name} · ${label}` : label
+}
+
 export function parseDevTestingCoverageSection(searchParams) {
   const values = searchParams.getAll(DEV_TESTING_COVERAGE_SECTION_QUERY_KEY)
   return values.length === 1 &&

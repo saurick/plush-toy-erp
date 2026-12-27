@@ -17,12 +17,13 @@ import {
   listSalesOrderSummary,
 } from '../../api/masterDataOrderApi.mjs'
 import {
+  postedPaymentRows,
   readPaymentSummaryPeriod,
   readSalesSummaryFilters,
   SALES_SUMMARY_STATUSES,
 } from '../../utils/workbenchSummary.mjs'
 import {
-  ENGINEERING_MATERIAL_STATUS,
+  engineeringMaterialStatusLabel,
   getEngineeringMaterialTaskContext,
 } from '../../utils/engineeringMaterialTask.mjs'
 import { formatNumeric20Scale6Summary } from '../../utils/numeric20Scale6.mjs'
@@ -43,10 +44,10 @@ async function readSummary(kind, keyword, offset, signal) {
       },
       { signal }
     )
-    if (!Array.isArray(data.totals)) throw new Error('未收到收付款汇总')
+    const items = postedPaymentRows(data)
     return {
-      items: data.totals,
-      total: data.totals.length,
+      items,
+      total: items.length,
       range: `${dateFrom} 至 ${dateTo} 已入账`,
     }
   }
@@ -128,18 +129,17 @@ function SummaryRows({ kind, data, tasks, onOpen, canViewProduct, active }) {
     return (
       <>
         {data.items.map((row) => (
-          <div
-            key={`${row.currency}-${row.direction}`}
-            className="mobile-task-workbench__row mobile-task-workbench__card"
-          >
-            <strong>
-              {row.direction === FinancePaymentDirection.RECEIPT
-                ? '已收款'
-                : '已付款'}
-            </strong>
-            <span>
-              {row.currency} {formatNumeric20Scale6Summary(row.amount, 2)}
-            </span>
+          <div key={row.currency} className="mobile-task-workbench__card">
+            {[FinancePaymentDirection.RECEIPT, FinancePaymentDirection.DISBURSEMENT].map((direction) => (
+              <div key={direction} className="mobile-task-workbench__row">
+                <span>{direction === FinancePaymentDirection.RECEIPT ? '已收款' : '已付款'} · {row[direction]?.count || 0} 笔</span>
+                <span>{row.currency} {formatNumeric20Scale6Summary(row[direction]?.amount ?? '0', 2)}</span>
+              </div>
+            ))}
+            <div className="mobile-task-workbench__row">
+              <strong>收付净额</strong>
+              <strong>{row.currency} {row.net}</strong>
+            </div>
           </div>
         ))}
       </>
@@ -167,7 +167,7 @@ function SummaryRows({ kind, data, tasks, onOpen, canViewProduct, active }) {
               <small>{row.order_no}</small>
             </span>
             <span>
-              {ENGINEERING_MATERIAL_STATUS[row.status] || '状态待确认'} ·{' '}
+              {engineeringMaterialStatusLabel(row.status)} ·{' '}
               {current ? '核对中' : '核对'}
             </span>
           </button>
@@ -228,7 +228,6 @@ export default function MobileWorkbenchSummary({
   option,
   visible,
   coveredByDetail,
-  tabbed,
   tasks,
   onOpen,
   refreshKey,
@@ -242,7 +241,7 @@ export default function MobileWorkbenchSummary({
     active,
     queryKey: key,
     refreshKey,
-    getItemKey: kind === 'payments' ? (row) => `${row.currency}:${row.direction}` : undefined,
+    getItemKey: kind === 'payments' ? (row) => row.currency : undefined,
     errorLabel: '读取工作概览汇总',
     loadPage: ({ cursor = 0, signal }) => readSummary(kind, keyword, cursor, signal),
   })
@@ -252,9 +251,8 @@ export default function MobileWorkbenchSummary({
       className="mobile-task-workbench mobile-task-workbench__summary"
       hidden={!visible}
       id={option.panelId}
-      role={tabbed ? 'tabpanel' : undefined}
-      aria-labelledby={tabbed ? option.tabId : undefined}
-      aria-label={tabbed ? undefined : option.label}
+      role="tabpanel"
+      aria-labelledby={option.tabId}
     >
       <div className="mobile-task-workbench__query">
         {kind === 'payments' ? (

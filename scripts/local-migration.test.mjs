@@ -15,6 +15,7 @@ import {
   maintenanceConfirmation,
   migrationPlanID,
   normalizeSchemaDiffOutput,
+  snapshotMigrations,
   redactMigrationDiagnostic,
   migrationAuditPaths,
   runPendingMigrationAudits,
@@ -658,4 +659,21 @@ test("automatic migration is limited to recognized structure changes across the 
     assert.equal(automaticMigrationEligible([add, unsafe]), false, unsafe);
     assert.equal(automaticMigrationEligible([add + unsafe]), false, unsafe);
   }
+});
+
+test("migration snapshot releases partial copies before ownership transfers", (t) => {
+  const { root, directory } = migrationAuditFixture(t, []);
+  const before = fs.readdirSync(root);
+  assert.throws(() => snapshotMigrations(path.join(root, "missing"), root), { code: "ENOENT" });
+  fs.writeFileSync(path.join(directory, "atlas.sum"), "original");
+  const read = fs.readFileSync;
+  const hook = t.mock.method(fs, "readFileSync", (file, ...args) => {
+    if (String(file).startsWith(path.join(root, "plush-local-migration-")))
+      throw new Error("fixture hash input failure");
+    return read(file, ...args);
+  });
+  assert.throws(() => snapshotMigrations(directory, root), /fixture hash input failure/u);
+  hook.mock.restore();
+  assert.deepEqual(fs.readdirSync(root), before);
+  assert.equal(fs.readFileSync(path.join(directory, "atlas.sum"), "utf8"), "original");
 });

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useState } from 'react'
-import { Alert, Button, Space, Tag } from 'antd'
+import { Alert, Button, Tag } from 'antd'
+import { BOM_VERSION_LABEL } from '../../config/businessModules.mjs'
 import Select from '@/common/components/select/AppSelect'
 import Pagination from '@/common/components/pagination/AppPagination'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
@@ -7,7 +8,6 @@ import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
 import { getBOMVersion } from '../../api/bomApi.mjs'
 import { listSalesOrders } from '../../api/masterDataOrderApi.mjs'
-import useBusinessNavigate from '../../hooks/useBusinessNavigate.js'
 import {
   hasActionPermission,
   SALES_ORDER_STATUS_COLORS,
@@ -20,7 +20,6 @@ const PAGE_SIZE = 10
 // Tasks belong to the selected order. Resolve its BOM relation from saved
 // order items, including historical orders, rather than printable source text.
 export default function BOMTaskPanel({ context, onContextChange, adminProfile }) {
-  const navigate = useBusinessNavigate()
   const selectID = useId()
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -80,7 +79,7 @@ export default function BOMTaskPanel({ context, onContextChange, adminProfile })
       sourceEmptyText={emptyText}
       renderSourceContext={() => (
         <>
-          <div className="business-task-panel__source"><span>BOM 版本</span><strong>{current?.bom?.version || (loading ? '正在读取' : '未读取')}</strong></div>
+          <div className="business-task-panel__source"><span>{BOM_VERSION_LABEL}</span><strong>{current?.bom?.version || (loading ? '正在读取' : '未读取')}</strong></div>
           {!canReadOrders ? (
             <Alert type="info" showIcon message="当前账号没有查看关联销售订单的权限，请联系管理员核对岗位授权。" />
           ) : current?.error ? (
@@ -102,9 +101,6 @@ export default function BOMTaskPanel({ context, onContextChange, adminProfile })
               {selected ? <Tag color={SALES_ORDER_STATUS_COLORS[selected.lifecycle_status]}>{SALES_ORDER_STATUS_LABELS[selected.lifecycle_status] || '订单状态'}</Tag> : null}
             </div>
           )}
-          {current && !current.error && total === 0 ? (
-            <Space wrap><Button onClick={() => navigate('/erp/sales/project-orders/sales-orders')}>打开销售订单</Button><Button onClick={() => navigate('/erp/task-board?role=engineering')}>查看工程任务</Button></Space>
-          ) : null}
         </>
       )}
     />

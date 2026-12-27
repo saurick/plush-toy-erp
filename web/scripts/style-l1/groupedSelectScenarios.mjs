@@ -201,7 +201,7 @@ export function createGroupedSelectScenarios({ assert, assertNoHorizontalOverflo
     },
     {
       name: 'grouped-select-business-chains',
-      path: '/__dev/flow-explorer',
+      path: '/__dev/flow-explorer?scene=production_to_inventory',
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       verify: async (page) => {

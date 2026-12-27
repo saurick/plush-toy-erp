@@ -10,6 +10,7 @@ import { styleRpcResult } from './rpcMockResult.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { createWorkflowSourceTaskFixture } from './workflowSourceTaskFixtures.mjs'
 import { canEditShipmentDraft } from '../../src/erp/utils/operationalActionAvailability.mjs'
+import { requireTaskCalendarResponse } from '../../src/erp/utils/workflowTaskCalendar.mjs'
 
 const factMockSource = readFileSync(
   new URL('./factRpcMocks.mjs', import.meta.url),
@@ -1911,6 +1912,60 @@ test('style-l1 workflow role task view mock keeps approval projection capability
   })
   assert.equal(mobileApprovalPage.result.data.counts.approval, 1)
   assert.equal(mobileApprovalPage.result.data.counts.todo, 2)
+})
+
+test('待办日历预览在两端按业务日期跨年，只统计当前岗位可见待办', async () => {
+  const actions = ['erp.workbench.read', 'workflow.task.read']
+  const due = Date.parse('2024-12-31T16:00:00Z') / 1000
+  const task = (id, role, status, dueAt) => ({
+    id,
+    version: 1,
+    owner_role_key: role,
+    task_status_key: status,
+    due_at: dueAt,
+    task_code: `CALENDAR-${id}`,
+    task_name: '核对交期',
+    task_group: 'workflow-contract',
+    source_type: 'workflow-contract',
+    source_id: id,
+    payload: {},
+  })
+  const call = await workflowMockHarness({
+    id: 1,
+    is_super_admin: false,
+    roles: [{ role_key: 'sales' }],
+    permissions: actions,
+    effective_session: {
+      actions,
+      workflow_visible_owner_role_keys_by_capability: workflowScopes('sales', actions),
+    },
+  }, {
+    workflowTaskFixtures: [
+      task(10, 'sales', 'ready', due),
+      task(11, 'sales', 'blocked', null),
+      task(12, 'sales', 'done', due),
+      task(13, 'boss', 'ready', due),
+    ],
+  })
+  for (const [method, scope] of [
+    ['get_task_board', { todo_only: true }],
+    ['list_role_tasks', { view_key: 'todo', role_key: 'sales' }],
+  ]) {
+    const read = async (month) => {
+      const query = { ...scope, calendar_month: month, calendar_selection: `${month}-01`, limit: 30 }
+      const { result } = await call(method, query)
+      assert.equal(result.code, 0)
+      return requireTaskCalendarResponse(result.data, query)
+    }
+    const current = await read('2025-01')
+    assert.deepEqual(current.days, { '2025-01-01': 1 })
+    assert.deepEqual(current.items.map(({ id }) => id), [10])
+    assert.equal(current.undated, 1)
+    assert.equal(current.overdue, 1)
+    const next = await read('2026-01')
+    assert.deepEqual(next.days, {})
+    assert.equal(next.total, 0)
+  }
 })
 
 test('style-l1 workflow mock serves the dedicated task board projection', async () => {

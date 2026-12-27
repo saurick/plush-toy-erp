@@ -20,6 +20,7 @@ import {
   DEV_VERSION_CENTER_VIEW_VERSIONS,
   deliveryReadOnlyReleasePresentation,
   formatDeliveryDuration,
+  formatDeliveryText,
   shortGitSha,
 } from '../../../config/devDelivery.mjs'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
@@ -320,7 +321,7 @@ export function buildVersionWorkspace({
                   ) : '尚未读回',
                 },
                 {
-                  label: `${selectedTargetDefinition.shortLabel}运行版本`,
+                  label: formatDeliveryText(`${selectedTargetDefinition.shortLabel}运行版本`),
                   value: runtime?.serverSha ? (
                     <Space wrap size={6}>
                       {running && <Text strong>{running.version}</Text>}
@@ -342,6 +343,7 @@ export function buildVersionWorkspace({
               className="erp-dev-version-table-card"
             >
               <VersionRecords
+                aria-label="版本与制品清单"
                 embeddedTitle="版本与制品"
                 filters={(
                   <Space wrap size={[12, 6]}>
@@ -372,7 +374,7 @@ export function buildVersionWorkspace({
                 emptyDescription={
                   versionRows.length ? '没有匹配的版本，请调整范围或搜索内容'
                     : loadError && !summary ? '版本读取失败，请刷新重试'
-                      : summary?.releaseVersionPolicy ? `尚无完整${deliveryProviderName}不可变发布版本`
+                      : summary?.releaseVersionPolicy ? formatDeliveryText(`尚无完整${deliveryProviderName}不可变发布版本`)
                         : deliveryReadOnlyReleasePresentation(summary).title
                 }
                 scroll={{ y: 'max(240px, calc(100dvh - 420px))' }}
@@ -498,6 +500,7 @@ export function buildVersionWorkspace({
             ) : null}
             {operationHistoryState === 'failure' ? historyStatistics : (
               <WorkbenchRecordList
+                aria-label="发布与部署操作记录"
                 embeddedTitle="操作回执"
                 beforeTable={historyStatistics}
                 selectedKey={operationDetail?.id}

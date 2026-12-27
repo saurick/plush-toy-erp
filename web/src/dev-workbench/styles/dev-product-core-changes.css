@@ -16,6 +16,38 @@
   padding-inline-start: 16px;
 }
 
+.erp-dev-change-distribution {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.erp-dev-change-distribution > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.erp-dev-change-distribution button {
+  display: grid;
+  gap: 3px;
+  width: 9.5em;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--erp-primary-strong);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.erp-dev-change-distribution button:is(:hover, [aria-pressed='true']) {
+  border-color: currentColor;
+  background: var(--erp-control-hover);
+}
+
 .erp-dev-product-changes-results {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -261,7 +261,8 @@ bash server/deploy/compose/prod/attachment_raid_preflight.sh \
 
 不要让开发和 demo/test 复用 bucket。
 
-### 怎样取得配套的数据库和附件备份
+<a id="怎样取得配套的数据库和附件备份"></a>
+### 数据库与附件配套备份
 
 共享开发库迁移前，停写后执行 `export`，再用 `verify -receipt <file> -pg-options` 的输出设置本次进程的 `PGOPTIONS`，然后按 `make migrate_prepare → make migrate_execute` 的同一 ready 输出执行，完成后 `unset PGOPTIONS`。运行 API 没有 PG 内容回退。
 

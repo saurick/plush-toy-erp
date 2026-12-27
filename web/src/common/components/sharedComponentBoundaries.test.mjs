@@ -17,6 +17,34 @@ async function boundaryMessages(source, filePath = fixture) {
   )
 }
 
+test('控制台区分面向人的结果说明、技术样例和程序使用的 JSON', async () => {
+  const page = 'src/dev-workbench/pages/Report.jsx'
+  const stats = 'JSON.stringify(stats)'
+  for (const source of [
+    '<p>{JSON.stringify(report)}</p>',
+    '<WorkbenchObject heading={JSON.stringify(data)} />',
+    '<WorkbenchObject summary={JSON.stringify(data)} />',
+    'const raw = JSON.stringify(value); <Alert description={ready ? raw : "读取中"} />',
+    `<h2>{\`本批结果 \${${stats}}\`}</h2>`,
+    '<pre>{detail && JSON.stringify(detail)}</pre>',
+    '<Tag>{JSON.stringify(data) || "未记录"}</Tag>',
+  ]) assert.deepEqual((await boundaryMessages(source, page)).map((m) => m.messageId), ['rawSummary'], source)
+  for (const source of [
+    '<pre><code>{JSON.stringify(example, null, 2)}</code></pre>',
+    'const sample = JSON.stringify(config); <Text code copyable>{sample}</Text>',
+    '<div key={JSON.stringify(filters)}>{report.label}</div>',
+    '<button onClick={() => copy(JSON.stringify(receipt))}>复制回执</button>',
+    '<span>{JSON.stringify(old) === JSON.stringify(next) ? "一致" : "有变化"}</span>',
+  ]) assert.deepEqual(await boundaryMessages(source, page), [], source)
+  for (const surface of ['erp/pages', 'erp/mobile/pages', 'common/components', 'pages']) {
+    for (const sample of ['<pre>{JSON.stringify(example)}</pre>', '<Alert message={JSON.stringify(error)} />', '<code>{JSON.stringify(value)}</code>']) {
+      const issues = await boundaryMessages(sample, `src/${surface}/Reading.jsx`)
+      assert.deepEqual(issues.map((item) => item.messageId), ['rawSummary'], surface)
+    }
+    assert.deepEqual(await boundaryMessages('<Screen key={JSON.stringify(scope)}>{summary}</Screen>', `src/${surface}/Reading.jsx`), [])
+  }
+})
+
 test('shared controls reject named aliases, namespace imports and deep Ant Design paths', async () => {
   for (const source of [
     "import { Select as Choice } from 'antd'",
@@ -293,4 +321,71 @@ test('控制台表格的表头、单元格和列渲染都不放工具栏按钮',
     'fields.push({ title: "操作", render: (_, line) => <Button onClick={() => remove(line)}>移除</Button> })',
     '<AppPanel extra={<ToolbarButton />}>说明</AppPanel>',
   ]) assert.equal((await boundaryMessages(source, file)).length, 0, source)
+})
+
+test('显式导航拦截被动换页、写入后擅自换页、选择条件代切页签和同级入口自隐藏', async () => {
+  const shell = "import Sections from '@/common/components/navigation/SlidingTabList.jsx'; import { useNavigate as useRoute } from 'react-router-dom';"
+  const body = (code) => `${shell}
+    function Workspace({allowed, record, loading}) {
+      const go = useRoute()
+      const [tab, select] = useState('data')
+      const flow = tab === 'flow'
+      const options = [{ value: 'data', label: '资料' }, { value: 'flow', label: '流程' }]
+      ${code}
+    }`
+  const check = async (code, filePath = fixture) => {
+    const [result] = await lint.lintText(body(code), { filePath })
+    assert.equal(result.fatalErrorCount, 0)
+    return result.messages.filter(({ ruleId }) => ruleId === 'shared-controls/explicit-navigation').map((item) => item.messageId)
+  }
+  const strip = '<Sections value={tab} options={options} onChange={select} />'
+  for (const [code, reason] of [
+    ["const leave = () => go('/erp/tasks'); return <span onMouseEnter={leave} />", 'passive'],
+    ["return <button onFocus={() => window.location.assign('/erp/orders')} />", 'passive'],
+    [`return <>${strip}<button onContextMenu={() => select('flow')} /></>`, 'passive'],
+    [`const switchTab = useCallback(() => select('flow'), []); return <>${strip}<Picker onChange={switchTab} /></>`, 'fieldSwitch'],
+    ["async function apply() { await saveOrder(); go('/erp/orders') }", 'afterWrite'],
+    ["return <Form onCreated={async item => { await reload(); go('/erp/order/' + item.id) }} />", 'afterWrite'],
+    ['return <Sections options={flow ? options : options.slice(0, 1)} value={tab} onChange={select} />', 'siblings'],
+    [`return !flow && ${strip}`, 'siblings'],
+    [`return <>${strip}<button onClick={() => select('data')}>返回清单</button></>`, 'repeatedTab'],
+    [`const review = () => { select('flow') }; return <><Button onClick={review}>回查流程</Button>${strip}</>`, 'repeatedTab'],
+    ['return <><Tabs items={[{key:"data"},{key:"flow"}]} activeKey={tab} onChange={select}/><ToolbarButton onClick={() => select("flow")}>查看任务流</ToolbarButton></>', 'repeatedTab'],
+    [`return <>${strip}{flow && <Sections value={record.page} options={other} />}</>`, 'extraTabRow'],
+    [`return <nav>${strip}{record.items ? <div role="tablist" /> : null}</nav>`, 'extraTabRow'],
+    [`return <nav>${strip}<Sections value={record.page} options={other} /></nav>`, 'extraTabRow'],
+    ['return <><WorkbenchViewSwitch topic={record.topic} />{flow && <Sections options={other} />}</>', 'extraTabRow'],
+    ['return <Sections value={tab} options={options.filter(item => item.value !== tab)} />', 'siblings'],
+    ['const [more, reveal] = useState(false); return <><button onClick={() => reveal(true)}>打开</button><Sections value={tab} options={more ? options : options.slice(0, 1)} onChange={select} /></>', 'siblings'],
+    ['const [more, reveal] = useState(false); return <Sections value={tab} options={more ? options : options.slice(0, 1)} onChange={next => { select(next); reveal(true) }} />', 'siblings'],
+    ['return <Button data-business-action-role="primary" data-business-action-placement="more">办理</Button>', 'concealed'],
+    ['return <Copy revealOnHover />', 'concealed'],
+  ]) assert.ok((await check(code)).includes(reason), code)
+
+  for (const area of ['erp/pages', 'erp/mobile/components', 'dev-workbench/pages', 'common/components']) {
+    for (const code of [
+      `return <>${strip}{flow && <Steps record={record} />}</>`,
+      "return <Sections options={allowed ? options : options.slice(0, 1)} value={tab} onChange={key => go('/erp/' + key)} />",
+      "return <Button onClick={() => go('/erp/orders')}>打开采购单</Button>",
+      'return <Button onFocus={() => preloadDevRoute(record.route)} onClick={() => go(record.route)}>查订单</Button>',
+      'return <Button onClick={() => go(-1)}>返回任务</Button>',
+      `return <>${strip}<Button onClick={() => go(-1)}>返回原单</Button></>`,
+      `return record ? ${strip} : <Button onClick={() => select('data')}>返回列表</Button>`,
+      `return <>${strip}<Button onClick={() => closeEditor(record)}>退出编辑</Button></>`,
+      `return <>${strip}<Button onClick={() => closeEditor(record)}>返回列表</Button></>`,
+      `return <>${strip}<Button onClick={() => select('record')}>查看明细</Button></>`,
+      `return <>${strip}<Button onClick={() => { saveDraft(); select('data') }}>保存并返回</Button></>`,
+      `return <>${strip}<button role="tab" onClick={() => select('data')}>资料</button></>`,
+      'return <Picker onChange={value => go({search: value}, {replace:true})} />',
+      'return <SearchInput onSubmitted={value => go({search: value})} />',
+      `return <>${strip}<BusinessViewSwitch value={tab} onChange={select} options={options} /></>`,
+      "async function leave() { if (await confirmLeave()) go('/erp/orders') }",
+      "const [item, pick] = useState('a'); return <><Picker value={item} onChange={pick} /><Sections options={options} value={tab} onChange={select} /></>",
+      'return <Button data-business-action-role="secondary" data-business-action-placement="more">辅助核对</Button>',
+      `const [child, change] = useState('list'); return <>${strip}{flow && <section aria-label="订单详情"><Sections value={child} options={other} onChange={change} /></section>}</>`,
+      `return <nav>${strip}{flow && <Picker value={record.id} options={other} />}</nav>`,
+      `return <nav>{allowed ? ${strip} : <Sections value={record.page} options={other} />}</nav>`,
+      "async function apply() { const saved = await saveOrder(); setResult(saved) } return <Button onClick={() => go('/erp/orders')}>打开订单</Button>",
+    ]) assert.deepEqual(await check(code, `src/${area}/Reading.jsx`), [], code)
+  }
 })

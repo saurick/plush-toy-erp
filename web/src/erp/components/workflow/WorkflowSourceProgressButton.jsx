@@ -7,17 +7,20 @@ import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 
 import { AUTH_SESSION_CHANGED_EVENT } from '@/common/auth/auth'
 import { SelectionActionOverlayContext } from '../business-list/BusinessListLayout.jsx'
-import BusinessLink from '../business-list/BusinessLink.jsx'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import { listWorkflowTracking } from '../../api/workflowApi.mjs'
-import { trackingStatus, trackingStatusColor, trackingTitle, trackingURL } from '../../utils/workflowTracking.mjs'
+import { trackingStatus, trackingStatusColor, trackingTitle } from '../../utils/workflowTracking.mjs'
 import { formatWorkflowTaskEventTime } from '../../utils/workflowTaskEventPresentation.mjs'
 import { getWorkflowTaskSourceTypeLabel } from '../../utils/dashboardTaskDisplay.mjs'
 import WorkflowTrackingDrawer from './WorkflowTrackingDrawer.jsx'
 import WorkflowTaskPagination from './WorkflowTaskPagination.jsx'
 
-export default function WorkflowSourceProgressButton({ sourceType, sourceID, sourceNo = '', profile, disabled = false, onOpenChange, closeLabel = '返回当前单据', showInMobileTask = false }) {
+export default function WorkflowSourceProgressButton({
+  sourceType, sourceID, sourceNo = '', processID, profile, disabled = false,
+  disabledReason, actionKey = 'workflow-progress', children = '流程跟踪',
+  onOpenChange, closeLabel = '返回当前单据', showInMobileTask = false,
+}) {
   const { taskBusiness } = useBusinessPageContext() || {}
   const [open, setOpen] = useState(false)
   const [result, setResult] = useState(null)
@@ -27,7 +30,7 @@ export default function WorkflowSourceProgressButton({ sourceType, sourceID, sou
   const trigger = useRef(null)
   const setActionOverlayOpen = useContext(SelectionActionOverlayContext)
   const canRead = hasActionPermission(profile, PermissionCode.WORKFLOW_TASK_READ) && (!taskBusiness || showInMobileTask)
-  const sourceKey = JSON.stringify([sourceType, sourceID, profile?.id, profile?.effective_session, profile?.permissions])
+  const sourceKey = JSON.stringify([sourceType, sourceID, processID, profile?.id, profile?.effective_session, profile?.permissions])
   const key = JSON.stringify([sourceKey, page, reload])
   const changeOpen = (value) => { setOpen(value); onOpenChange?.(value) }
   useEffect(() => {
@@ -44,55 +47,60 @@ export default function WorkflowSourceProgressButton({ sourceType, sourceID, sou
     const onStorage = (event) => { if (event.key === null || event.key === 'admin_access_token') closeForSessionChange() }
     window.addEventListener(AUTH_SESSION_CHANGED_EVENT, closeForSessionChange)
     window.addEventListener('storage', onStorage)
-    listWorkflowTracking({ scope: 'visible', source_type: sourceType, source_id: sourceID, limit: 20, offset: (page - 1) * 20 }, { signal: controller.signal }).then(
-      (data) => {
-        if (controller.signal.aborted) return
-        if (data.items.some((item) => item.source_type !== sourceType || item.source_id !== sourceID)) {
-          setResult({ key, error: true })
-        } else if (page > Math.max(1, Math.ceil(data.total / 20))) {
-          setPage(Math.max(1, Math.ceil(data.total / 20)))
-        } else setResult({ key, data })
-      },
-      () => { if (!controller.signal.aborted) setResult({ key, error: true }) }
-    )
+    if (!processID) {
+      listWorkflowTracking({ scope: 'visible', source_type: sourceType, source_id: sourceID, limit: 20, offset: (page - 1) * 20 }, { signal: controller.signal }).then(
+        (data) => {
+          if (controller.signal.aborted) return
+          if (data.items.some((item) => item.source_type !== sourceType || item.source_id !== sourceID)) {
+            setResult({ key, error: true })
+          } else if (page > Math.max(1, Math.ceil(data.total / 20))) {
+            setPage(Math.max(1, Math.ceil(data.total / 20)))
+          } else setResult({ key, data })
+        },
+        () => { if (!controller.signal.aborted) setResult({ key, error: true }) }
+      )
+    }
     return () => {
       controller.abort()
       setActionOverlayOpen?.(false)
       window.removeEventListener(AUTH_SESSION_CHANGED_EVENT, closeForSessionChange)
       window.removeEventListener('storage', onStorage)
     }
-  }, [open, canRead, sourceType, sourceID, page, key, onOpenChange, setActionOverlayOpen])
+  }, [open, canRead, sourceType, sourceID, processID, page, key, onOpenChange, setActionOverlayOpen])
   const current = result?.key === key ? result : null
   const data = current?.data
-  const selected = selection?.key === key ? selection.item : data?.total === 1 ? data.items[0] : null
+  const selected = processID ? { kind: 'process', id: processID }
+    : selection?.key === key ? selection.item : data?.total === 1 ? data.items[0] : null
   const missingSource = !sourceType || !Number.isSafeInteger(sourceID) || sourceID <= 0
   if (!canRead) return null
   return (
     <>
-      <BusinessActionTooltip disabled={disabled || missingSource} disabledReason={missingSource ? '请选择一张有流程来源的单据' : '请等待当前操作完成'}>
+      <BusinessActionTooltip disabled={disabled || missingSource} disabledReason={disabledReason || (missingSource ? '请选择一张有流程来源的单据' : '请等待当前操作完成')}>
         <Button
           icon={recordActionIcons.workflow}
           ref={trigger}
           size="small"
           disabled={disabled || missingSource}
-          data-business-action-key="workflow-progress"
+          data-business-action-key={actionKey}
+          data-business-action-role="related"
           aria-haspopup="dialog"
           onClick={() => { setPage(1); setSelection(null); setResult(null); setReload((value) => value + 1); changeOpen(true) }}
         >
-          流程跟踪
+          {children}
         </Button>
       </BusinessActionTooltip>
       <WorkflowTrackingDrawer
         open={open}
+        expectedSourceType={sourceType}
+        expectedSourceID={sourceID}
         trackingRef={open && selected ? { kind: selected.kind, id: selected.id } : null}
         closeLabel={closeLabel}
         onClose={() => changeOpen(false)}
         onAfterClose={() => trigger.current?.focus({ preventScroll: true })}
-        navigation={selected && data.total > 1 ? <Button type="link" onClick={() => setSelection(null)}>选择其他流程（{data.total}）</Button> : null}
+        navigation={selected && data?.total > 1 ? <Button type="link" onClick={() => setSelection(null)}>选择其他流程（{data.total}）</Button> : null}
         overviewFooter={
           <div className="erp-workflow-tracking-footer-actions">
             <Button onClick={() => changeOpen(false)}>{closeLabel}</Button>
-            {!taskBusiness ? <BusinessLink className="erp-workflow-source-tracking__link" to={trackingURL(null, { type: sourceType, id: sourceID })}>打开任务管理</BusinessLink> : null}
           </div>
         }
         overview={

@@ -291,7 +291,10 @@ test('workbench tools expose their primary views and resolve each registered dee
     assert.equal(selected.tool.label, owner)
     assert.equal(selected.view.label, view)
   }
-  const rules = resolveDevWorkspaceTool('/__dev/task-handling', '?view=rules').view
+  const rulePage = resolveDevWorkspaceTool('/__dev/task-handling', '?view=rules')
+  const rules = rulePage.view
+  assert.equal(rulePage.primaryView, rules)
+  assert.equal(rules.panelId, 'dev-task-handling-panel-rules')
   assert.equal(devWorkspaceViewSearch(rules, '/__dev/task-handling', '?role=warehouse'), '?role=warehouse&view=rules')
   const permissionPath = '/__dev/permission-relationships'
   const duties = resolveDevWorkspaceTool(permissionPath, '?panel=responsibilities').view
@@ -339,18 +342,43 @@ test('quality navigation keeps each main view distinct and resolves existing evi
   }
   assert.equal(resolveDevWorkspaceTool('/__dev/quality-gates', '?view=run').primaryView.label, '执行记录')
   assert.equal(resolveDevWorkspaceTool('/__dev/quality-gates', '?view=checks').tool.label, '改动核对')
-  assert.equal(qualityTools.find(({ key }) => key === 'quality-gates').search, '?view=governance')
+  for (const [key, label] of [['matrix', '六类验证矩阵'], ['drift', '缺口与漂移']]) {
+    const direct = resolveDevWorkspaceTool('/__dev/testing', `?review=${key}`)
+    assert.equal(direct.tool.key, 'coverage')
+    assert.equal(direct.view.label, label)
+    assert.equal(direct.view.review, key)
+    assert.equal(resolveDevWorkspaceTool('/__dev/testing', `?view=coverage&coverage=rules&review=${key}`).view, direct.view)
+  }
+  const mapping = resolveDevWorkspaceTool('/__dev/testing', '?review=mapping')
+  assert.equal(mapping.primaryView.label, '业务用例')
+  assert.equal(mapping.view.label, '规则与用例映射')
+  assert.equal(mapping.view.review, 'mapping')
+  for (const review of mapping.tool.reviews) {
+    const search = devWorkspaceViewSearch(review, review.route, '?view=coverage&coverage=rules&reportSource=snapshot&coverageDomain=warehouse')
+    assert.equal(resolveDevWorkspaceTool(review.route, search).view, review)
+  }
+  const gates = qualityTools.find(({ key }) => key === 'quality-gates')
+  assert.equal(gates.search, '?view=governance&review=truth')
+  assert.equal(gates.views[0].search, '?view=governance')
+  assert.deepEqual(DEV_WORKSPACE_TOOLS.filter((t) => t.reviews).map((t) => [t.key, t.reviews.map((v) => v.label)]), [
+    ['coverage', ['六类验证矩阵', '缺口与漂移']],
+    ['quality-gates', ['同源真源核对', 'CI 与原型门禁']],
+  ])
 })
 
 test('交付页签按任务归组，迁移、回执和发布记录各自保留定位', () => {
   const delivery = getDevWorkspaceAreaTools(DEV_WORKBENCH_AREA_KEYS.delivery)
   assert.deepEqual(delivery.map(({ views }) => views.map(({ label }) => label)), [
     ['交付概览', '环境核验', '数据库迁移'],
-    ['配置与差异', '校验与影响', '发布交接'],
+    ['配置差异与影响', '扩展与 SDK 边界'],
     ['候选资格', '版本与部署', '部署拓扑', '发布记录'],
     ['安全核验', '恢复演练', '备份记录'],
   ])
   for (const [url, owner, tab] of [
+    ['/__dev/customer-config?review=extensions', '客户配置', '扩展与 SDK 边界'],
+    ['/__dev/customer-config', '客户配置', '配置差异与影响'],
+    ['/__dev/customer-config?view=import&action=release', '客户配置', '配置差异与影响'],
+    ['/__dev/customer-config?view=preflight&section=fields', '客户配置', '配置差异与影响'],
     ['/__dev/database-migration?view=runtime', '交付核对', '数据库迁移'],
     ['/__dev/database-migration?view=history', '交付核对', '数据库迁移'],
     ['/__dev/testing?view=server&section=targets', '交付核对', '环境核验'],
@@ -433,8 +461,12 @@ test('integration workbench views share the content selection and preserve link 
   const architectureSearch = devWorkspaceViewSearch(architecture, route, inventorySearch)
   assert.equal(architectureSearch, '?node=access&domain=purchase&page=2&rpc=purchase.post_purchase_receipt&view=architecture&access=evidence')
   assert.equal(devWorkspaceViewSearch(access, route, architectureSearch), '?node=access&domain=purchase&page=2&rpc=purchase.post_purchase_receipt&view=evidence')
-  assert.equal(devWorkspaceViewSearch(access, route, '?q=sku'), '?q=sku&view=guide')
-  assert.equal(devWorkspaceViewSearch(inventory, route, '?view=guide&q=sku'), '?q=sku')
+  assert.equal(devWorkspaceViewSearch(access, route, '?q=sku'), '?q=sku&view=evidence')
+  const fromGuide = devWorkspaceViewSearch(inventory, route, '?view=guide&q=sku')
+  assert.equal(fromGuide, '?q=sku&access=guide')
+  assert.equal(devWorkspaceViewSearch(access, route, fromGuide), '?q=sku&view=guide')
+  assert.equal(devWorkspaceViewSearch(access, route, '?q=sku&access=guide&access=evidence'), '?q=sku&view=evidence')
+  assert.equal(devWorkspaceViewSearch(access, route, '?view=architecture&access=guide&node=access'), '?node=access&view=guide')
 })
 
 test('devHub: tools share one area registry without duplicate overview stage inventories', () => {

@@ -1,4 +1,9 @@
 export const COLLABORATION_SKILL = 'plush-chat-collaboration'
+export const NODE_RULES_REFERENCE = {
+  path: 'docs/architecture/业务节点驱动规范.md',
+  headingId: 'node-paradigm-and-formula',
+  command: 'node scripts/qa/business-map.mjs --rules',
+}
 export const ROUTE_ENTRIES = ['Gemini 起手', 'Codex 起手']
 // 这里只列分工表可推荐的档位。Pro 只能由用户单次指定。
 export const CHAT_EFFORTS = ['Medium', 'High', 'XHigh', 'Max']

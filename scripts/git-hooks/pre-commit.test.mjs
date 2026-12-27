@@ -68,6 +68,7 @@ function installHookFixture(root) {
     "scripts/qa/lib/node-test-process.mjs",
     "scripts/qa/mobile-long-list-scenarios.mjs",
     "scripts/qa/lib/diagram-gate.mjs",
+    "scripts/qa/lib/scene-mapping-gate.mjs",
     "scripts/qa/run-test-gate.mjs",
     "scripts/qa/verify-go-test-json.mjs",
     "scripts/qa/verify-node-test-summary.mjs",
@@ -87,6 +88,14 @@ if (fs.existsSync(source) && fs.readFileSync(source, 'utf8') !== fs.readFileSync
 }
 `);
   writeFileSync(path.join(root, 'scripts/qa/public-contract-consumers.mjs'), 'process.exitCode = 0\n');
+  mkdirSync(path.join(root, 'scripts/docs'), { recursive: true });
+  writeFileSync(path.join(root, 'scripts/docs/check-document-sync.mjs'), `import fs from 'node:fs'
+if (process.argv[2] !== '--index') process.exit(2)
+if (fs.existsSync('guide.md') && fs.readFileSync('guide.md', 'utf8') === 'outdated') {
+  console.error('fixture document drift')
+  process.exit(1)
+}
+`);
   chmodSync(path.join(root, "scripts/git-hooks/pre-commit.sh"), 0o755);
   for (const name of ["error-code-sync.sh", "error-codes.sh"]) {
     const target = path.join(root, "scripts/qa", name);
@@ -278,6 +287,24 @@ test("pre-commit requires a browser scenario for a new continuation and rejects 
   const pager = run();
   assert.notEqual(pager.status, 0);
   assert.match(pager.stderr, /使用了桌面分页组件/u);
+});
+
+test("pre-commit 只按暂存的生成文档判定漂移，未暂存修正不能掩盖旧正文", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "plush-pre-commit-docs-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  git(root, ["init", "-q"]);
+  installHookFixture(root);
+  const guide = path.join(root, "guide.md");
+  writeFileSync(guide, "original");
+  commit(root, "base");
+  writeFileSync(guide, "outdated");
+  git(root, ["add", "guide.md"]);
+  writeFileSync(guide, "corrected");
+  const result = spawnSync("bash", ["scripts/git-hooks/pre-commit.sh"], { cwd: root, encoding: "utf8" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /fixture document drift/u);
+  assert.equal(git(root, ["show", ":guide.md"]), "outdated");
+  assert.equal(readFileSync(guide, "utf8"), "corrected");
 });
 
 test("pre-commit is check-only and preserves partial staging", () => {
@@ -704,9 +731,54 @@ test("pre-commit 强制检查暂存的图形样式，工作区修正不能掩盖
   const rejected = run();
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stdout + rejected.stderr, /wire crossing/u);
+  assert.match(rejected.stdout, /\[pre-commit:timing\] stage=diagram status=failed exit_code=\d+ duration_s=\d+ count=1/u);
+  assert.match(rejected.stdout, /\[pre-commit:timing\] stage=total status=failed exit_code=\d+ duration_s=\d+ count=1/u);
+  const timingLines = rejected.stdout.split("\n").filter((line) => line.startsWith("[pre-commit:timing]"));
+  assert.equal(timingLines.some((line) => line.includes(css) || line.includes("crossing")), false);
   git(root, ["add", css]);
   writeFileSync(path.join(root, css), "crossing");
   const passed = run();
   assert.equal(passed.status, 0, passed.stderr || passed.stdout);
   assert.match(passed.stdout + passed.stderr, /status=complete tests=1/u);
+  assert.match(passed.stdout, /\[pre-commit:timing\] stage=snapshot status=ok duration_s=\d+ count=1/u);
+  assert.match(passed.stdout, /\[pre-commit:timing\] stage=secrets status=ok duration_s=\d+ count=1/u);
+  assert.match(passed.stdout, /\[pre-commit:timing\] stage=total status=ok exit_code=0 duration_s=\d+ count=1/u);
+});
+
+test("动作入口只核对暂存快照，未暂存的正确映射不能掩盖错配", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "plush-scene-index-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  git(root, ["init", "-q"]);
+  installHookFixture(root);
+  const file = "scripts/qa/business-map.mjs";
+  writeFileSync(path.join(root, file), "original");
+  for (const suite of [
+    "scripts/qa/business-map.test.mjs",
+    "scripts/qa/business-rule-catalog.test.mjs",
+    "web/src/dev-workbench/config/devBusinessScenes.test.mjs",
+  ]) {
+    mkdirSync(path.dirname(path.join(root, suite)), { recursive: true });
+    writeFileSync(path.join(root, suite), `
+      import { readFileSync } from 'node:fs';
+      import test from 'node:test';
+      import assert from 'node:assert/strict';
+      test('scene', () => assert.equal(readFileSync('${file}', 'utf8'), 'correct', 'wrong action'));
+    `);
+  }
+  commit(root, "base");
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const run = () => spawnSync("bash", ["scripts/git-hooks/pre-commit.sh"], { cwd: root, encoding: "utf8", env });
+  writeFileSync(path.join(root, file), "unrelated-rpc");
+  git(root, ["add", file]);
+  writeFileSync(path.join(root, file), "correct");
+  const rejected = run();
+  assert.notEqual(rejected.status, 0);
+  assert.match(rejected.stdout + rejected.stderr, /wrong action/u);
+  assert.match(rejected.stdout, /stage=scene_mapping status=failed/u);
+  git(root, ["add", file]);
+  writeFileSync(path.join(root, file), "unrelated-rpc");
+  const passed = run();
+  assert.equal(passed.status, 0, passed.stderr || passed.stdout);
+  assert.match(passed.stdout, /stage=scene_mapping status=ok/u);
 });

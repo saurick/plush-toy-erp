@@ -1,20 +1,30 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 function readView(state, scope) {
   return state?.mobileMine?.scope === scope ? state.mobileMine.view : ''
 }
 
-const pages = new Set(['display', 'password', 'about'])
+const pages = new Set(['display', 'password', 'about', 'account', 'phone', 'devices', 'feedback'])
+const childPages = { account: ['phone', 'password', 'devices'], about: ['feedback'] }
 
 export default function useMobileMineNavigation(active, scope) {
   const [view, setView] = useState(() => active ? readView(window.history.state, scope) : '')
   const trigger = useRef(null)
+  const roleTrigger = useRef(null)
+  const panelRef = useRef(null)
+  const detailScroll = useRef(0)
+  const detailRef = useRef(null)
+  const restoreChild = useRef(null)
   const busy = useRef(false)
   const pendingLogout = useRef(null)
+  const page = active && view === 'revoke' ? 'devices' : active && pages.has(view) ? view : ''
+  const parent = page ? window.history.state?.mobileMine?.parent : ''
 
   useLayoutEffect(() => {
     if (!active) {
       setView('')
+      trigger.current = null
+      restoreChild.current = null
       return undefined
     }
     const restore = (event) => {
@@ -23,6 +33,7 @@ export default function useMobileMineNavigation(active, scope) {
         return
       }
       const next = readView(event.state, scope)
+      if (childPages[next]?.includes(view)) restoreChild.current = view
       setView(next)
       const logout = pendingLogout.current
       pendingLogout.current = null
@@ -30,24 +41,43 @@ export default function useMobileMineNavigation(active, scope) {
     }
     window.addEventListener('popstate', restore)
     return () => window.removeEventListener('popstate', restore)
-  }, [active, scope])
+  }, [active, scope, view])
 
   useLayoutEffect(() => {
+    // 刷新或浏览器前进也能打开岗位选择器，此时没有点击事件可记录入口。
+    if (view === 'roles') trigger.current = roleTrigger.current
+    else if (view && !trigger.current && pages.has(view)) {
+      trigger.current = panelRef.current?.querySelector(`[data-mine-link="${view}"]`)
+    }
     if (!view && trigger.current) {
       trigger.current.focus({ preventScroll: true })
       trigger.current = null
     }
   }, [view])
 
+  useEffect(() => {
+    if (!restoreChild.current) return
+    const target = detailRef.current?.querySelector(`[data-mine-link="${restoreChild.current}"]`)
+    restoreChild.current = null
+    if (detailRef.current) detailRef.current.scrollTop = detailScroll.current
+    target?.focus({ preventScroll: true })
+  }, [page])
+
   return {
     view,
+    roleTrigger,
+    panelRef,
     busy,
-    page: active && pages.has(view) ? view : '',
+    detailRef,
+    page,
+    parent,
     open: (next) => (event) => {
-      if (view) return
-      trigger.current = event.currentTarget
-      // 与任务详情一样只压入一层本地历史，保留任务筛选与位置，不保存表单内容。
-      window.history.pushState({ ...window.history.state, mobileMine: { view: next, scope } }, '')
+      const confirm = view === 'devices' && next === 'revoke'
+      if (busy.current || (view && !confirm && !childPages[view]?.includes(next))) return
+      if (!view) trigger.current = event.currentTarget
+      if (page && !confirm) detailScroll.current = detailRef.current?.scrollTop || 0
+      // 保存页面层级，改密、反馈和登录列表只保留在组件内。
+      window.history.pushState({ ...window.history.state, mobileMine: { view: next, scope, parent: confirm ? parent : page } }, '')
       setView(next)
     },
     // 先退回“我的”，让登录页替换原入口，避免重新登录后回到旧账号菜单。
@@ -57,7 +87,7 @@ export default function useMobileMineNavigation(active, scope) {
       window.history.back()
     },
     back: () => {
-      if (!busy.current && readView(window.history.state, scope)) window.history.back()
+      if (!busy.current && view && readView(window.history.state, scope) === view) window.history.back()
     },
   }
 }

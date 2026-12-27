@@ -37,7 +37,7 @@ test('dev flow state observatory covers its read-only desktop journeys', () => {
       { name: 'dev-flow-explorer-step-location', path: '/__dev/flow-explorer?scene=purchase_to_inventory', viewport: { width: 1366, height: 768 } },
       { name: 'dev-production-packaging-contract', path: '/__dev/flow-explorer?scene=production_to_inventory&stage=pack', viewport: { width: 1536, height: 864 } },
       { name: 'dev-business-modeling', path: '/__dev/flow-explorer?scene=production_to_inventory&stage=receive', viewport: { width: 1920, height: 1080 } },
-      { name: 'dev-flow-explorer-scenes', path: '/__dev/flow-explorer', viewport: { width: 1536, height: 864 } },
+      { name: 'dev-flow-explorer-scenes', path: '/__dev/flow-explorer?scene=production_to_inventory', viewport: { width: 1536, height: 864 } },
       { name: 'dev-approval-wire-selection', path: '/__dev/flow-explorer?library=all&node=step%3Apurchase_receipt%3Acreates_fact_draft%3Apurchase_quality&page=1', viewport: { width: 1920, height: 1080 } },
       { name: 'dev-flow-explorer-composition', path: '/__dev/flow-explorer?library=all', viewport: { width: 1440, height: 900 } },
       { name: 'dev-flow-explorer-export-desktop', path: '/__dev/flow-explorer?chain=all', viewport: { width: 1920, height: 1080 } },

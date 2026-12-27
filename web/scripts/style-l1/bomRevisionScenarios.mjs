@@ -90,7 +90,7 @@ export function createBOMRevisionScenarios({ assert, customerRuntimeEffectiveSes
         if (mode.startsWith('detail')) {
           await page.locator('button[data-business-action-key="view"]:visible').click()
           const detail = page.locator('.erp-business-form-page:visible')
-          await detail.getByRole('heading', { name: '查看 BOM 版本 · 已启用 · 只读', exact: true }).waitFor()
+          await detail.getByRole('heading', { name: '查看物料清单（BOM）版本 · 已启用 · 只读', exact: true }).waitFor()
           assert.equal(await detail.locator('#version').inputValue(), 'V1')
           assert.notEqual(await detail.locator('#version').getAttribute('readonly'), null)
           assert.equal(await detail.getByRole('button', { name: '保存草稿', exact: true }).count(), 0)
@@ -149,9 +149,9 @@ export function createBOMRevisionScenarios({ assert, customerRuntimeEffectiveSes
         }
         const editor = page.locator('.erp-business-form-page:visible')
         await editor.waitFor()
-        await editor.getByRole('heading', { name: '编辑 BOM 草稿 · 未生效', exact: true }).waitFor()
+        await editor.getByRole('heading', { name: '编辑物料清单（BOM）草稿 · 未生效', exact: true }).waitFor()
         assert.notEqual(await editor.locator('#version').getAttribute('readonly'), null)
-        await editor.getByLabel('BOM 版本', { exact: true }).getByText(existingDraft ? 'V3' : 'V10', { exact: true }).waitFor()
+        await editor.getByLabel('物料清单（BOM）版本', { exact: true }).getByText(existingDraft ? 'V3' : 'V10', { exact: true }).waitFor()
         assert.equal(await editor.locator('#version').inputValue(), existingDraft ? 'V3' : 'V10')
         assert.equal(await editor.locator('.erp-bom-material-group').count(), 1)
         assert.deepEqual(records[0], original, '编辑新版本不能修改原 BOM')

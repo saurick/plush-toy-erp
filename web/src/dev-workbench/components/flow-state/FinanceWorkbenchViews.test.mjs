@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createElement as h, useState } from 'react'
+import { Simulate } from 'react-dom/test-utils'
 import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 import { registerMermaidTestRenderer } from '../../../../scripts/test/mermaidRuntime.mjs'
@@ -184,7 +185,7 @@ test('履约采购差额只用一组模拟条件，余额不足与恢复同步�
   assert.equal(last(), '财务确认调减')
   await harness.act(() => button(root, '办理说明').click())
   assert.match(root.textContent, /追加调减记录/u)
-  assert(root.querySelector('a[href*="finance_records"]'))
+  assert.equal(root.querySelector('a[href*="finance_records"]'), null)
 })
 
 test('专题深链接定位页内步骤，月结到期日与期间对账分别打开对应口径', async (t) => {
@@ -222,7 +223,7 @@ test('专题深链接定位页内步骤，月结到期日与期间对账分别�
   assert.equal(new URLSearchParams(state.location.search).has('view'), false)
 })
 
-test('财务关联只链接专项，账款详情保留焦点且返回时中止后续读取', async (t) => {
+test('财务关联不设跳转，账款详情保留焦点且返回时中止后续读取', async (t) => {
   const requests = []
   let pendingSignal
   const { harness, state } = await mountRelationships(t)
@@ -263,8 +264,8 @@ test('财务关联只链接专项，账款详情保留焦点且返回时中止�
   assert.deepEqual(requests, [])
   assert.equal(button(permissions, '真实记录'), undefined)
   const records = permissions.querySelector('a[href="/__dev/business-rules?view=finance_records"]')
-  assert.equal(records?.textContent, '查询财务记录')
-  await harness.act(() => records.click())
+  assert.equal(records, null)
+  await harness.act(() => state.navigate('/__dev/business-rules?view=finance_records'))
   await harness.flush()
   const recordRow = [...harness.container.querySelectorAll('tr[data-row-action]')].find((row) => row.textContent.includes('AR-9'))
   assert(recordRow)
@@ -293,8 +294,27 @@ test('财务关联只链接专项，账款详情保留焦点且返回时中止�
   assert(!document.querySelector('[data-finance-trace]'))
 })
 
-test('财务口径默认展示六张图解，专题保留正式规则与可查依据', async (t) => {
+test('事实目录给出协同和入账边界，点选节点可查约束', async (t) => {
   const harness = await createReactTestHarness(t)
+  document.fonts ??= new window.EventTarget()
+  const { FactsView } = await import('./FactsView.jsx')
+  await harness.render(h(
+    MemoryRouter,
+    { future: { v7_startTransition: true, v7_relativeSplatPath: true } },
+    h(FactsView, { catalog })
+  ))
+  const chart = harness.container.querySelector('[data-chart="fact-boundary"]')
+  assert.equal(chart.querySelectorAll('svg [data-graph-node]').length, 4)
+  assert.match(chart.textContent, /数据供给/u)
+  assert.doesNotMatch(chart.textContent, /主流程连接/u)
+  assert.match(harness.container.textContent, /出货放行也不能替代实际发货/u)
+  await harness.act(() => Simulate.keyDown(chart.querySelector('[data-graph-node="ledger"]'), { key: 'Enter' }))
+  assert.match(harness.container.textContent, /已过账事实保留原记录/u)
+})
+
+test('财务血缘图关联六个专题，专题保留正式规则与可查依据', async (t) => {
+  const harness = await createReactTestHarness(t)
+  document.fonts ??= new window.EventTarget()
   const { default: Rules } = await import('./FinanceRulesView.jsx')
   const selected = []
   const render = (key) =>
@@ -309,6 +329,20 @@ test('财务口径默认展示六张图解，专题保留正式规则与可查�
       )
     )
   await render(null)
+  const chart = harness.container.querySelector('[data-chart="finance-lineage"]')
+  assert.equal(chart.querySelector('[data-line-kind="supply"]').textContent, '数据供给 4')
+  assert.equal(chart.querySelector('[data-line-kind="correction"]').textContent, '过账后纠正 3')
+  for (const [edge, source] of [['credit', 'balances'], ['reverse', 'permissions']]) {
+    await harness.act(() => Simulate.click(chart.querySelector(`g[data-graph-edge="${edge}"]`)))
+    const endpoints = chart.querySelectorAll('[data-graph-node][data-connection-focus="lit"]')
+    assert.deepEqual(Array.from(endpoints, (node) => node.dataset.graphNode), [source, 'corrections'])
+  }
+  assert.deepEqual(selected.splice(0), ['corrections', 'corrections'])
+  assert.doesNotMatch(chart.textContent, /主流程连接/u)
+  for (const node of chart.querySelectorAll('[data-graph-node]')) {
+    await harness.act(() => Simulate.click(node))
+  }
+  assert.deepEqual(selected.splice(0), ['sources', 'sources', 'statement', 'permissions', 'adjustments', 'terms', 'corrections'])
   const cards = [...harness.container.querySelectorAll('[data-finance-rule-card]')]
   assert.deepEqual(cards.map((card) => card.getAttribute('aria-label')), ['来源与金额', '采购差额', '月结到期日', '期间对账', '取消、冲销与退款', '责任与凭据'])
   await harness.act(() => cards[2].click())

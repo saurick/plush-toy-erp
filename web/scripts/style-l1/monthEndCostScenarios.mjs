@@ -31,6 +31,8 @@ async function addCost(page, order, progress, amounts) {
   await picker.getByRole('textbox', { name: '查询生产订单' }).press('Enter')
   await picker.getByRole('button', { name: `选择 ${order.order_no}` }).click()
   const detail = page.getByRole('dialog', { name: `成本明细 · ${order.order_no}` })
+  await expect(detail.locator('a[href*="/erp/"]')).toHaveCount(0)
+  await expect(detail.getByText(order.status === 'CLOSED' ? /选取时已关闭/ : /选取时已发布/)).toBeVisible()
   await detail.getByRole('combobox', { name: '期末完工进度' }).click()
   await page.getByText(progress, { exact: true }).last().click()
   for (const [index, value] of amounts.entries()) {
@@ -52,7 +54,7 @@ export function createMonthEndCostScenarios({ customerRuntimeEffectiveSession, a
     roles: ['finance'],
   }
   const profile = { is_super_admin: false, roles: [{ role_key: 'finance', name: '财务' }], permissions: actions }
-  return [
+  const scenarios = [
     {
       name: 'month-end-cost-two-orders',
       path: `${costPath}?month=${month}`,
@@ -204,4 +206,87 @@ export function createMonthEndCostScenarios({ customerRuntimeEffectiveSession, a
       },
     },
   ]
+  return [...scenarios, {
+    ...scenarios[0],
+    name: 'month-material-review',
+    effectiveSession: { ...session, pages: [...pages, 'material-bom', 'production-progress', 'production-exceptions', 'global-dashboard', 'task-board', 'inventory', 'sales-orders', 'accessories-purchase', 'quality-inspections'], actions: [...actions, 'bom.read', 'production.fact.read', 'warehouse.inventory.read', 'sales_order.read', 'purchase.order.read', 'quality.inspection.read'] },
+    adminProfile: { ...profile, permissions: [...actions, 'bom.read', 'production.fact.read', 'warehouse.inventory.read', 'sales_order.read', 'purchase.order.read', 'quality.inspection.read'] },
+    beforeNavigate: async (page) => {
+      await scenarios[0].beforeNavigate(page)
+      await page.route('**/rpc/production_order', async (route) => {
+        const { id, method, params } = route.request().postDataJSON()
+        if (method !== 'get_production_order' || !params.include_material_review) return route.fallback()
+        const order = sourceOrders.find((item) => item.id === params.production_order_id)
+        const data = reviewSample(order)
+        return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
+      })
+      await page.route('**/rpc/bom', async (route) => {
+        const { id, method, params } = route.request().postDataJSON()
+        const current = { id: 22, product_id: 902, version: 'V3', status: 'ACTIVE' }
+        const data = method === 'list_bom_versions' ? { bom_versions: [current], total: 1, offset: 0, limit: 2 } : { bom_version: { ...current, ...(params.id === 21 ? { id: 21, version: 'V2', status: 'ARCHIVED' } : {}), items: [{ id: 1, bom_header_id: params.id, position: '身体', quantity: params.id === 21 ? '0.5' : '0.6', loss_rate: '0.05', material_id: 21, unit_id: 1 }] } }
+        return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
+      })
+    },
+    verify: async (page) => {
+      const first = await addCost(page, sourceOrders[0], '部分完工', [0, 1000, 200, 200, 120, 80, 420, 1100])
+      await first.getByRole('button', { name: '应用试算' }).click()
+      const second = await addCost(page, sourceOrders[1], '已完工', [0, 600, 100, 150, 100, 50, 0, 800])
+      await second.getByRole('button', { name: '应用试算' }).click()
+      const open = (i) => page.getByRole('button', { name: `${sourceOrders[i].order_no} 用料核对` }).click()
+      await open(1)
+      const review = page.locator('.cost-review')
+      await expect(review.getByText('+1.5', { exact: true })).toBeVisible()
+      await expect(review.getByText('TL-702', { exact: true })).toBeVisible()
+      await assertNoHorizontalOverflow(page)
+      await waitForFiniteAnimations(page)
+      await page.screenshot({ path: path.join(outputDir, 'monthly-material-review.png') })
+      await review.getByRole('button', { name: '逐料复核' }).click()
+      await review.getByRole('checkbox').check()
+      await expect(review.getByText('吊牌 · 第 1 行')).toHaveCount(0)
+      await review.getByRole('button', { name: '保存核对说明' }).click()
+      await expect(review.getByRole('alert')).toContainText('请填写')
+      await review.getByRole('textbox', { name: '核对说明' }).fill('复核裁床余料')
+      await review.getByRole('button', { name: '保存核对说明' }).click()
+      await review.getByRole('tab', { name: 'BOM 变更' }).click()
+      await expect(review.getByText('当前版 V3')).toBeVisible()
+      await review.getByRole('tab', { name: '成本试算' }).click()
+      await expect(review.getByText('SIM-702-3')).toBeVisible()
+      await open(0)
+      await expect(review.getByText('待核 3')).toBeVisible()
+      await expect(review.getByText('TL-702')).toHaveCount(0)
+      await expect(review.getByRole('textbox', { name: '核对说明' })).toHaveValue('')
+      await open(1)
+      await expect(review.getByRole('textbox', { name: '核对说明' })).toHaveValue('复核裁床余料')
+      await review.getByRole('button', { name: '返回工单列表' }).click()
+      await expect(review).toHaveCount(0)
+      expect(activityByPage.get(page).filter(({ method }) => !/^(get|list|count)_/u.test(method))).toEqual([])
+    }
+  }]
+}
+
+function reviewSample(order) {
+  const item = { id: order.id + 100, production_order_id: order.id, line_no: 1, product_id: order.id + 200, unit_id: 1, unit_name_snapshot: '只', planned_quantity: '100', product_name_snapshot: order.product, route_code: PRODUCTION_WIP_ROUTE_CODE, customer_inspection_required: false, bom_header_id: 21, bom_version_snapshot: 'V2' }
+  const completed = order.status === 'CLOSED'
+  const lines = [['短毛绒', '米', '0.5', '0.05', '52.5', '2.5', '55', '55', '0', '1', '54', '1.5'], ['PP 棉', '千克', '0.2', '0', '20', '0', '20', '19', '1', '0', '19', '-1'], ['吊牌', '张', '1', '0', '100', '0', '100', '100', '0', '0', '100', '0']]
+  const requirements = lines.map(([name, unit, q, loss, planned, approved, limit, issued, remaining], i) => ({
+    id: i + 1,
+production_order_id: order.id,
+production_order_item_id: item.id,
+bom_header_id: 21,
+bom_item_id: i + 1,
+material_id: 21 + i,
+unit_id: 1 + i,
+material_code_snapshot: `ML-00${i + 1}`,
+material_name_snapshot: name,
+unit_name_snapshot: unit,
+    planned_quantity: planned,
+unit_quantity_snapshot: q,
+loss_rate_snapshot: loss,
+approved_over_issue_quantity: approved,
+effective_limit_quantity: limit,
+issued_quantity: issued,
+remaining_quantity: remaining
+  }))
+  const review = lines.map((line, i) => ({ requirement_id: i + 1, returned_quantity: completed ? line[9] : '0', net_quantity: completed ? line[10] : line[7], difference: completed ? line[11] : null, entries: completed && i === 0 ? [{ fact_no: 'LL-702', fact_type: 'MATERIAL_ISSUE', quantity: '55', occurred_at: releasedAt }, { fact_no: 'TL-702', fact_type: 'MATERIAL_RETURN', quantity: '1', occurred_at: releasedAt + 86400 }] : [] }))
+  return { production_order: order, production_order_items: [item], production_material_requirements: requirements, material_requirements_state: 'READY', material_review: review }
 }

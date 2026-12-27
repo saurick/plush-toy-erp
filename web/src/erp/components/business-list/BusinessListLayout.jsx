@@ -13,7 +13,6 @@ import {
   Dropdown,
   Popconfirm,
   Popover,
-  Space,
   Tag,
   Tooltip,
   Typography,
@@ -23,7 +22,6 @@ import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { deferSplitMeasure } from '@/common/components/layout/splitMeasure.mjs'
 import { recordActionIcons } from './recordActionIcons.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import AnchoredControlPopover, { FilterPopoverButton } from '@/common/components/overlay/AnchoredControlPopover.jsx'
 import useAnchoredPopupSpace from '@/common/components/overlay/useAnchoredPopupSpace.js'
 import { useOverlayPopupAlign } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
@@ -37,7 +35,7 @@ import FilterChip from '@/common/components/navigation/FilterChip'
 import FilterField from '@/common/components/navigation/FilterField.jsx'
 import BusinessSwitchContent from '../BusinessSwitchContent.jsx'
 import { shouldUseDirectFilterChoices } from '../../utils/businessFilterPresentation.mjs'
-import BusinessFilterPopoverContent from './BusinessFilterPopoverContent.jsx'
+import BusinessFilterPopover from './BusinessFilterPopover.jsx'
 import { BusinessFilterPanelContext } from './BusinessFilterPanelContext.mjs'
 import './businessFilterChoices.css'
 import BusinessActionTooltip from './BusinessActionTooltip.jsx'
@@ -586,7 +584,6 @@ function CopyableBusinessTableCell({ column, value, record, children }) {
       className="erp-business-table-copyable-cell"
       data-copyable-column={businessTableCopyColumnKey(column) || undefined}
       data-align={column.align || 'left'}
-      data-copy-reveal="hover"
     >
       <div
         className="erp-business-table-copyable-cell__content"
@@ -932,7 +929,7 @@ export function BusinessOperationPanel({
   showSelection = true,
   compact = false,
   switching = false,
-  filtersOpen: controlledFiltersOpen,
+  filtersOpen,
   onFiltersOpenChange,
 }) {
   const { taskBusiness, taskCommand } = useBusinessPageContext() || {}
@@ -940,8 +937,6 @@ export function BusinessOperationPanel({
   const toolbar = inWorkspace ? workspace : null
   const selectionAvailability = React.useContext(BusinessSelectionAvailabilityContext)
   const hasToolbar = Boolean(actions || primaryAction)
-  const hasClearFilters = typeof onClearFilters === 'function'
-  const hasActiveFilters = activeFilterCount > 0
   const childActions = React.Children.toArray(flattenSelectionActions(children))
   const hasSelectedRecord = childActions.some((child) => child.type === SelectionActionBar && Number(child.props.selectedCount) > 0)
   const hasRecordActions = childActions.some((child) =>
@@ -950,19 +945,6 @@ export function BusinessOperationPanel({
   )
   const showRecordActions = hasRecordActions && (hasSelectedRecord || (selectionAvailability?.visible ?? true))
   const hasVisibleChildren = showRecordActions || childActions.some((child) => child.type !== SelectionActionBar)
-  const [internalFiltersOpen, setInternalFiltersOpen] = React.useState(false)
-  const filtersOpen = controlledFiltersOpen ?? internalFiltersOpen
-  const setFiltersOpen = (open) => {
-    if (controlledFiltersOpen === undefined) setInternalFiltersOpen(open)
-    onFiltersOpenChange?.(open)
-  }
-  const filterTriggerRef = React.useRef(null)
-  const filterPanelRef = React.useRef(null)
-  const filterPanelId = React.useId()
-  const closeFilters = () => {
-    setFiltersOpen(false)
-    filterTriggerRef.current?.focus({ preventScroll: true })
-  }
   if (taskBusiness) {
     return taskBusiness.readOnly
       ? <>{childActions.filter((child) => child.type === SelectionActionBar)}</>
@@ -997,64 +979,15 @@ export function BusinessOperationPanel({
       ) : null}
       {additionalFilters.length > 0 ? (
         <div className="erp-business-operation-panel__filter">
-          {/* 面板对齐整组右缘，清空按钮出现时仍保持原位。 */}
-          <AnchoredControlPopover
-            trigger="click"
-            placement="bottomRight"
+          <BusinessFilterPopover
             open={filtersOpen}
-            onOpenChange={setFiltersOpen}
-            classNames={{ root: 'erp-business-filter-popover' }}
-            afterOpenChange={(open) => {
-              // Opening motion must not take focus back from a field already in use.
-              if (
-                open &&
-                (document.activeElement === filterTriggerRef.current ||
-                  document.activeElement === document.body)
-              ) {
-                filterPanelRef.current?.focus({ preventScroll: true })
-              }
-            }}
-            content={
-              <BusinessFilterPopoverContent
-                id={filterPanelId}
-                panelRef={filterPanelRef}
-                triggerRef={filterTriggerRef}
-                open={filtersOpen}
-                onDismiss={closeFilters}
-                onClear={onClearFilters}
-                clearDisabled={!hasActiveFilters}
-              >
-                {additionalFilters}
-              </BusinessFilterPopoverContent>
-            }
+            onOpenChange={onFiltersOpenChange}
+            count={activeFilterCount}
+            activeLabel={activeFilterLabel}
+            onClear={onClearFilters}
           >
-            <div className="erp-business-filter-trigger-anchor">
-              <Space.Compact className="erp-business-filter-trigger-group" role="group" aria-label="筛选操作">
-                <FilterPopoverButton
-                  ref={filterTriggerRef}
-                  count={activeFilterCount}
-                  title={hasActiveFilters ? activeFilterLabel || undefined : undefined}
-                  aria-label={hasActiveFilters ? `筛选${activeFilterLabel ? `，${activeFilterLabel}` : ''}，已应用 ${activeFilterCount} 项` : '筛选'}
-                  aria-controls={filtersOpen ? filterPanelId : undefined}
-                  aria-expanded={filtersOpen}
-                />
-                {hasActiveFilters && hasClearFilters ? (
-                  <Tooltip title="清空额外条件，保留搜索与快捷筛选">
-                    <Button
-                      className="erp-business-filter-clear"
-                      aria-label="清空筛选"
-                      icon={<CloseOutlined aria-hidden />}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        onClearFilters()
-                        closeFilters()
-                      }}
-                    />
-                  </Tooltip>
-                ) : null}
-              </Space.Compact>
-            </div>
-          </AnchoredControlPopover>
+            {additionalFilters}
+          </BusinessFilterPopover>
         </div>
       ) : null}
       {!actions ? <span data-table-scroll-toolbar /> : null}

@@ -270,11 +270,15 @@ func requireProductionMaterialReturnCompletedLine(ctx context.Context, client *e
 	if err != nil {
 		return err
 	}
+	return checkProductionHandworkOutput(order.ID, item.ID, item.PlannedQuantity, batches)
+}
+
+func checkProductionHandworkOutput(orderID, itemID int, planned decimal.Decimal, batches []*ent.ProductionWIPBatch) error {
 	byID := make(map[int]*ent.ProductionWIPBatch, len(batches))
 	handwork := make(map[int]*ent.ProductionWIPBatch, len(batches))
 	for _, batch := range batches {
 		operation := batch.Edges.ProductionOrderOperation
-		if operation == nil || batch.ProductionOrderID != order.ID || operation.ProductionOrderID != order.ID || operation.ProductionOrderItemID != item.ID {
+		if operation == nil || batch.ProductionOrderID != orderID || operation.ProductionOrderID != orderID || operation.ProductionOrderItemID != itemID {
 			return biz.ErrProductionWIPInvalidRoute
 		}
 		byID[batch.ID] = batch
@@ -314,7 +318,7 @@ func requireProductionMaterialReturnCompletedLine(ctx context.Context, client *e
 			completed = completed.Add(batch.Quantity)
 		}
 	}
-	if !completed.Equal(item.PlannedQuantity) {
+	if !completed.Equal(planned) {
 		return biz.ErrProductionMaterialReturnNotReady
 	}
 	return nil

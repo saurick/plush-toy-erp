@@ -19,7 +19,7 @@ import Select from '@/common/components/select/AppSelect'
 import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
 import WorkflowFollowupDetails from './WorkflowFollowupDetails.jsx'
 import WorkflowTaskStepNavigation from './WorkflowTaskStepNavigation.jsx'
-import WorkflowTaskInfoCard from './WorkflowTaskInfoCard.jsx'
+import WorkflowTaskInfoCard, { WorkflowTaskDetails } from './WorkflowTaskInfoCard.jsx'
 import WorkflowTaskInformation from './WorkflowTaskInformation.jsx'
 import WorkflowTaskTiming from './WorkflowTaskTiming.jsx'
 import WorkflowTaskCurrentSummary from './WorkflowTaskCurrentSummary.jsx'
@@ -274,11 +274,10 @@ roleKey: task.owner_role_key,
     : ''
   const [activeStepKey, setActiveStepKey] = React.useState('context')
   const flowView = useWorkflowTaskFlowView(task, profile, { step: activeStepKey })
-  const flowReturnLabel = activeStepKey === 'confirm' ? '返回结果回执' : '返回任务信息'
   const taskBackLabel = onReturnToTracking ? '返回流程' : closeLabel
   const [businessTaskVisited, setBusinessTaskVisited] = React.useState('')
   const showTaskContext = activeStepKey === 'context'
-  const showTaskAction = activeStepKey === 'action' && !flowView.active
+  const showTaskAction = activeStepKey === 'action'
   const leaveTask = async (navigate, ...args) => {
     if (actionSaving || (businessLeaveGuard.current && !(await businessLeaveGuard.current()))) return
     if (navigate === onReturnToTracking) onRememberTrackingDraft?.(approvedQuantity)
@@ -301,6 +300,9 @@ roleKey: task.owner_role_key,
     actions: workflowTaskPrimaryModes(handlingActionModes).filter((mode) => TASK_ACTION_META[mode]),
     approvalTask,
   })
+  const accessLabel = hasSourceAction || visibleActionModes.some((mode) => mode !== 'urge')
+    ? '我可办理' : allowedActionModes.length === 1 && allowedActionModes[0] === 'urge'
+      ? '仅可催办' : allowedActionModes.length ? '可协作' : '仅查看'
   const processDecisionRequired =
     actionMode === 'complete' && isWorkflowProcessDecisionTask(task)
   const processApprovalForm = getWorkflowProcessDecisionApprovalForm(
@@ -417,6 +419,7 @@ roleKey: task.owner_role_key,
     scrollContainer.scrollTop = top
     const savePosition = () => {
       if (!restoring) positions.set(activeStepKey, scrollContainer.scrollTop)
+      if (!scrollContainer.scrollTop) stepBody.style.removeProperty('--task-reading-min-size')
     }
     scrollContainer.addEventListener('scroll', savePosition, { passive: true })
     const frame = requestAnimationFrame(() => {
@@ -427,8 +430,15 @@ roleKey: task.owner_role_key,
     return () => {
       cancelAnimationFrame(frame)
       scrollContainer.removeEventListener('scroll', savePosition)
+      stepBody.style.removeProperty('--task-reading-min-size')
     }
   }, [activeStepKey, stepBody, taskIdentity])
+
+  const preserveTabPosition = () => {
+    // 仅补足已滚过的距离。短内容或等待响应时，浏览器不会因滚动范围缩小而推移页签。
+    const top = stepBody?.parentElement?.scrollTop
+    if (top > 0) stepBody.style.setProperty('--task-reading-min-size', `calc(100% + ${top}px)`)
+  }
 
   const selectAction = (nextMode, nextReason = '') => {
     if (actionSaving) return
@@ -525,7 +535,7 @@ roleKey: task.owner_role_key,
   const inlineReview = showTaskContext && materialTask && !hasActionReceipt &&
     ['engineering_material_boss_review', 'engineering_material_finance_review'].includes(task?.task_group)
   const showFooter = !inlineReview && Boolean(
-    task && !flowView.active &&
+    task &&
       (hasActionReceipt ||
         activeStepKey !== 'context' ||
         canOpenRelatedEntry ||
@@ -864,9 +874,9 @@ roleKey: task.owner_role_key,
       <AppPanel
         sidePanel={showTaskAction ? taskActionPanel : taskInfoPanel}
         title={
-          flowView.active || !task ? (
+          !task ? (
             <strong className="erp-task-action-drawer__title">
-              {flowView.showData ? '任务资料' : WORKFLOW_TASK_ACTION_STEPS[activeStepKey]}
+              {WORKFLOW_TASK_ACTION_STEPS[activeStepKey]}
             </strong>
           ) : (
             <div className="erp-task-action-drawer__navigation">
@@ -882,17 +892,17 @@ roleKey: task.owner_role_key,
             </div>
           )
         }
-        extra={task && !flowView.active ? <WorkflowTaskCopySummary task={taskWithSource} assigneeLabel={hasActionReceipt ? '' : currentAssigneeLabel} compact disabled={actionSaving} /> : null}
+        extra={task ? <WorkflowTaskCopySummary task={taskWithSource} assigneeLabel={hasActionReceipt ? '' : currentAssigneeLabel} compact disabled={actionSaving} /> : null}
         width={hasBusinessPage && businessContract.editorWidth === 'workspace' && activeStepKey === 'action' ? 'calc(100vw - 24px)' : 720}
         rootClassName="erp-task-action-drawer-root"
         lockSource={actionSaving || showTaskAction || reviewing || Boolean(businessTaskVisited || actionReason || assignmentTarget)}
         open={Boolean(task)}
         forceRender
         closeIcon={<LeftOutlined aria-hidden />}
-        closable={actionSaving ? false : { placement: 'start', 'aria-label': flowView.active ? flowReturnLabel : taskBackLabel }}
-        maskClosable={!actionSaving && !flowView.active}
+        closable={actionSaving ? false : { placement: 'start', 'aria-label': taskBackLabel }}
+        maskClosable={!actionSaving}
         keyboard={!actionSaving}
-        onClose={flowView.active ? flowView.close : returnToList}
+        onClose={returnToList}
         className={`erp-workflow-drawer erp-task-action-drawer${activeStepKey === 'context' ? ' erp-task-action-drawer--context' : ''}`}
         footer={
         showFooter ? (
@@ -1011,16 +1021,23 @@ roleKey: task.owner_role_key,
               <WorkflowTaskInformation
                 key={taskIdentity}
                 view={flowView}
+                onBeforeTabChange={preserveTabPosition}
                 overview={<WorkflowTaskInfoCard
                   view={flowView}
+                  inlineData
                   task={taskWithSource}
                   title={taskDisplayName}
                   titleClassName="erp-task-action-drawer__task-title"
-                  status={<Tag color={statusMeta?.color}>{actionReceipt?.statusLabel || taskProgressStatusLabel(task, statusMeta?.label)}</Tag>}
+                  status={(
+                    <>
+                      <Tag color={statusMeta?.color}>{actionReceipt?.statusLabel || taskProgressStatusLabel(task, statusMeta?.label)}</Tag>
+                      {!isTerminal && !actionAvailabilityLoading && !actionReceipt && <span>{accessLabel}</span>}
+                    </>
+                  )}
                   source={<div className="erp-task-action-drawer__source"><WorkflowTaskSource task={taskWithSource} onOpen={!hasBusinessPage && canOpenRelatedEntry && !actionSaving ? () => onOpenEntry(task) : undefined} /></div>}
-                  events={taskEventsState === 'ready' ? taskEvents : []}
                   summary={<WorkflowTaskCurrentSummary appearance="facts" task={task} roleLabel={ownerRoleLabel} assigneeLabel={currentAssigneeLabel} events={taskEventsState === 'ready' ? taskEvents : []} processContext={processContextState === 'ready' ? processContext : null} reason={taskReason} contact={exceptionContact} guidance={actionAvailabilityLoading ? '正在确认可用的处理方式' : !canChooseActions ? readonlyReason || '当前账号不能直接处理该任务。' : ''} />}
                 />}
+                details={flowView.showData && <WorkflowTaskDetails standalone task={taskWithSource} events={taskEventsState === 'ready' ? taskEvents : []} />}
                 business={task.source_type === 'inventory_operation' ? <InventoryOperationTaskReview task={task} onReady={setReviewedInventoryID} overviewTask={taskWithSource} /> : showReadOnlySource ? (
                   <WorkflowTaskBusinessWorkspace controls={{ device: 'desktop', task, profile, roleKey: task.owner_role_key, sourceOnly: true, sourceTaskRead }} />
                 ) : null}
@@ -1090,7 +1107,7 @@ roleKey: task.owner_role_key,
               id="erp-task-action-step-confirm"
               role="tabpanel"
               aria-labelledby="erp-task-action-step-confirm-tab"
-              hidden={flowView.active || activeStepKey !== 'confirm'}
+              hidden={activeStepKey !== 'confirm'}
               className="erp-task-action-drawer__step-panel"
             >
               {activeStepKey === 'confirm' ? (

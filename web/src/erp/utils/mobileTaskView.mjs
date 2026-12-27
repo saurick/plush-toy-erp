@@ -1,3 +1,4 @@
+import { IQC_RESULT_LABEL } from './purchaseInboundFlow.mjs'
 import { workflowTaskPayload } from './workflowTaskPayload.mjs'
 import { getBusinessStatusLabel } from '../config/workflowStatus.mjs'
 import { getWorkflowTaskStatusMeta } from './workflowTaskBoard.mjs'
@@ -52,7 +53,7 @@ const WAREHOUSE_SOURCE_TYPES = new Set([
   'outbound',
 ])
 const ROLE_EXTENDED_VISIBILITY_LABELS = Object.freeze({
-  pmc: '这项任务没有阻塞、超时、催办或其他需要 PMC 关注的情况。',
+  pmc: '这项任务没有阻塞、超时、催办或其他需要计划人员（PMC）关注的情况。',
   boss: '这项任务没有高优先级、审批、出货或财务风险等需要老板关注的情况。',
   production: '这项任务不属于生产、委外回货或返工事项。',
   sales: '这项任务不属于出货或业务确认事项。',
@@ -184,7 +185,8 @@ function normalizeRelatedDocumentText(value) {
   )
   if (!resultMatch) return text
   const [, prefix, result] = resultMatch
-  return `${prefix}：${relatedDocumentResultLabel(prefix, result)}`
+  const label = prefix === 'IQC 结果' ? IQC_RESULT_LABEL : prefix
+  return `${label}：${relatedDocumentResultLabel(prefix, result)}`
 }
 
 export function normalizeMobileActionEvidenceRefs(value) {
@@ -418,33 +420,33 @@ export function explainMobileTaskVisibility(
     appendReason(
       reasons,
       ['blocked', 'rejected'].includes(taskView.task_status_key),
-      '该任务已阻塞或被退回，需要 PMC 关注。'
+      '该任务已阻塞或被退回，需要计划人员（PMC）关注。'
     )
     appendReason(
       reasons,
       taskView.due_status === 'overdue',
-      '该任务已超时，需要 PMC 关注。'
+      '该任务已超时，需要计划人员（PMC）关注。'
     )
     appendReason(
       reasons,
       taskView.alert_level === 'critical',
-      '该任务存在高风险提醒，需要 PMC 关注。'
+      '该任务存在高风险提醒，需要计划人员（PMC）关注。'
     )
-    appendReason(reasons, taskView.is_urged, '该任务已被催办，需要 PMC 关注。')
+    appendReason(reasons, taskView.is_urged, '该任务已被催办，需要计划人员（PMC）关注。')
     appendReason(
       reasons,
       taskView.is_escalated,
-      '该任务已升级，需要 PMC 关注。'
+      '该任务已升级，需要计划人员（PMC）关注。'
     )
     appendReason(
       reasons,
       isHighPriorityWorkflowTask(taskView),
-      '该任务优先级较高，需要 PMC 关注。'
+      '该任务优先级较高，需要计划人员（PMC）关注。'
     )
     appendReason(
       reasons,
       isCriticalPathWorkflowTask(taskView),
-      '该任务处于关键环节，需要 PMC 关注。'
+      '该任务处于关键环节，需要计划人员（PMC）关注。'
     )
     checks.push('PMC 可查看风险和卡点，具体业务记录仍由对应岗位办理。')
   } else if (normalizedRoleKey === 'boss') {

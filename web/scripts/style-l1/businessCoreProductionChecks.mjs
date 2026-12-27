@@ -55,7 +55,7 @@ export async function verifyBusinessCoreProduction(page, deps) {
     waitUntil: 'domcontentloaded',
   })
 
-  await expectHeading(page, '生产订单')
+  await expectHeading(page, '生产订单（MO）')
 
   await expectText(page, 'MO-STYLE-L1-20260713')
 
@@ -122,7 +122,7 @@ export async function verifyBusinessCoreProduction(page, deps) {
 
   assert.deepEqual(
     (await productionTabs.getByRole('tab').allTextContents()).map((label) => label.trim()),
-    ['生产订单', '生产执行', '生产记录', '异常处理'],
+    ['生产订单（MO）', '生产执行', '生产记录', '异常处理'],
     '生产业务入口保持四个同级工作区'
   )
   assert.equal(await productionExceptionTab.getAttribute('aria-selected'), 'true')
@@ -137,7 +137,7 @@ export async function verifyBusinessCoreProduction(page, deps) {
   await expectButton(page, '列设置')
   await expectNoButton(page, '导出筛选结果')
   const approvalEntry = page.getByRole('button', { name: '去任务中心审批', exact: true })
-  assert.equal(await approvalEntry.isDisabled(), true, '未选择异常申请时不能发起审批入口')
+  assert.equal(await approvalEntry.count(), 0, '异常申请不提供无单据范围的任务跳转')
   for (const text of [
     '登记异常协同',
     '新建异常单',

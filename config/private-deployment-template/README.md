@@ -26,7 +26,7 @@
 | 客户配置 | `README.md`、`customerPackage.mjs`、`customer-config.example.js` | 只声明当前编译器和前端配置实际消费的内容 |
 | 部署资料 | `README.md`、客户 env 文件 | 复用生产 Compose，不复制部署架构 |
 
-`reference-customer.override.example.yml` 只补充容器日志保留策略，必须与生产 Compose 合并使用，不是第二套 Compose 真源，也不冒充尚未实现的应用文件存储。
+`reference-customer.override.example.yml` 仅补充容器日志保留策略，必须与[生产 Compose](../../server/deploy/compose/prod/README.md) 合并使用。
 
 ## 参数边界
 
@@ -40,7 +40,7 @@
 | `CONTAINER_LOG_MAX_SIZE`、`CONTAINER_LOG_MAX_FILE` | 由可选 override 消费的容器日志轮转上限 |
 | `MIGRATION_LOCK_FILE` | 独立 migration 串行锁 |
 
-当前应用没有已交付的文件存储或对象存储运行时配置，本模板不虚构挂载目录。真实客户原件仍进入客户受控私有仓库或对象存储；备份目标、secret store 和恢复操作者权限也必须在目标环境评审后记录。
+业务附件使用 S3 兼容对象存储。生产 Compose 提供默认端点和区域，默认端点对应内置附件服务。部署时须配置桶和访问凭据，使用外部存储还须指定实际端点。模板仅提供占位值。客户原件保存在客户受控私有仓库或对象存储中。备份目标、凭据保管方式和恢复权限须经目标环境评审并记录。
 
 ## 目标环境隔离登记
 

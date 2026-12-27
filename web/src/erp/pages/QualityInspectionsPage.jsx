@@ -33,6 +33,7 @@ import BusinessTaskActions from '../components/workflow/BusinessTaskActions.jsx'
 import QualityInspectionCorrectionModal from '../components/quality-inspections/QualityInspectionCorrectionModal.jsx'
 import useWorkflowTaskBusinessResult from '../hooks/useWorkflowTaskBusinessResult.js'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
+import useCreatedDocumentNotice from '../components/business-list/useCreatedDocumentNotice.jsx'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { resolveBusinessStatusCounts } from '../utils/businessStatusCounts.mjs'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
@@ -282,6 +283,7 @@ export default function QualityInspectionsPage() {
   })
   const canReadInspectionList = hasActionPermission(adminProfile, PermissionCode.QUALITY_INSPECTION_READ) &&
     (routeQualityInspectionID > 0 || visibleGroups.some(({ value }) => value === (routeGroup || selectedGroup)))
+  const [correctionNotice, showCorrection] = useCreatedDocumentNotice(selectedRow?.id, canReadInspectionList)
   const canCreate = qualitySourceAccess.allowed
   useEffect(() => {
     if (inspectionModal?.mode === 'create' && !canCreate) {
@@ -1076,6 +1078,7 @@ export default function QualityInspectionsPage() {
           />
         )}
       />
+      {correctionNotice}
       {((!routeQualityInspectionID && inspectionTypeFilter === 'INCOMING') || selectedIsIncomingInspection) && (
         <>
           <SourceActionAccessNotice access={qualitySourceAccess} />
@@ -1628,12 +1631,20 @@ export default function QualityInspectionsPage() {
         inspection={correctionInspection}
         customerKey={activeCustomerKey}
         onClose={() => setCorrectionInspection(null)}
-        onCreated={async (record) => {
-        setCorrectionInspection(null)
-        reportBusinessResult('纠正复检结果已确认，原判定和证据保留', record)
-        await loadRows()
-        navigate(relatedDocumentRoute(BUSINESS_ROUTE_PATHS.qualityInspections, { quality_inspection_id: record.id }))
-      }}
+        onCreated={(record) => {
+          setCorrectionInspection(null)
+          const message = '纠正复检结果已确认，原判定和证据保留'
+          reportBusinessResult(message, record)
+          if (!outletContext?.taskBusiness) {
+            showCorrection({
+              message,
+              number: record.inspection_no,
+              label: '打开复检单',
+              to: relatedDocumentRoute(BUSINESS_ROUTE_PATHS.qualityInspections, { quality_inspection_id: record.id }),
+            })
+          }
+          loadRows()
+        }}
       />
       <BusinessModal
         taskInline

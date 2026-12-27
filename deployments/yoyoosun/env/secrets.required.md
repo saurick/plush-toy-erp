@@ -11,12 +11,12 @@
 | `APP_JWT_SECRET`                        | 登录 token 签名                            | 生产 `.env` 或 Secret                                                                                         | 泄露后立即轮换并要求重新登录                                           |
 | `APP_ADMIN_PASSWORD`                    | 仅首次初始化管理员时临时使用               | 与 `BOOTSTRAP_ADMIN_ONCE=true` 一起受控一次性注入                                                             | 初始化成功写入 marker 后移除，不长期保留                               |
 | `MANUAL_ACCEPTANCE_SMS_PHONE`           | 133 短信登录指定身份 `admin` 的可选手机号  | 发布工作站 Keychain；仅人工录入后在精确目标轮换 / smoke 进程临时注入                                          | 未录入不阻断密码登录；号码变更时受控重绑并重新执行短信身份读回         |
-| `BACKUP_ENCRYPTION_KEY`                 | 备份加密                                   | 外部密钥管理或受控文件                                                                                        | 按备份策略轮换                                                         |
+| `BACKUP_AGE_RECIPIENT_FILE` / `BACKUP_AGE_IDENTITY_FILE` | 成套备份加密公钥与恢复私钥的受控文件路径 | 见 [成套备份配置](paired-backup.env.example)，恢复私钥只供恢复端 | 轮换后仍须能解密保留期内的备份 |
 | `APP_AUTH_SMS_ALIYUN_ACCESS_KEY_ID`     | 阿里云短信访问标识                         | 生产 `.env` 或外部 Secret                                                                                     | 泄露后立即轮换                                                         |
 | `APP_AUTH_SMS_ALIYUN_ACCESS_KEY_SECRET` | 阿里云短信访问密钥                         | 生产 `.env` 或外部 Secret                                                                                     | 泄露后立即轮换                                                         |
 | `APP_AUTH_SMS_ALIYUN_SIGN_NAME`         | 已审核短信签名                             | 生产 `.env` 或外部 Secret                                                                                     | 签名变更后同步更新                                                     |
 | `APP_AUTH_SMS_ALIYUN_TEMPLATE_CODE`     | 已审核验证码模板                           | 生产 `.env` 或外部 Secret                                                                                     | 模板变更后同步更新                                                     |
-| `OBJECT_STORAGE_SECRET`                 | 对象存储，如启用                           | 外部 Secret                                                                                                   | 泄露后立即轮换                                                         |
+| `ATTACHMENT_S3_ACCESS_KEY_ID` / `ATTACHMENT_S3_SECRET_ACCESS_KEY` | 附件存储访问凭据 | 受控运行配置，使用独立存储桶 | 轮换后核对读写与恢复 |
 
 ## 禁止项
 

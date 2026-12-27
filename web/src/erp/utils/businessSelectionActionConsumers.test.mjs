@@ -42,7 +42,7 @@ const FORMAL_SELECTION_STABLE_ACTION_EVIDENCE = Object.freeze({
   'ProductionMonthlyCostPage.jsx': /data-business-action-key="view-details"/u,
   'BOMVersionsPage.jsx': /data-business-action-key="activate"/u,
   'FinancePaymentsPage.jsx': /data-business-action-key="payment-allocation"/u,
-  'HistoryRecordsPage.jsx': /data-business-action-key="history-source-module"/u,
+  'HistoryRecordsPage.jsx': /data-business-action-key="history-view-status"/u,
   'OperationalFactsPage.jsx':
     /data-business-action-key="operational-fact-post"/u,
   'ShipmentsPage.jsx': /data-business-action-key="shipment-ship"/u,
@@ -167,11 +167,11 @@ test('上下文动作统一按权限展示、按来源与阶段禁用', () => {
 
 test('生产异常子面板也纳入稳定动作合同', () => {
   const source = readFileSync(productionExceptionPanelPath, 'utf8')
+  assert.doesNotMatch(source, /production-exception-decide|去任务中心审批/u)
   assert.match(source, /<SelectionActionBar/u)
   assert.match(source, /<SelectionClearAction/u)
   for (const actionKey of [
     'production-exception-approval',
-    'production-exception-decide',
     'production-exception-withdraw',
     'production-exception-execute',
     'production-exception-reverse',

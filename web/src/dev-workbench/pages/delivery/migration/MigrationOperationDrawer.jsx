@@ -21,7 +21,7 @@ export function MigrationOperationDrawer({
 }) {
   return (
     <AppPanel
-      title="数据库迁移 Operation"
+      title="数据库迁移操作记录"
       open={Boolean(operationDetail)}
       width={640}
       onClose={() => setOperationDetail(null)}

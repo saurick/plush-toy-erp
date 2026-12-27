@@ -9,6 +9,7 @@ import { getEngineeringMaterialTaskContext } from './engineeringMaterialTask.mjs
 import { resolveMobileTaskBusinessEntry } from '../mobile/utils/mobileTaskBusiness.mjs'
 import { workflowTaskBusinessSummary } from './workflowTaskBusinessSummary.mjs'
 import { canReadReference, loadReferenceIDs } from './remoteReferences.mjs'
+import { requireSourceReadRecord as exactRecord } from './sourceBusinessAction.mjs'
 
 const getters = {
   sales_order: getSalesOrder,
@@ -21,11 +22,6 @@ const getters = {
   inventory_operation: getInventoryOperation,
   production_exception_decision: getProductionException,
   purchase_rejection_disposition: getPurchaseRejectionDisposition,
-}
-
-function exactRecord(record, id) {
-  if (record?.id !== id) throw new Error('本次来源资料已变化')
-  return record
 }
 
 async function readCurrentItemNames(record, profile, options) {
@@ -53,23 +49,37 @@ items: record.items.map((row, index) => index < 20 ? {
 export async function loadWorkflowTaskBusinessReadback(task, { profile, ...options } = {}) {
   const entry = resolveMobileTaskBusinessEntry(task)
   if (!entry) return null
+  let record
+  try {
+    record = await readTaskSource(task, entry, options)
+  } catch (error) {
+    if (!error?.isSourceRecordMismatch) throw error
+    throw new Error('来源资料已变化，请刷新当前任务后重试', { cause: error })
+  }
+  if (!record) return null
+  const { recordNo, recordType, fields, items, itemCount } = workflowTaskBusinessSummary(await readCurrentItemNames(record, profile, options))
+  return { recordNo, recordType, fields, items, itemCount }
+}
+
+async function readTaskSource(task, entry, options) {
   const id = task.source_id
   const type = task.source_type
   const params = new URL(entry, 'https://erp.invalid').searchParams
-  let record
-  if (getters[type]) record = exactRecord(await getters[type]({ id }, options), id)
-  else if (['production_order', 'production-orders'].includes(type)) {
+  if (getters[type]) return exactRecord(await getters[type]({ id }, options), id)
+  if (['production_order', 'production-orders'].includes(type)) {
     const aggregate = await getProductionOrder(id, options)
-    record = { ...exactRecord(aggregate.order, id), items: aggregate.items }
+    return { ...exactRecord(aggregate.order, id), items: aggregate.items }
   }
-  else if (type === 'engineering_material_request') {
+  if (type === 'engineering_material_request') {
     const context = getEngineeringMaterialTaskContext(task)
     if (!context) return null
-    record = exactRecord(await getEngineeringMaterialRequest({ sales_order_id: context.orderID, request_id: context.requestID }, options), id)
-  } else if (['production_wip_batch', 'production_packaging_confirmation'].includes(type)) {
+    return exactRecord(await getEngineeringMaterialRequest({ sales_order_id: context.orderID, request_id: context.requestID }, options), id)
+  }
+  if (['production_wip_batch', 'production_packaging_confirmation'].includes(type)) {
     const aggregate = await getProductionWip(Number(params.get('production_order_id')), options)
-    record = exactRecord((type === 'production_wip_batch' ? aggregate.batches : aggregate.packagingConfirmations).find((item) => item.id === id), id)
-  } else if (['production_fact', 'production-progress', 'outsourcing_fact'].includes(type)) {
+    return exactRecord((type === 'production_wip_batch' ? aggregate.batches : aggregate.packagingConfirmations).find((item) => item.id === id), id)
+  }
+  if (['production_fact', 'production-progress', 'outsourcing_fact'].includes(type)) {
     // These existing list APIs have no single-record read. Bound the exact-number
     // query and require the task's immutable identity before displaying anything.
     if (!task.source_no) return null
@@ -80,8 +90,7 @@ offset: 0,
       ...(outsourcing ? { source_type: 'OUTSOURCING_ORDER', source_id: Number(params.get('outsourcing_order_id')) } : {}) }, options)
     const rows = result[outsourcing ? 'outsourcing_facts' : 'production_facts']
     if (!Array.isArray(rows) || !Number.isSafeInteger(result.total) || result.total < rows.length || result.total > 100 || rows.length > 100) throw new Error('本次来源资料尚未核对完整')
-    record = exactRecord(rows.find((item) => item.id === id), id)
-  } else return null
-  const { recordNo, recordType, fields, items, itemCount } = workflowTaskBusinessSummary(await readCurrentItemNames(record, profile, options))
-  return { recordNo, recordType, fields, items, itemCount }
+    return exactRecord(rows.find((item) => item.id === id), id)
+  }
+  return null
 }

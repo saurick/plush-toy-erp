@@ -359,7 +359,7 @@ export function createTaskMutationAttemptStore({
           attempt.signature === workflowTaskMutationSignature(operation, params)
       )
     },
-    async run({ scope, operation, params, mutate }) {
+    async run({ scope, operation, params, mutate, canRetry }) {
       if (!scope || typeof mutate !== 'function') {
         throw new Error('任务操作暂时无法提交，请刷新后重试')
       }
@@ -399,7 +399,8 @@ export function createTaskMutationAttemptStore({
             if (attempts.get(scope) === attempt) attempts.delete(scope)
             throw error
           }
-          if (transportAttempt === 1) throw error
+          // 结果未知时保留原始意图。身份已变化的调用方不能再次发起传输。
+          if (transportAttempt === 1 || (canRetry && !canRetry())) throw error
         }
       }
     },

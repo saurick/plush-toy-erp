@@ -1,5 +1,5 @@
 import { visibleRun } from '../../common/components/diagram/diagramRouting.mjs'
-import { DEV_DELIVERY_ROUTE, DEV_QUALITY_ROUTE } from './devRoutes.mjs'
+import { DEV_DELIVERY_ROUTE, DEV_DRILL_RECOVERY_ROUTE, DEV_QUALITY_ROUTE } from './devRoutes.mjs'
 
 export const DEFAULT_TOPOLOGY_COLUMNS = 4
 
@@ -15,6 +15,18 @@ export const checkTopologies = {
       ['config', 'migration', '核对', 'app'],
       ['tests', 'migration', '查阅', 'app'],
       ['tests', 'recovery', '查阅', 'app'],
+    ],
+  },
+  [DEV_DRILL_RECOVERY_ROUTE]: {
+    columns: 3,
+    // 第二排从右向左读，补证直接回到目标核验。
+    nodes: ['access', 'backup', 'restore', 'receipt', 'reconcile'],
+    edges: [
+      ['access', 'backup', '配套', 'external'],
+      ['backup', 'restore', '还原', 'external'],
+      ['restore', 'reconcile', '对账', 'external'],
+      ['reconcile', 'receipt', '查证', 'external'],
+      ['receipt', 'access', '补证', 'muted'],
     ],
   },
   [DEV_QUALITY_ROUTE]: {

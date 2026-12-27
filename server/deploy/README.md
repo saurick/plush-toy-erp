@@ -4,7 +4,7 @@
 
 <!-- dev-docs:overview -->
 
-| 运行对象 | 使用哪个入口 |
+| 运行对象 | 执行入口 |
 | --- | --- |
 | 正式 ERP 运行 | [主 Compose](compose/prod/README.md)承接固定制品、迁移和冒烟检查 |
 | 独立控制台 | [控制台部署](workbench/README.md)维护登录、域名与测试部署 |

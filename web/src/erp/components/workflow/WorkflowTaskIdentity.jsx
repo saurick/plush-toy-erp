@@ -102,9 +102,11 @@ function IdentityItem({ item, thumbnail, copyable = true, codeCopyable = copyabl
             showLabel
           /> : null}
         </span>
-        <span className="erp-task-identity__code">
-          <IdentityCode item={item} copyable={codeCopyable} />
-        </span>
+        {(item.kind !== 'material' || item.supplierItemNo || !item.code) && (
+          <span className="erp-task-identity__code">
+            <IdentityCode item={item} copyable={codeCopyable} />
+          </span>
+        )}
         {item.kind === 'material' && item.code ? (
           <span className="erp-task-identity__code">
             {copyable ? (

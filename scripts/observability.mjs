@@ -17,7 +17,10 @@ const PROJECT = 'plush-erp-observability-local'
 
 function docker(args, options = {}) {
   const result = spawnSync('docker', args, { encoding: 'utf8', timeout: 120_000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, ...options })
-  if (result.error || result.status !== 0) throw new Error(`Docker 操作失败：${args.slice(0, 2).join(' ')}；请检查上方诊断`)
+  if (result.error || result.status !== 0) {
+    if (args.at(-1) === 'ps') throw new Error('无法读取日志容器状态，请核对 Docker 服务和当前工作区的容器配置')
+    throw new Error(`Docker 操作失败：${args.slice(0, 2).join(' ')}；请检查上方诊断`)
+  }
   return result.stdout
 }
 
@@ -289,8 +292,9 @@ function readRuntimeEnv(file) {
 }
 
 export async function verifyTraceDatasources(env, config, fetcher = fetch) {
+  const sources = config.datasources.filter((source) => source.type === 'jaeger')
   const authorization = 'Basic ' + Buffer.from(`${env.GRAFANA_ADMIN_USER}:${env.GRAFANA_ADMIN_PASSWORD}`).toString('base64')
-  for (const source of config.datasources.filter((source) => source.type === 'jaeger')) {
+  for (const source of sources) {
     const url = `http://${env.GRAFANA_BIND_ADDR}:${env.GRAFANA_PORT}/api/datasources/uid/${encodeURIComponent(source.uid)}/health`
     let healthy = false
     try {
@@ -299,6 +303,13 @@ export async function verifyTraceDatasources(env, config, fetcher = fetch) {
     } catch { /* Only the controlled datasource identity belongs in diagnostics. */ }
     if (!healthy) throw new Error(`Trace 数据源不可用：${source.name}；核对 Jaeger v3 接口与 Grafana 原生插件配置`)
   }
+  return sources.length
+}
+
+export function traceHealthSummary(count) {
+  return count > 0
+    ? `已核对 ${count} 个追踪数据源的插件连接。具体请求是否采样需按追踪编号查询。`
+    : '未配置追踪数据源，本次未检查追踪连接。'
 }
 
 export function composeArgs(root) {
@@ -321,6 +332,13 @@ export async function observabilityHealth(env, fetcher = fetch) {
   })))
 }
 
+export function describeObservabilityHealth(checks) {
+  const names = { loki: '日志存储 Loki', alloyReady: '采集器 Alloy 就绪', alloyHealthy: '采集器 Alloy 组件', grafana: '查询面板 Grafana' }
+  return Object.entries(names).map(([key, label]) =>
+    `${label} ${checks[key] === true ? '正常' : checks[key] === false ? '检查未通过' : '未检查'}`
+  ).join(' · ')
+}
+
 async function waitForReadiness(env) {
   const deadline = Date.now() + 90_000
   while (Date.now() < deadline) {
@@ -332,7 +350,7 @@ async function waitForReadiness(env) {
 }
 
 async function main(argv) {
-  const allowed = new Set(['--prepare', '--start', '--stop', '--status', '--include-targets', '--bind-address', '--dockge-dir', '--help'])
+  const allowed = new Set(['--prepare', '--start', '--stop', '--status', '--json', '--include-targets', '--bind-address', '--dockge-dir', '--help'])
   let address, dockgeDir
   const actions = []
   for (let index = 0; index < argv.length; index++) {
@@ -347,11 +365,13 @@ async function main(argv) {
     else if (['--prepare', '--start', '--stop', '--status'].includes(argument)) actions.push(argument)
   }
   if (argv.includes('--help') || actions.length === 0) {
-    console.log('Usage: node scripts/observability.mjs --prepare|--start|--stop|--status [--include-targets] [--bind-address <local-private-ip>] [--dockge-dir <absolute-stack-directory>]\n默认采集当前工作区本地日志与主机登记的本地/共享依赖；--include-targets 追加 registry 中的 ERP 容器与已登记 Web FRPC 日志。停止保留日志、位置和 Grafana 数据。')
+    console.log('Usage: node scripts/observability.mjs --prepare|--start|--stop|--status [--json] [--include-targets] [--bind-address <local-private-ip>] [--dockge-dir <absolute-stack-directory>]\n--status --json 仅输出结构化健康检查。默认采集当前工作区本地日志与主机登记的本地/共享依赖。--include-targets 追加 registry 中的 ERP 容器与已登记 Web FRPC 日志。停止保留日志、位置和 Grafana 数据。')
     return
   }
   if (actions.length !== 1) throw new Error('每次仅执行一个日志工作台动作')
   const action = actions[0]
+  const json = argv.includes('--json')
+  if (json && action !== '--status') throw new Error('--json 只能配合 --status 使用')
   if (action === '--prepare' || action === '--start') {
     const previousScope = path.join(ROOT, RUNTIME, 'scope.json')
     const includeTargets = argv.includes('--include-targets') || (fs.existsSync(previousScope) && JSON.parse(fs.readFileSync(previousScope, 'utf8')).includeTargets)
@@ -368,14 +388,15 @@ async function main(argv) {
     docker([...base, 'run', '--rm', '--no-deps', 'alloy', 'validate', '/etc/alloy/config.alloy'], { stdio: 'inherit' })
     docker([...base, 'up', '-d', '--force-recreate', '--pull', 'never'], { stdio: 'inherit' })
     await waitForReadiness(prepared.env)
-    await verifyTraceDatasources(prepared.env, JSON.parse(fs.readFileSync(path.join(prepared.runtime, 'provisioning/datasources/erp.yaml'), 'utf8')))
-    console.log('已配置的 Trace 数据源检查通过')
+    const checked = await verifyTraceDatasources(prepared.env, JSON.parse(fs.readFileSync(path.join(prepared.runtime, 'provisioning/datasources/erp.yaml'), 'utf8')))
+    console.log(traceHealthSummary(checked))
   } else {
     if (!fs.existsSync(path.join(ROOT, RUNTIME, '.env'))) throw new Error('当前工作区尚未准备日志工作台')
-    docker([...composeArgs(ROOT), action === '--stop' ? 'down' : 'ps'], { stdio: 'inherit' })
+    docker([...composeArgs(ROOT), action === '--stop' ? 'down' : 'ps'], { stdio: json ? 'pipe' : 'inherit' })
     if (action === '--status') {
       const checks = await observabilityHealth(readRuntimeEnv(path.join(ROOT, RUNTIME, '.env')))
-      console.log(JSON.stringify({ health: checks }))
+      if (!json) console.error(describeObservabilityHealth(checks))
+      if (json || !process.stdout.isTTY) console.log(JSON.stringify({ health: checks }))
       if (!Object.values(checks).every(Boolean)) throw new Error('日志链路健康检查未通过；请检查采集组件和下游服务')
     }
   }

@@ -3,7 +3,8 @@ import { Alert, Col, Form, Input, Row, Space, Typography } from 'antd'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import BusinessForm from '../business-list/BusinessForm.jsx'
 import BusinessFormModal from '../business-list/BusinessFormModal.jsx'
-import BusinessLink from '../business-list/BusinessLink.jsx'
+import { PRODUCTION_ORDER_STATUS_META } from '../../utils/productionOrderModel.mjs'
+import { unixToDateInputValue } from '../../utils/masterDataOrderView.mjs'
 import { calculateMonthlyCost, formatTrialAmount, MONTHLY_COST_FIELDS, MONTHLY_COST_PROGRESS } from '../../utils/monthlyCostTrial.mjs'
 
 export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, onApply, onClose }) {
@@ -35,7 +36,12 @@ export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, o
           <Typography.Text strong>{month}</Typography.Text>
           {trial.product && <Typography.Text>{trial.product}</Typography.Text>}
           <Typography.Text type="secondary">金额（CNY 元）</Typography.Text>
-          {sourceVisible && <BusinessLink to={`/erp/production/orders?production_order_id=${trial.id}`}>查看原工单</BusinessLink>}
+          {sourceVisible && trial.sourceStatus && (
+            <Typography.Text type="secondary">
+              选取时{PRODUCTION_ORDER_STATUS_META[trial.sourceStatus].label}
+              {trial.releasedAt ? ` · 发布日期 ${unixToDateInputValue(trial.releasedAt)}` : ''}
+            </Typography.Text>
+          )}
         </Space>
         <Alert
           type={result.ready ? 'success' : 'warning'}

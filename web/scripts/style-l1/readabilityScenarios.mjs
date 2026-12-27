@@ -38,19 +38,28 @@ export async function measureReadability(page) {
         font: parseFloat(getComputedStyle(node).fontSize),
       }))
       .filter((node) => node.font > 0 && node.font < 14)
+    const openPanel = [...document.querySelectorAll('.mobile-filter-panel[role="dialog"]')].find(visible)
     const smallTargets = [
       ...document.querySelectorAll(
         'button, summary, [role="tab"], [role="option"], [role="menuitem"], .ant-segmented-item-label, .erp-dev-workspace-nav a'
       ),
     ]
-      .filter((node) => visible(node) && !node.disabled)
-      .map((node) => ({
-        ...identify(node),
-        width: node.getBoundingClientRect().width,
-        iconOnly: node.classList.contains('ant-btn-icon-only'),
-        height: (node.closest('.ant-tabs-tab') || node).getBoundingClientRect()
-          .height,
-      }))
+      .filter((node) => visible(node) && !node.disabled && (!openPanel || openPanel.contains(node)))
+      .map((node) => {
+        const rect = (node.closest('.ant-tabs-tab') || node).getBoundingClientRect()
+        // 控件有时通过伪元素扩展触区，只有上下边缘均实际命中才计入。
+        const x = rect.left + rect.width / 2
+        const y = rect.top + rect.height / 2
+        const extended = rect.height < 44 && [-21.5, 21.5].every((dy) =>
+          node.contains(document.elementFromPoint(x, y + dy))
+        )
+        return {
+          ...identify(node),
+          width: node.getBoundingClientRect().width,
+          iconOnly: node.classList.contains('ant-btn-icon-only'),
+          height: extended ? 44 : rect.height,
+        }
+      })
       .filter(
         (node) => node.height < 43.5 || (node.iconOnly && node.width < 43.5)
       )
@@ -221,7 +230,9 @@ export function createReadabilityScenarios({
                     undated: 12,
                     total: 0,
                     offset: 0,
-                    limit: 30,
+                    limit: params.limit,
+                    snapshot_at: 1788840000,
+                    revision: 'a'.repeat(64),
                     items: [],
                   },
                 },
@@ -245,10 +256,7 @@ export function createReadabilityScenarios({
         await page.evaluate(() => {
           document.documentElement.style.fontSize = ''
         })
-        await page
-          .locator('[aria-label="待办显示方式"]')
-          .getByText('日历', { exact: true })
-          .click()
+        await page.getByRole('button', { name: '切换到日历', exact: true }).click()
         await page
           .getByRole('region', { name: '待办日历', exact: true })
           .waitFor()
@@ -256,10 +264,7 @@ export function createReadabilityScenarios({
           .locator('.workflow-task-calendar__agenda[aria-busy="false"]')
           .waitFor()
         await check(page, `mobile-readability-${themeMode}-calendar`)
-        await page
-          .locator('[aria-label="待办显示方式"]')
-          .getByText('列表', { exact: true })
-          .click()
+        await page.getByRole('button', { name: '切换到列表', exact: true }).click()
         await page.locator('.mobile-task-list-row').first().waitFor()
         await page.setViewportSize({ width: 390, height: 844 })
         await page.getByTestId('mobile-task-list-filter-trigger').click()

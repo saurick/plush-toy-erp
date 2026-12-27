@@ -1,18 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button, Input, Space } from 'antd'
-import { Link } from 'react-router-dom'
-import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { listFinanceFacts } from '@/common/api/financeReadApi.mjs'
 import { listWorkflowTaskEvents, listWorkflowTasks } from '@/common/api/workflowReadApi.mjs'
-import { AUTH_SESSION_CHANGED_EVENT, getLoginPath, getToken } from '@/common/auth/auth'
-import AppPanel from '@/common/components/layout/AppPanel.jsx'
-import { BUSINESS_ROUTE_PATHS } from '@/common/consts/businessRoutePaths.mjs'
+import { AUTH_SESSION_CHANGED_EVENT, getToken } from '@/common/auth/auth'
 import { getWorkflowTaskEventStatusLabel } from '@/common/consts/workflowTaskStatusLabels.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
-import { workflowTaskLinkPath } from '@/common/utils/workflowTaskLinkPath.mjs'
 import { WorkbenchFacts } from '../WorkbenchPattern.jsx'
-import { PURCHASE_CHAIN_KEY } from '../../config/devPurchaseChainContracts.mjs'
-import { devERPFrontendURL, devFlowExplorerChainURL } from '../../config/devRoutes.mjs'
 import {
   PURCHASE_RECEIPT_SOURCE as SOURCE,
   readEvidencePage,
@@ -23,14 +16,6 @@ import {
 const TASK_SOURCE = 'purchase_receipt'
 const PAGE_LIMIT = 20
 const idle = { status: 'idle' }
-
-function erpLink(path, params) {
-  return `${path}?${new URLSearchParams(params)}`
-}
-
-function ERPLink({ to, children }) {
-  return <Link to={to} target="_blank" rel="noopener noreferrer">{children}</Link>
-}
 
 async function readSourceTask(receipt, group, options) {
   const page = readEvidencePage(await listWorkflowTasks({ source_type: TASK_SOURCE, source_id: receipt.id, task_group: group, limit: 2 }, options), 'tasks', (row) => row.source_type === TASK_SOURCE && row.source_id === receipt.id && row.task_group === group)
@@ -71,7 +56,7 @@ function TaskEvidence({ result }) {
   const activated = events?.find((event) => event.event_type === 'status_changed' && event.to_status_key === 'ready')
   return (
     <>
-      <ERPLink to={workflowTaskLinkPath(task.id)}>{task.task_name || '打开待办'}</ERPLink>
+      <span>{task.task_name || '岗位待办'} · #{task.id}</span>
       <span> · {getWorkflowTaskEventStatusLabel(task.task_status_key) || '状态待核对'}</span>
       {task.blocked_reason ? <p>{task.blocked_reason}</p> : null}
       <p>{created ? '已读到创建记录' : '未读到创建记录'} · {activated ? '已读到进入可办的记录' : created?.to_status_key === 'ready' ? '创建时即可办理' : '未读到进入可办的记录'}</p>
@@ -93,7 +78,7 @@ function InventoryEvidence({ result }) {
   )
 }
 
-function PayableEvidence({ result, receipt }) {
+function PayableEvidence({ result }) {
   if (result.status === 'rejected') return errorText(result.reason, '读取应付')
   const { rows, total } = result.value
   if (!total) return '当前账号未读到该收货单的应付记录。'
@@ -102,7 +87,7 @@ function PayableEvidence({ result, receipt }) {
       <ul>
         {rows.map((row) => (
           <li key={row.id}>
-            <ERPLink to={erpLink(BUSINESS_ROUTE_PATHS.payables, { source_type: SOURCE, source_id: receipt.id, fact_id: row.id })}>{row.fact_no}</ERPLink>
+            <span>{row.fact_no}</span>
             {' · '}{({ DRAFT: '草稿', POSTED: '已过账', SETTLED: '已结清', CANCELLED: '已取消' })[row.status] || '状态待核对'}
           </li>
         ))}
@@ -112,7 +97,7 @@ function PayableEvidence({ result, receipt }) {
   )
 }
 
-export default function PurchaseChainReceiptReadback({ open, onClose, onAfterOpenChange }) {
+export default function PurchaseChainReceiptReadback() {
   const inputID = useId()
   const pending = useRef(null)
   const [value, setValue] = useState('')
@@ -169,92 +154,53 @@ export default function PurchaseChainReceiptReadback({ open, onClose, onAfterOpe
   }
 
   const { receipt, evidence } = readback
-  const erpPort = import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT
-  const standalone = erpPort || import.meta.env.PLUSH_STANDALONE_WORKBENCH
-  const erpExplorer = erpPort ? devERPFrontendURL(
-    new URL(devFlowExplorerChainURL(PURCHASE_CHAIN_KEY, 'purchase_lot'), window.location.origin), erpPort,
-  ) : ''
-  const erpReceipts = erpPort ? devERPFrontendURL(
-    new URL(BUSINESS_ROUTE_PATHS.purchaseReceipts, window.location.origin), erpPort,
-  ) : ''
   return (
-    <AppPanel
-      title="核对同一张收货单"
-      open={open}
-      width="min(640px, 100vw)"
-      afterOpenChange={onAfterOpenChange}
-      onClose={() => { clear(); onClose() }}
-    >
-      {standalone ? (
-        <>
-          <p>请在 ERP 采购入库页面按单号查找，再从原单查看相关任务和库存变动。</p>
-          {erpReceipts ? (
-            <>
-              <Space wrap>
-                <ToolbarButton href={erpReceipts} target="_blank" rel="noopener noreferrer">打开 ERP 采购入库</ToolbarButton>
-                <ToolbarButton href={erpExplorer} target="_blank" rel="noopener noreferrer">在 ERP 开发站核对</ToolbarButton>
-              </Space>
-              <p>在已登录的 ERP 开发站按当前账号权限核对关联记录。</p>
-            </>
-          ) : null}
-        </>
-      ) : (
-        <form onSubmit={submit}>
-          <label htmlFor={inputID}>采购收货单号或 ID</label>
-          <Space.Compact block>
-            <Input
-              id={inputID}
-              autoComplete="off"
-              allowClear
-              maxLength={100}
-              value={value}
-              onChange={(event) => { clear(); setValue(event.target.value) }}
-            />
-            <Button
-              htmlType="submit"
-              type="primary"
-              aria-label="读取记录"
-              aria-busy={readback.status === 'loading'}
-              loading={readback.status === 'loading'}
-              disabled={!value.trim()}
-            >
-              读取记录
-            </Button>
-          </Space.Compact>
-        </form>
-      )}
+    <section aria-label="收货单核对" className="erp-model-stack">
+      <form onSubmit={submit}>
+        <label htmlFor={inputID}>采购收货单号或 ID</label>
+        <Space.Compact block>
+          <Input
+            id={inputID}
+            autoComplete="off"
+            allowClear
+            maxLength={100}
+            value={value}
+            onChange={(event) => { clear(); setValue(event.target.value) }}
+          />
+          <Button
+            htmlType="submit"
+            type="primary"
+            aria-label="读取记录"
+            aria-busy={readback.status === 'loading'}
+            loading={readback.status === 'loading'}
+            disabled={!value.trim()}
+          >
+            读取记录
+          </Button>
+        </Space.Compact>
+      </form>
       {readback.status === 'loading' ? <p role="status">正在核对收货单及关联记录…</p> : null}
       {readback.status === 'login' ? (
         <Space wrap role="alert">
           <span>登录后可核对当前账号可见的收货单。</span>
-          <ToolbarButton href={getLoginPath()} target="_blank" rel="noopener noreferrer">请先登录 ERP</ToolbarButton>
         </Space>
       ) : null}
       {readback.status === 'error' ? <p role="alert">{readback.message}</p> : null}
       {receipt ? (
         <section className="erp-dev-reading-section" aria-label="同单读回">
           <h3>{receipt.receipt_no}</h3>
-          <Space wrap role="group" aria-label="收货单原始记录">
-            <ToolbarButton href={erpLink(BUSINESS_ROUTE_PATHS.purchaseReceipts, { receipt_id: receipt.id })} target="_blank" rel="noopener noreferrer">
-              打开采购入库单 #{receipt.id}
-            </ToolbarButton>
-            {evidence.inventory.status === 'fulfilled' && evidence.inventory.value.total > 0 && (
-              <ToolbarButton href={erpLink(BUSINESS_ROUTE_PATHS.inventory, { view: 'txns', source_type: SOURCE, source_id: receipt.id })} target="_blank" rel="noopener noreferrer">
-                打开库存变动记录
-              </ToolbarButton>
-            )}
-          </Space>
+          <p>采购入库单 #{receipt.id}</p>
           <WorkbenchFacts
             items={[
               { label: '逐行处理', value: `已入库 ${receipt.posted_lines} 行 · 待办结 ${receipt.pending_inbound_lines} 行` },
               { label: '仓库待办', value: <TaskEvidence result={evidence.warehouse} /> },
               { label: '入库流水', value: <InventoryEvidence result={evidence.inventory} /> },
               { label: '财务待办', value: <TaskEvidence result={evidence.finance} /> },
-              { label: '应付记录', value: <PayableEvidence result={evidence.payable} receipt={receipt} /> },
+              { label: '应付记录', value: <PayableEvidence result={evidence.payable} /> },
             ]}
           />
         </section>
       ) : null}
-    </AppPanel>
+    </section>
   )
 }

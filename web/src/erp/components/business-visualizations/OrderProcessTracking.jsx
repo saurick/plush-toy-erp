@@ -128,7 +128,8 @@ function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef }) {
         <WorkflowTrackingDetailPane
           key={active.id}
           trackingRef={{ kind: active.kind, id: active.id }}
-          expectedOrderID={orderID}
+          expectedSourceType="sales_order"
+          expectedSourceID={orderID}
           embedded
           taskInline
           mobile={mobile}

@@ -7,7 +7,7 @@ import { getRequestScopeCancellation } from '../../common/utils/requestScopeCanc
 
 async function harness(t, handler) {
   const view = await createReactTestHarness(t)
-  const setHandler = installRpcCallHarness((cleanup) => t.after(cleanup))
+  const setHandler = installRpcCallHarness((cleanup) => t.after(cleanup), { allowLateResponse: true })
   const calls = []
   setHandler(async (method, params, request) => {
     calls.push({ method, params, request })

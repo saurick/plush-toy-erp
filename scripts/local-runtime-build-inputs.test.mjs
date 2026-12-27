@@ -20,6 +20,8 @@ async function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "plush-build-inputs-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const files = {
+    "config/dev-ports.env":
+      "DEV_PROJECT_ID=build-test\nDEV_HTTP_PORT=8300\nDEV_STYLE_PORT=6175\nDEV_AUX_PORT_START=15200\n",
     "server/go.mod": "module example.test/runtime\n\ngo 1.24\n",
     "server/cmd/server/main.go":
       'package main\nimport("fmt"; "example.test/runtime/internal/shared"; _ "embed")\nvar Version string\n//go:embed resource.md\nvar resource string\nfunc main(){fmt.Print(Version,shared.Value,resource)}\n',

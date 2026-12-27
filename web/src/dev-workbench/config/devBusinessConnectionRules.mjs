@@ -1,10 +1,11 @@
+import { LINEAGE_LINKS } from '../../common/components/diagram/diagramConnections.mjs'
 import { readVisualizationGuideSection, readVisualizationRows } from './devVisualization.mjs'
 
 export const BUSINESS_CONNECTION_RULES_PATH = 'docs/architecture/业务节点驱动规范.md'
 export const BUSINESS_CONNECTION_RULES_ANCHOR = 'node-connections'
 
 const identities = new Set([
-  'sequence', 'branch', 'parallel', 'join', 'loop', 'exception-return', 'supply', 'reference', 'correction',
+  'sequence', 'branch', 'parallel', 'join', 'loop', 'exception-return', ...Object.keys(LINEAGE_LINKS),
 ])
 const fields = new Set(['condition', 'result', 'basis', 'target', 'branches', 'inputs', 'exit', 'source'])
 const crossChainRules = {
@@ -27,13 +28,18 @@ function readExamplePaths(key, example) {
     if (!from || !label || !to || from === to) return null
     paths.push({ from, label, to })
   }
-  const [first, second, back] = paths
+  const [first, second, back, stop] = paths
   if (key === 'loop') {
     if (paths.length !== 3 || back.from !== second.to || back.to !== first.from) return null
+  } else if (key === 'exception-return') {
+    // 两次判断分别是检验、处置。回接复用起点，正常去向与终止事件不能混用。
+    if (paths.length !== 4 || back.from !== second.to || stop.from !== second.to ||
+        back.to !== first.from || new Set([first.from, first.to, second.to, stop.to]).size !== 4 ||
+        new Set(paths.map((path) => path.label)).size !== 4) return null
   } else if (key === 'join') {
     return paths.length === 2 && first.from !== second.from && first.to === second.to &&
       first.label === second.label ? paths : null
-  } else if (['branch', 'parallel', 'exception-return'].includes(key)) {
+  } else if (['branch', 'parallel'].includes(key)) {
     if (paths.length !== 2) return null
   } else {
     return paths.length === 1 ? paths : null

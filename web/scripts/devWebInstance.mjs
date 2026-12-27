@@ -25,6 +25,8 @@ const RUNTIME_SOURCE_PATHS = [
   'web/scripts/startWebDev.mjs',
   'web/scripts/openDevBrowser.js',
   'web/scripts/devCustomerEntry.mjs',
+  'web/scripts/devLogFile.mjs',
+  'web/scripts/devViteService.mjs',
   'scripts/dev-ports.mjs',
   'config/dev-ports.env',
   'web/scripts/devWebInstance.mjs',
@@ -37,12 +39,15 @@ const RUNTIME_SOURCE_PATHS = [
   'scripts/local-runtime-build-inputs.mjs',
   'scripts/local-runtime-control.mjs',
   'scripts/local-runtime-start.mjs',
+  'scripts/qa/output-rotation.mjs',
   'scripts/local-runtime-rehearsal.mjs',
   'scripts/local-runtime-console.mjs',
   'scripts/dev-process-inspection.mjs',
   'scripts/terminal-log.mjs',
   'scripts/local-runtime-preflight.mjs',
   'scripts/local-runtime-preflight-core.mjs',
+  'scripts/qa/db-guard.sh',
+  'scripts/qa/db-guard.mjs',
   'scripts/qa/database-programmability.mjs',
   'scripts/qa/dev-database-migration-operation-store.mjs',
 ]
@@ -87,6 +92,7 @@ export function webInstanceSignature({
   frontendOnly,
   viteArgs,
   customerKey = '',
+  launchSettings,
 }) {
   return createHash('sha256')
     .update(
@@ -96,6 +102,7 @@ export function webInstanceSignature({
         frontendOnly: Boolean(frontendOnly),
         viteArgs,
         customerKey,
+        launchSettings,
         // DEV plugins are loaded in Node and do not receive page HMR updates.
         runtimeSource: runtimeSourceSignature(projectRoot),
       })
@@ -103,12 +110,12 @@ export function webInstanceSignature({
     .digest('hex')
 }
 
-export async function readWebInstance(port) {
+export async function readWebInstance(port, signal) {
   try {
     const response = await fetch(
       `http://127.0.0.1:${port}${DEV_WEB_INSTANCE_PATH}`,
       {
-        signal: AbortSignal.timeout(1500),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(1500)]) : AbortSignal.timeout(1500),
         redirect: 'error',
         headers: { accept: 'application/json' },
       }
@@ -133,6 +140,42 @@ export async function readWebInstance(port) {
   } catch {
     return null
   }
+}
+
+// A Vite startup banner does not prove which application owns the port.
+// Confirm the child and its HTML entry before advertising a usable address.
+export async function verifyWebEntry(
+  { port, pid, signature, workbench, signal },
+  { read = readWebInstance, fetchPage = fetch, pause = delay } = {}
+) {
+  const check = AbortSignal.any([signal, AbortSignal.timeout(20_000)])
+  const route = workbench ? '/__dev' : '/erp'
+  const url = `http://127.0.0.1:${port}${route}`
+  const expected = workbench ? 'plush-workbench-dev' : 'plush-web-dev'
+  let instance
+  while (!instance) {
+    check.throwIfAborted()
+    instance = await read(port, check)
+    if (!instance) await pause(150, undefined, { signal: check })
+  }
+  if (instance.pid !== pid || instance.kind !== expected || instance.signature !== signature) {
+    throw new Error(`端口 ${port} 的进程或启动配置不匹配，未确认页面就绪`)
+  }
+  const response = await fetchPage(url, { signal: check, redirect: 'error' })
+  if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) {
+    throw new Error(`端口 ${port} 的页面入口检查未通过，HTTP ${response.status}`)
+  }
+  const html = await response.text()
+  const modulePath = workbench ? '/src/dev-workbench/standalone.jsx' : '/src/index.jsx'
+  if (!html.includes(modulePath)) throw new Error(`端口 ${port} 的页面与预期应用不符`)
+  const confirmed = await read(port, check)
+  if (!sameInstance(instance, confirmed)) throw new Error(`端口 ${port} 的实例已变化，未确认页面就绪`)
+  return { url, recovery: instance.recovery }
+}
+
+function sameInstance(left, right) {
+  if (!left || !right) return left === right
+  return ['kind', 'pid', 'signature', 'recovery'].every((key) => left[key] === right[key])
 }
 
 export function isViteProcessCommand(command, runtime = {}) {
@@ -183,6 +226,8 @@ export async function stopWebInstance(
     available = canListenOnPort,
     pause = delay,
     workbench = false,
+    expected,
+    readInstance = readWebInstance,
   } = {}
 ) {
   const listeners = await inspect(port, webRoot)
@@ -197,6 +242,12 @@ export async function stopWebInstance(
   if (listeners.some(({ command }) => workbenchConfig.test(command) !== workbench)) {
     const occupant = workbench ? 'ERP 开发前端' : '独立控制台'
     throw new Error(`端口 ${port} 已由${occupant}使用，请在对应终端管理该进程`)
+  }
+  if (expected !== undefined) {
+    const live = await readInstance(port)
+    if (!sameInstance(expected, live) || (live && listeners.some((entry) => entry.pid !== live.pid))) {
+      throw new Error(`端口 ${port} 的实例已变化，未停止任何服务`)
+    }
   }
   const current = await inspect(port, webRoot)
   if (JSON.stringify(current) !== JSON.stringify(listeners)) {
@@ -218,6 +269,7 @@ export async function prepareWebInstance(
     recoveryMode,
     restart,
     replaceStale = false,
+    workbench = false,
     restartCommand = 'pnpm start --local --restart',
   },
   {
@@ -235,20 +287,27 @@ export async function prepareWebInstance(
       `启动预检未通过，已保留端口 ${port} 的原进程。请使用 pnpm start:isolated 查看迁移恢复页。`
     )
   }
+  const stopSelected = () => stop(port, path.join(projectRoot, 'web'), {
+    workbench,
+    expected: restart && !recoveryMode ? undefined : instance,
+  })
   if (restart) {
-    await stop(port, path.join(projectRoot, 'web'))
+    await stopSelected()
     return { reused: false }
   }
   if (
-    instance?.signature === signature &&
+    instance?.kind === (workbench ? 'plush-workbench-dev' : 'plush-web-dev') &&
+    instance.signature === signature &&
     instance.recovery === Boolean(recoveryMode)
   ) {
     return { reused: true, pid: instance.pid }
   }
   if (replaceStale) {
-    await stop(port, path.join(projectRoot, 'web'))
+    await stopSelected()
     writeLine(
-      `[start-web] 已停止本工作区旧前端，正在用当前配置重新启动（端口 ${port}）`
+      workbench
+        ? `[start-workbench] 已停止本工作区旧控制台，正在用当前配置重新启动（端口 ${port}）`
+        : `[start-web] 已停止本工作区旧前端，正在用当前配置重新启动（端口 ${port}）`
     )
     return { reused: false }
   }

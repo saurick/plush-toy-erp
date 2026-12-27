@@ -946,6 +946,33 @@
     padding: 10px 12px;
   }
 
+  /* 窄屏把目录和阅读方式排成一行，问题说明跟随画布，给首屏图形留出空间。 */
+  .erp-dev-relations__reader[data-compact-map] {
+    gap: 4px;
+  }
+
+  .erp-dev-relations__reader[data-compact-map] .erp-dev-relations__heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 3px 6px;
+    align-items: center;
+    padding: 0 6px;
+  }
+
+  .erp-dev-relations__reader[data-compact-map] .erp-dev-relations__title {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    margin: 0;
+  }
+
+  .erp-dev-relations__reader[data-compact-map] .erp-dev-relations__reading-controls {
+    margin-top: 0;
+  }
+
+  .erp-dev-relations-plot > .erp-dev-relations__question {
+    padding: 6px 10px;
+  }
+
   .erp-dev-relations__catalog-inputs {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   }

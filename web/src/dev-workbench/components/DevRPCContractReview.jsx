@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Space, Tag } from 'antd'
-import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { DevPageRefresh } from './DevPageHeader.jsx'
 import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE } from '@/common/utils/pagination.mjs'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
@@ -19,6 +18,7 @@ import {
 } from '../config/devRPCContractReview.mjs'
 import { isDevTestingOperationActive } from '../config/devTestingOperation.mjs'
 import useDevTestingOperations from '../hooks/useDevTestingOperations.mjs'
+import WorkbenchMarkdown from './WorkbenchMarkdown.jsx'
 import DevTimestamp from './DevTimestamp.jsx'
 import '../styles/dev-rpc-contract-review.css'
 
@@ -131,7 +131,26 @@ function ExampleResult({ report, execution }) {
   )
 }
 
-export default function DevRPCContractReview({ params, availableMethods, onFilter, onOpenChange, onCloseChange, onOpenMethod }) {
+function ChangeContract({ contract }) {
+  const textOnly = (link) => link.props.children
+  return (
+    <section aria-label="当前接口合同">
+      <h3>当前接口合同</h3>
+      {contract?.kind === 'detail' ? (
+        <>
+          <h4>授权条件</h4>
+          <WorkbenchMarkdown source={contract.authorization} renderLink={textOnly} />
+          <h4>入参与边界</h4>
+          <WorkbenchMarkdown source={contract.fields} renderLink={textOnly} />
+          <h4>并发与重试</h4>
+          <WorkbenchMarkdown source={contract.retry} renderLink={textOnly} />
+        </>
+      ) : <p>此方法没有单独登记的详细合同，不能据此推断权限或重试条件。</p>}
+    </section>
+  )
+}
+
+export default function DevRPCContractReview({ params, contracts, onFilter, onOpenChange, onCloseChange }) {
   const focus = useWorkbenchPanelFocus()
   const keyword = params.get('contractQuery') || ''
   const query = parseRPCReviewSearch(params)
@@ -338,7 +357,6 @@ export default function DevRPCContractReview({ params, availableMethods, onFilte
           <div className="erp-dev-rpc-review__detail" aria-label={`${selected.label}变更详情`}>
             <div className="erp-dev-rpc-review__detail-heading">
               <code>{selected.key}</code>
-              {availableMethods.has(selected.key) ? <ToolbarButton onClick={() => onOpenMethod(selected.key)}>查看正式合同</ToolbarButton> : null}
             </div>
             <div className="erp-dev-rpc-review__diff">
               {selected.fields.length ? (
@@ -388,6 +406,7 @@ export default function DevRPCContractReview({ params, availableMethods, onFilte
                 动态调用仍需单独核对。
               </p>
               <MethodExampleResult report={report} selected={selected} />
+              {contracts.has(selected.key) && <ChangeContract contract={contracts.get(selected.key)} />}
             </div>
           </div>
         ) : null}

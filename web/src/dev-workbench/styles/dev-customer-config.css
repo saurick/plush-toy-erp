@@ -308,18 +308,6 @@
     padding: 16px;
   }
 
-  .erp-dev-customer-journey.erp-dev-task-nav {
-    margin-inline: -4px;
-    width: calc(100% + 8px);
-    padding-inline: 4px;
-    scroll-snap-type: x proximity;
-  }
-
-  .erp-dev-customer-journey .erp-dev-task-nav__item {
-    flex-basis: 168px;
-    scroll-snap-align: start;
-  }
-
   .erp-dev-customer-workspace .erp-dev-customer-panel {
     padding: 18px 16px;
   }
@@ -345,12 +333,6 @@
 
   .erp-dev-customer-panel--brand h2.ant-typography {
     font-size: 20px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .erp-dev-customer-journey {
-    scroll-behavior: auto;
   }
 }
 

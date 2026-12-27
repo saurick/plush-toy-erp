@@ -158,7 +158,7 @@ test('mobileTaskView: related_documents 结果类文案不透出 raw key', () =>
   )
 
   assert.deepEqual(view.related_documents, [
-    'IQC 结果：合格',
+    '来料检验（IQC）结果：合格',
     '检验结果：不合格',
     '委外回货检验结果：质检已记录',
     '成品抽检结果：抽检已记录',
@@ -385,10 +385,10 @@ test('mobileTaskView: 品质和仓库能看到采购到货闭环任务字段', (
   assert.equal(qualityViews[0].payload.supplier_name, '联调供应商')
   assert.equal(warehouseViews[0].business_status_label, '待确认入库')
   assert.equal(warehouseViews[0].payload.qc_result, 'pass')
-  assert.deepEqual(warehouseViews[0].related_documents, ['IQC 结果：合格'])
+  assert.deepEqual(warehouseViews[0].related_documents, ['来料检验（IQC）结果：合格'])
   assert.equal(purchaseViews[0].task_group, 'purchase_quality_exception')
   assert.equal(purchaseViews[0].complete_condition, '采购处理来料异常')
-  assert.deepEqual(purchaseViews[0].related_documents, ['IQC 结果：不合格'])
+  assert.deepEqual(purchaseViews[0].related_documents, ['来料检验（IQC）结果：不合格'])
 })
 
 test('mobileTaskView: 委外回货任务按生产 品质 仓库 PMC 视角展示', () => {

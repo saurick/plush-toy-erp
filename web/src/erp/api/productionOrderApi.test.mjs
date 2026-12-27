@@ -1,39 +1,28 @@
 import assert from 'node:assert/strict'
-
 import test from 'node:test'
-import { readContractSource as readFileSync } from '../../../scripts/test/publicContractSource.mjs'
 import { productionWipFixture } from '../../../scripts/test/productionWipFixture.mjs'
-import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
+import {
+  createReactTestHarness,
+  registerJSXTestLoader,
+} from '../../../scripts/test/reactRuntime.mjs'
+import { mockRpc } from '../../../scripts/test/rpcApiTestHarness.mjs'
+import {
+  checkAdminPages,
+  checkRpcCall,
+} from '../../../scripts/test/rpcPageContract.mjs'
 
-const source = readFileSync(
-  new URL('./productionOrderApi.mjs', import.meta.url),
-  'utf8'
-)
-
-test('production order mutation and reference clients use the canonical domain and methods', () => {
-  assert.match(source, /url:\s*'production_order'/u)
-  for (const method of [
-    'create_production_order',
-    'save_production_order',
-    'release_production_order',
-    'close_production_order',
-    'cancel_production_order',
-    'adjust_production_order_plan',
-    'list_production_order_reference_options',
-  ]) {
-    assert.match(source, new RegExp(`['"]${method}['"]`, 'u'))
-  }
-  assert.doesNotMatch(
-    source,
-    /rpc\.call\(\s*['"](?:createProductionOrder|saveProductionOrder)/u
-  )
-  assert.doesNotMatch(source, /params\.id\b/u)
-})
-
+registerJSXTestLoader()
+const api = await import('./productionOrderApi.mjs')
+const url = '/rpc/production_order'
 test('production order list, detail and preparation read the canonical RPC and preserve the selected ID', async (t) => {
   await createReactTestHarness(t)
-  const { listProductionOrders, getProductionOrder, getProductionOrderPreparation } = await import('./productionOrderApi.mjs')
-  const { production_order: order, production_order_items: items } = productionWipFixture()
+  const {
+    listProductionOrders,
+    getProductionOrder,
+    getProductionOrderPreparation,
+  } = await import('./productionOrderApi.mjs')
+  const { production_order: order, production_order_items: items } =
+    productionWipFixture()
   const params = { keyword: order.order_no, limit: 20, offset: 0 }
   const list = {
     production_orders: [{ ...order, item_count: items.length }],
@@ -63,7 +52,13 @@ test('production order list, detail and preparation read the canonical RPC and p
   t.mock.method(globalThis, 'fetch', async (url, { body }) => {
     const rpc = JSON.parse(body)
     calls.push([url, rpc.method, rpc.params])
-    return new Response(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result: { code: 0, data: replies[rpc.method] } }))
+    return new Response(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: rpc.id,
+        result: { code: 0, data: replies[rpc.method] },
+      })
+    )
   })
 
   assert.deepEqual(await listProductionOrders(params), list)
@@ -71,36 +66,146 @@ test('production order list, detail and preparation read the canonical RPC and p
   assert.deepEqual(await getProductionOrderPreparation(order.id), preparation)
 
   const otherOrderID = order.id + 1
-  await assert.rejects(getProductionOrder(otherOrderID), { isInvalidResponse: true })
-  await assert.rejects(getProductionOrderPreparation(otherOrderID), /物料齐套结果不完整/u)
+  await assert.rejects(getProductionOrder(otherOrderID), {
+    isInvalidResponse: true,
+  })
+  await assert.rejects(
+    getProductionOrderPreparation(otherOrderID),
+    /物料齐套结果不完整/u
+  )
   assert.deepEqual(calls, [
     ['/rpc/production_order', 'list_production_orders', params],
-    ['/rpc/production_order', 'get_production_order', { production_order_id: order.id }],
-    ['/rpc/production_order', 'get_production_order_preparation', { production_order_id: order.id }],
-    ['/rpc/production_order', 'get_production_order', { production_order_id: otherOrderID }],
-    ['/rpc/production_order', 'get_production_order_preparation', { production_order_id: otherOrderID }],
+    [
+      '/rpc/production_order',
+      'get_production_order',
+      { production_order_id: order.id },
+    ],
+    [
+      '/rpc/production_order',
+      'get_production_order_preparation',
+      { production_order_id: order.id },
+    ],
+    [
+      '/rpc/production_order',
+      'get_production_order',
+      { production_order_id: otherOrderID },
+    ],
+    [
+      '/rpc/production_order',
+      'get_production_order_preparation',
+      { production_order_id: otherOrderID },
+    ],
   ])
 })
 
-test('production order mutation wrappers fail closed before clearing attempts', () => {
-  assert.match(source, /requireProductionOrderKey\(params\.idempotency_key\)/u)
-  assert.match(source, /positiveSafeInteger\(params\.production_order_id\)/u)
-  assert.match(source, /positiveSafeInteger\(params\.expected_version\)/u)
-  assert.match(source, /validateProductionOrderAggregate/u)
+function dataFor(status) {
+  const { production_order, production_order_items } = productionWipFixture()
+  return {
+    production_order: { ...production_order, status },
+    production_order_items,
+    production_material_requirements: [],
+    material_requirements_state: 'NOT_REQUIRED',
+  }
+}
+
+for (const [name, method, status] of [
+  ['createProductionOrder', 'create_production_order', 'DRAFT'],
+  ['saveProductionOrder', 'save_production_order', 'DRAFT'],
+  ['releaseProductionOrder', 'release_production_order', 'RELEASED'],
+  ['closeProductionOrder', 'close_production_order', 'CLOSED'],
+  ['cancelProductionOrder', 'cancel_production_order', 'CANCELLED'],
+  ['adjustProductionOrderPlan', 'adjust_production_order_plan', 'RELEASED'],
+]) {
+  test(`${name} 只接受带幂等键的意图和合法的单据回执`, async (t) => {
+    const setResponse = mockRpc(t)
+    const creating = name === 'createProductionOrder'
+    const params = {
+      idempotency_key: 'MO-7',
+      ...(creating ? {} : { production_order_id: 7, expected_version: 1 }),
+    }
+    const calls = []
+    const expectedParams = structuredClone(params)
+    const data = dataFor(status)
+    setResponse((method, params, { url }) => {
+      calls.push({ method, params, url })
+      return { data }
+    })
+    await assert.rejects(api[name]({ ...params, idempotency_key: ' ' }))
+    if (!creating) {
+      await assert.rejects(
+        api[name]({ ...params, production_order_id: undefined, id: 7 })
+      )
+      await assert.rejects(api[name]({ ...params, expected_version: 0 }))
+    }
+    assert.equal(calls.length, 0)
+    assert.deepEqual((await api[name](params)).order, data.production_order)
+    assert.deepEqual(calls, [{ method, params: expectedParams, url }])
+    assert.deepEqual(params, expectedParams)
+    data.production_order.id = creating ? 0 : 8
+    await assert.rejects(api[name](params), { isInvalidResponse: true })
+    if (creating) return
+
+    // 表头和明细都属于另一张合法单据，不能靠明细外键冲突拒绝它。
+    data.production_order.order_no = 'OTHER-8'
+    for (const item of data.production_order_items) {
+      item.production_order_id = 8
+    }
+    await assert.rejects(api[name](params), { isInvalidResponse: true })
+
+    const wrongStatus = dataFor(status === 'DRAFT' ? 'RELEASED' : 'DRAFT')
+    setResponse(() => ({ data: wrongStatus }))
+    await assert.rejects(api[name](params), { isInvalidResponse: true })
+    if (name === 'adjustProductionOrderPlan') {
+      const stale = dataFor(status)
+      stale.production_order.version = params.expected_version
+      setResponse(() => ({ data: stale }))
+      await assert.rejects(api[name](params), { isInvalidResponse: true })
+    }
+  })
+}
+
+test('生产订单引用选项必须对应指定类型及请求页', async (t) => {
+  const setResponse = mockRpc(t)
+  const { signal } = new AbortController()
+  const params = { limit: 1, offset: 1 }
+  const data = {
+    ...params,
+    reference_type: 'product',
+    options: [{ value: 1, label: '产品', selectable: true }],
+    total: 2,
+  }
+  const read = () =>
+    api.listProductionOrderReferenceOptions('product', params, { signal })
+  await checkRpcCall(setResponse, read, {
+    method: 'list_production_order_reference_options',
+    url,
+    params: { ...params, reference_type: 'product' },
+    data,
+    signal,
+  })
+  for (const patch of [
+    { offset: 0 },
+    { reference_type: 'unit' },
+    { limit: 2 },
+  ]) {
+    setResponse(() => ({ data: { ...data, ...patch } }))
+    await assert.rejects(read(), { isInvalidResponse: true })
+  }
 })
 
-test('production order reference API binds response pagination to the request', () => {
-  assert.match(
-    source,
-    /validateProductionOrderOptions\(dataOf\(result\), referenceType, \{/u
-  )
-  assert.match(source, /limit: params\.limit/u)
-  assert.match(source, /offset: params\.offset/u)
-})
-
-test('production order export can read every filtered page strictly', () => {
-  assert.match(
-    source,
-    /export async function listAllProductionOrders[\s\S]*?listAllPaginatedRecords\(\s*listProductionOrders,\s*params,\s*'production_orders'/u
-  )
-})
+test('生产订单导出保留筛选并拒绝分页错位', (t) =>
+  checkAdminPages({
+    setResponse: mockRpc(t),
+    load: api.listAllProductionOrders,
+    url,
+    method: 'list_production_orders',
+    key: 'production_orders',
+    filters: { status: 'RELEASED' },
+    record: (id) => ({
+      id,
+      status: 'RELEASED',
+      version: 2,
+      item_count: 1,
+      order_no: `MO-${id}`,
+    }),
+  }))

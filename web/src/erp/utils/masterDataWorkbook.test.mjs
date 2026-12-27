@@ -169,8 +169,8 @@ test('逐行新增遇失败或回执不符即停，不重放已保存、无效�
     () => '请核对'
   )
   assert.deepEqual(calls, ['A', 'B'])
-  assert.equal(rows[0].result, '已新增')
-  assert.equal(rows[2].result, '请核对')
+  assert.deepEqual(rows[0].result, { status: 'created', message: '已新增' })
+  assert.deepEqual(rows[2].result, { status: 'rejected', message: '本行请求未通过。返回说明为“请核对”' })
   assert.equal(rows[3].result, undefined)
   await createMasterRows(rows, assert.fail, () => false, report, assert.fail)
   await createMasterRows(
@@ -184,5 +184,17 @@ test('逐行新增遇失败或回执不符即停，不重放已保存、无效�
     assert.fail
   )
   assert.deepEqual(calls, ['A', 'B', 'C'])
-  assert.match(rows[3].result, /未确认/u)
+  assert.equal(rows[3].result.status, 'unconfirmed')
+  assert.match(rows[3].result.message, /未确认/u)
+})
+
+test('服务端提示中的成功字样不参与导入计数，未收到回执不能当作拒绝', async () => {
+  const rows = await preview('customers', [['A', '甲'], ['B', '乙']])
+  const report = (index, result) => { rows[index].result = result }
+  await createMasterRows(rows, async () => { throw new Error('已新增') }, () => true, report, (error) => error.message)
+  assert.equal(rows[0].result.status, 'rejected')
+  assert.equal(rows[1].result, undefined)
+  await createMasterRows(rows, async () => { throw Object.assign(new Error(), { isNetworkError: true }) }, () => true, report, assert.fail)
+  assert.equal(rows[1].result.status, 'unconfirmed')
+  assert.equal(rows.filter((row) => row.result?.status === 'created').length, 0)
 })

@@ -213,6 +213,7 @@ export function filterShipmentInventoryLotOptions(
   if (!normalizedProductID || !normalizedWarehouseID || !normalizedUnitID) return []
 
   const availableByLot = new Map()
+  const reservedByLot = new Map()
   for (const balance of balances) {
     const lotID = positiveInt(balance.lot_id)
     if (!lotID || balance.subject_type !== 'PRODUCT' ||
@@ -240,15 +241,26 @@ export function filterShipmentInventoryLotOptions(
       const [quantity, reserved, inspection, packaging] = inputs.map(BigInt)
       if (owned > reserved) continue
       const ready = quantity - reserved + owned - inspection - packaging
-      available = ready > 0n ? String(ready) : '0'
+      // 出货按同一订单行、同一库存批次合计消费预留，不能拆用其中一部分。
+      reservedByLot.set(lotID, owned)
+      available = ready >= owned ? String(ready) : '0'
     }
     if (isPositiveNumeric20Scale6Units(available)) {
       availableByLot.set(lotID, numeric20Scale6TextFromUnits(available))
     }
   }
   return options.flatMap((option) => {
-    const available = availableByLot.get(positiveInt(option.value))
-    return available ? [{ ...option, label: `${option.label} · 可发 ${available}`, available }] : []
+    const lotID = positiveInt(option.value)
+    const available = availableByLot.get(lotID)
+    const reserved = reservedByLot.get(lotID)
+    if (!reserved) {
+      return available ? [{ ...option, label: `${option.label} · 本批可用 ${available}`, available }] : []
+    }
+    const minimum = numeric20Scale6TextFromUnits(String(reserved))
+    if (!available) {
+      return [{ ...option, disabled: true, label: `${option.label} · 预留 ${minimum}，请先完成检验包装或调整预留` }]
+    }
+    return [{ ...option, label: `${option.label} · 本批可用 ${available}，本行预留 ${minimum} 须一次用完`, available }]
   })
 }
 

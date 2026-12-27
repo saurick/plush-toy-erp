@@ -89,8 +89,8 @@ export function buildInputTemplate() {
     commands: [
       'node web/scripts/purchaseReceiptRealWriteBrowserE2E.mjs --print-input-template',
       'node web/scripts/purchaseReceiptRealWriteBrowserE2E.mjs --preflight-report output/purchase-receipt-real-write-browser-e2e/preflight.json',
-      "REAL_LOGIN_ADMIN_USERNAME='<local-admin>' REAL_LOGIN_ADMIN_PASSWORD='<local-password>' pnpm --dir web smoke:purchase-receipt-real-write",
-      "REAL_LOGIN_ADMIN_USERNAME='<local-admin>' REAL_LOGIN_ADMIN_PASSWORD='<local-password>' pnpm --dir web smoke:purchase-receipt-real-write -- --seed-core-demo",
+      "REAL_LOGIN_ADMIN_USERNAME='<local-admin>' REAL_LOGIN_ADMIN_PASSWORD='<local-password>' pnpm --dir web smoke:purchase-receipt-real-write --accept-persistent-test-data",
+      "REAL_LOGIN_ADMIN_USERNAME='<local-admin>' REAL_LOGIN_ADMIN_PASSWORD='<local-password>' pnpm --dir web smoke:purchase-receipt-real-write --accept-persistent-test-data --seed-core-demo",
       "REAL_LOGIN_ADMIN_USERNAME='<local-admin>' REAL_LOGIN_ADMIN_PASSWORD='<local-password>' node web/scripts/purchaseReceiptRealWriteBrowserE2E.mjs --accept-persistent-test-data",
       `REAL_LOGIN_ADMIN_USERNAME='<local-admin>' REAL_LOGIN_ADMIN_PASSWORD='<local-password>' REAL_LOGIN_SMOKE_BASE_URL='http://127.0.0.1:${DEFAULT_PORT}' node web/scripts/purchaseReceiptRealWriteBrowserE2E.mjs --accept-persistent-test-data`,
     ],
@@ -158,7 +158,7 @@ export async function buildPreflightReport() {
     blockers,
     nextCommand: blockers.length
       ? 'Resolve blockers, then rerun this preflight before real browser write smoke.'
-      : "REAL_LOGIN_ADMIN_USERNAME='<local-admin>' REAL_LOGIN_ADMIN_PASSWORD='<local-password>' pnpm --dir web smoke:purchase-receipt-real-write",
+      : "REAL_LOGIN_ADMIN_USERNAME='<local-admin>' REAL_LOGIN_ADMIN_PASSWORD='<local-password>' pnpm --dir web smoke:purchase-receipt-real-write --accept-persistent-test-data",
   }
 }
 
@@ -417,7 +417,7 @@ function assertSafePersistentWriteTarget(baseURL) {
       [
         '采购入库页面 e2e 会准备、过账并取消一张模拟入库单，事实单据不可物理删除。',
         '请显式确认可接受保留 PR-BROWSER-* 测试记录后再运行：',
-        '  pnpm smoke:purchase-receipt-real-write',
+        '  pnpm smoke:purchase-receipt-real-write --accept-persistent-test-data',
         '或直接运行：',
         '  node web/scripts/purchaseReceiptRealWriteBrowserE2E.mjs --accept-persistent-test-data',
       ].join('\n')
@@ -531,7 +531,7 @@ async function resolveReferenceData(page) {
         '本地开发库可先执行：',
         '  bash "$(git rev-parse --show-toplevel)/scripts/seed-core-demo-data.sh"',
         '或本脚本追加参数：',
-        '  pnpm smoke:purchase-receipt-real-write -- --seed-core-demo',
+        '  pnpm smoke:purchase-receipt-real-write --accept-persistent-test-data --seed-core-demo',
       ].join('\n')
     )
   }

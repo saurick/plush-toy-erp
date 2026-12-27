@@ -14,7 +14,9 @@ import {
   subscribeAdminERPPreferences,
 } from '@/common/auth/auth'
 import { authBus } from '@/common/auth/authBus'
+import { accountRequestSignal } from '@/common/api/accountSessions.mjs'
 import AppShell from '@/common/components/layout/AppShell'
+import { appAlert } from '@/common/components/modal/alertBridge'
 import AppSelect from '@/common/components/select/AppSelect.jsx'
 import { Loading } from '@/common/components/loading'
 import { getActiveERPBrand } from '@/common/consts/brand'
@@ -165,6 +167,7 @@ function MobileAppContent({ legalNotice }) {
   const [profileSyncIssue, setProfileSyncIssue] = useState(false)
   const adminProfileRef = useRef(adminProfile)
   const profileSyncInFlightRef = useRef(null)
+  const profileSyncGeneration = useRef(0)
   const profileSyncActiveRef = useRef(false)
   const profileInitialSyncStartedRef = useRef(false)
   const profileSessionUnavailableHandledRef = useRef(false)
@@ -225,12 +228,14 @@ function MobileAppContent({ legalNotice }) {
       }
 
       const syncToken = getToken(AUTH_SCOPE.ADMIN)
+      const generation = ++profileSyncGeneration.current
       const preferencesBeforeRead = getAuthMeta(
         AUTH_SCOPE.ADMIN,
         'erp_preferences'
       )
       const isCurrentSync = () =>
-        profileSyncActiveRef.current && getToken(AUTH_SCOPE.ADMIN) === syncToken
+        profileSyncActiveRef.current && profileSyncGeneration.current === generation &&
+        getToken(AUTH_SCOPE.ADMIN) === syncToken
       const syncPromise = (async () => {
         if (showLoading) {
           setProfileSyncCompleted(false)
@@ -388,6 +393,20 @@ function MobileAppContent({ legalNotice }) {
       }
     }
 
+    const handleAccountChange = (event) => {
+      if (event.storageArea && event.storageArea !== window.localStorage) return
+      if (event.key !== null && event.key !== 'admin_access_token' && event.key !== 'admin_user_id') return
+      // 另一页签重新登录时，先卸载旧账号的设备、改密与反馈内容，再读取本人资料。
+      profileSyncGeneration.current += 1
+      adminProfileRef.current = null
+      profileSyncInFlightRef.current = null
+      setAdminProfile(null)
+      setProfileSyncCompleted(false)
+      setLoggingOut(false)
+      if (getToken(AUTH_SCOPE.ADMIN)) loadProfile({ showLoading: true })
+      else navigate(getLoginPath(AUTH_SCOPE.ADMIN), { replace: true })
+    }
+    window.addEventListener('storage', handleAccountChange)
     document.addEventListener('visibilitychange', handleVisibilityChange)
 
     const profileSyncTimer = window.setInterval(() => {
@@ -398,10 +417,11 @@ function MobileAppContent({ legalNotice }) {
 
     return () => {
       profileSyncActiveRef.current = false
+      window.removeEventListener('storage', handleAccountChange)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.clearInterval(profileSyncTimer)
     }
-  }, [loadProfile])
+  }, [loadProfile, navigate])
 
   useEffect(() => {
     adminProfileRef.current = adminProfile
@@ -459,12 +479,15 @@ function MobileAppContent({ legalNotice }) {
       return
     }
 
+    const token = getToken(AUTH_SCOPE.ADMIN)
+    let logoutUnconfirmed = false
     setLoggingOut(true)
     try {
-      await authRpc.call('logout')
-    } catch (error) {
-      console.warn('移动端 logout 失败', error)
-    } finally {
+      await authRpc.call('logout', {}, { signal: accountRequestSignal() })
+    } catch {
+      logoutUnconfirmed = true
+    }
+    if (token === getToken(AUTH_SCOPE.ADMIN)) {
       logout(AUTH_SCOPE.ADMIN)
       navigate('/admin-login', {
         replace: true,
@@ -474,13 +497,21 @@ function MobileAppContent({ legalNotice }) {
           },
         },
       })
+      // 登录守卫也可能重定向到登录页，退出结果须跨路由保留到本人确认。
+      if (logoutUnconfirmed) {
+        appAlert({
+          title: '本机已退出',
+          message: '暂未确认服务端登录是否结束。重新登录后可在“我的 → 登录设备”核对。',
+          confirmText: '知道了',
+        })
+      }
     }
   }
 
   return (
     <AppShell className="px-0 py-0 md:px-8 md:py-4">
       <div
-        className={`mobile-app-layout mx-auto min-h-screen w-full max-w-[430px] md:max-w-[920px] ${
+        className={`mobile-app-layout mx-auto w-full max-w-[430px] md:max-w-[920px] ${
           connectionFeedback.visible
             ? 'mobile-app-layout--sync-issue'
             : ''
@@ -525,6 +556,7 @@ function MobileAppContent({ legalNotice }) {
               <div className="mobile-role-scope erp-mobile-controls">
                 <AppSelect
                   aria-label="切换岗位任务端"
+                  allowClear={false /* 不可清空：任务入口必须对应一个已授权岗位。 */}
                   value={activeRoleKey}
                   options={mobileRoleOptions}
                   onChange={(key) => handleSwitchMobileRole(key)}

@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { AUTH_SCOPE, getToken } from '@/common/auth/auth'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import {
@@ -142,6 +143,7 @@ export default function useMobileRoleTaskActions({
   taskActionAccess,
   detailAction,
   receiptScopeKey = activeRoleKey,
+  accessScopeKey,
   setDetailAction,
   setSelectedTaskID,
   loadTasks,
@@ -231,46 +233,87 @@ export default function useMobileRoleTaskActions({
     )
     return key ? { [key]: normalizedInitialReceipt } : {}
   })
-  const [retryableReceiptKeys, setRetryableReceiptKeys] = useState(
-    () => new Set()
-  )
-  const mutationScopeKeyRef = useRef('')
-  const mutationInFlightRef = useRef(null)
-  const mutationAttemptsRef = useRef(null)
-  if (mutationScopeKeyRef.current !== normalizedReceiptScopeKey) {
-    mutationScopeKeyRef.current = normalizedReceiptScopeKey
-    mutationInFlightRef.current = createTaskMutationInFlightGuard()
-    mutationAttemptsRef.current = createTaskMutationAttemptStore()
+  const [retryableReceipts, setRetryableReceipts] = useState(() => new Map())
+  // 权限换代后，迟到的操作即使切回原账号也不能恢复。普通筛选则共用锁和原幂等键。
+  // 凭据只作内存比对，不能在原权限资料重绘时把旧表单绑定到新凭据。
+  const access = useMemo(() => {
+    const sessionToken = getToken(AUTH_SCOPE.ADMIN)
+    return {
+      key: accessScopeKey,
+      matchesSession: () => getToken(AUTH_SCOPE.ADMIN) === sessionToken,
+      inFlight: createTaskMutationInFlightGuard(),
+      attempts: createTaskMutationAttemptStore(),
+    }
+  }, [accessScopeKey])
+  const currentView = useRef(null)
+  useLayoutEffect(() => {
+    currentView.current = { access, scope: normalizedReceiptScopeKey, loadTasks }
+    return () => { currentView.current = null }
+  }, [access, normalizedReceiptScopeKey, loadTasks])
+  useLayoutEffect(() => {
+    const reset = (keys) => keys.size ? new Set() : keys
+    setUpdatingTaskIDs(reset)
+    setUrgingTaskIDs(reset)
+    setRetryableReceipts((receipts) => receipts.size ? new Map() : receipts)
+  }, [access])
+
+  const isCurrentAccess = () =>
+    Boolean(access.key) && currentView.current?.access === access && access.matchesSession()
+  const isCurrentView = () =>
+    isCurrentAccess() &&
+    currentView.current.scope === normalizedReceiptScopeKey &&
+    selectedTaskIDRef.current === selectedTask?.id
+  const canStart = () => {
+    if (isCurrentAccess()) return true
+    if (currentView.current?.access === access) {
+      message.warning('登录信息已变化，请刷新页面后重新确认权限')
+    }
+    return false
   }
-  const activeReceiptScopeKeyRef = useRef(normalizedReceiptScopeKey)
-  activeReceiptScopeKeyRef.current = normalizedReceiptScopeKey
+  const warnIfCurrent = (text) => {
+    if (isCurrentView()) message.warning(text)
+  }
+  const errorIfCurrent = (text) => {
+    if (isCurrentView()) message.error(text)
+  }
+  const refreshAfterSuccess = async (confirmedTask) => {
+    if (!isCurrentAccess()) return
+    try {
+      // 过滤条件已改变时只重读新列表，不能将旧来源任务灌入新选择。
+      await currentView.current.loadTasks(
+        isCurrentView() ? { canonicalTask: confirmedTask } : { refreshList: true }
+      )
+    } catch {
+      warnIfCurrent('操作已成功但列表刷新失败，请手动刷新')
+    }
+  }
+
   const selectedTaskIDRef = useRef(selectedTask?.id ?? null)
   const detailActionRef = useRef(detailAction)
   selectedTaskIDRef.current = selectedTask?.id ?? null
   detailActionRef.current = detailAction
 
   const publishActionReceipt = (value) => {
-    if (activeReceiptScopeKeyRef.current !== normalizedReceiptScopeKey) {
-      return null
-    }
+    if (!isCurrentAccess()) return null
     const normalized = normalizeMobileTaskReceipt({
       ...value,
       scope_key: normalizedReceiptScopeKey,
     })
     if (!normalized) return null
-    setActionReceipt(normalized)
+    if (isCurrentView()) setActionReceipt(normalized)
     const key = mobileTaskReceiptKey(normalizedReceiptScopeKey, normalized.task)
     if (key) {
       setTaskReceiptsByKey((current) => ({
         ...current,
         [key]: normalized,
       }))
-      setRetryableReceiptKeys((current) => {
-        const next = new Set(current)
+      // 每个任务只有最新一次未完成的回执能重试，换筛选后不能用旧回执另发一次。
+      setRetryableReceipts((current) => {
+        const next = new Map(current)
         if (normalized.status === 'confirmed') {
-          next.delete(key)
+          next.delete(normalized.task.id)
         } else {
-          next.add(key)
+          next.set(normalized.task.id, normalized)
         }
         return next
       })
@@ -291,25 +334,26 @@ export default function useMobileRoleTaskActions({
   }
 
   const moveTask = async (task, taskStatusKey) => {
+    if (!canStart()) return false
     const taskID = task?.id ?? null
-    const taskOperationKey = mobileTaskScopedValueKey(
-      normalizedReceiptScopeKey,
-      taskID
-    )
-    const mutationInFlight = mutationInFlightRef.current
-    const mutationAttempts = mutationAttemptsRef.current
+    const mutationInFlight = access.inFlight
+    const mutationAttempts = access.attempts
     const inFlightLease = mutationInFlight.acquire(
       Number.isSafeInteger(taskID) && taskID > 0
-        ? `task:${taskOperationKey}`
+        ? `task:${taskID}`
         : ''
     )
     if (!inFlightLease) return false
     setUpdatingTaskIDs((current) => {
       const next = new Set(current)
-      next.add(taskOperationKey)
+      next.add(taskID)
       return next
     })
     try {
+      const taskOperationKey = mobileTaskScopedValueKey(
+        normalizedReceiptScopeKey,
+        taskID
+      )
       const actionInput = String(
         resolveScopedMobileTaskActionReason({
           scopeKey: normalizedReceiptScopeKey,
@@ -370,7 +414,7 @@ export default function useMobileRoleTaskActions({
       if (!mutate) {
         throw new Error('当前处理方式暂不可用，请重新选择')
       }
-      const scope = `${normalizedReceiptScopeKey}::${task.id}:${actionMode}`
+      const scope = `${task.id}:${actionMode}`
       const params = {
         ...actionParams,
         action_key: actionMode,
@@ -389,21 +433,23 @@ export default function useMobileRoleTaskActions({
             task,
             actionKey: actionMode,
             reason: actionReason,
-            onWarning: message.warning,
-            onError: message.error,
+            onWarning: warnIfCurrent,
+            onError: errorIfCurrent,
           })
         },
       })
-      if (!accessVerified) return false
+      if (!accessVerified || !isCurrentAccess()) return false
       let canonicalTask
       try {
         canonicalTask = await mutationAttempts.run({
           scope,
+          canRetry: isCurrentAccess,
           operation: actionMode,
           mutate,
           params,
         })
       } catch (error) {
+        if (!isCurrentAccess()) return false
         if (isWorkflowTaskMutationResultUnknown(error)) {
           const receipt = publishActionReceipt({
             action: taskStatusKey,
@@ -415,7 +461,7 @@ export default function useMobileRoleTaskActions({
             status: 'unknown',
             task,
           })
-          if (!receipt) message.warning('提交结果暂未确认，已保留填写内容，可直接重试')
+          if (!receipt) warnIfCurrent('提交结果暂未确认，已保留填写内容，可直接重试')
         } else {
           const errorMessage = getActionErrorMessage(
             error,
@@ -430,10 +476,11 @@ export default function useMobileRoleTaskActions({
             status: 'failed',
             task,
           })
-          if (!receipt) message.error(errorMessage)
+          if (!receipt) errorIfCurrent(errorMessage)
         }
         return false
       }
+      if (!isCurrentAccess()) return false
       const confirmedTask =
         canonicalTask && typeof canonicalTask === 'object'
           ? buildMobileTaskView(retainWorkflowTaskIdentity(task, canonicalTask))
@@ -469,43 +516,39 @@ export default function useMobileRoleTaskActions({
           return next
         })
       }
-      loadTasks({ canonicalTask: confirmedTask }).catch(() => {
-        message.warning('操作已成功但列表刷新失败，请手动刷新')
-      })
+      refreshAfterSuccess(confirmedTask)
       return true
     } catch (error) {
-      message.error(
+      errorIfCurrent(
         getActionErrorMessage(error, '更新任务状态失败，请稍后重试')
       )
       return false
     } finally {
       mutationInFlight.release(inFlightLease)
-      setUpdatingTaskIDs((current) => {
-        if (!current.has(taskOperationKey)) return current
-        const next = new Set(current)
-        next.delete(taskOperationKey)
-        return next
-      })
+      if (currentView.current?.access === access) {
+        setUpdatingTaskIDs((current) => {
+          const next = new Set(current)
+          next.delete(taskID)
+          return next
+        })
+      }
     }
   }
 
   const urgeTask = async (task) => {
+    if (!canStart()) return false
     const taskID = task?.id ?? null
-    const taskOperationKey = mobileTaskScopedValueKey(
-      normalizedReceiptScopeKey,
-      taskID
-    )
-    const mutationInFlight = mutationInFlightRef.current
-    const mutationAttempts = mutationAttemptsRef.current
+    const mutationInFlight = access.inFlight
+    const mutationAttempts = access.attempts
     const inFlightLease = mutationInFlight.acquire(
       Number.isSafeInteger(taskID) && taskID > 0
-        ? `task:${taskOperationKey}`
+        ? `task:${taskID}`
         : ''
     )
     if (!inFlightLease) return false
     setUrgingTaskIDs((current) => {
       const next = new Set(current)
-      next.add(taskOperationKey)
+      next.add(taskID)
       return next
     })
     try {
@@ -515,7 +558,7 @@ export default function useMobileRoleTaskActions({
       )
       const reason = String(urgeReasonByTaskID[scopedTaskKey] || '').trim()
       const mobileActionPayload = buildMobileTaskActionPayload()
-      const scope = `${normalizedReceiptScopeKey}::${task.id}:urge`
+      const scope = `${task.id}:urge`
       const operation = 'urge'
       const params = {
         task_id: task.id,
@@ -538,21 +581,23 @@ export default function useMobileRoleTaskActions({
             task,
             actionKey: operation,
             reason,
-            onWarning: message.warning,
-            onError: message.error,
+            onWarning: warnIfCurrent,
+            onError: errorIfCurrent,
           })
         },
       })
-      if (!accessVerified) return false
+      if (!accessVerified || !isCurrentAccess()) return false
       let canonicalTask
       try {
         canonicalTask = await mutationAttempts.run({
           scope,
+          canRetry: isCurrentAccess,
           operation,
           mutate: urgeWorkflowTask,
           params,
         })
       } catch (error) {
+        if (!isCurrentAccess()) return false
         if (isWorkflowTaskMutationResultUnknown(error)) {
           const receipt = publishActionReceipt({
             action: 'urge',
@@ -562,7 +607,7 @@ export default function useMobileRoleTaskActions({
             status: 'unknown',
             task,
           })
-          if (!receipt) message.warning('催办结果暂未确认，已保留本次操作，可直接重试')
+          if (!receipt) warnIfCurrent('催办结果暂未确认，已保留本次操作，可直接重试')
         } else {
           const errorMessage = getActionErrorMessage(
             error,
@@ -576,10 +621,11 @@ export default function useMobileRoleTaskActions({
             status: 'failed',
             task,
           })
-          if (!receipt) message.error(errorMessage)
+          if (!receipt) errorIfCurrent(errorMessage)
         }
         return false
       }
+      if (!isCurrentAccess()) return false
       const confirmedTask =
         canonicalTask && typeof canonicalTask === 'object'
           ? buildMobileTaskView(retainWorkflowTaskIdentity(task, canonicalTask))
@@ -599,21 +645,20 @@ export default function useMobileRoleTaskActions({
         delete next[scopedTaskKey]
         return next
       })
-      loadTasks({ canonicalTask: confirmedTask }).catch(() => {
-        message.warning('操作已成功但列表刷新失败，请手动刷新')
-      })
+      refreshAfterSuccess(confirmedTask)
       return true
     } catch (error) {
-      message.error(getActionErrorMessage(error, '催办失败，请稍后重试'))
+      errorIfCurrent(getActionErrorMessage(error, '催办失败，请稍后重试'))
       return false
     } finally {
       mutationInFlight.release(inFlightLease)
-      setUrgingTaskIDs((current) => {
-        if (!current.has(taskOperationKey)) return current
-        const next = new Set(current)
-        next.delete(taskOperationKey)
-        return next
-      })
+      if (currentView.current?.access === access) {
+        setUrgingTaskIDs((current) => {
+          const next = new Set(current)
+          next.delete(taskID)
+          return next
+        })
+      }
     }
   }
 
@@ -652,6 +697,7 @@ export default function useMobileRoleTaskActions({
         : await moveTask(selectedTask, submittedAction)
     if (
       actionCompleted &&
+      isCurrentView() &&
       selectedTaskIDRef.current === submittedTaskID &&
       detailActionRef.current === submittedAction
     ) {
@@ -706,11 +752,11 @@ export default function useMobileRoleTaskActions({
       )
     : []
   const updatingID =
-    selectedTask && updatingTaskIDs.has(selectedTaskScopedKey)
+    selectedTask && updatingTaskIDs.has(selectedTask.id)
       ? selectedTask.id
       : null
   const urgingID =
-    selectedTask && urgingTaskIDs.has(selectedTaskScopedKey)
+    selectedTask && urgingTaskIDs.has(selectedTask.id)
       ? selectedTask.id
       : null
 
@@ -848,24 +894,11 @@ export default function useMobileRoleTaskActions({
     actionReceipt?.scope_key === normalizedReceiptScopeKey
       ? actionReceipt
       : null
-  const actionReceiptRetryable = Boolean(
-    scopedActionReceipt &&
-      retryableReceiptKeys.has(
-        mobileTaskReceiptKey(
-          normalizedReceiptScopeKey,
-          scopedActionReceipt.task
-        )
-      )
-  )
-  const selectedTaskReceiptRetryable = Boolean(
-    selectedTaskReceipt &&
-      retryableReceiptKeys.has(
-        mobileTaskReceiptKey(
-          normalizedReceiptScopeKey,
-          selectedTaskReceipt.task
-        )
-      )
-  )
+  // 从浏览器历史恢复的快照本身没有本次运行的重试资格。
+  const canRetryReceipt = (receipt) =>
+    Boolean(receipt && retryableReceipts.get(receipt.task.id) === receipt)
+  const actionReceiptRetryable = canRetryReceipt(scopedActionReceipt)
+  const selectedTaskReceiptRetryable = canRetryReceipt(selectedTaskReceipt)
 
   return {
     actionReceiptRetryable,

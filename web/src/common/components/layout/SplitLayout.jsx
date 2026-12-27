@@ -11,8 +11,12 @@ function useContentWidth(root, active) {
     if (!active) return undefined
     const node = root.current
     const style = getComputedStyle(node)
-    setWidth(node.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0))
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    const measure = (next) => {
+      // 切换查阅内容时，隐藏的容器会报零宽。保留原分栏，避免显示首帧误用窄栏布局重排画布。
+      if (next > 0) setWidth(next)
+    }
+    measure(node.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0))
+    const observer = new ResizeObserver(([entry]) => measure(entry.contentRect.width))
     observer.observe(node)
     return () => observer.disconnect()
   }, [root, active])
@@ -20,14 +24,14 @@ function useContentWidth(root, active) {
 }
 
 const AdjustableLayout = forwardRef(({
-  as: Root, className, style, children, label, controls, active = true,
+  as: Root, className, style, children, label, controls, active = true, onCapacityChange,
   storageKey, initial, initialRatio = 0.25, min = 160, max = Infinity, minOther = 360, stackAt = 600, resizeRight = false,
   ...props
 }, ref) => {
   const [left, right] = Array.isArray(children) ? children : [children]
   const root = useRef(null)
   useImperativeHandle(ref, () => root.current, [])
-  const width = useContentWidth(root, active && Boolean(right))
+  const width = useContentWidth(root, (active || Boolean(onCapacityChange)) && Boolean(right))
   const limit = Math.min(max, width - grip - minOther)
   const size = useSplitWidth({
     storageKey,
@@ -37,7 +41,12 @@ const AdjustableLayout = forwardRef(({
     initial: initial == null ? Math.round((width - grip) * initialRatio)
       : typeof initial === 'function' ? Math.round(initial(width)) : initial,
   })
-  const wide = active && Boolean(right) && width > stackAt && limit > min
+  const fits = Boolean(right) && width > stackAt && limit > min
+  // 即使手动收起也要继续感知容量，窄栏切换不应改写桌面偏好。
+  useLayoutEffect(() => {
+    if (width > 0) onCapacityChange?.(fits)
+  }, [fits, width, onCapacityChange])
+  const wide = active && fits
   return (
     <Root
       {...props}

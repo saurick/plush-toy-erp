@@ -19,7 +19,7 @@ function DocumentViewTabs({ ariaLabel, views, value, onChange, onReselect, prefi
           <>
             {prefix ? <span>{prefix}</span> : null}
             <SlidingTabList
-              boxed={Boolean(prefix)}
+              boxed
               aria-label={ariaLabel}
               options={views}
               value={value}

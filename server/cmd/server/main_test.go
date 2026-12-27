@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,21 +14,9 @@ import (
 	"server/internal/conf"
 	"server/internal/customertrialconfig"
 
-	"github.com/go-kratos/kratos/v2/config"
-	"github.com/go-kratos/kratos/v2/config/file"
-
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	oteltrace "go.opentelemetry.io/otel/trace"
 )
-
-// This contract exercises Kratos loading and scanning without subscribing to file changes.
-type committedConfigSource struct{ config.Source }
-
-func (s committedConfigSource) Watch() (config.Watcher, error) { return s, nil }
-func (committedConfigSource) Next() ([]*config.KeyValue, error) {
-	return nil, context.Canceled
-}
-func (committedConfigSource) Stop() error { return nil }
 
 func TestCommittedBootstrapConfigsUseProtobufDurations(t *testing.T) {
 	t.Parallel()
@@ -39,15 +29,18 @@ func TestCommittedBootstrapConfigsUseProtobufDurations(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()
 
-			cfg := config.New(config.WithSource(committedConfigSource{file.NewSource(path)}))
-			t.Cleanup(func() { _ = cfg.Close() })
-			if err := cfg.Load(); err != nil {
-				t.Fatalf("load %s: %v", path, err)
+			// Isolate the committed example from any private workstation override.
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
 			}
-
-			var bootstrap conf.Bootstrap
-			if err := cfg.Scan(&bootstrap); err != nil {
-				t.Fatalf("scan %s: %v", path, err)
+			configPath := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(configPath, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			bootstrap, _, err := conf.LoadBootstrap(configPath)
+			if err != nil {
+				t.Fatal(err)
 			}
 			if bootstrap.Data == nil || bootstrap.Data.Postgres == nil {
 				t.Fatalf("%s has no postgres config", path)

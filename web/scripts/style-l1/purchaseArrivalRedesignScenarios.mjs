@@ -162,7 +162,7 @@ export async function verifyPurchaseArrivalRedesign(page, { outputDir }) {
 }
 
 async function verifyArrival(page, { outputDir }) {
-  await page.getByRole('heading', { name: '采购订单', exact: true }).waitFor()
+  await page.getByRole('heading', { name: '采购订单（PO）', exact: true }).waitFor()
   await page
     .locator('.erp-business-data-table-card .ant-table-tbody tr')
     .filter({ hasText: 'PO-STYLE-L1' })

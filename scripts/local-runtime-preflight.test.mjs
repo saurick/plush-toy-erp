@@ -525,6 +525,10 @@ test("local runtime preflight: migration 最新后仍强制数据库可编程对
     calls.map(([command]) => command),
     ["bash", "go", "atlas", "node"],
   );
+  assert.equal(calls[0].at(-1), "--runtime-preflight");
+  assert.deepEqual(calls[3].slice(2), [
+    "--database-url-env", "PLUSH_DATABASE_PROGRAMMABILITY_URL", "--runtime-preflight",
+  ]);
   assert.match(output.join("\n"), /function=0.*procedure=0.*trigger=0/u);
 });
 

@@ -15,6 +15,7 @@ export const EXPLICIT_ONLY_NODE_TESTS = Object.freeze([
 export const NODE_TEST_GROUPS = Object.freeze({
   fast: Object.freeze([
     "scripts/build/apply-customer-web-config.test.mjs",
+    "scripts/dev-commands.test.mjs",
     "scripts/dev-ports.test.mjs",
     "scripts/dev-process-inspection.test.mjs",
     "scripts/docs/project-manuals.test.mjs",
@@ -90,6 +91,7 @@ export const NODE_TEST_GROUPS = Object.freeze({
     "scripts/qa/mobile-workflow-simulated-closure.test.mjs",
     "scripts/qa/operational-fact-simulated-closure.test.mjs",
     "scripts/qa/output-retention-preview.test.mjs",
+    "scripts/qa/output-rotation.test.mjs",
     "scripts/qa/pdf-runtime.test.mjs",
     "scripts/qa/phase-label-boundaries.test.mjs",
     "scripts/qa/plush-erp-mcp.test.mjs",

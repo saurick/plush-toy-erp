@@ -6,6 +6,7 @@ import {
   chainScenarioStepAuditLink,
   chainStepAuditURL,
   findChainAcceptanceScenario,
+  readChainAuditReport,
   readChainVerificationBatch,
   readChainVerificationBatches,
 } from './devBusinessChainVerification.mjs'
@@ -14,6 +15,7 @@ import {
   planChainRuleCheck,
 } from '../../../../scripts/qa/business-chain-rule-check.mjs'
 import { filterChainAuditSteps, findChainAuditScenario } from './devBusinessChainAudit.mjs'
+import { chainStateLabels, describeFactBoundary } from './devChainEvidenceLabels.mjs'
 
 const chain = catalog.businessChains.find(
   (entry) => entry.key === 'purchase_to_inventory'
@@ -60,6 +62,87 @@ freshness: 'unverified',
       files: [{ path: 'test-results.json' }] },
   }
 }
+
+test('已登记环节均有事实边界和状态名称，未知历史键保留查证线索', () => {
+  const stateLabel = chainStateLabels(catalog.flows)
+  for (const step of catalog.businessChains.flatMap((entry) => entry.steps)) {
+    assert.doesNotMatch(describeFactBoundary(step.factBoundary), /待核对|^[a-z_]+$/u, step.key)
+    for (const ref of [...step.preconditionStateRefs, ...step.resultStateRefs]) {
+      const key = `${ref.machineKey}：${ref.stateKey}`
+      assert.notEqual(stateLabel(key), key)
+      assert.doesNotMatch(stateLabel(key), /历史状态名称待核对/u)
+    }
+  }
+  assert.equal(stateLabel('source.sales_order：submitted'), '销售订单为“已提交”')
+  assert.equal(describeFactBoundary('shipment_release_not_shipped'), '只办理出货放行，尚未出货')
+  assert.match(describeFactBoundary('unknown_ref'), /待核对.*unknown_ref/u)
+  assert.match(stateLabel('old.order：closed'), /待核对.*old.order：closed/u)
+  assert.equal(stateLabel('核对销售订单'), '核对销售订单')
+})
+
+test('历史履约实测只转换已知格式，保留案例、可搜索读数、原证和批次标识', async () => {
+  const { envelope } = ruleBatchFixture()
+  const { report, batch } = envelope
+  const [first] = report.chains
+  const [step] = first.steps
+  first.steps = [step]
+  step.status = 'passed'
+  step.statusLabel = '通过'
+  first.status = 'passed'
+  first.statusLabel = '通过'
+  first.stepCount = 1
+  report.scope.stepCount = 1
+  report.metrics.stepStates = { passed: 1 }
+  const raw = '订单到结清：2 条请求关联日志；{"salesOrderID":41,"materialRequestID":3}；质量异常返工到结清：1 条请求关联日志；{"salesOrderID":42,"stock":{"quantity":0}}'
+  step.observed = raw
+  step.preconditions = ['source.sales_order：draft']
+  step.results = ['source.sales_order：submitted']
+  step.facts = ['source_document_only']
+  report.evidence.push({ path: 'execution.json', label: '原始读回' })
+  report.lineage.push({ stage: '出货', record: '测试单', proof: '来源 {"shipmentID":22}；订单 2，出货 2' })
+  const read = () => readChainAuditReport({ batch, fetchImpl: async () => ({ ok: true, json: async () => envelope }) })
+  const before = JSON.stringify(envelope)
+  const shown = await read()
+  const [row] = filterChainAuditSteps(shown.report, { keyword: '销售订单 42' })
+  assert.equal(row.key, step.key)
+  assert.equal(row.status, step.status)
+  assert.deepEqual(row.preconditions, ['销售订单为“草稿”'])
+  assert.deepEqual(row.results, ['销售订单为“已提交”'])
+  assert.deepEqual(row.facts, ['只更新来源单据'])
+  assert.equal(row.observed, '订单到结清 · 销售订单 41，工程用料单 3（关联 2 条请求日志）\n质量异常返工到结清 · 销售订单 42，库存 0（关联 1 条请求日志）')
+  assert.equal(shown.report.lineage.at(-1).proof, '出货单 22。订单 2，出货 2')
+  assert.equal(shown.batch, batch)
+  assert.equal(JSON.stringify(envelope), before)
+  step.observed = '订单到结清：1 条请求关联日志；{"salesOrderID":'
+  assert.match((await read()).report.chains[0].steps.find(({ key }) => key === step.key).observed, /无法识别历史读数/u)
+  step.observed = raw
+  report.evidence.pop()
+  assert.equal((await read()).report.chains[0].steps[0].observed, raw)
+  report.evidence.push({ path: 'browser-report.json', label: '采购实测' })
+  step.responsibleRole = 'warehouse'
+  step.observed = 'warehouse 岗位完成；1 条浏览器请求已关联服务端日志。读回：{"receiptID":5,"stock":{"quantity":0,"transactions":0},"supplier_snapshot":{"name":"保留在原证"}}'
+  const purchase = (await read()).report.chains[0].steps[0]
+  assert.equal(purchase.responsibleRole, '仓库')
+  assert.equal(purchase.observed, '仓库，收货记录 5，库存 0，流水笔数 0（关联 1 条请求日志）')
+  assert.match(step.observed, /保留在原证/u)
+  step.observed = 'quality 岗位完成；1 条浏览器请求已关联服务端日志。读回：{"inspectionID":4,"status":"PASSED"}'
+  assert.match((await read()).report.chains[0].steps[0].observed, /质检记录 4.*已通过/u)
+  step.observed = '与原始读回不符'
+  assert.equal((await read()).report.chains[0].steps[0].observed, step.observed)
+})
+
+test('未提供定义对照仍可查原批次，损坏或重复的定义行不作有效复验范围', async () => {
+  const { envelope } = ruleBatchFixture()
+  const row = { key: 'sales', status: 'changed', stepChanges: [], unrecordedSteps: [] }
+  const read = (chains) => readChainAuditReport({
+    batch: envelope.batch,
+    fetchImpl: async () => Response.json({ ...envelope, definitionComparison: { status: 'changed', chains } }),
+  })
+  for (const chains of [{}, [null], [row, row], [{ ...row, status: 'wrong' }], [{ ...row, stepChanges: null }]]) {
+    await assert.rejects(read(chains), /业务链定义核对结果不完整/u)
+  }
+  assert.equal((await read([row])).definitionComparison.chains.length, 1)
+})
 
 test('具名规则报告核对工作区指纹和执行计数', async () => {
   const fixture = ruleBatchFixture()

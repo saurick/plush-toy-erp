@@ -1,5 +1,6 @@
 import { Graph } from 'dagre-d3-es/src/graphlib/index.js'
 import { layout } from 'dagre-d3-es/src/dagre/index.js'
+import { withIntegrationLegend } from './devIntegrationLegend.mjs'
 import { businessChainRoutePoints } from './devBusinessChainDesignView.mjs'
 import { routeAroundCards } from '../../common/components/diagram/diagramRouting.mjs'
 import { preferredDiagramDirection } from '../../common/components/diagram/mermaidViewport.mjs'
@@ -53,7 +54,7 @@ export function withIntegrationLayouts(diagram, { ranksep, verticalRanksep = ran
   const { width, height, nodes, relations } = diagram
   const horizontal = preserveHorizontal ? { width, height, nodes, relations } : layoutDiagram(diagram, 'LR', ranksep)
   const vertical = layoutDiagram(diagram, 'TB', verticalRanksep)
-  return { ...diagram, ...horizontal, layouts: { LR: horizontal, TB: vertical } }
+  return withIntegrationLegend({ ...diagram, ...horizontal, layouts: { LR: horizontal, TB: vertical } })
 }
 
 const lineageCard = { width: 212, height: 64 }
@@ -140,7 +141,7 @@ function layoutLineage({ nodes, relations }, stages, vertical) {
 export function withLineageLayouts(diagram, stages) {
   const LR = layoutLineage(diagram, stages, false)
   const TB = layoutLineage(diagram, stages, true)
-  return { ...diagram, ...LR, layouts: { LR, TB } }
+  return withIntegrationLegend({ ...diagram, ...LR, layouts: { LR, TB } })
 }
 
 export function preferredIntegrationDirection({ LR, TB }, width, height) {

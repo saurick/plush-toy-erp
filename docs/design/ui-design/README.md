@@ -2,7 +2,7 @@
 
 # 交互设计 / UI Interaction Design
 
-本目录维护 ERP 与研发控制台的界面结构、视觉与操作合同。可交互预览加载正式 ERP 应用并使用隔离数据，控制台页面组合到实际页面核对。读正式规则或判断目标环境是否通过时，分别查看交互合同和对应环境的接口、浏览器证据。[交互设计说明](交互设计说明.md) · [如何维护](#如何维护--maintenance)
+本目录维护 ERP 与研发控制台的界面结构、视觉与操作合同。可交互预览加载正式 ERP 应用并使用隔离数据，控制台页面组合到实际页面核对。读正式规则或判断目标环境是否通过时，分别查看交互合同和对应环境的接口、浏览器证据。[交互设计说明](交互设计说明.md) · [维护规范](#如何维护--maintenance)
 
 修订由 Git 追踪，Figma 用于设计参考。[设计资产维护](设计依据.md#设计资产维护--design-maintenance)
 
@@ -10,27 +10,27 @@
 
 <!-- dev-docs:cards -->
 
-- [组件样例](/__dev/ui-design?page=controls) 按用途查找，也可以直接查看[电脑版](/__dev/ui-design?page=controls&controlDevice=desktop)或[手机版](/__dev/ui-design?page=controls&controlDevice=mobile)，两端都包含通用样例。
+- [组件样例](/__dev/ui-design?page=controls) 按用途查找。[电脑版](/__dev/ui-design?page=controls&controlDevice=desktop)和[手机版](/__dev/ui-design?page=controls&controlDevice=mobile)都包含通用样例。也可只看[两端通用](/__dev/ui-design?page=controls&controlScope=shared)、[电脑专用](/__dev/ui-design?page=controls&controlDevice=desktop&controlScope=single)或[手机专用](/__dev/ui-design?page=controls&controlDevice=mobile&controlScope=single)。
 - [交互设计说明](交互设计说明.md) 查任务、页面结构、动作和数据的正式交互合同。
 - [设计依据](设计依据.md) 比较布局、密度、可访问性与操作范围的取舍。
 - [可交互设计](/__dev/ui-design?view=preview) 打开桌面、岗位手机或登录入口，实际操作关键步骤和返回。
 
 ## 常用核对入口
 
-| 要核对什么 | 入口 |
+| 核对事项 | 入口 |
 | --- | --- |
-| 页签、查询、动作、图表和说明放在哪里 | [页面骨架 · 采购订单整页位置图](/__dev/ui-design?view=specification&topic=layout)。点对应区域查看理由，再打开实际样例或正式规范。 |
-| 内置样图怎样选、怎样标识 | [模拟图片与参考图规范](交互设计说明.md#reference-images) · [查看参考图](/__dev/ui-design?control=attachment-upload) |
+| 页签、查询、动作、图表与说明的布局 | [页面骨架 · 采购订单整页位置图](/__dev/ui-design?view=specification&topic=layout)。点对应区域查看理由，再打开实际样例或正式规范。 |
+| 内置样图选择与标识 | [模拟图片与参考图规范](交互设计说明.md#reference-images) · [查看参考图](/__dev/ui-design?control=attachment-upload) |
 | 操作当前 ERP 的桌面、手机版和登录页 | [控制台可交互设计](/__dev/ui-design?view=preview) |
 | 对照页面加载、刷新和异常恢复 | [页面状态样例](/__dev/ui-design?page=controls&control=empty) |
 | 页面职责、状态、数据及验收行为 | [交互设计说明](交互设计说明.md) |
-| 工具栏哪些统一、哪些由业务决定 | [业务工具栏的组合与差异](交互设计说明.md#business-toolbar-composition)；控制台“组件样例 → 页面布局与组合 → 业务工具栏”（`control=business-toolbar`）直接操作真实组件，保留四业务切换、职责标注和两类增长场景 |
-| 页签放标题区还是查询区，分段和筛选怎么区分 | [页签分层与区域间距](交互设计说明.md#business-toolbar-composition)维护唯一规则；[页签与视图](/__dev/ui-design?page=controls&control=navigation)同屏操作下划线页签、圆角底轨和带数量的筛选按钮；“业务工具栏”对照采购查询与生产办理 |
-| 任务、进度和流程跟踪怎样共用卡片 | [业务卡片样例](/__dev/ui-design?page=controls&control=business-card)可点选、查看关联清单。搜索 `BusinessCard`、手机卡片、任务卡片、进度卡片或流程跟踪卡片。 |
+| 工具栏通用规则与业务职责 | [业务工具栏的组合与差异](交互设计说明.md#business-toolbar-composition)；控制台“组件样例 → 页面布局与组合 → 业务工具栏”（`control=business-toolbar`）直接操作真实组件，保留四业务切换、职责标注和两类增长场景 |
+| 页签归属、分段与筛选边界 | [页签分层与区域间距](交互设计说明.md#business-toolbar-composition)维护唯一规则；[页签与视图](/__dev/ui-design?page=controls&control=navigation)同屏操作下划线页签、圆角底轨和带数量的筛选按钮；“业务工具栏”对照采购查询与生产办理 |
+| 任务、进度与流程跟踪的卡片复用 | [业务卡片样例](/__dev/ui-design?page=controls&control=business-card)可点选、查看关联清单。搜索 `BusinessCard`、手机卡片、任务卡片、进度卡片或流程跟踪卡片。 |
 | 手机长列表的操作区、卡片与「再显示」 | [手机长列表续读样例](/__dev/ui-design?page=controls&control=mobile-list-continuation)可直接操作追加与重试。[手机工作概览预览](/__dev/ui-design?page=mobile-tasks&role=warehouse)使用正式页面。 |
-| 为什么这样安排布局和动作 | [设计依据](设计依据.md) |
+| 布局与操作依据 | [设计依据](设计依据.md) |
 | 共享组件与组合用法 | 控制台“设计与组件 → 组件样例” |
-| 控制台操作区怎样分组、对齐和换行 | [设计说明](/__dev/ui-design?view=specification&read=reference#workbench-operation-groups) · [设计依据](/__dev/ui-design?view=rationale&read=reference#workbench-operation-rationale) · [操作样例](/__dev/ui-design?page=controls&control=workbench-layout) |
+| 控制台操作区分组、对齐与换行 | [设计说明](/__dev/ui-design?view=specification&read=reference#workbench-operation-groups) · [设计依据](/__dev/ui-design?view=rationale&read=reference#workbench-operation-rationale) · [操作样例](/__dev/ui-design?page=controls&control=workbench-layout) |
 | 研发控制台页面组合与任务验收 | [控制台页面组合](交互设计说明.md#workbench-patterns)，可在[设计说明](/__dev/ui-design?view=specification&read=reference#workbench-patterns)打开各类型的实际页面 |
 | 查看工程任务的流程图、分支和步骤依据 | [项目 Skill 实际页面](/__dev/project-skills) · [图形与步骤查阅](交互设计说明.md#workbench-project-skill-guidance) |
 | 查登记样本和数据准备结果 | [样本覆盖](/__dev/testing?view=data-coverage) · [数据准备记录](/__dev/testing?view=data-records) |
@@ -48,7 +48,8 @@
 
 在[电脑版任务管理](/__dev/ui-design?page=desktop&erp=%2Ferp%2Ftask-board)或[手机版岗位任务](/__dev/ui-design?page=mobile-tasks&role=warehouse)打开一项任务，核对当前责任与待办。点「任务资料」查单据字段，返回后展开相关工作，切换分类并就地核对环节与责任。
 
-## 怎样阅读 / Reading
+<a id="怎样阅读--reading"></a>
+## 阅读顺序 / Reading
 
 [设计规范](/__dev/ui-design?view=specification)默认打开「间距与密度」。从左栏选主题，在正文标题旁切换「设计说明」和「设计依据」。「查阅规则」定位对应小节。[状态筛选](/__dev/ui-design?view=specification&topic=filters)、[单据明细](/__dev/ui-design?view=specification&topic=lines)和[控制台布局](/__dev/ui-design?view=specification&topic=workbench)可直接操作，点「组件用法」查完整样例。
 
@@ -73,7 +74,7 @@
 
 “可交互设计”直接加载当前 ERP 应用、路由、组件和样式。桌面从工作概览进入完整业务菜单，手机版从正式岗位任务入口切换岗位、查找任务和查看办理结果，登录页使用正式登录表单、验证反馈和法律页面。切到其他页签再回来时，原预览继续保留。路由可用链接打开，演示会话和操作只保存在当前画布内，重置或重新加载时恢复初始数据。
 
-| 要操作什么 | 入口 | 重点内容 |
+| 操作对象 | 入口 | 重点内容 |
 | --- | --- | --- |
 | 桌面 ERP | [桌面 ERP](/__dev/ui-design?page=desktop) | 工作概览和完整业务菜单，当前业务路径随链接恢复 |
 | 手机岗位 | [手机版](/__dev/ui-design?page=mobile-tasks&role=warehouse) | 仓库任务、实点到货和送检回执。通过「预览岗位」切换岗位 |
@@ -86,7 +87,8 @@
 
 手机版宽屏居中显示，窄屏铺满可用画布。可在「演示设置」模拟任务读取或到货提交失败。登录页的「演示账号」提供合成凭据及短信开关。点「重置演示」重新开始。
 
-### 组件设计看什么
+<a id="组件设计看什么"></a>
+### 组件设计与验证依据
 
 1. 打开“组件样例”或进入 `/__dev/ui-design?page=controls`。七组目录按用途排列，标题旁显示当前范围的样例数。可在“组件目录”右侧全部收起或展开，也可点组名单独切换。可搜索组名查看整组。点选样例后在正文操作，在“用法要求”查看选用条件。点目录的“组件使用指南”或从样例后退，可回到来源。
 2. 在“组件使用指南”可查日期对照、操作样例与真实页面、正式组件选用说明。从表内打开样例或用法后，浏览器后退可恢复关键词、滚动位置和原链接焦点。
@@ -99,7 +101,7 @@
 
 单个控件和联动演示放在同一用途下。“真实页面核对”列出可复现的入口和必要条件。仅供对照的变体会在样例中注明。找不到原入口时，可搜索“组合样例”或“基础输入”。
 
-用「引用状态」筛选 [控制台专用](/__dev/ui-design?page=controls&controlUse=workbench)、[仅演示](/__dev/ui-design?page=controls&controlUse=demo)或[未引用](/__dev/ui-design?page=controls&controlUse=unused)的组件。普通 ERP 控件保留原设备标签。点标题旁的「查看引用」可按所在文件或控件名查找位置。未登记样例的闲置组件单列在「未引用组件」。清理前要核对动态加载和正式入口。
+点「引用检查」按引用状态筛选，例如[控制台专用](/__dev/ui-design?page=controls&controlUse=workbench)、[仅演示](/__dev/ui-design?page=controls&controlUse=demo)或[未引用](/__dev/ui-design?page=controls&controlUse=unused)。点样例标题旁的「查看引用」可按所在文件或控件名查找位置。未登记样例的闲置组件单列在「未引用组件」。清理前要核对动态加载和正式入口。
 
 | 要核对的场景 | 目录位置 |
 | --- | --- |
@@ -114,11 +116,11 @@
 
 有独立外观、状态或操作规则的通用入口提供组件样例。表单分区、明细行、选择栏和工具栏挂载点随完整任务展示。实际附件读写、流程进度和打印从选用表追溯到实际页面及专题，因为它们依赖单据和权限。Markdown 内容、其他图形和控制台页面样板沿用设计说明、可视化规范和实际控制台页面。
 
-从「组件样例」可以查看「数据表格」与「页签与视图」的共用控件。就近展开和查阅状态在[需求变更](/__dev/product-core)核对。从变更行打开影响范围，在该记录内查决定版本并返回原影响。[标准节点库](/__dev/flow-explorer?library=all)可验证范围、搜索、分页、原位查阅相邻节点和关闭后的焦点恢复。流程和规则的图表组合可在[销售链动作合同](/__dev/flow-explorer?chain=sales_to_production)和[出货财务放行](/__dev/business-rules?flow=fact.shipment_finance_release)操作。
+从「组件样例」可以查看「数据表格」与「页签与视图」的共用控件。就近展开和查阅状态在[需求变更](/__dev/product-core)核对。从变更行打开影响范围，在该记录内查决定版本并返回原影响。[建模目录](/__dev/flow-explorer?library=all)可验证范围、搜索、分页、原位查阅相邻节点、办理路径和状态图全屏退出后的焦点恢复。在[销售链路图](/__dev/flow-explorer?chain=sales_to_production)的图形工具栏点「动作核对」可对照办理条件，放行规则见[出货财务放行](/__dev/business-rules?flow=fact.shipment_finance_release)。
 
 [门禁目录](/__dev/quality-gates?view=governance)可核对适用范围与证据，[改动缺口](/__dev/quality-gates?view=gaps)可从矩阵定位风险。质量验证的页签层级和筛选返回可在[链路实测](/__dev/business-chain-audit)核对，表格与依据详情在[质量概览](/__dev/quality)和[业务用例](/__dev/testing?view=coverage&coverage=rules)操作，场景联动在[链路用例](/__dev/testing?view=source-cases)核对。
 
-| 要核对什么 | 样例 |
+| 核对事项 | 样例 |
 | --- | --- |
 | 单行输入、多行备注、搜索及筛选 | “录入与选值”里的“单行输入”“多行文本”，以及“搜索与筛选”里的“搜索框”“筛选下拉”。同组的“搜索与筛选联动”可操作 `BusinessSearchInput`，“筛选浮层”可核对筛选按钮及条件面板 |
 | 表格排序、选行与翻页 | “数据表格”操作 `AppTable`。“分页”核对表格内分页、独立分页和仅上下页。 |
@@ -137,7 +139,7 @@
 | 查看与导出流程图 | 在“导航与视图 → 图形查看器”操作共享查看器，核对默认适应全图、横纵向切换、缩放、全屏返回和导出 SVG。支持按 DiagramViewer、Mermaid 或图表用途搜索，也可[直达样例](/__dev/ui-design?page=controls&control=diagram-viewer) |
 | 按问题选图与读图 | 在[图形目录](/__dev/visualization)选「数据与架构」并搜「实体关系」，点击图名打开正式实体关系图，返回后核对筛选和焦点。再打开「规范」查证，关闭后回到触发按钮。也可从目录打开 ERP 六层职责图和采购入库节点图 |
 | 弹窗、分栏与提示 | “业务编辑弹窗”“通用弹窗”“业务弹窗”“详情分栏”“会话提示”各用正式组件。“详情分栏”用本地文件名演示逐层返回，实际文件预览在有权限的任务附件中核对，“危险操作确认”核对动作前的后果、取消和确认，“操作反馈”核对动作后的消息和恢复 |
-| 切换、空提示和提醒 | “导航与视图”展示内容页签、受控页签条和分段选择，“搜索与筛选”展示筛选按钮及按钮组，“操作与反馈”展示空提示和数字提醒。“页签与视图”和“页面状态”用于组合核对。进度视图和二级内容在“受控页签条”操作 |
+| 切换、空提示和提醒 | “导航与视图”展示内容页签、受控页签条和分段选择，“搜索与筛选”展示筛选按钮及按钮组，“操作与反馈”展示空提示和数字提醒。“页签与视图”和“页面状态”用于组合核对。在[受控页签条](/__dev/ui-design?page=controls&control=tab-list)切换订单交付与生产执行，核对主导航始终一排、专题按需展开、选择各自保留 |
 
 “业务工具栏”（`/__dev/ui-design?page=controls&control=business-toolbar`）按需加载库存查询、采购订单、任务管理待办和历史记录，复用真实工具栏、表格、查询、筛选、详情与列设置。已访问业务保持挂载，往返保留本地搜索草稿、筛选、分页和选择；“恢复示例”回到初始状态。职责标注可关闭，分类增长与 30 项数据名单分开演示；假设分类不进入产品导航。查询、列设置与导出仅处理本地虚构数据，不读取业务记录、不保存账号偏好。
 
@@ -155,7 +157,7 @@
 
 [数据表格的复制样例](/__dev/ui-design?page=controls&control=table&example=copy)核对出货单的单项物流单号和整组收货资料。复制另一行后，当前选中行仍可继续办理。
 
-[筛选下拉与选型对照](/__dev/ui-design?page=controls&control=filter-select)可分别试用状态按钮、链路分组浮层和办理人搜索。选型见[筛选控件怎么选](交互设计说明.md#filter-choice)。输入姓名缩小候选，选中后核对任务数，清空后恢复不限。规则见[下拉选择与清空](交互设计说明.md#select-controls)。
+[筛选下拉与选型对照](/__dev/ui-design?page=controls&control=filter-select)可分别试用状态按钮、链路分组浮层和办理人搜索。选型见[筛选控件选型](交互设计说明.md#filter-choice)。输入姓名缩小候选，选中后核对任务数，清空后恢复不限。规则见[下拉选择与清空](交互设计说明.md#select-controls)。
 
 [下拉选择](/__dev/ui-design?page=controls&control=select)右侧提供基础选择、分组下拉和长名称。[分组下拉](/__dev/ui-design?page=controls&control=select&example=grouped)直接使用 `AppSelect` 和历史来源分组构造器，比较分类标题、缩进选项和勾选，操作单选、多选、清空与禁用状态；统一规则和当前使用入口见[分组选项](交互设计说明.md#grouped-select-options)。
 
@@ -167,14 +169,16 @@
 
 在[库存台账预览](/__dev/ui-design?page=desktop&erp=%2Ferp%2Fwarehouse%2Finventory)点标题旁的 ⓘ 查看用途，再打开「这页怎么用」，确认办理、完成和交接仍在当前页；点「未预留数量」旁的 ⓘ 核对公式、来源和例子。也可在[组件样例](/__dev/ui-design?page=controls&control=help)核对键盘关闭、焦点恢复和草稿保留。[项目手册](../../manuals/README.md)从研发控制台阅读，实施交接使用离线包。
 
-### 控制台与统计看什么
+<a id="控制台与统计看什么"></a>
+### 研发控制台与统计视图
 
 | 预览 | 核对重点 | 事实边界 |
 | --- | --- | --- |
 | 研发控制台 | 先选目录、诊断、核验或阅读样板，再按“真实页面核对”中的任务独立验证导航与跨页操作 | 控制台页面使用共享组件。测试、部署和验收分别按对应证据核对 |
 | 电脑版 → 进度看板 → 经营统计 | 交付、客户 / 产品维度、交期与币种、图表 / 表格、来源与返回、应收账龄 | 正式页面由服务端完整汇总，复用销售与财务字段权限 |
 
-## 如何维护 / Maintenance
+<a id="如何维护--maintenance"></a>
+## 维护规范 / Maintenance
 
 1. **沿用正式实现**。完整操作从同源 ERP 预览或正式控制台页面核对，共享组件状态从组件样例核对。
 2. **保留阅读路径**。操作、状态或返回发生变化时，同步设计说明和设计依据涉及的内容，并通过实际入口复验。

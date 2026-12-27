@@ -137,6 +137,9 @@ func (_u *AdminSessionUpdate) sqlSave(ctx context.Context) (_node int, err error
 			}
 		}
 	}
+	if _u.mutation.ClientLabelCleared() {
+		_spec.ClearField(adminsession.FieldClientLabel, field.TypeString)
+	}
 	if value, ok := _u.mutation.RevokedAt(); ok {
 		_spec.SetField(adminsession.FieldRevokedAt, field.TypeTime, value)
 	}
@@ -310,6 +313,9 @@ func (_u *AdminSessionUpdateOne) sqlSave(ctx context.Context) (_node *AdminSessi
 				ps[i](selector)
 			}
 		}
+	}
+	if _u.mutation.ClientLabelCleared() {
+		_spec.ClearField(adminsession.FieldClientLabel, field.TypeString)
 	}
 	if value, ok := _u.mutation.RevokedAt(); ok {
 		_spec.SetField(adminsession.FieldRevokedAt, field.TypeTime, value)

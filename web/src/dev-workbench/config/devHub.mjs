@@ -113,7 +113,7 @@ export const DEV_HUB_ITEMS = Object.freeze([
     route: DEV_TASK_HANDLING_ROUTE,
     source: 'docs/design/ui-design/交互设计说明.md',
     truthSource: '正式任务目录、动作规则与共享办理分类',
-    status: '只读任务清单与任务流',
+    status: '只读任务清单、任务流和通用办理规则',
     guardrails: Object.freeze(['电脑覆盖同权限下的手机办理能力', '只读核对，不执行业务操作', '不进生产构建 / No prod build']),
     description: '按事项核对岗位交接和设备分工，切换流程分支并查阅关联规则。',
   }),

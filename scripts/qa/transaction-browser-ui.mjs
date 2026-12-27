@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { browserRPCURL } from "./browser-write-target.mjs";
+import { RpcDomain, RpcMethod } from "../../web/src/common/consts/rpcMethods.generated.mjs";
+import { MOBILE_ROLE_TASK_PAGE_LIMIT } from "../../web/src/erp/utils/mobileTaskQueries.mjs";
 import { consumeExpectedRPCFailure, trackBrowserRPCNetwork } from "./transaction-browser-network.mjs";
 import { resolveMobileTaskBusinessEntry } from "../../web/src/erp/mobile/utils/mobileTaskBusiness.mjs";
 import { isTerminalWorkflowTask } from "../../web/src/erp/utils/workflowTaskLifecycle.mjs";
@@ -336,6 +338,7 @@ export async function login(browser, options, role, report) {
   });
   // The authenticated proxy probe proves that Vite forwards to this isolated backend.
   const page = await context.newPage();
+  let mobileLists = options.mobile ? new Map() : null;
   page.rpcResponses = new Set();
   page.expectedRPCFailures = new Map();
   page.rpcRecorded = 0;
@@ -370,10 +373,20 @@ export async function login(browser, options, role, report) {
           const body = await readBody();
           const data = JSON.parse(body.base64Encoded ? Buffer.from(body.body, "base64").toString("utf8") : body.body);
           assert.ok(Number.isInteger(data.result?.code), "completed RPC needs a business result code");
+          // 计数请求、只收到响应头的请求，以及重载前的列表都不能证明当前岗位可以浏览任务。
+          const { method, params } = request.postDataJSON();
+          if (mobileLists && request.domain === RpcDomain.WORKFLOW &&
+            method === RpcMethod.workflow.LIST_ROLE_TASKS && params?.role_key === role &&
+            params.limit === MOBILE_ROLE_TASK_PAGE_LIMIT && !params.cursor) {
+            assert.equal(request.response.status, 200);
+            assert.equal(data.result.code, 0);
+            assert.ok(Array.isArray(data.result.data?.items));
+            mobileLists.set(request.loaderId, request.frameId);
+          }
           report.browserRPC.push({
             role,
             surface: options.mobile ? "mobile" : "desktop",
-            method: request.postDataJSON().method,
+            method,
             code: data.result.code,
             http: request.response.status,
             requestID: Object.entries(request.response.headers).find(([key]) => key.toLowerCase() === "x-request-id")?.[1],
@@ -424,19 +437,6 @@ export async function login(browser, options, role, report) {
         response.request().postDataJSON()?.method === "get_effective_session",
     )
     .then((response) => response.json());
-  const mobileTaskList = options.mobile
-    ? page
-        .waitForResponse(
-          (response) =>
-            response.url().includes("/rpc/") &&
-            response.request().postDataJSON()?.method === "list_role_tasks",
-        )
-        .then(async (response) => {
-          assert.equal(response.status(), 200);
-          const body = await response.json();
-          assert.equal(body.result?.code, 0);
-        })
-    : null;
   await clickRPC(page, "admin_login", () =>
     page.getByRole("button", { name: /登\s*录/u }).click(),
   );
@@ -457,17 +457,26 @@ export async function login(browser, options, role, report) {
   );
   if (options.mobile) {
     await expect(page).toHaveURL(`${options.baseURL}/m/${role}/tasks`);
-    await mobileTaskList;
-    await page.waitForLoadState("networkidle");
-    await expect.poll(() => page.pendingRPC.size).toBe(0);
-    await page.getByTestId("mobile-role-nav-tasks").click();
+    // 入口重载时先按已销毁文档的证据核销取消的读取，仍须等待全部在途请求。
+    await settleRPCPage(page);
+    const tasksTab = page.getByTestId("mobile-role-nav-tasks");
+    await expect(tasksTab).toBeVisible();
+    // 有全局进度权限时先落在进度看板。等它真正读完再切待办，避免切页取消首屏请求。
+    const progress = page.getByTestId("mobile-progress-panel");
+    if (await progress.isVisible()) {
+      await expect(progress).toHaveAttribute("data-refreshing", "false");
+      await expect(progress.locator(".mobile-progress-list")).toHaveAttribute("aria-busy", "false");
+      await expect(progress.locator(".mobile-progress-error")).toHaveCount(0);
+      await settleRPCPage(page);
+    }
+    await tasksTab.click();
     await expect(page.getByTestId("mobile-role-task-list")).toHaveAttribute(
       "aria-busy",
       "false",
     );
-    await page.waitForLoadState("networkidle");
-    await expect.poll(() => page.pendingRPC.size).toBe(0);
-    await Promise.all([...page.rpcResponses]);
+    // 空列表和加载失败都可能已停止等待，只有通过页面响应校验才会显示范围。
+    await expect(page.getByTestId("mobile-task-list-range")).toBeAttached();
+    await expect(page.getByText("任务加载失败", { exact: true })).toHaveCount(0);
   }
   // Wait for the lazy landing route to mount before navigating away. An
   // earlier networkidle can belong to the login document, before its first reads.
@@ -478,6 +487,11 @@ export async function login(browser, options, role, report) {
     if (await home.isVisible()) await expect(home.locator(".ant-spin-spinning:visible")).toHaveCount(0);
   }
   await settleRPCPage(page);
+  if (options.mobile) {
+    assert.ok([...mobileLists].some(([loader, frame]) => loader && frame && page.rpcNetwork.getLoaderId(frame) === loader),
+      "手机登录后须完整读取当前文档的岗位任务列表");
+    mobileLists = null;
+  }
   return { page, context };
   } catch (error) {
     await captureFailure(page, options, report, error);

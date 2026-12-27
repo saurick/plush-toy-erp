@@ -136,8 +136,8 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
       }
       await chooseGranularity(page, '节点明细')
       const frames = [
-        ['驳回销售订单', 'dashed'],
-        ['销售订单审批驳回结束', 'dashed'],
+        ['驳回销售订单', 'solid'],
+        ['销售订单审批驳回结束', 'none'],
         ['订单审批', 'solid'],
         ['生效销售订单', 'solid'],
       ]
@@ -148,8 +148,9 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
         return Object.fromEntries([...doc.querySelectorAll('[data-export-node]')].map((node) => {
           const outline = node.querySelector(':scope > rect, :scope > path')
           return [node.getAttribute('data-export-node'), {
-            type: outline.localName,
-            dashed: outline.hasAttribute('stroke-dasharray'),
+            type: outline?.localName ?? null,
+            dashed: outline?.hasAttribute('stroke-dasharray') ?? false,
+            mark: node.querySelector(':scope > svg')?.getAttribute('data-notation-mark'),
             icons: node.querySelectorAll(':scope > svg').length,
           }]
         }))
@@ -158,40 +159,40 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
         const body = page.getByRole('button', { name: `查看节点：${label}`, exact: true }).first()
         const element = body.locator('..')
         const id = await element.getAttribute('data-design-node')
-        const system = (await element.getAttribute('data-type')) === 'system'
-        if (system) {
-          await expect(body.locator('.erp-chain-design__system-face')).toHaveCSS('stroke-dasharray', border === 'dashed' ? '9px, 6px' : 'none')
-        } else {
-          await expect(body).toHaveCSS('border-top-style', border)
-        }
-        assert.deepEqual(exportBorders[id], { type: system ? 'path' : 'rect', dashed: border === 'dashed', icons: 1 }, id)
+        await expect(body).toHaveCSS('border-top-style', border)
+        const mark = await body.locator('[data-notation-mark]').getAttribute('data-notation-mark')
+        assert.deepEqual(exportBorders[id], { type: border === 'none' ? null : 'rect', dashed: false, mark, icons: 1 }, id)
       }
       await chooseGranularity(page, '业务步骤')
       await chooseChainScope(page, '首款、结算与退款')
       const legend = page.getByRole('complementary', { name: '画布图例', exact: true })
-      for (const [kind, example, label, dash] of [
-        ['correction', '冲正后恢复未结余额', '过账后纠正', '9px, 3px, 2px, 3px'],
-        ['exception', '驳回收付款', '异常分支', '8px, 3px, 3px, 3px'],
+      await expect(legend.getByRole('group', { name: '推进流' }).locator('[data-line-kind="main"]')).toBeVisible()
+      await expect(legend.getByRole('region', { name: '数据与账据流' }).locator('[data-path-meaning="correction"]')).toBeVisible()
+      for (const [kind, example, label, wire, dash] of [
+        ['correction', '冲正后恢复未结余额', '过账后纠正', 'directedAssociation', '1px, 4px'],
+        ['exception', '驳回收付款', '异常分支', 'main', 'none'],
       ]) {
-        const sample = legend.locator(`[data-current-legend] [data-line-kind="${kind}"]`)
-        await expect(sample.locator(':scope > span')).toHaveText(label)
-        const color = await sample.locator('svg').evaluate((el) => getComputedStyle(el).color)
-        const edge = page.locator(`[data-design-edge="${kind}"]`).filter({ hasText: example }).first()
-        for (const group of [edge, sample]) {
-          const path = group === sample ? sample.locator('svg > path') : edge.locator('.erp-chain-design__edge')
-          await expect(path).toHaveCSS('stroke-dasharray', dash)
-          await expect(path).toHaveCSS('stroke', color)
-          const fill = await path.evaluate((el) => {
-            if (!el.hasAttribute('marker-end')) return getComputedStyle(el.parentElement.querySelector('g path')).fill
-            const id = el.getAttribute('marker-end').slice(5, -1)
-            return getComputedStyle(document.getElementById(id).querySelector('path')).fill
-          })
-          assert.equal(fill, color)
-        }
+        const sample = legend.locator(`[data-current-legend] [data-path-meaning="${kind}"]`)
+        await expect(sample).toContainText(label)
+        await expect(sample.locator('.erp-chain-design__legend-swatch')).toHaveCount(0)
+        const color = await sample.locator('svg > path').first().evaluate((el) => getComputedStyle(el).stroke)
+        const edge = page.locator(`[data-design-edge="${kind}"][data-path-kind="${kind}"]`).filter({ hasText: example }).first()
+        await expect(edge).toHaveAttribute('data-wire-kind', wire)
+        const path = edge.locator('.erp-chain-design__edge')
+        await expect(path).toHaveCSS('stroke-dasharray', dash)
+        await expect(path).toHaveCSS('stroke', color)
+        await expect(legend.locator(`[data-line-kind="${wire}"] svg > path`)).toHaveCSS('stroke-dasharray', dash)
+        const arrow = await path.evaluate((el) => {
+          const id = el.getAttribute('marker-end').slice(5, -1)
+          const style = getComputedStyle(document.getElementById(id).querySelector('path'))
+          return [style.fill, style.stroke]
+        })
+        assert.deepEqual(arrow, wire === 'main' ? [color, 'none'] : ['none', color])
         await expect(edge.locator('text[data-route]')).toHaveCSS('fill', color)
       }
       await openExport()
       const financeSvg = (await exportFile('SVG')).toString()
+      for (const title of ['推进流', '数据与账据流']) assert(financeSvg.includes(`>${title}</text>`))
       const pairs = await page.locator('[data-design-edge][data-continuation]').count()
       assert(pairs > 0)
       assert.equal(financeSvg.match(/<circle [^>]*r="11"/gu)?.length, pairs * 2)
@@ -200,13 +201,49 @@ export function createFlowExplorerExportScenario({ assert, assertNoHorizontalOve
       for (const number of await page.locator('[data-design-edge][data-continuation]').evaluateAll((items) => items.map((item) => item.dataset.continuation))) {
         assert(financeSvg.includes(`>${number}</text>`), '接续编号仍然随线导出')
       }
-      assert.match(financeSvg, /data-export-edge="correction"[^]*?stroke-dasharray="9 3 2 3" marker-end="url\(#export-arrow-correction\)"/u)
+      const corrections = await page.evaluate((source) => {
+        const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
+        return [...doc.querySelectorAll('[data-export-meaning="correction"], [data-export-meaning="exception"]')].map((item) => {
+          const path = item.querySelector('path')
+          return [item.getAttribute('data-export-meaning'), item.getAttribute('data-export-edge'),
+            path.getAttribute('stroke-dasharray'), path.getAttribute('marker-end')]
+        })
+      }, financeSvg)
+      assert(corrections.some(([kind]) => kind === 'correction') && corrections.some(([kind]) => kind === 'exception'))
+      for (const [kind, ...line] of corrections) {
+        assert.deepEqual(line, kind === 'correction'
+          ? ['directedAssociation', '1 4', 'url(#export-arrow-directedAssociation-correction)']
+          : ['main', 'none', 'url(#export-arrow-main-exception)'])
+      }
       assert(financeSvg.includes('>过账后纠正</text>'))
-      await expect(page.locator('[data-design-edge="correction"]').first()).toBeVisible()
-      await expect(page.locator('[data-design-edge="exception"]').first()).toBeVisible()
+      const exported = await page.evaluate((source) => {
+        const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
+        return [...doc.querySelectorAll('[data-export-meaning-key]')].map((group) => {
+          const kind = group.getAttribute('data-export-meaning-key')
+          const shapes = (paths) => [...paths].map((path) => ['stroke', 'stroke-dasharray', 'marker-start', 'marker-end']
+            .map((name) => path.getAttribute(name)).join('/'))
+          return {
+            actual: shapes(group.querySelectorAll('path')).sort(),
+            expected: [...new Set(shapes(doc.querySelectorAll(`[data-export-meaning="${kind}"] > path`)))].sort(),
+          }
+        })
+      }, financeSvg)
+      assert(exported.length >= 2)
+      for (const { actual, expected } of exported) assert.deepEqual(actual, expected)
+      const expectStrokes = async (selector) => {
+        const paths = page.locator(`${selector} .erp-chain-design__edge`)
+        // 纯水平或垂直的线组有一维为零。逐条核对真实的可见描边、长度和箭头。
+        assert(await paths.evaluateAll((lines) => lines.length > 0 && lines.every((line) => {
+          const style = getComputedStyle(line)
+          return line.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && line.getTotalLength() > 0 &&
+            style.stroke !== 'none' && parseFloat(style.strokeWidth) > 0 && line.hasAttribute('marker-end')
+        })), selector)
+      }
+      await expectStrokes('[data-design-edge="correction"]')
+      await expectStrokes('[data-design-edge="exception"]')
       await chooseChainScope(page, '采购下单到入库应付')
-      await expect(page.locator('[data-wire-kind="reference"]').first()).toBeVisible()
-      await expect(page.locator('[data-wire-kind="main"]').first()).toBeVisible()
+      await expectStrokes('[data-path-kind="reference"]')
+      await expectStrokes('[data-wire-kind="main"]')
       await openExport()
       const impactSvg = (await exportFile('SVG')).toString()
       assert(impactSvg.includes('本链上下游（7）'))

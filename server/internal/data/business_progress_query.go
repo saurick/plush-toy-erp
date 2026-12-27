@@ -72,11 +72,23 @@ completed AS (
  WHERE f.source_type='PRODUCTION_ORDER' AND f.fact_type='FINISHED_GOODS_RECEIPT' AND f.status='POSTED' AND %s
  GROUP BY f.source_line_id
 ),
-materials AS (
- SELECT w.board_id, COUNT(*) AS material_total,
- SUM(CASE WHEN COALESCE(i.quantity,0)<m.planned_quantity THEN 1 ELSE 0 END) AS material_pending
+material_lines AS (
+ SELECT w.board_id,m.id,m.production_order_id,m.unit_name_snapshot,
+ COALESCE(m.replacement_material_code,m.material_code_snapshot) AS material_code,
+ COALESCE(m.replacement_material_name,m.material_name_snapshot) AS material_name,
+ m.replacement_material_id IS NOT NULL AS material_replaced,
+ m.planned_quantity AS original_quantity,COALESCE(m.revised_quantity,m.planned_quantity) AS planned_quantity,
+ COALESCE(i.quantity,0) AS issued_quantity
  FROM production_order_material_requirements m JOIN work_lines w ON w.id=m.production_order_item_id
- LEFT JOIN issued i ON i.source_line_id=m.id GROUP BY w.board_id
+ LEFT JOIN issued i ON i.source_line_id=m.id
+),
+material_progress AS (
+ SELECT m.*,CASE WHEN issued_quantity<planned_quantity THEN 1 ELSE 0 END AS pending
+ FROM material_lines m
+),
+materials AS (
+ SELECT board_id,COUNT(*) AS material_total,SUM(pending) AS material_pending
+ FROM material_progress GROUP BY board_id
 ),
 production AS (
  SELECT board_id, COUNT(DISTINCT production_order_id) AS production_orders,

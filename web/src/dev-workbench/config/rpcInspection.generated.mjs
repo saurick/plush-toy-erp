@@ -723,6 +723,24 @@ export const RpcInspection = Object.freeze({
         result: 'object',
       }),
     }),
+    list_my_sessions: Object.freeze({
+      emptyData: false,
+      emptyParameters: true,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_dispatch_admin.go',
+        symbol: 'jsonrpcDispatcher.handleAdmin',
+      }),
+      parameters: Object.freeze([]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.ListActiveAdminSessions']),
+          target: 'AdminManageUsecase.ListMySessions',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
+        result: 'object',
+      }),
+    }),
     list_partners: Object.freeze({
       emptyData: false,
       emptyParameters: true,
@@ -947,6 +965,24 @@ export const RpcInspection = Object.freeze({
           target: 'AdminManageUsecase.Revoke',
         })]),
         checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
+        result: 'object',
+      }),
+    }),
+    revoke_other_sessions: Object.freeze({
+      emptyData: false,
+      emptyParameters: true,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_dispatch_admin.go',
+        symbol: 'jsonrpcDispatcher.handleAdmin',
+      }),
+      parameters: Object.freeze([]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          access: Object.freeze(['AdminManageRepo.RevokeOtherAdminSessionsWithAudit']),
+          target: 'AdminManageUsecase.RevokeOtherSessions',
+        })]),
+        checks: Object.freeze(['requireAdmin']),
         result: 'object',
       }),
     }),
@@ -24022,6 +24058,17 @@ export const RpcInspection = Object.freeze({
         symbol: 'jsonrpcDispatcher.handleProductionOrder',
       }),
       parameters: Object.freeze([Object.freeze({
+        description: '解析器 `getOptionalJSONRPCBool`；调用 `getOptionalJSONRPCBool(pm, "include_material_review")`。',
+        expression: 'getOptionalJSONRPCBool(pm, "include_material_review")',
+        name: 'include_material_review',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_order.go',
+          symbol: 'jsonrpcDispatcher.getProductionOrder',
+        }),
+        type: 'boolean',
+      }), Object.freeze({
         description: '解析器 `productionOrderRequiredPositiveInt`；调用 `productionOrderRequiredPositiveInt(pm, "production_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。',
         expression: 'productionOrderRequiredPositiveInt(pm, "production_order_id")',
         name: 'production_order_id',
@@ -24035,10 +24082,14 @@ export const RpcInspection = Object.freeze({
       response: Object.freeze([]),
       sequence: Object.freeze({
         calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          target: 'ProductionOrderUsecase.GetMaterialReview',
+        }), Object.freeze({
           access: Object.freeze(['ProductionOrderRepo.GetProductionOrderAggregate']),
           target: 'ProductionOrderUsecase.Get',
         })]),
-        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesReadable']),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesReadable', 'RequireAdminPermission']),
         result: 'object',
       }),
     }),
@@ -24865,6 +24916,8 @@ export const RpcInspection = Object.freeze({
           access: Object.freeze(['ProductionWIPRepo.GetProductionWIP']),
           target: 'ProductionWIPUsecase.GetProductionWIP',
         }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
           access: Object.freeze(['ProductionWIPRepo.ApplyProductionWIPCommand']),
           target: 'ProductionWIPUsecase.ApplyProductionWIPAction',
         })]),
@@ -24893,6 +24946,8 @@ export const RpcInspection = Object.freeze({
       response: Object.freeze([]),
       sequence: Object.freeze({
         calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
           access: Object.freeze(['ProductionWIPRepo.GetProductionWIP']),
           target: 'ProductionWIPUsecase.GetProductionWIP',
         })]),

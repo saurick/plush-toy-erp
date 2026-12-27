@@ -512,6 +512,14 @@ test('workflowDashboardStats: 催办和升级进入预警统计', () => {
     urge_count: 2,
     last_urged_at: NOW_SEC,
   })
+  const planningReminder = task({
+    owner_role_key: 'finance',
+    escalated_at: NOW_SEC,
+    escalate_target_role_key: 'pmc',
+  })
+  const reminder = buildWorkflowTaskAlert(planningReminder, { nowMs: NOW_MS })
+  assert.equal(reminder.alert_label, '已升级至计划人员（PMC）')
+  assert.equal(reminder.task.owner_role_key, 'finance')
   const escalatedTask = task({
     id: 12,
     owner_role_key: 'finance',

@@ -7,6 +7,10 @@ import {
   DEV_SECONDARY_NAV_ITEMS,
   DEV_WORKSPACE_NAV_ITEMS,
 } from "../../web/src/dev-workbench/config/devRoutes.mjs";
+import {
+  scanProductionSourceMarkers,
+  stripCommentsPreservingStrings,
+} from "./dev-workbench-production-boundary.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "../..");
 
@@ -377,6 +381,7 @@ const commonSamplePresentationDependencies = [
   "web/src/common/theme/erpAppearance.mjs",
   "web/src/common/theme/erpThemeMode.mjs",
   "web/src/common/consts/numeric.generated.mjs",
+  "web/src/common/utils/numeric20Scale6.mjs",
   "web/src/common/consts/statuses.generated.mjs",
   "web/src/common/consts/policies.generated.mjs",
   "server/internal/biz/admin_erp_appearance.json",
@@ -470,7 +475,7 @@ const allowedERPImportsByFile = new Map([
     "utils/warehouseProductionWork.mjs",
   ])],
   ["web/src/dev-workbench/pages/DevDocsPage.jsx", new Set([
-    "components/business-list/BusinessFormSectionTitle.jsx",
+    "components/business-list/BusinessFilterPopover.jsx",
   ])],
   ["web/src/dev-workbench/config/devTaskHandling.mjs", new Set(["utils/taskHandlingPolicy.mjs", "utils/roleKeys.mjs", "utils/workflowTaskActionPresentation.mjs"])],
   ["web/src/dev-workbench/config/devTaskHandlingResponsibilities.test.mjs", new Set(["utils/roleKeys.mjs"])],
@@ -787,7 +792,7 @@ test("task handling projections keep pure classification helpers consumer scoped
     const file = pending.pop();
     if (visited.has(file)) continue;
     visited.add(file);
-    assert(file.startsWith("web/src/erp/utils/") || file.startsWith("web/src/common/consts/") || file === "server/internal/unitpolicy/units.json", `${file} is outside the presentation dependency graph`);
+    assert(file.startsWith("web/src/erp/utils/") || file.startsWith("web/src/common/consts/") || file === "web/src/common/utils/numeric20Scale6.mjs" || file === "server/internal/unitpolicy/units.json", `${file} is outside the presentation dependency graph`);
     const source = read(file);
     assert.doesNotMatch(source, /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
     for (const match of source.matchAll(/(?:from\s+|import\s*(?:\(\s*)?)["']([^"']+)["']/gu)) {
@@ -1277,6 +1282,9 @@ test("typography samples only reuse the presentation-only cell stack", () => {
 });
 
 test("date and mobile filters keep shared controls free of business I/O", () => {
+  const docs = "web/src/dev-workbench/pages/DevDocsPage.jsx";
+  assert.equal(isAllowedERPImport(docs, "@/erp/components/business-list/BusinessFilterPopover.jsx"), true);
+  assert.equal(isAllowedERPImport(docs, "@/erp/components/business-list/BusinessListLayout.jsx"), false);
   const mobileSample = "web/src/dev-workbench/components/DevControlStandards.jsx";
   for (const component of ["MobileFilterPopover", "MobileFilterChoices", "MobileSubPage"]) {
     const specifier = `@/erp/mobile/components/${component}.jsx`;
@@ -1290,6 +1298,10 @@ test("date and mobile filters keep shared controls free of business I/O", () => 
   ]) assert.equal(isAllowedERPImport(file, dates), true);
   assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", dates), false);
   const dependencies = new Map([
+    ["web/src/erp/components/business-list/BusinessFilterPopover.jsx", new Set([
+      "react", "antd", "@ant-design/icons", "@/common/components/overlay/AnchoredControlPopover.jsx",
+      "./BusinessFilterPopoverContent.jsx",
+    ])],
     ["web/src/erp/components/business-list/BusinessDateInputs.jsx", new Set([
       "react", "antd", "@ant-design/icons", "../../utils/dateRange.mjs", "./DateRangeFilter.jsx",
       "./useDatePopup.js", "@/common/components/overlay/useAnchoredPopupSpace.js",
@@ -1472,6 +1484,118 @@ test("dev workbench boundary: resolved imports preserve module and file scope", 
       definitionFile,
       "@/erp/../dev-workbench/utils/workflowTaskBoard.mjs",
     ),
+    false,
+  );
+});
+
+test("dev workbench boundary: production sources do not embed forbidden DEV or private markers", () => {
+  const productFiles = [
+    ...listFiles("web/src/erp"),
+    ...listFiles("web/src/common"),
+    "web/src/App.jsx",
+  ].filter(
+    (file) =>
+      /\.(?:css|js|jsx|mjs)$/u.test(file) &&
+      !/\.test\./u.test(file) &&
+      !/\/__tests__\//u.test(file),
+  );
+
+  // 仅允许 App.jsx 与 router.jsx 中已由 import.meta.env.DEV 守卫的极窄入口标记。
+  const appStripped = stripCommentsPreservingStrings(read("web/src/App.jsx"), {
+    filename: "web/src/App.jsx",
+  });
+  const guardedAppDevMatches =
+    appStripped.match(
+      /import\.meta\.env\.DEV\s*&&\s*\/\^\\\/__dev\(\?:\\\/\|\$\)\/u\.test\((?:location\.)?pathname\)/gu,
+    ) || [];
+  const allAppDevMatches = appStripped.match(/\/__dev/gu) || [];
+  assert(guardedAppDevMatches.length > 0, "App.jsx 应保留 DEV 路由守卫");
+  assert.equal(
+    allAppDevMatches.length,
+    guardedAppDevMatches.length,
+    "App.jsx 中所有 /__dev 引用必须由 import.meta.env.DEV 守卫",
+  );
+
+  const routerStripped = stripCommentsPreservingStrings(read("web/src/erp/router.jsx"), {
+    filename: "web/src/erp/router.jsx",
+  });
+  assert.match(
+    routerStripped,
+    /const DevWorkbenchBridge\s*=\s*import\.meta\.env\.DEV[\s\S]{0,120}?import\(['"]@\/dev-workbench\/DevWorkbenchBridge\.jsx['"]\)/u,
+  );
+  assert.match(
+    routerStripped,
+    /\{DevWorkbenchBridge\s*\?\s*\(\s*<Route path="\/__dev\/\*" element=\{<DevWorkbenchBridge \/>\} \/>\s*\)\s*:\s*null\}/u,
+  );
+  assert.equal(
+    (routerStripped.match(/dev-workbench/gu) || []).length,
+    1,
+    "router.jsx 只能在单一 DEV 动态桥接处出现 dev-workbench",
+  );
+  assert.equal(
+    (routerStripped.match(/\/__dev/gu) || []).length,
+    1,
+    "router.jsx 只能在受 DevWorkbenchBridge 守卫的路由中出现 /__dev",
+  );
+
+  const allowedMarkersByFile = new Map([
+    ["web/src/erp/router.jsx", new Set(["/__dev", "dev-workbench"])],
+    ["web/src/App.jsx", new Set(["/__dev"])],
+  ]);
+
+  const result = scanProductionSourceMarkers(repoRoot, {
+    files: productFiles,
+    allowedMarkersByFile,
+  });
+  assert.deepEqual(
+    result.violations,
+    [],
+    `生产源码包含 DEV/私密禁用标记（会导致 quality_web_build 失败）：${JSON.stringify(result.violations)}`,
+  );
+
+  // 覆盖语法级反例：正则、JSX URL、JSX 单引号、模板表达式注释与 CSS URL。
+  assert.equal(
+    stripCommentsPreservingStrings(
+      "// 注释里的研发控制台不应误报\n/* 块注释 /__dev */\nexport const label = 'https://example.invalid/path';\n",
+    ).includes("研发控制台"),
+    false,
+  );
+  assert.equal(
+    stripCommentsPreservingStrings(
+      "export const re = /[//]/; export const leak = '研发控制台';\n",
+    ).includes("研发控制台"),
+    true,
+  );
+  assert.equal(
+    stripCommentsPreservingStrings(
+      "export const View = () => <p>https://example.org 研发控制台</p>;\n",
+    ).includes("研发控制台"),
+    true,
+  );
+  assert.equal(
+    stripCommentsPreservingStrings(
+      "export const View = () => <p>don't break {/* 研发控制台 */}</p>;\n",
+    ).includes("研发控制台"),
+    false,
+  );
+  assert.equal(
+    stripCommentsPreservingStrings(
+      "export const s = `ok ${/* 研发控制台 */ 1}`;\n",
+    ).includes("研发控制台"),
+    false,
+  );
+  assert.equal(
+    stripCommentsPreservingStrings(
+      ".a { background: url(https://example.org/*keep); content: '研发控制台'; /* 忽略 /__dev */ }\n",
+      { isCss: true },
+    ).includes("研发控制台"),
+    true,
+  );
+  assert.equal(
+    stripCommentsPreservingStrings(
+      ".a { /* 研发控制台 */ color: red; }\n",
+      { isCss: true },
+    ).includes("研发控制台"),
     false,
   );
 });

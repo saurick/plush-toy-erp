@@ -20,12 +20,9 @@ export default function BusinessCopyButton({ label, value, showLabel = false, me
   )
 }
 
-export function BusinessCopyField({ label, value, children, className = '', revealOnHover = false, messageApi }) {
+export function BusinessCopyField({ label, value, children, className = '', messageApi }) {
   return (
-    <span
-      className={`erp-business-copy-field ${className}`.trim()}
-      data-copy-reveal={revealOnHover ? 'hover' : undefined}
-    >
+    <span className={`erp-business-copy-field ${className}`.trim()}>
       <span className="erp-business-copy-field__text">{children ?? value}</span>
       <BusinessCopyButton label={label} value={value} messageApi={messageApi} />
     </span>

@@ -106,6 +106,38 @@ test('independent pane dialogs preserve drafts through collapse, restore inert a
   assert.equal(document.body.style.overflow, originalOverflow)
 })
 
+test('内嵌弹层挂在预览内，只隔离背景并保留外部焦点', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: Provider } = await import('./OverlayScopeProvider.jsx')
+  const { default: Sheet } = await import('./MobileBottomSheet.jsx')
+  const { ConfigProvider } = await import('antd')
+  ui.container.id = 'root'
+  const background = { current: null }
+  const render = async (open) => {
+    const sample = h('div', { ref: background }, h('button', null, '选择'), h(Sheet, { title: '范围', open }, '列表'))
+    const scope = h(Provider, { embedded: true, visible: true, containerRef: background }, sample)
+    const preview = h('section', null, scope)
+    await ui.render(h(ConfigProvider, { theme: { token: { motion: false } } }, h('input'), preview))
+    await ui.flush()
+  }
+  await render(false)
+  const outside = ui.container.querySelector('input')
+  const previous = document.body.style.overflow
+  background.current.querySelector('button').focus()
+  await render(true)
+  const dialog = ui.container.querySelector('section [role="dialog"]')
+  assert.ok(dialog)
+  assert.equal(dialog.getAttribute('aria-modal'), 'false')
+  assert.equal(dialog.closest('[inert]') === null, true)
+  assert.equal(background.current.hasAttribute('inert'), true)
+  assert.equal(ui.container.hasAttribute('inert'), false)
+  assert.equal(document.body.style.overflow, previous)
+  outside.focus()
+  await render(false)
+  assert.equal(background.current.hasAttribute('inert'), false)
+  assert.equal(document.activeElement === outside, true)
+})
+
 test('confirmation APIs stay inside their owner, preserve the existing dialog stack and support a global exit confirmation', async (t) => {
   const ui = await setup(t)
   await ui.enable(true)

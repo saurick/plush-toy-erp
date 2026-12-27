@@ -119,7 +119,7 @@ export function LocalDiagnosticsSummary({
       >
         <ManagedDatabaseLifecycleGuide description={(
           <div className="erp-dev-quality-summary__environment">
-            <Text>Codex 在会话中按改动核对已有结果、补测和排错。需要完整诊断时，Codex 会先在会话中请求授权。</Text>
+            <Text>按工作区改动核对已有结果、补测与排错。需要执行完整诊断时，须先在当前会话确认授权。</Text>
             <Text>严格诊断在完整诊断前增加工具链、Shell 和 YAML 检查。</Text>
             {summary?.environment ? <Text type="secondary">{summary.environment.message}</Text> : null}
           </div>

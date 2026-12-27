@@ -561,12 +561,19 @@ async function resolveDatabaseURL() {
   return { databaseURL, source };
 }
 
-function snapshotMigrations() {
-  const tempRoot = fs.mkdtempSync(
-    path.join(os.tmpdir(), "plush-local-migration-"),
-  );
+export function snapshotMigrations(source = migrationDir, parent = os.tmpdir()) {
+  const tempRoot = fs.mkdtempSync(path.join(parent, "plush-local-migration-"));
+  try {
+    return copyMigrationSnapshot(source, tempRoot);
+  } catch (error) {
+    removeSnapshot({ tempRoot });
+    throw error;
+  }
+}
+
+function copyMigrationSnapshot(source, tempRoot) {
   const snapshotDir = path.join(tempRoot, "migrate");
-  fs.cpSync(migrationDir, snapshotDir, {
+  fs.cpSync(source, snapshotDir, {
     recursive: true,
     dereference: false,
     errorOnExist: true,
@@ -593,6 +600,8 @@ function snapshotMigrations() {
 
 function removeSnapshot(snapshot) {
   fs.rmSync(snapshot.tempRoot, { recursive: true, force: true });
+  if (fs.lstatSync(snapshot.tempRoot, { throwIfNoEntry: false }))
+    throw new Error("临时迁移快照未清理完成");
 }
 
 async function runWorkspaceGuard() {

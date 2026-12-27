@@ -19,6 +19,7 @@ export function MigrationHistoryPanel({
       aria-labelledby="dev-migration-tab-history"
     >
       <BusinessDataTable
+        aria-label="数据库迁移操作记录"
         onRow={(row) => initialLoading ? {} : recordRowAction(() => onOpen(row), { title: '查看回执' })}
         rowKey="id"
         columns={columns}

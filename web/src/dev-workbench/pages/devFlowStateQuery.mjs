@@ -149,7 +149,7 @@ export function canonicalizeDevFlowStateSearchParams(value, { defaultView = DEV_
     if (!allowedSelectionKeys.includes(key)) next.delete(key)
   }
   if (view !== 'finance_records') next.delete(DEV_FLOW_STATE_QUERY_KEYS.financeFact)
-  // 已分享的履约链接只在地址归一化时迁移，节点交给标准节点库校验。
+  // 已分享的履约链接只在地址归一化时迁移，节点交给建模目录校验。
   const retiredTab = next.get(DEV_FLOW_STATE_QUERY_KEYS.roleTab) === 'ports'
   const node = next.get('flow_port_node')
   const chain = cleanText(next.get(DEV_FLOW_STATE_QUERY_KEYS.chain))

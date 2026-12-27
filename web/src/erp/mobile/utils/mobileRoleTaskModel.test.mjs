@@ -567,6 +567,20 @@ test('mobileRoleTaskModel: 移动端任务数量和金额保留显式 0 值', ()
   )
 })
 
+test('mobileRoleTaskModel: 采购入库显示来料结果，其他检验保留来源区别', () => {
+  const incoming = { source_type: 'inbound', task_group: 'warehouse_inbound' }
+  assert.deepEqual(buildTaskFactRows({ ...incoming, payload: { qc_result: 'pass' } }), [
+    ['来料检验（IQC）结果', '合格'],
+  ])
+  assert.deepEqual(buildTaskFactRows({ ...incoming, payload: { iqc_result: 'fail', qc_result: 'pass' } }), [
+    ['来料检验（IQC）结果', '不合格'],
+    ['检验结果', '合格'],
+  ])
+  assert.deepEqual(buildTaskFactRows({ task_group: 'finished_goods_qc', payload: { qc_result: 'pass' } }), [
+    ['检验结果', '合格'],
+  ])
+})
+
 test('mobileRoleTaskModel: IQC 结果事实行不透出 raw qc result key', () => {
   const rows = buildTaskFactRows(
     task({
@@ -585,7 +599,7 @@ test('mobileRoleTaskModel: IQC 结果事实行不透出 raw qc result key', () =
     .map(([label, value]) => `${label}：${value}`)
     .join('\n')
 
-  assert.match(visibleText, /IQC 结果：合格/u)
+  assert.match(visibleText, /来料检验（IQC）结果：合格/u)
   assert.doesNotMatch(visibleText, /\bpass\b/u)
   assert.equal(VISIBLE_TECHNICAL_TASK_PATTERN.test(visibleText), false)
 
@@ -606,6 +620,6 @@ test('mobileRoleTaskModel: IQC 结果事实行不透出 raw qc result key', () =
     .map(([label, value]) => `${label}：${value}`)
     .join('\n')
 
-  assert.match(unknownVisibleText, /IQC 结果：质检已记录/u)
+  assert.match(unknownVisibleText, /来料检验（IQC）结果：质检已记录/u)
   assert.doesNotMatch(unknownVisibleText, /custom_qc_result_key/u)
 })

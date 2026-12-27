@@ -3,7 +3,7 @@ export const diagramNotations = {
   bpmn: {
     badge: 'BPMN 2.0',
     title: '岗位与流程 · BPMN 2.0',
-    read: '沿实线实心箭头查看办理顺序。泳道区分责任，网关控制分流和汇合。活动出口的小空心菱形表示有条件，斜线表示默认路径。方框加号表示子流程。',
+    read: '沿实线实心箭头查看办理顺序。网关区分分流和汇合。活动出口的小空心菱形表示有条件，斜线表示默认路径。方框加号表示子流程。折角表示数据对象，点线开放箭头表示关联，不表示下一步。',
     scope: '本图使用流程记法。通过和恢复用绿色，条件分支用橙色，退回和拒绝用红色。颜色、选中与模拟高亮属于项目约定。',
     source: 'OMG BPMN 2.0.2 · 流程图形与连接规则',
   },
@@ -84,6 +84,20 @@ export const diagramNotations = {
     scope: '分支用于说明发布条件，不执行发布，也不代表实际核对结果。',
     source: '项目发布与交付规则',
   },
+  c4Container: {
+    badge: 'C4 容器图（参考）',
+    title: '系统容器架构 · 参考 C4 容器图',
+    read: '从电脑或手机入口沿箭头查看请求经过的服务、数据库和附件存储。分区展开各层职责，连线文字区分调用、数据访问和约束。',
+    scope: '仅参考 C4 的分层语汇。容器指应用或数据存储，分区内的职责不一定独立部署。图形不声明完整 C4 工具符合性。',
+    source: 'C4 Model · Container',
+  },
+  c4Deployment: {
+    badge: 'C4 部署图（参考）',
+    title: '部署拓扑 · 参考 C4 部署图',
+    read: '按分组定位使用端、应用目标和持久层。沿箭头核对访问入口、服务连接、数据存储和备份去向。',
+    scope: '仅参考 C4 的部署分层语汇，不声明完整 C4 工具符合性。图示说明部署设计，实际版本、健康和恢复点须查目标环境回执。',
+    source: 'C4 Model · Deployment',
+  },
   topology: {
     badge: '拓扑图',
     title: '节点与连接 · 拓扑图',
@@ -120,18 +134,24 @@ export function mermaidSourceType(chart) {
   return ({ sequenceDiagram: 'sequence', erDiagram: 'er', 'stateDiagram-v2': 'stateDiagram' })[name] ?? name
 }
 
-export function resolveDiagramNotation({ notation, diagram, diagramKind, legend, sourceType }) {
-  const stated = legend?.notation ?? notation
-  if (stated != null) {
-    if (!Object.hasOwn(diagramNotations, stated)) throw new Error('图形记法未登记')
-    if (notation && notation !== stated) throw new Error('图源与图例记法不一致')
-    return stated
+// 专用图源限定读法。通用 flowchart 也可承载按业务模型生成的状态图、架构图等。
+const typedSources = new Map([
+  ['sequence', 'sequence'], ['er', 'entities'], ['mindmap', 'mindmap'],
+  ['stateDiagram', 'state'], ['state', 'state'],
+])
+
+export function resolveDiagramNotation({ notation, graph, diagram, diagramKind, legend, sourceType }) {
+  const declared = [
+    notation, graph?.notation, graph?.connections?.notation, legend?.notation, diagram?.notation,
+    typedSources.get(sourceType),
+    diagramKind === 'mindmap' ? 'mindmap' : undefined,
+    ['sequence', 'entities', 'lineage'].includes(diagram?.key) ? diagram.key : undefined,
+  ].filter((value) => value != null)
+  if (declared.some((value) => typeof value !== 'string' || !Object.hasOwn(diagramNotations, value))) {
+    throw new Error('图形记法未登记')
   }
-  if (sourceType === 'sequence') return 'sequence'
-  if (sourceType === 'stateDiagram' || sourceType === 'state') return 'state'
-  if (sourceType === 'mindmap' || diagramKind === 'mindmap') return 'mindmap'
-  if (sourceType === 'er') return 'entities'
-  if (['sequence', 'entities', 'lineage'].includes(diagram?.key)) return diagram.key
+  if (new Set(declared).size > 1) throw new Error('图源、图形与图例记法不一致')
+  if (declared.length) return declared[0]
   if (diagram?.kind === 'system' || diagramKind === 'illustration') return 'structure'
   if (['flowchart', 'flowchart-v2', 'graph'].includes(sourceType)) return 'flowchart'
   throw new Error('图源缺少已登记的图形记法')

@@ -1,5 +1,10 @@
-import { Tag } from 'antd'
+import { useState } from 'react'
+import { Grid, Space, Tag } from 'antd'
+import { AuditOutlined, CloudServerOutlined, DatabaseOutlined, FileDoneOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
+import WorkbenchTopology from '../../../components/WorkbenchTopology.jsx'
+import { checkTopologies } from '../../../config/devWorkbenchTopology.mjs'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import WorkbenchObject from '../../../components/WorkbenchObject.jsx'
@@ -8,10 +13,59 @@ import { DevReferenceLink, DevDocumentReferenceLink } from '../../../components/
 import { WorkbenchFacts, WorkbenchSection, WorkbenchSectionHeading, WorkbenchSurface } from '../../../components/WorkbenchPattern.jsx'
 import { DEV_DELIVERY_TARGETS, deliveryReleaseEvidenceDescription, shortGitSha } from '../../../config/devDelivery.mjs'
 import { versionRetention } from '../../../config/devRetention.mjs'
-import { DEV_DRILL_RECOVERY_SOURCE_PATH } from '../../../config/devRecovery.mjs'
-import { DEV_CUSTOMER_CONFIG_ROUTE, DEV_TESTING_ROUTE, DEV_VERSION_CENTER_ROUTE } from '../../../config/devRoutes.mjs'
+import { DEV_DRILL_RECOVERY_SOURCE_PATH, recoveryVerification } from '../../../config/devRecovery.mjs'
+import { DEV_CUSTOMER_CONFIG_ROUTE, DEV_DRILL_RECOVERY_ROUTE, DEV_TESTING_ROUTE, DEV_VERSION_CENTER_ROUTE } from '../../../config/devRoutes.mjs'
 
-export function SecurityPanel({ children, activeView, customerKey, overview, stale, summary }) {
+const icons = {
+  access: SafetyCertificateOutlined,
+  backup: DatabaseOutlined,
+  restore: CloudServerOutlined,
+  reconcile: AuditOutlined,
+  receipt: FileDoneOutlined,
+}
+
+function RecoveryGraph({ steps, selectView, selected, select }) {
+  const { md } = Grid.useBreakpoint()
+  const { columns, nodes, edges } = checkTopologies[DEV_DRILL_RECOVERY_ROUTE]
+  const step = steps[selected]
+  const backup = selected === 'backup'
+  return (
+    <div className="erp-workbench-check-graph">
+      <WorkbenchTopology
+        title="成套备份与隔离恢复核验闭环"
+        ariaLabel="成套备份与隔离恢复核验闭环"
+        notation="flowchart"
+        connectionLabels={{ main: '核验闭环', exception: '待补证或阻断' }}
+        columns={columns}
+        compact={!md}
+        selected={selected}
+        onSelect={select}
+        nodes={Object.fromEntries(nodes.map((key) => [key, { ...steps[key], Icon: icons[key] }]))}
+        edges={edges.map(([from, to, label, tone]) => ({ from, to, label, tone, stopped: from === 'receipt' }))}
+      />
+      <Space wrap aria-live="polite">
+        <strong>{step.label} · {step.detail}</strong>
+        <span>{step.requirement}</span>
+        {selected === 'access' || selected === 'reconcile' ? (
+          <DevDocumentReferenceLink
+            fromLabel="安全核验"
+            path={DEV_DRILL_RECOVERY_SOURCE_PATH}
+            headingId={selected === 'access' ? 'access-boundary' : 'ransomware-backup'}
+          >
+            查看核验要求
+          </DevDocumentReferenceLink>
+        ) : (
+          <ToolbarButton onClick={() => selectView(backup ? 'backups' : 'drills')}>
+            {backup ? '查看备份记录' : '查看恢复演练'}
+          </ToolbarButton>
+        )}
+      </Space>
+    </div>
+  )
+}
+
+export function SecurityPanel({ children, activeView, selectView, customerKey, overview, stale, summary }) {
+  const [selected, select] = useState('access')
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
   const showDetails = params.get('format') === 'table'
@@ -28,9 +82,7 @@ export function SecurityPanel({ children, activeView, customerKey, overview, sta
     : null
   const release = summary?.versions?.find(({ gitSha }) => gitSha === overview.currentSha)
   const retention = release && versionRetention(release, summary)
-  const backupCheck = overview.securityChecks.find(({ key }) => key === 'backup')
-  const accessCheck = overview.securityChecks.find(({ key }) => key === 'access')
-  const drillCount = overview.drills.filter(({ status, evidenceState }) => status === 'current' && evidenceState.operationId).length
+  const { access: accessCheck, backup: backupCheck, receipt, steps } = recoveryVerification(overview, stale)
   const evidence = [
     {
       label: '目标身份',
@@ -56,7 +108,7 @@ export function SecurityPanel({ children, activeView, customerKey, overview, sta
     },
     {
       label: '演练记录',
-      value: drillCount ? `${drillCount} 项有有效回执` : '尚无有效演练回执',
+      value: receipt,
     },
   ]
   const check = overview.securityChecks.find((row) => row.key === params.get('check')) || overview.securityChecks[0]
@@ -128,6 +180,9 @@ export function SecurityPanel({ children, activeView, customerKey, overview, sta
           )}
         </WorkbenchSurface>
         <WorkbenchSurface className="erp-workbench-stack">
+          {!showDetails && activeView === 'security' && (
+            <RecoveryGraph steps={steps} selectView={selectView} selected={selected} select={select} />
+          )}
           {children}
           <div className="erp-dev-tool-table-wrap">
             <table

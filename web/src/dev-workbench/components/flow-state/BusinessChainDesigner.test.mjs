@@ -175,8 +175,8 @@ test('分支高亮只标记可见关系和两端节点，关闭后恢复原有�
   const root = harness.container
   assert.doesNotMatch(root.textContent, /突出分支与回接|显示全部关系/u)
   const legend = root.querySelector('[aria-label="画布图例"]')
-  const toggles = [...legend.querySelectorAll('.erp-connections__key[data-line-kind]')].filter((item) =>
-    ['exception', 'return', 'correction'].includes(item.dataset.lineKind))
+  const toggles = [...legend.querySelectorAll('[data-path-meaning]')].filter((item) =>
+    ['exception', 'return', 'correction'].includes(item.dataset.pathMeaning))
   assert(toggles.length >= 2, '分支和纠正可以独立多选')
   assert.equal(root.querySelector('.erp-chain-design__canvas-bar [role="checkbox"]'), null)
   assert.equal(root.querySelector('button[data-picker="relations"]'), null)
@@ -184,7 +184,7 @@ test('分支高亮只标记可见关系和两端节点，关闭后恢复原有�
   assert.doesNotMatch(legend.textContent, /业务关系|图层|全部显示|附加标记|连线条件|同号圆标/u)
   assert.doesNotMatch(legend.textContent, /本图未使用|点选查看示例/u)
   const links = [...root.querySelectorAll('[data-design-edge]')]
-  const branches = links.filter((element) => ['exception', 'return', 'correction'].includes(element.dataset.wireKind))
+  const branches = links.filter((element) => ['exception', 'return', 'correction'].includes(element.dataset.pathKind))
   const endpoints = new Set(branches.flatMap(({ dataset }) => [dataset.edgeFrom, dataset.edgeTo]))
   const nodes = [...root.querySelectorAll('[data-design-node]')]
   assert(branches.length && branches.length < links.length)
@@ -232,8 +232,10 @@ test('链路图和公共查看器只显示本图的线型与计数', async (t) =
     to: dataset.edgeTo,
     kind: dataset.wireKind,
   }))
-  const nodes = [...root.querySelectorAll('[data-design-node]')].map(({ dataset }) => ({
-    key: dataset.designNode, label: dataset.designNode,
+  const nodes = [...root.querySelectorAll('[data-design-node]')].map((node) => ({
+    key: node.dataset.designNode,
+    label: node.dataset.designNode,
+    symbol: node.querySelector('[data-notation-mark]').dataset.notationMark,
   }))
   assert(edges.length > 0)
   const capture = async (panel) => {
@@ -249,7 +251,7 @@ test('链路图和公共查看器只显示本图的线型与计数', async (t) =
     return { initial, selected }
   }
   const chain = await capture(root.querySelector('[data-current-legend]'))
-  await harness.render(h(ConnectionProvider, { legend: { nodes, edges, scope: 'compare' } }, h(ConnectionSurface, null, h('svg'))))
+  await harness.render(h(ConnectionProvider, { legend: { nodes, edges, scope: 'compare', notation: 'bpmn' } }, h(ConnectionSurface, null, h('svg'))))
   const common = await capture(root.querySelector('[aria-label="画布图例"]'))
   assert.deepEqual(chain, common)
 })
@@ -299,6 +301,40 @@ for (const savedLayout of [undefined, 'lanes', 'flow']) {
     assert.deepEqual(positions(), steps, '再次进入保留原节点坐标')
   })
 }
+
+test('单链图形工具栏打开动作核对，沿用所选节点并可从空结果返回原图', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: Designer } = await import('./BusinessChainDesigner.jsx')
+  const initialRange = 'production_to_inventory'
+  await renderDesigner(ui, { Designer, catalog, initialRange })
+  const root = ui.container
+  const graph = root.querySelector('[aria-label="链路探索"]')
+  const trigger = [...graph.querySelectorAll('[aria-label="图形显示"] button')].find((item) => item.textContent === '动作核对')
+  assert.ok(trigger)
+  assert.equal(root.querySelectorAll('[aria-label="链路查看方式"], [aria-label="搜索本链动作"]').length, 0)
+  const node = graph.querySelector('[aria-label="查看节点：调整数量或换料"]')
+  await ui.act(() => node.click())
+  await ui.act(() => trigger.click())
+  await ui.flush()
+  assert.equal(graph.hidden, true)
+  const table = root.querySelector('[aria-label="当前链路的动作清单"]')
+  assert.equal(table.querySelectorAll('tr[data-row-key]').length, catalog.businessChains.find(({ key }) => key === initialRange).steps.length)
+  assert.match(table.querySelector('tr[aria-selected="true"]').textContent, /调整未开工计划或换料/u)
+  const input = root.querySelector('input[aria-label="搜索本链动作"]')
+  await ui.act(() => {
+    input.value = '没有这项动作'
+    Simulate.change(input)
+  })
+  await ui.act(() => input.closest('.erp-search-input').querySelector('button.erp-search-submit').click())
+  assert.equal(table.querySelectorAll('tr[data-row-key]').length, 0)
+  assert.equal(root.querySelectorAll('[aria-label="办理条件与结果"]').length, 0)
+  const back = [...root.querySelectorAll('button')].find((item) => item.textContent === '返回流程图')
+  await ui.act(() => back.click())
+  await ui.flush()
+  assert.equal(graph.hidden, false)
+  assert.equal(node.getAttribute('aria-pressed'), 'true')
+  assert.equal(document.activeElement === trigger, true)
+})
 
 test('链内搜索限定当前链，清空筛选保留关键词和阅读视角', async (t) => {
   const harness = await createReactTestHarness(t)
@@ -415,4 +451,17 @@ test('没有匹配节点时查看全部会清掉尚未提交的搜索草稿', as
   const reset = [...root.querySelectorAll('button')].find((button) => button.textContent === '清空查找条件')
   await harness.act(() => reset.click())
   assert.equal(search.value, '')
+})
+
+test('业务链图例热更新只重新加载组件，连线样式和选择 Hook 由独立模块提供', async (t) => {
+  await createReactTestHarness(t)
+  const components = await import('./BusinessChainLegend.jsx')
+  const { chainWireStyle } = await import('../../config/devBusinessChainLegend.mjs')
+  const { useChainLegend } = await import('./useChainLegend.mjs')
+  assert.equal(typeof useChainLegend, 'function')
+  assert.equal(typeof chainWireStyle, 'function')
+  for (const [key, value] of Object.entries(components)) {
+    if (key !== 'default') assert.match(key, /^[A-Z]/u)
+    assert.equal(typeof value, 'function')
+  }
 })

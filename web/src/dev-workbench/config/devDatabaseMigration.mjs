@@ -2,6 +2,7 @@ import { createDevOperationUUID } from './devOperationIdentity.mjs'
 import { isDevTimestamp } from './devTimestamp.mjs'
 
 export const DEV_DATABASE_MIGRATION_API_PREFIX = '/__dev/api/database-migration'
+export const MIGRATION_SESSION_REJECTED = '迁移会话已失效或访问来源不符，本次请求未执行。请刷新状态后再操作。'
 export const DEV_DATABASE_MIGRATION_SESSION_API_PATH = `${DEV_DATABASE_MIGRATION_API_PREFIX}/session`
 export const DEV_DATABASE_MIGRATION_SUMMARY_API_PATH = `${DEV_DATABASE_MIGRATION_API_PREFIX}/summary`
 export const DEV_DATABASE_MIGRATION_ACTION_API_PATH = `${DEV_DATABASE_MIGRATION_API_PREFIX}/actions`
@@ -318,7 +319,9 @@ export function createDevDatabaseMigrationClient({
         }
       )
       const result = await readJson(response, '迁移操作读取失败')
-      return validateDatabaseMigrationOperation(result.operation)
+      const operation = validateDatabaseMigrationOperation(result.operation)
+      if (operation.id !== operationId) throw new Error('返回记录与本次迁移操作不一致，请刷新后核对')
+      return operation
     },
     async act(action) {
       const currentSession = await session()
@@ -335,9 +338,7 @@ export function createDevDatabaseMigrationClient({
       })
       if (response.status === 403) {
         sessionPromise = undefined
-        throw new Error(
-          '迁移会话已失效或访问来源不符；请刷新状态后重新操作，本次请求未执行'
-        )
+        throw Object.assign(new Error(MIGRATION_SESSION_REJECTED), { notExecuted: true })
       }
       const result = await readJson(response, '数据库迁移操作提交失败')
       assertObject(result, '数据库迁移操作结果')

@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { openMobileTaskView } from './mobileTaskNavigation.mjs'
+import { mobileMineScenario } from './mobileMineScenario.mjs'
 import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 
 async function assertMobileNavigationFitsViewport(page, assert) {
@@ -144,7 +145,7 @@ export function createMobileAdminReviewScenarios({
       await expectText(page, '业务全局查看任务')
       await expectText(page, '仓库全局查看任务')
       await assertMobileNavigationFitsViewport(page, assert)
-      assert.equal(await page.getByRole('button', { name: /^查看岗位/u }).count(), 0, '任务页不重复管理员岗位栏')
+      assert.equal(await page.getByRole('button', { name: /^任务查看范围/u }).count(), 0, '任务页不重复管理员岗位栏')
       assert.equal(
         await page.getByText('未开放的财务任务', { exact: true }).count(),
         0
@@ -174,16 +175,16 @@ export function createMobileAdminReviewScenarios({
       await page.goBack()
       await expectText(page, '仓库全局查看任务')
       await page.getByTestId('mobile-role-nav-mine').click()
-      await page.getByRole('button', { name: /^查看岗位/u }).click()
+      await page.getByRole('button', { name: /^任务查看范围/u }).click()
       assert.equal(
         await page
-          .getByRole('dialog', { name: '查看岗位' }).getByRole('button')
+          .getByRole('dialog', { name: '任务查看范围' }).getByRole('button')
           .filter({ hasText: '财务' })
           .count(),
         0
       )
       await page
-        .getByRole('dialog', { name: '查看岗位' }).getByRole('button')
+        .getByRole('dialog', { name: '任务查看范围' }).getByRole('button')
         .filter({ hasText: '业务' })
         .click()
       await waitForPath(page, '/m/sales/tasks')
@@ -201,9 +202,9 @@ export function createMobileAdminReviewScenarios({
       await expectText(page, '业务已办查看记录')
       await page.reload()
       await expectText(page, '业务已办查看记录')
-      assert.equal(await page.getByRole('button', { name: /^查看岗位/u }).count(), 0)
+      assert.equal(await page.getByRole('button', { name: /^任务查看范围/u }).count(), 0)
       await page.getByTestId('mobile-role-nav-mine').click()
-      await page.getByRole('button', { name: /^查看岗位/u }).waitFor()
+      await page.getByRole('button', { name: /^任务查看范围/u }).waitFor()
       await waitForPath(page, '/m/sales/tasks')
       const geometry = await page.evaluate(() => {
         const selector = document
@@ -224,10 +225,10 @@ export function createMobileAdminReviewScenarios({
         JSON.stringify(geometry)
       )
       await assertMobileNavigationFitsViewport(page, assert)
-      const keyboardSelector = page.getByRole('button', { name: /^查看岗位/u })
+      const keyboardSelector = page.getByRole('button', { name: /^任务查看范围/u })
       await keyboardSelector.focus()
       await keyboardSelector.press('Enter')
-      const picker = page.getByRole('dialog', { name: '查看岗位' })
+      const picker = page.getByRole('dialog', { name: '任务查看范围' })
       await picker.waitFor()
       await waitForFiniteAnimations(page)
       assert.equal(await picker.getByRole('button', { name: '业务', pressed: true }).count(), 1)
@@ -255,11 +256,17 @@ export function createMobileAdminReviewScenarios({
       await page.goBack()
       await picker.waitFor({ state: 'hidden' })
       await waitForPath(page, '/m/sales/tasks')
+      await page.goForward()
+      await picker.waitFor()
+      await waitForFiniteAnimations(page)
+      await page.keyboard.press('Escape')
+      await picker.waitFor({ state: 'hidden' })
+      assert.equal(await keyboardSelector.evaluate((node) => node === document.activeElement), true, '前进重开岗位选择后仍返回原入口')
       await page.reload()
       await page.getByTestId('mobile-role-nav-mine').click()
       await page.locator('[aria-label="管理员查看范围"] .mobile-mine-summary').filter({ hasText: /^业务$/ }).waitFor()
-      await page.getByRole('button', { name: /^查看岗位/u }).click()
-      await page.getByRole('dialog', { name: '查看岗位' }).getByRole('button', { name: '全部岗位', exact: true }).click()
+      await page.getByRole('button', { name: /^任务查看范围/u }).click()
+      await page.getByRole('dialog', { name: '任务查看范围' }).getByRole('button', { name: '全部岗位', exact: true }).click()
       await waitForPath(page, '/m/all/tasks')
       await page.getByTestId('mobile-role-nav-tasks').click()
       await expectText(page, '业务全局查看任务')
@@ -268,6 +275,7 @@ export function createMobileAdminReviewScenarios({
   }))
   return [
     ...reviewScenarios,
+    mobileMineScenario(reviewScenarios[0], outputDir),
     {
       ...reviewScenarios[0],
       name: 'mobile-admin-review-four-tabs-responsive',
@@ -337,9 +345,9 @@ export function createMobileAdminReviewScenarios({
           true
         )
         await page.getByTestId('mobile-role-nav-mine').click()
-        await page.getByRole('button', { name: /^查看岗位/u }).click()
+        await page.getByRole('button', { name: /^任务查看范围/u }).click()
         await page
-          .getByRole('dialog', { name: '查看岗位' }).getByRole('button')
+          .getByRole('dialog', { name: '任务查看范围' }).getByRole('button')
           .filter({ hasText: /^业务$/ })
           .click()
         await waitForPath(page, '/m/sales/tasks')

@@ -5,8 +5,6 @@ import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { getRoleDisplayName } from '@/erp/utils/roleKeys.mjs'
 import DevTaskNav from '../DevTaskNav.jsx'
 import FinanceRulesView, { PurchaseChoices } from './FinanceRulesView.jsx'
-import { DevReadingLink } from '../DevReadingNavigation.jsx'
-import { DEV_BUSINESS_RULES_ROUTE } from '../../config/devRoutes.mjs'
 import {
   buildFinanceRelationships,
   FINANCE_TOPIC_KEYS,
@@ -442,7 +440,7 @@ export default function FinanceRelationshipsView({ catalog }) {
                 <DevTaskNav
                   ariaLabel="财务专题内容"
                   idPrefix="finance-reading"
-                  compact
+                  boxed
                   value={panel}
                   onChange={setPanel}
                   items={READING_TABS}
@@ -475,11 +473,6 @@ export default function FinanceRelationshipsView({ catalog }) {
                           ]}
                         />
                       ) : null}
-                      <div className="erp-dev-finance__detail-actions">
-                        <DevReadingLink buttonType="default" to={`${DEV_BUSINESS_RULES_ROUTE}?view=finance_records`} fromLabel="财务关联概览">
-                          查询财务记录
-                        </DevReadingLink>
-                      </div>
                     </>
                   )}
                 </div>
@@ -497,10 +490,11 @@ export default function FinanceRelationshipsView({ catalog }) {
         ariaLabel="财务关联视图"
         idPrefix="finance-section"
         className="erp-dev-finance__tabs"
-        compact
+        boxed
         items={FINANCE_TABS}
         value={activeTab}
         onChange={changeTab}
+        onReselect={changeTab}
       />
       {FINANCE_TABS.map(({ value }) => (
         <div

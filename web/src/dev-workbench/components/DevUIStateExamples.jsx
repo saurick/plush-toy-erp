@@ -523,16 +523,8 @@ function Approval({ sample, change }) {
             },
           ]}
         />
-        {readonly ? (
-          <Feedback type="info" title="仅可查阅申请资料" text="当前账号没有审批权限。" />
-        ) : (
-          <footer className="erp-sim-footer">
-            <span>交期要求 12 月 24 日</span>
-            <Button type="primary" onClick={() => go(finished ? 'confirm' : 'action')}>
-              {finished ? '查看结果回执' : '前往办理'}
-            </Button>
-          </footer>
-        )}
+        <p>交期要求 12 月 24 日</p>
+        {readonly && <Feedback type="info" title="仅可查阅申请资料" text="当前账号没有审批权限。" />}
       </section>
       <section {...panel('action')}>
         <SampleHeading title="坐姿小熊 · 首批用料" detail={`共 ${requestItems.length} 种材料`} />
@@ -581,7 +573,6 @@ function Approval({ sample, change }) {
         </label>
         <footer className="erp-sim-footer">
           <span>{review ? '核对后再提交' : state}</span>
-          {finished && <Button onClick={() => go('confirm')}>查看回执</Button>}
           {review && (
             <>
               <Button onClick={() => change({ review: false, decision: '通过', warn: false })}>返回修改</Button>
@@ -621,7 +612,6 @@ function Approval({ sample, change }) {
               <dt>{returning ? '退回原因' : '审批意见'}</dt>
               <dd>{note || '未填写'}</dd>
             </dl>
-            <Button onClick={() => go('context')}>返回任务信息</Button>
           </>
         )}
       </section>

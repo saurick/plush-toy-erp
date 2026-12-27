@@ -103,7 +103,7 @@ test("coverage collector requires the repository-pinned Node runtime", async () 
   );
 });
 
-test("baseline command plan checks generated error codes and bypasses mutating package pretest", () => {
+test("baseline command plan checks generated error codes before native coverage", () => {
   const pnpmBin = "/opt/homebrew/bin/pnpm";
   const plan = buildBaselineCommandPlan({
     projectRoot: ROOT,

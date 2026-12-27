@@ -58,7 +58,7 @@ export function createDevBusinessRelationsScenarios({ assert, assertNoHorizontal
         await page.goto(new URL('/__dev/business-rules?view=states&flow=fact.purchase_receipt', page.url()).href)
         await expect(page.locator('[data-selected-flow]')).toBeVisible()
         await page.goBack()
-        await expect(primary.getByRole('radio', { name: '订单履约', exact: true })).toBeChecked()
+        await expect(primary.getByRole('tab', { name: '业务地图与订单履约', exact: true })).toHaveAttribute('aria-selected','true')
         await expect(action).toBeVisible()
         await expect.poll(async () => {
           const after = await primary.boundingBox()

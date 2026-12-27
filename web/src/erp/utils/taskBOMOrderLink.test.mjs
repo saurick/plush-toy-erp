@@ -133,3 +133,35 @@ test('review success retries only task completion and reads an already completed
   await completeTaskEngineering(input)
   assert.equal(calls, 1)
 })
+
+test('同一次完成工程资料只读一次共用 BOM，重试重新读取并保留两行规格', async (t) => {
+  const original = JsonRpc.prototype.call
+  t.after(() => { JsonRpc.prototype.call = original })
+  const lines = [11, 12].map((id) => ({
+    id, line_no: id - 10, product_id: 7, product_sku_id: id + 10, bom_id: 73, line_status: 'open',
+  }))
+  let reads = 0
+  let saved = false
+  JsonRpc.prototype.call = async function call(method, params) {
+    if (method === 'get_sales_order') return { data: { sales_order: { id: 1, version: saved ? 4 : 3, engineering_material_status: saved ? 'SUBMITTED' : 'REJECTED' } } }
+    if (method === 'list_sales_order_items') return { data: { sales_order_items: lines, total: 2, offset: params.offset, limit: params.limit } }
+    if (method === 'get_bom_version') {
+      assert.equal(params.id, 73)
+      reads++
+      if (reads === 1) throw new Error('读取失败')
+      return { data: { bom_version: { id: 73, edit_version: 102 } } }
+    }
+    assert.equal(method, 'save_sales_order_engineering')
+    assert.deepEqual(params.items.map(({ id, product_sku_id, expected_bom_version }) =>
+      [id, product_sku_id, expected_bom_version]), [[11, 21, 102], [12, 22, 102]])
+    saved = true
+    return { data: { sales_order: { id: 1, version: 4 } } }
+  }
+  const input = { orderID: 1, sources: lines }
+  await assert.rejects(completeTaskEngineering(input), /读取失败/u)
+  assert.equal(reads, 1)
+  assert.equal(saved, false)
+  const result = await completeTaskEngineering(input)
+  assert.equal(result.order.engineering_material_status, 'SUBMITTED')
+  assert.equal(reads, 2)
+})

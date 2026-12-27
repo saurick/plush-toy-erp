@@ -1,3 +1,4 @@
+import { expect } from 'playwright/test'
 import { assertContractPaperSource } from './contractPaperSourceAssertions.mjs'
 import {
   businessRuleTests,
@@ -77,28 +78,47 @@ export function createBusinessConsistencyScenarios({
           name: '关键规则与发布门禁',
           exact: true,
         })
-        await panel.getByText('单价、金额精度与缺值', { exact: true }).waitFor()
-        await panel
-          .getByRole('button', { name: '运行业务数据一致性专项', exact: true })
-          .waitFor()
-        const money = panel
-          .getByRole('row')
-          .filter({ hasText: '单价、金额精度与缺值' })
-        await money.getByText('用例通过', { exact: true }).waitFor()
-        const allocation = panel
-          .getByRole('row')
-          .filter({ hasText: '分批税费、应收应付与尾差' })
-        await allocation.getByText('未验证', { exact: true }).waitFor()
-        await money.getByRole('button').click()
-        const details = panel.getByRole('table', {
-          name: '单价、金额精度与缺值测试对应关系',
+        const money = panel.getByRole('row').filter({ hasText: '单价、金额精度与缺值' })
+        const allocation = panel.getByRole('row').filter({ hasText: '分批税费、应收应付与尾差' })
+        await expect(money).toBeVisible()
+        await expect(panel).toHaveAttribute('aria-busy', 'false')
+        await expect(panel.getByRole('button', { name: '运行业务数据一致性专项' })).toHaveCount(0)
+        for (const [name, endpoint] of [
+          ['重读报告', /\/qa\/coverage(?:\/snapshot)?$/u],
+          ['重读数据库', /\/qa\/quality-gates\/integration-evidence$/u],
+        ]) {
+          const [response] = await Promise.all([
+            page.waitForResponse(endpoint),
+            panel.getByRole('button', { name, exact: true }).click(),
+          ])
+          assert.equal(response.request().method(), 'GET')
+          assert.equal(response.ok(), true)
+          await expect(panel).toHaveAttribute('aria-busy', 'false')
+        }
+        await expect(money).toContainText('通过 4')
+        await expect(money).toContainText('受测版本一致 4')
+        await expect(allocation).toContainText('通过 2 · 无结果 2')
+        await expect(allocation).toContainText('受测版本一致 2 · 缺证 2')
+        const dialog = page.getByRole('dialog', { name: '业务规则与验证门禁', exact: true })
+        await allocation.press('Enter')
+        const databaseRows = dialog.getByRole('row').filter({ hasText: '隔离 PostgreSQL' })
+        await expect(databaseRows).toHaveCount(2)
+        await expect(databaseRows.getByRole('cell', { name: '无结果', exact: true })).toHaveCount(2)
+        await expect(databaseRows.getByRole('cell', { name: '缺证', exact: true })).toHaveCount(2)
+        await money.click()
+        const details = dialog.getByRole('table', {
+          name: '单价、金额精度与缺值具名用例',
           exact: true,
         })
-        await details.getByText('前端数据与打印', { exact: true }).first().waitFor()
-        assert.equal(
-          await details.getByText('前端数据与打印', { exact: true }).count(),
-          3
-        )
+        await expect(details.getByRole('rowheader')).toHaveCount(4)
+        for (const [name, count] of [
+          ['Node.js 前端回归', 3],
+          ['Go 后端单元与合同', 1],
+          ['通过', 4],
+          ['受测版本一致', 4],
+        ]) {
+          await expect(details.getByRole('cell', { name, exact: true })).toHaveCount(count)
+        }
         await assertNoHorizontalOverflow(page, '业务数据一致性控制台')
         await page.screenshot({
           path: path.join(outputDir, 'business-consistency-workbench-4k.png'),

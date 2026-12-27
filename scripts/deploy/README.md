@@ -405,6 +405,24 @@ git diff --check
 根据影响面再补 full、strict、真实浏览器、release 或目标 smoke；不要用局部绿色冒充完整交付。
 
 
+<a id="production-env-contract"></a>
+
+## 部署环境变量
+
+[必填键合同](production-env-contract.json)列出通用变量、托管附件所需变量和短信服务商所需变量。交付包检查与发布预检共用这份文件。复制预检工具时须保留脚本与合同的相对位置。客户入口通过 `--expected-customer` 把身份核对和占位值检查绑定到同一份受保护的运行配置快照。合同缺失或损坏会阻断预检。
+
+[公共样例](../../server/deploy/compose/prod/.env.example)和[永绅样例](../../deployments/yoyoosun/env/.env.example)各自保留目标值。样例和登记目标须明确写出 `ATTACHMENT_STORAGE_MODE=managed` 或 `ATTACHMENT_STORAGE_MODE=external`。前者要求 `COMPOSE_PROFILES=attachment-local`，后者不启用本机附件服务。未登记环境的通用预检仅在缺省时沿用托管模式。短信模式为 `provider` 时还须提供服务商配置。允许留空的字段也须保留键名与等号。业务、成套备份和短信初始化分别使用各自的文件。
+
+在仓库根目录检查样例及 Compose 解析。样例允许占位符，检查结果仅证明样例结构。真实环境使用 `--env-file`，不得混用 `--example`。登记目标还须显式传入 `--deployment-target` 和相应的 `--compose-override`。
+
+```bash
+bash scripts/deploy/production-preflight.sh --example
+bash deployments/yoyoosun/scripts/verify-env.sh --example
+node scripts/deploy/deployment-package-lint.mjs --customer yoyoosun
+```
+
+本机 `make -C server build_server` 默认使用 [Dockerfile](../../server/Dockerfile) 固定的镜像，仅显式指定构建镜像时覆盖。工作区构建排除私有配置、开发库角色和本地端口文件。正式发布仍从已提交的固定版本归档构建。
+
 ## 发布预检与存量审计
 
 生产发布还必须使用准备好的运行时 `.env` 执行产品级 preflight；该命令不执行 migration，只确认配置、Compose、运行身份与健康边界：

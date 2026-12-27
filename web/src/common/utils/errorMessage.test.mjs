@@ -247,6 +247,24 @@ test('errorMessage: 中文夹带技术字段也收口到页面 fallback', () => 
   }
 })
 
+test('业务提示拒绝夹带的机器响应和异常，保留可操作的中文、零值及正常编号', () => {
+  for (const message of [
+    '新增失败 {"code":42,"detail":"内部记录"}',
+    '保存失败：[{"名称":"内部资料"}]',
+    '新增失败\nTypeError: Cannot read properties of undefined',
+    '导入失败，token=example-only',
+    '新增失败：accessToken=example-only',
+    '新增失败：[42,"内部记录"]',
+    '保存失败 Bearer fake-credential',
+    '加载失败：postgresql://example.invalid',
+  ]) {
+    assert.equal(getActionErrorMessage({ message }, '新增客户'), '新增客户失败，请稍后重试')
+    assert.equal(getActionErrorMessage({ code: RpcErrorCode.INVALID_PARAM, message }, '提交'), DEFAULT_RPC_ERROR_MESSAGES[RpcErrorCode.INVALID_PARAM])
+  }
+  assert.equal(getActionErrorMessage('客户 A-012 的付款周期不能少于 0 天', '新增客户'), '客户 A-012 的付款周期不能少于 0 天')
+  assert.equal(getActionErrorMessage('数量应在 [0, 20] 之间', '保存'), '数量应在 [0, 20] 之间')
+})
+
 test('errorMessage: 中文夹带内部路径或栈位置时收口到页面 fallback', () => {
   const cases = [
     '保存失败：/Users/example/projects/plush-toy-erp/server/internal/biz/order.go:88',

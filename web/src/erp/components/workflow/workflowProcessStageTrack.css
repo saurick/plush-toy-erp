@@ -220,7 +220,7 @@
   background: var(--erp-surface-bg);
 }
 
-.workflow-task-progress__header {
+.workflow-task-progress__header:not([hidden]) {
   display: flex;
   min-width: 0;
   min-height: 40px;

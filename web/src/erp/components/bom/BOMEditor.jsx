@@ -429,7 +429,7 @@ export default function BOMEditor({ open, mode = 'view', record, initialValues, 
       }
     })
   }
-  const title = editorMode === 'view' || (!writable && !loading) ? `查看 BOM 版本 · ${bomStatusText(detail?.status)} · 只读` : editorMode === 'edit' ? '编辑 BOM 草稿 · 未生效' : editorMode === 'copy' ? '复制 BOM 新版本' : mode === 'import' ? '检查并保存导入草稿' : '新建 BOM 草稿'
+  const title = editorMode === 'view' || (!writable && !loading) ? `查看物料清单（BOM）版本 · ${bomStatusText(detail?.status)} · 只读` : editorMode === 'edit' ? '编辑物料清单（BOM）草稿 · 未生效' : editorMode === 'copy' ? '复制物料清单（BOM）新版本' : mode === 'import' ? '检查并保存导入草稿' : '新建物料清单（BOM）草稿'
   const importActions = writable && editorMode !== 'copy' ? (
     <Space wrap>
       {!referencesReady ? <Typography.Text type="secondary" role="status">{error ? '资料加载失败，请先重新读取' : '基础资料加载中，请稍候'}</Typography.Text> : saving ? <Typography.Text type="secondary" role="status">正在保存，请稍候</Typography.Text> : null}
@@ -502,7 +502,7 @@ export default function BOMEditor({ open, mode = 'view', record, initialValues, 
                 savedNotice={saving ? '草稿已保存' : undefined}
                 ownerType="bom_header"
                 ownerId={!loading && referencesReady ? detail?.id : undefined}
-                title="BOM 附件"
+                title="物料清单（BOM）附件"
                 description="色卡、工艺图、作业说明和原始材料清单"
                 canUpload={writable}
                 canWithdraw={writable && canUpdate}

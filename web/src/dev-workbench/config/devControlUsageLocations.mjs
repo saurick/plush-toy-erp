@@ -133,7 +133,9 @@ export const CONTROL_USAGE_LOCATIONS = {
     加载与失败: preview('pagination-error', named('分页读取状态'), part('pager-error')),
   },
   'mobile-menu-item': {
-    菜单摘要: at(`${part('mobile-menu-item')} button`),
+    整行点击: at(part('menu-action')),
+    菜单摘要: at(part('menu-summary')),
+    异常提示: at(part('menu-warning')),
   },
   'mobile-subpage': {
     进入与返回: at(part('mobile-subpage')),
@@ -157,7 +159,7 @@ export const CONTROL_USAGE_LOCATIONS = {
     章节定位: inVariant('nested', preview('directory-submit', '[data-directory-example-chapter="submit"]', part('directory-submit-content'))),
   },
   'diagram-viewer': {
-    图表名称与方向: at('.erp-markdown-mermaid__heading', '[data-diagram-layout-action="toggle"]'),
+    图表名称与方向: at('.erp-diagram-view-controls__heading', '[data-diagram-layout-action="toggle"]'),
     默认适应全图: at('[data-diagram-zoom-action="fit-all"]', '[data-diagram-layout-action="toggle"]'),
     交互图与详细样式: {
       ...at('[data-mermaid-detailed="true"] [data-mermaid-node-id="review"]', 'g.edgeLabel:has(> [data-id="approved"])'),
@@ -177,7 +179,7 @@ export const CONTROL_USAGE_LOCATIONS = {
   'tab-list': {
     当前项与切换回调: at(`${named('进度视图样例')} [aria-selected="true"]`, part('controlled-tab-content')),
     选中指示与键盘: at(`${named('进度视图样例')} ${currentTab}`),
-    二级页签: at(`${named('二级导航样例')} ${currentTab}`),
+    单行主导航: at(named('进度视图样例'), '.erp-dev-view-switch__topic'),
   },
   'task-steps': {
     步骤与正文对应: at(`${named('任务处理步骤')} ${currentTab}`, '[role="tabpanel"]:not([hidden])'),

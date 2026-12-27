@@ -314,6 +314,7 @@ export function createDevDataPreparationScenarios({ assert, assertNoHorizontalOv
         await expect(step).toContainText(`${rejected.fromLabel} → ${rejected.toLabel}`)
         await expect(step.getByText(rejected.responsibleRole, { exact: true })).toBeVisible()
         await expect(branches).toBeVisible()
+        await expect(detail.locator('[data-diagram-notation="dependency"]')).toHaveText('依赖关系图')
         await expect(branches.locator('g.edgeLabel')).toHaveCount(firstChain.stepCount)
         const readsBeforeChainChange = workflow.reads.length
         await directory.getByRole('button', { name: nextChain.label, exact: true }).click()

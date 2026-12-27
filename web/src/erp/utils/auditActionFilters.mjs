@@ -48,6 +48,12 @@ export const auditSources = {
         intent: '确认账号本人何时修改了密码',
         next: '修改后旧登录全部失效；系统只记录操作，不记录密码内容。',
       },
+      'admin_user.sessions.revoke_others': {
+        label: '退出其他登录',
+        risk: 'warning',
+        intent: '核对本人何时退出了其他登录',
+        next: '本次登录保留，可核对实际退出的登录数量。',
+      },
       'role.permissions.set': {
         label: '岗位功能变更',
         risk: 'high',

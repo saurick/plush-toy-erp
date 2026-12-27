@@ -321,6 +321,8 @@ export function buildDevFlowStateRuleGraph(flow) {
     label: getDevFlowStateTransitionDiagramLabel(transition),
     condition: transition.guard,
     branch: hasExceptionalPath(transition),
+    // 单独冲正使用纠正线。取消与冲正共用的出口仍按终止路径展示。
+    kind: transition.pathKinds?.length === 1 && transition.pathKinds[0] === 'reversed' ? 'correction' : transition.kind,
     returnPath: !hasStandardPath(transition) && asArray(transition.pathKinds).some((kind) => ['resumed', 'reopened'].includes(kind)),
     warning: !hasStandardPath(transition) && asArray(transition.pathKinds).some((kind) => STATE_RULE_CAUTION_PATHS.has(kind)),
   }))

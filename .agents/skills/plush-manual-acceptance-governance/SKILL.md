@@ -72,7 +72,7 @@ flowchart LR
   %%{init: {"flowchart": {"rankSpacing": 24, "nodeSpacing": 32, "padding": 6}}}%%
   scope["验收<br/>范围"]
   catalog["生成<br/>目录"]
-  gate{"环境<br/>就绪？"}
+  gate{"环境<br/>就绪状态"}
   ready["进入<br/>验收"]
   planout["交付<br/>计划"]
   blocked(["记录<br/>阻断"])

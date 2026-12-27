@@ -1,8 +1,11 @@
 import { RpcDomain, RpcMethod } from '../../web/src/common/consts/rpcMethods.generated.mjs';
 import { getRequestScopeCancellation, RequestScopeOwner, RequestScopeCancellationCause } from '../../web/src/common/utils/requestScopeCancellation.mjs';
 
-// Each pair is an audited query, not a method-name convention or a write exemption.
+// 进度与岗位列表没有统一的组件取消凭据，只接受旧文档已销毁的读取。
+const DOCUMENT_ONLY = Symbol('document-only');
 const readOwners = new Map([
+  [`${RpcDomain.BUSINESS}/${RpcMethod.business.LIST_PROGRESS}`, DOCUMENT_ONLY],
+  [`${RpcDomain.WORKFLOW}/${RpcMethod.workflow.LIST_ROLE_TASKS}`, DOCUMENT_ONLY],
   [`${RpcDomain.INVENTORY}/${RpcMethod.inventory.LIST_INVENTORY_LOTS}`, RequestScopeOwner.LATEST_REQUEST],
   [`${RpcDomain.MASTERDATA}/${RpcMethod.masterdata.LIST_MATERIALS}`, RequestScopeOwner.LATEST_REQUEST],
   [`${RpcDomain.MASTERDATA}/${RpcMethod.masterdata.LIST_PRODUCTS}`, RequestScopeOwner.LATEST_REQUEST],
@@ -59,6 +62,10 @@ export function classifyRPCCancellation(record, event, currentLoaderId) {
   if (!isAuditedRead(record)) return failure('write_or_unaudited_rpc');
   if (event.canceled !== true || event.errorText !== 'net::ERR_ABORTED') return failure('transport_failure');
   if (record.response && (!Number.isFinite(record.response.status) || record.response.status < 200 || record.response.status >= 300)) return failure('http_failure');
+  const owner = readOwners.get(`${record.domain}/${record.postDataJSON().method}`);
+  if (owner === DOCUMENT_ONLY) {
+    return classifyDisposedDocumentRead(record, currentLoaderId) ?? failure('cancellation_without_lifecycle_evidence');
+  }
   const active = evidence => ['pending', 'headers'].includes(evidence.requestState);
   if (belongsToRequest(record, record.documentRelease) && active(record.documentRelease) && currentLoaderId && currentLoaderId !== record.loaderId) {
     return { outcome: 'expected_cancel', category: 'document_navigation', terminalEvidence: 'Network.loadingFailed', fromLoaderId: record.loaderId, toLoaderId: currentLoaderId };
@@ -66,7 +73,7 @@ export function classifyRPCCancellation(record, event, currentLoaderId) {
   if (belongsToRequest(record, record.scopeRelease)) {
     if (!active(record.scopeRelease)) return failure('request_failed_or_completed_before_scope_release');
     const scope = getRequestScopeCancellation({ name: record.scopeRelease.reasonName, requestScopeCancellation: record.scopeRelease.scope });
-    if (scope && scope.owner === readOwners.get(`${record.domain}/${record.postDataJSON().method}`)) {
+    if (scope && scope.owner === owner) {
       return { outcome: 'expected_cancel', category: `scope_${scope.cause}`, terminalEvidence: 'Network.loadingFailed', ...scope };
     }
     return failure('unrecognized_scope_release');

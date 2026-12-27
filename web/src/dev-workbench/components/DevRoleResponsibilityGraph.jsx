@@ -16,7 +16,6 @@ export default function DevRoleResponsibilityGraph({
   onSelectAction,
   onViewRole,
   onOpenRole,
-  onOpenChain,
 }) {
   const selected =
     model.duties.find((duty) => duty.key === selectedKey) || model.duties[0]
@@ -100,11 +99,6 @@ export default function DevRoleResponsibilityGraph({
             <>
               <div className="erp-dev-role-responsibilities__heading">
                 <Text strong>{selected.label}</Text>
-                <ToolbarButton
-                  onClick={() => onOpenChain(selected, actionKey)}
-                >
-                  打开业务链路
-                </ToolbarButton>
               </div>
               <Text type="secondary">
                 标准职责与办理条件；当前单据的责任人、审批设置仍由业务规则确定。

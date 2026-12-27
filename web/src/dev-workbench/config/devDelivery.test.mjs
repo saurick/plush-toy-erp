@@ -29,6 +29,7 @@ import {
   deliveryVersionForTarget,
   filterDevOperationHistory,
   formatDeliveryBytes,
+  formatDeliveryText,
   formatDeliveryDuration,
   formatDeliveryPercent,
   formatDeliveryRate,
@@ -45,6 +46,14 @@ import {
   readDevSummarySnapshot,
   updateDevSummarySnapshot,
 } from './devSummarySnapshot.mjs'
+
+test('交付文案只在中英文边界补空格', () => {
+  assert.equal(formatDeliveryText('GitLab不可变版本'), 'GitLab 不可变版本')
+  assert.equal(formatDeliveryText('入口与demo 环境版本一致'), '入口与 demo 环境版本一致')
+  assert.equal(formatDeliveryText('尚无完整GitLab不可变发布版本'), '尚无完整 GitLab 不可变发布版本')
+  assert.equal(formatDeliveryText('入口与正式环境版本一致'), '入口与正式环境版本一致')
+  assert.equal(formatDeliveryText('当前提交已在 test 环境运行'), '当前提交已在 test 环境运行')
+})
 
 const SHA = 'a'.repeat(40)
 const versionCenterPageSource = readDevWorkbenchPageSource(
@@ -856,7 +865,9 @@ test('version center page does not expose shell, SSH or arbitrary target inputs'
   assert.doesNotMatch(source, /admin\.yoyoosun\.net/u)
   assert.match(source, /查看详情/u)
   assert.match(source, /公网入口/u)
-  assert.match(source, /入口与.*版本一致/u)
+  assert.match(source, /formatDeliveryText\(`入口与.*版本一致`\)/u)
+  assert.match(source, /aria-label="版本与制品清单"/u)
+  assert.match(source, /aria-label="发布与部署操作记录"/u)
   assert.match(source, /headAlreadyPublished/u)
   assert.match(source, /当前 SHA 已发布并部署，无需重复发布/u)
   assert.match(source, /deliveryOperationMessagePresentation/u)

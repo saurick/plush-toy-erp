@@ -53,7 +53,7 @@ export function createBOMMaterialMatchingScenarios(deps) {
       await page.getByRole('button', { name: '更多新建方式', exact: true }).click()
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('menuitem', { name: /从 Excel 新建/u }).click()])
       await chooser.setFiles({ name: 'BOM-MATCH-SYNTHETIC.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: createBOMImportWorkbookFixture({ grouped: true }) })
-      await page.getByRole('dialog', { name: '从 Excel 新建 BOM', exact: true }).getByRole('button', { name: '带入编辑', exact: true }).click()
+      await page.getByRole('dialog', { name: '从 Excel 新建物料清单（BOM）', exact: true }).getByRole('button', { name: '带入编辑', exact: true }).click()
       const editor = page.locator('.erp-business-form-page:not([hidden])')
       const group = editor.locator('.erp-bom-material-group').nth(1)
       const select = editor.getByRole('combobox', { name: '物料名称 2', exact: true })

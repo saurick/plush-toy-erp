@@ -3,6 +3,7 @@ import {
   chmodSync,
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -14,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { markdownLinkTargets, resolveLocalMarkdownLink } from "../qa/lib/markdown-links.mjs";
 import {
   CUSTOMER_WEB_OVERLAY_ARCHIVE_INPUTS,
   REQUIRED_ARCHIVE_PATHS,
@@ -388,18 +390,42 @@ test("current documentation navigation remains closed in an export-ignored sourc
     assert.equal(archive.status, 0, String(archive.stderr));
     const extraction = spawnSync("tar", ["-xf", archivePath, "-C", root]);
     assert.equal(extraction.status, 0, String(extraction.stderr));
-    const documents = runGit(repoRoot, [
+    // Exercise the working documents with their actual source inputs, including
+    // new files before commit. The release checker still reads a Git archive.
+    const candidates = new Set(runGit(repoRoot, [
       "ls-files", "--cached", "--others", "--exclude-standard", "-z",
-      "--", "*.md", "docs/**/*.html",
-    ]).split("\0").filter(Boolean);
-    for (const relativePath of new Set(documents)) {
-      if (relativePath.startsWith("docs/customers/")) continue;
+    ]).split("\0").filter(Boolean));
+    const inputs = new Set(REQUIRED_ARCHIVE_PATHS);
+    for (const file of candidates) {
+      if (file.startsWith("docs/customers/")) continue;
+      if (file.startsWith("docs/") && file.endsWith(".html")) inputs.add(file);
+      if (!file.endsWith(".md")) continue;
+      inputs.add(file);
+      const source = path.join(repoRoot, file);
+      if (!lstatSync(source, { throwIfNoEntry: false })?.isFile()) continue;
+      for (const rawTarget of markdownLinkTargets(readFileSync(source, "utf8"))) {
+        const resolved = resolveLocalMarkdownLink({
+          rootDir: repoRoot,
+          sourceFile: file,
+          rawTarget,
+        });
+        if (!resolved) continue;
+        const target = path.relative(repoRoot, resolved);
+        if (candidates.has(target) &&
+            /^(?:scripts|web|server)\/.*\.(?:go|mjs|py|sh|jsx?)$/u.test(target)) {
+          inputs.add(target);
+        }
+      }
+    }
+    for (const relativePath of inputs) {
       const source = path.join(repoRoot, relativePath);
       const destination = path.join(root, relativePath);
-      if (!existsSync(source)) {
+      const stat = lstatSync(source, { throwIfNoEntry: false });
+      if (!stat) {
         rmSync(destination, { force: true });
         continue;
       }
+      assert(stat.isFile(), relativePath + " must be a regular file");
       mkdirSync(path.dirname(destination), { recursive: true });
       copyFileSync(source, destination);
     }
@@ -514,6 +540,32 @@ test("light check rejects committed delete-me and GitHub write-test markers", as
           "CHATGPT_GITHUB_WRITE_TEST.md",
           "notes/fixture_DELETE_ME.md",
         ]);
+        return true;
+      },
+    );
+  } finally {
+    removeFixtureRepo(root);
+  }
+});
+
+test("light check rejects workstation settings in the archive before building", async () => {
+  const root = createFixtureRepo();
+  try {
+    const local = [
+      "config/dev-ports.local.env",
+      "deployments/yoyoosun/env/backup.env",
+      "server/configs/dev/config.local.yaml",
+      "server/configs/dev/database-roles.local.json",
+      "web/.yarnrc.local.yml",
+    ];
+    for (const file of local) writeFixtureFile(root, file);
+    runGit(root, ["add", "-f", "--", ...local]);
+    runGit(root, ["commit", "-qm", "fixture with private paths"]);
+    await assert.rejects(
+      () => runSourceArchiveReleaseCheck({ mode: "light" }, { repoRoot: root }),
+      (error) => {
+        assert.match(error.message, /inventory check failed/u);
+        assert.deepEqual(error.details.forbiddenPaths.toSorted(), local);
         return true;
       },
     );

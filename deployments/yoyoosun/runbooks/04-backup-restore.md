@@ -6,7 +6,7 @@
 
 <!-- dev-docs:overview -->
 
-| 范围                    | 说明                                                                          | 是否提交到 Git          |
+| 范围                    | 说明                                                                          | Git 提交范围          |
 | --- | --- | --- |
 | PostgreSQL | 业务数据库和附件元数据；使用 custom-format dump | 否 |
 | S3 业务附件 | 同一停写窗口用 `attachment-storage backup` 导出的文件与 manifest，绑定配套 PG dump | 否 |
@@ -97,7 +97,7 @@ flowchart LR
   clean --> report["保存同一备份的结果回执"]
 ```
 
-| 证据 | 怎样判断 |
+| 证据 | 判定依据 |
 | --- | --- |
 | 备份与环境 | 拒绝归档内链接、特殊文件和路径穿越。恢复用无宿主端口的 Docker internal 网络和新 PG / S3。读回 migration、有效配置、附件整行摘要、每个对象大小和 SHA-256。 |
 | 恢复报告 | 容器、匿名卷、网络和明文全清理后才写 `plush.backup-set-restore/v1` 的 passed。核对 `sourceKind=offsite-backup-set`、同一 backupId、数量、字节和 `restoreTarget=temporary-postgres-and-s3-removed`。失败写本次 failed。 |

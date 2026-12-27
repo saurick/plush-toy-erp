@@ -11,7 +11,7 @@
 | 页面壳和通用展示 | `ERPLayout.jsx`、`ERPPageActions.jsx`、`business-list/*` | 布局、列表页头、导航和状态展示；账号固定侧栏底部，刷新与窄屏导航共用页面操作组件 |
 | 桌面分栏与表单身份 | `BusinessSplitWorkspace.jsx`、`BusinessSplitHeader.jsx`、`BusinessSplitCollapseButton.jsx`、`business-list/BusinessForm.jsx`、`business-list/BusinessSplitContext.jsx` | 选页、刷新、分栏布局与收起融入已有标题行，附加页下拉框内清空只退出页面并检查草稿，栏右侧叉号在栏内弹窗或面板打开时仍可收起并保留输入和浮层，分栏菜单仅保留宽度与互换，编辑时合并重复模块标题；标题上下文单独订阅布局变化，按菜单目录选页并复用原路由和编辑器；隔离查询、读取反馈和表单 DOM 名称，互换与收起保留实例。关联建档只回填发起组，独立建档只更新候选，主数据表单返回后可继续编辑保留的输入；保存后重读另一栏已登记数据 |
 | 账号身份 | `AccountIdentity.jsx`、`accountIdentity.css` | 桌面账号入口和手机“我的”共用的默认文字头像、姓名、账号及实际所属岗位；头像颜色按账号固定，完整岗位在账号卡片换行展示 |
-| 业务列表共享层   | `business-list/*`                                                              | 列表壳、表单弹窗、附件、明细行、列顺序和来源选择 |
+| 业务列表共享层   | `business-list/*`                                                              | 列表壳、表单弹窗、附件、明细行、列顺序和来源选择。生成关联单据后用 [useCreatedDocumentNotice](business-list/useCreatedDocumentNotice.jsx) 在当前对象显示单号与获准的打开操作 |
 | 工具栏组合样例 | [`DevUIBusinessToolbarExample.jsx`](../../dev-workbench/components/DevUIBusinessToolbarExample.jsx) | 控制台“组件样例 → 页面布局与组合 → 业务工具栏”直接使用正式工具栏、表格、筛选、详情与列设置；四业务、职责标注及增长场景只处理本地样例，不导入真实页面或调用业务偏好 hook |
 | 关联资料选择与更新 | `RemoteReferenceSelect.jsx`、`ReferenceRecordsContext.jsx` | 远程搜索、分页与已选资料回显；物料保存后按权限定点重读，`BusinessFormPage` 承接可重试的读取提示，保留表单草稿与冻结快照 |
 | 共享图片与图集 | `media/*`、`business-list/BusinessDocumentProductGallery.jsx` | `media` 提供业务图片展示、产品附件缩略图、状态占位、产品图集及大图预览。单据图集负责关联款数与来源查询。查看器按产品选款，按 ← / → 翻图，保留缩放、重试和关闭恢复。批量摘要以正式关联为准 |
@@ -111,7 +111,7 @@
 
 `BusinessHelpLabel` 优先读取原有岗位帮助条目，也可用 `description` 承载当前组件已有的补充说明；两者均通过共享 `SupplementalHelp` 提供 ⓘ、悬停 / 聚焦查看、点击固定及再次点按 / 外部点击 / Escape 收起；Escape 只关闭说明，不能触发外层表单返回。业务详情只有显式设置 `descriptionInHelp` 才将通用查看教程移到标题帮助，默认继续显示原说明，权限与业务后果不自动隐藏。
 
-自定义说明通过 `renderContent(closeHelp)` 复用相同的 ⓘ、悬停、键盘和点按行为。关闭动作调用 `closeHelp` 并回到 ⓘ。任务详情的 [WorkflowTaskScopeHelp](workflow/WorkflowTaskScopeHelp.jsx) 分别说明本次流程、相关工作和处理记录的范围。任务信息、已确认与历史结果回执共用 [WorkflowTaskHandlingChain](workflow/WorkflowTaskHandlingChain.jsx)，固定呈现本次流程和相关工作。[WorkflowBusinessChain](workflow/WorkflowBusinessChain.jsx) 展示其他可见任务及统计范围。流程详情和相关工作的 ⓘ 紧跟对应标题。
+自定义说明通过 `renderContent(closeHelp)` 复用相同的 ⓘ、悬停、键盘和点按行为。关闭动作调用 `closeHelp` 并回到 ⓘ。任务详情的 [WorkflowTaskScopeHelp](workflow/WorkflowTaskScopeHelp.jsx) 分别说明本次流程、相关工作和处理记录的范围。任务信息、已确认与历史结果回执共用 [WorkflowTaskHandlingChain](workflow/WorkflowTaskHandlingChain.jsx)。桌面任务信息按页签区分任务追溯与同单及关联事项，只有支持关联的任务显示后者，首次选中时读取。手机任务信息和未指定查阅页签的回执依次展示本次流程与相关工作。[WorkflowBusinessChain](workflow/WorkflowBusinessChain.jsx) 展示其他可见任务及统计范围。流程详情和相关工作的 ⓘ 紧跟对应标题。
 
 [WorkflowTaskInformation](workflow/WorkflowTaskInformation.jsx) 在电脑面板和手机详情中从任务概况开始排布正文，「任务资料」在原容器显示完整资料和已确认无关联的说明。两端共用 [WorkflowTaskHandlingChain](workflow/WorkflowTaskHandlingChain.jsx)。[WorkflowBusinessChain](workflow/WorkflowBusinessChain.jsx) 将关联任务和所选单据的任务按 ID 合并，保留两路读取状态。清单排除本任务，优先提示受阻。流程和单行详情直接展示，不发起跨任务导航。组件样例从[整页任务场景](../../../../docs/design/ui-design/README.md#task-fulfillment)进入。
 

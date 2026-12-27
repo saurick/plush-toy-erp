@@ -404,16 +404,27 @@ export function createBusinessSelectValueScenarios(deps) {
             .waitFor()
         }
         if (config.field) {
-          await chooseFirst(
-            page,
-            selectField(editor, config.field).locator('.ant-select-selector')
-          )
+          const field = selectField(editor, config.field)
+          // 窄列的清空按钮可能位于外框中央，展开候选应点击输入区。
+          const control = field.locator('.ant-select-selector')
+          if (config.key === 'sales') {
+            assert.equal(await field.locator('.ant-select-selection-item').innerText(), records.units[0].name, '只有一个单位时自动带入')
+            await field.hover()
+            await field.locator('.ant-select-clear').click()
+            assert.equal(await field.locator('.ant-select-selection-item').count(), 0, '清空后不残留单位名称')
+          }
+          await chooseFirst(page, control)
+          if (config.key === 'sales') {
+            assert.equal(await field.locator('.ant-select-selection-item').innerText(), records.units[0].name)
+          }
         }
         const table = editor
           .locator('table')
           .filter({ has: page.locator('.ant-select-single') })
           .first()
-        const lineItems = config.key === 'purchase' ? editor.locator('.erp-purchase-order-lines') : table
+        const lineItems = config.field
+          ? editor.locator('.erp-line-editor-surface').filter({ has: page.getByRole('combobox') })
+          : config.key === 'purchase' ? editor.locator('.erp-purchase-order-lines') : table
         await checkSizes(page, lineItems, `business-select-values-${config.key}`, deps.outputDir)
         if (config.key === 'purchase') {
           await page.setViewportSize({ width: 720, height: 1080 })

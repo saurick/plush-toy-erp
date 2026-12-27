@@ -450,9 +450,14 @@ test("receipt gate inputs select the console comparison and retain domain and br
     "docs/business/warehouse/仓库与品质业务.md",
     "web/src/dev-workbench/components/DevReceiptConsistency.jsx",
     "web/src/dev-workbench/config/devTaskSwimlanes.mjs",
+    "web/src/dev-workbench/config/devDecisionDefinitions.mjs",
+    "web/src/dev-workbench/config/devBpmn.mjs",
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
     assert(selectedTests(plan).includes("web/src/dev-workbench/config/devReceiptConsistency.test.mjs"), file);
+    for (const name of ["devReceiptConsistency", "devDecisionCatalog", "devModeling"]) {
+      assert(plan.prePushNodeTests.includes(`web/src/dev-workbench/config/${name}.test.mjs`), file);
+    }
     if (file.startsWith("server/internal/data/")) assert(ids(plan).includes("server-domain"), file);
     if (file.endsWith(".jsx")) assert.match(formatPlan(plan), /dev-receipt-consistency/u);
   }
@@ -566,6 +571,85 @@ async function withSourceFixture(files, callback) {
   }
 }
 
+test("affected: split ERP suites keep all direct checks on changes to the original module", () => {
+  for (const [source, checks] of [
+    ["api/workflowApi.mjs", ["api/workflowApi", "api/workflowTrackingApi", "api/workflowMutationApi", "api/workflowWorkbenchApi", "qa/workflowActionBoundary"]],
+    ["api/customerConfigApi.mjs", ["api/customerConfigExceptions"]],
+    ["api/masterDataOrderApi.mjs", ["utils/sourceDocumentPagination", "qa/sourceDocumentBoundary"]],
+    ["api/operationalFactApi.mjs", ["qa/sourceDocumentBoundary"]],
+    ["api/purchaseApi.mjs", ["qa/sourceDocumentBoundary"]],
+    ["api/inventoryApi.mjs", ["qa/sourceDocumentBoundary"]],
+    ["utils/masterDataOrderView.mjs", [
+      "utils/masterDataOrderView", "utils/masterDataParams", "utils/orderFieldBindings",
+      "utils/outsourcingOrderSubject", "utils/purchaseOrderPrintSnapshots", "utils/purchaseOrderSources",
+      "utils/salesOrderCustomer", "utils/salesOrderProduct", "utils/sourceOrderParams",
+    ]],
+    ["utils/adminProfileSync.mjs", ["utils/adminProfileProjection", "utils/adminProfileAccess", "utils/adminProfileRuntime", "utils/adminProfileNavigation", "utils/adminProfileLayoutContract"]],
+    ["utils/workflowTaskMutation.mjs", ["utils/workflowTaskMutationContract", "qa/workflowActionBoundary"]],
+    ["pages/ProductionOrdersPage.jsx", ["pages/ProductionOrdersPage.behavior"]],
+    ["mobile/hooks/useMobileRoleTaskActions.js", ["mobile/hooks/useMobileRoleTaskRetry", "mobile/hooks/useMobileRoleTaskScope", "mobile/hooks/mobileTaskPageContract"]],
+  ]) {
+    const plan = buildAffectedPlan([`web/src/erp/${source}`], { root: ROOT });
+    for (const check of checks) {
+      assert(plan.prePushNodeTests.includes(`web/src/erp/${check}.test.mjs`), `${source} -> ${check}`);
+    }
+  }
+});
+
+test("affected: extracted test helpers select their clients without global reader expansion", () => {
+  for (const [helper, client] of [
+    ["workflowApiFixture", "api/workflowWorkbenchApi"],
+    ["mobileTaskActionHarness", "mobile/hooks/useMobileRoleTaskRetry"],
+    ["rpcPageContract", "api/qualityApi"],
+    ["workflowHookHarness", "mobile/hooks/useMobileNavigationCounts"],
+    ["rpcApiTestHarness", "hooks/useWorkflowTaskActionAccess"],
+  ]) {
+    const plan = buildAffectedPlan([`web/scripts/test/${helper}.mjs`], { root: ROOT });
+    assert(plan.prePushNodeTests.includes(`web/src/erp/${client}.test.mjs`), helper);
+    assert(!plan.prePushNodeTests.includes("web/src/erp/pages/ProductionOrdersPage.test.mjs"), helper);
+  }
+});
+
+test("短检查跟踪 RPC 夹具的直接与间接使用者，不把无关读取器并入混合改动", async () => {
+  const rpc = "web/scripts/test/rpcApiTestHarness.mjs";
+  const self = "web/scripts/test/rpcApiTestHarness.test.mjs";
+  const hook = "web/scripts/test/workflowHookHarness.mjs";
+  await withSourceFixture({
+    [rpc]: "export const request = () => {};",
+    [self]: "import './rpcApiTestHarness.mjs';",
+    [hook]: "export {request} from './rpcApiTestHarness.mjs';",
+    "web/src/useHook.test.mjs": "import '../scripts/test/workflowHookHarness.mjs';",
+    "web/src/direct.test.mjs": "import('../scripts/test/rpcApiTestHarness.mjs');",
+    "web/src/other.mjs": "export const value = 1;",
+    "web/src/reader.test.mjs": "import fs from 'node:fs';",
+  }, (root) => {
+    assert.deepEqual(buildAffectedPlan([self], { root }).prePushNodeTests, [self]);
+    assert.deepEqual(buildAffectedPlan([hook], { root }).prePushNodeTests, ["web/src/useHook.test.mjs"]);
+    const mixed = buildAffectedPlan([rpc, "web/src/other.mjs"], { root });
+    for (const name of [self, "web/src/direct.test.mjs", "web/src/useHook.test.mjs"]) {
+      assert(mixed.prePushNodeTests.includes(name), name);
+    }
+    assert(!mixed.prePushNodeTests.includes("web/src/reader.test.mjs"));
+  });
+});
+
+test("删除已登记的夹具时，仍检查残留引用和自测，不检查已删除文件的语法", async () => {
+  const fixture = "web/scripts/test/mobileTaskActionHarness.mjs";
+  const suite = "web/src/mobile.test.mjs";
+  const self = "web/scripts/test/mobileTaskActionHarness.test.mjs";
+  await withSourceFixture({
+    [suite]: "import '../scripts/test/mobileTaskActionHarness.mjs';",
+    [self]: "import './mobileTaskActionHarness.mjs';",
+  }, (root) => {
+    const plan = buildAffectedPlan([fixture], { root });
+    for (const test of [suite, self]) {
+      assert(plan.prePushNodeTests.includes(test));
+      assert(selectedTests(plan).includes(test));
+    }
+    assert(!ids(plan).includes(`node-check:${fixture}`));
+  });
+});
+
 test("affected: short push checks select named web tests without reader expansion", async () => {
   await withSourceFixture(
     {
@@ -667,6 +751,15 @@ test("affected: short push checks reuse fast classification and exclude costly g
   assert.deepEqual(buildAffectedPlan([file], { root: ROOT }).prePushNodeTests, [file]);
   const ciTest = "scripts/qa/gitlab-ci.test.mjs";
   assert.deepEqual(buildAffectedPlan([ciTest], { root: ROOT }).prePushNodeTests, [ciTest]);
+});
+
+test("文档基准和核对入口改动需要重新检查同版文档与消费者", () => {
+  for (const file of ["document-baselines.json", "document-sync.mjs", "check-document-sync.mjs"]) {
+    const plan = buildAffectedPlan([`scripts/docs/${file}`], { root: ROOT });
+    assert(ids(plan).includes("docs-inventory"), file);
+    assert(plan.prePushNodeTests.includes("scripts/qa/docs-inventory.test.mjs"), file);
+    assert(selectedTests(plan).includes("web/src/dev-workbench/config/devDocs.test.mjs"), file);
+  }
 });
 
 test("affected: short push checks retain document links and generated manuals", () => {
@@ -1460,7 +1553,8 @@ test("affected: shared DEV navigation expands only to the canonical desktop scen
 test("affected: 控制台阅读改动选择相应的原位返回场景", () => {
   for (const [file, scenarios] of [
     ["components/DevDocumentFigure.jsx", ["dev-document-reading-roundtrip"]],
-    ["components/DevIntegrationDiagram.jsx", ["dev-workbench-contextual-reading-desktop"]],
+    ["components/DevIntegrationDiagram.jsx", ["dev-workbench-contextual-reading-desktop", "dev-specialist-diagram-legends"]],
+    ["config/devIntegrationLegend.mjs", ["dev-specialist-diagram-legends"]],
     ["components/DevReadingNavigation.jsx", ["dev-document-reading-roundtrip", "dev-workbench-contextual-reading-desktop"]],
   ]) {
     const plan = buildAffectedPlan([`web/src/dev-workbench/${file}`], { root: ROOT });
@@ -1689,7 +1783,18 @@ test("affected: role task quantity contract always selects PostgreSQL and browse
     "server/internal/service/jsonrpc_workflow_task_action.go",
     "server/internal/service/jsonrpc_workflow_task_access.go",
     "web/src/erp/api/workflowApi.mjs",
+    "web/scripts/test/workflowApiFixture.mjs",
+    "web/scripts/test/mobileTaskActionHarness.mjs",
+    "web/src/erp/mobile/hooks/useMobileRoleTaskRetry.test.mjs",
+    "web/src/erp/mobile/hooks/useMobileRoleTaskScope.test.mjs",
+    "web/src/erp/mobile/hooks/useMobileRoleTaskActions.js",
+    "web/src/erp/api/workflowWorkbenchApi.test.mjs",
+    "web/src/erp/api/workflowMutationApi.test.mjs",
+    "web/src/erp/api/workflowTrackingApi.test.mjs",
+    "web/src/erp/qa/workflowActionBoundary.test.mjs",
+    "web/src/erp/mobile/hooks/mobileTaskPageContract.test.mjs",
     "web/scripts/style-l1/mobileTaskAssertions.mjs",
+    "web/scripts/style-l1/mobileTaskScenarios.mjs",
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
     assert(ids(plan).includes("critical-pg-test"), file);
@@ -2079,5 +2184,56 @@ test("audit summary and production route select their explicit boundary contract
     const plan = buildAffectedPlan([file], { root: ROOT });
     assert(plan.commands.some(({ args }) => args.includes(expected)), file);
     assert(plan.prePushNodeTests.includes(expected), file);
+  }
+});
+
+test("affected: web dependency and Vite changes select audit and production boundary checks", () => {
+  for (const file of ["web/package.json", "web/pnpm-lock.yaml"]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    const list = ids(plan);
+    assert(list.includes("web-build"), file);
+    assert(list.includes("web-production-boundary"), file);
+    assert(list.includes("web-dependency-audit"), file);
+    assert(
+      list.indexOf("web-dependency-audit") < list.indexOf("web-build"),
+      "web-dependency-audit 应早于 web-build 运行以提前暴露高危依赖",
+    );
+    assert.equal(plan.prePushNodeTests.some((item) => item.includes("pnpm-audit")), false, file);
+  }
+  const vitePlan = buildAffectedPlan(["web/vite.config.mjs"], { root: ROOT });
+  assert(ids(vitePlan).includes("web-build"));
+  assert(ids(vitePlan).includes("web-production-boundary"));
+  assert.equal(ids(vitePlan).includes("web-dependency-audit"), false);
+  assert(vitePlan.prePushNodeTests.includes("scripts/qa/dev-workbench-boundary.test.mjs"));
+
+  // 混合部署脚本升级为 full 时，仍须保留 web-dependency-audit（本地 full.sh 不含在线审计）。
+  const mixed = buildAffectedPlan(
+    ["web/package.json", "server/deploy/gitlab/runner-playwright-seed.mjs"],
+    { root: ROOT },
+  );
+  assert.equal(mixed.localGate, "full");
+  assert(ids(mixed).includes("web-dependency-audit"));
+  assert(mixed.prePushNodeTests.includes("scripts/qa/gitlab-ci.test.mjs"));
+});
+
+test("affected: 业务动作及其生成依据和具名测试触发相同的对应关系检查", () => {
+  for (const file of [
+    "web/src/dev-workbench/config/devSceneActionMapping.mjs",
+    "web/src/dev-workbench/config/devBusinessCommandBindings.mjs",
+    "web/src/dev-workbench/config/rpcInspection.generated.mjs",
+    "web/src/dev-workbench/config/devBusinessChainStepContracts.mjs",
+    "server/internal/data/production_rework_source_test.go",
+    "scripts/qa/lib/scene-mapping-gate.mjs",
+  ]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    for (const suite of [
+      "scripts/qa/business-map.test.mjs",
+      "scripts/qa/business-rule-catalog.test.mjs",
+      "web/src/dev-workbench/config/devBusinessScenes.test.mjs",
+    ]) {
+      assert(plan.prePushNodeTests.includes(suite), file);
+      assert(plan.localGate === "full" || selectedTests(plan).includes(suite) ||
+        (suite.startsWith("web/") && ids(plan).includes("web-test")), file);
+    }
   }
 });

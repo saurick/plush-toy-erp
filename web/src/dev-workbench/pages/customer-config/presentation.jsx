@@ -165,7 +165,7 @@ export function CompiledCatalogItem({ item }) {
         <StatusTag status={item.status} />
       </div>
       <Space wrap size={4}>
-        <Tag>{item.runtimeEnabledLabel || '运行时关闭'}</Tag>
+        <Tag>{item.runtimeEnabledLabel || '执行开关未声明'}</Tag>
         <Tag>{item.catalogStatusLabel || '目录状态未标记'}</Tag>
         <Tag>{item.implementationSourceLabel || '实现来源未登记'}</Tag>
         {item.handlerAllowed === false ? (

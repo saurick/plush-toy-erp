@@ -256,7 +256,7 @@ func bomItemToAny(item *biz.BOMItem) map[string]any {
 	if item == nil {
 		return map[string]any{}
 	}
-	return map[string]any{
+	out := map[string]any{
 		"id":                   item.ID,
 		"bom_header_id":        item.BOMHeaderID,
 		"material_id":          item.MaterialID,
@@ -273,4 +273,9 @@ func bomItemToAny(item *biz.BOMItem) map[string]any {
 		"created_at":           item.CreatedAt.Unix(),
 		"updated_at":           item.UpdatedAt.Unix(),
 	}
+	// structpb 会把有类型的空 map 编成对象。手工行没有原表快照，须与保存前的空值一致。
+	if len(item.SourceSnapshot) == 0 {
+		out["source_snapshot"] = nil
+	}
+	return out
 }

@@ -384,7 +384,7 @@ export function createDevBusinessComponentScenarios({ assert, assertNoHorizontal
           const method = request.postDataJSON()?.method || ''
           if (/^(?:save|create|update|delete|post|submit|confirm|cancel|complete)_/u.test(method)) writes.push(method)
         })
-        await page.getByRole('heading', { name: '采购订单', exact: true }).waitFor()
+        await page.getByRole('heading', { name: '采购订单（PO）', exact: true }).waitFor()
         const create = page.getByRole('button', { name: /新建采购订单/u })
         await create.waitFor()
         await create.click()

@@ -18,10 +18,14 @@ export function createPurchaseLineDetailsScenarios(deps) {
     deviceScaleFactor,
     verify: async (page) => {
       const writes = []
+      const postSaveReads = []
       page.on('request', (entry) => {
         if (entry.method() !== 'POST' || !entry.url().includes('/rpc/purchase_order')) return
         const body = entry.postDataJSON()
         if (body?.method === 'save_purchase_order_with_items') writes.push(body.params)
+        if (writes.length && ['get_purchase_order', 'list_purchase_order_items'].includes(body?.method)) {
+          postSaveReads.push(body.method)
+        }
       })
       await page.getByRole('button', { name: '新建采购订单' }).click()
       const editor = page.locator('.erp-business-form-page:not([hidden])')
@@ -117,6 +121,8 @@ export function createPurchaseLineDetailsScenarios(deps) {
       await page.screenshot({ path: `${deps.outputDir}/purchase-line-details-${variant}-editor.png` })
       await editor.getByRole('button', { name: '保存草稿', exact: true }).click()
       await editor.waitFor({ state: 'hidden' })
+      await page.waitForLoadState('networkidle')
+      assert.deepEqual(postSaveReads, [], '普通保存关闭表单后不再读取无人使用的明细')
       assert.equal(writes.length, 1, '错误校验不写入，最终保存只发送一次完整采购请求')
       const [params] = writes
       assert.equal(params.items.length, 2)

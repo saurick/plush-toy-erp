@@ -108,7 +108,9 @@ function redactDiagnostic(value) {
 
 function parseArgs(argv) {
   if (
-    argv.length !== 2 ||
+    !(argv.length === 2 || (argv.length === 3 &&
+      argv[1] === "PLUSH_DATABASE_PROGRAMMABILITY_URL" &&
+      argv[2] === "--runtime-preflight")) ||
     argv[0] !== "--database-url-env" ||
     !/^[A-Z][A-Z0-9_]*$/u.test(argv[1])
   ) {

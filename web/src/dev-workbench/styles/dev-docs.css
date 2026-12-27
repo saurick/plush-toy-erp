@@ -76,7 +76,8 @@
 
 .erp-dev-docs-controls {
   display: flex;
-  flex: 1 1 34rem;
+  flex: 1 1 auto;
+  inline-size: 24rem;
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;
@@ -84,13 +85,16 @@
 }
 
 .erp-dev-docs-controls > .erp-dev-docs-search {
-  flex: 1 1 240px;
+  flex: 1 1 10rem;
   max-width: min(100%, 400px);
   min-width: 0;
 }
 
-.erp-dev-docs-controls__map-group {
-  flex: 0 1 220px;
+.erp-dev-docs-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
 }
 
 .erp-dev-docs-sidebar__section {
@@ -441,10 +445,11 @@
 
 .erp-dev-docs-reader__toolbar--document .erp-workbench-toolbar__controls {
   gap: var(--erp-page-gap);
+  padding-inline: var(--dev-workbench-panel-padding-inline);
 }
 
 .erp-dev-docs-reader__path {
-  flex: 1 1 0;
+  flex: 1 1 6rem;
   flex-wrap: nowrap;
   align-items: center;
 }
@@ -569,12 +574,25 @@
 
 @container dev-docs-reader (max-width: 34rem) {
   .erp-dev-docs-reader__toolbar--document .erp-workbench-toolbar__controls {
-    row-gap: 0;
+    padding-inline: calc(var(--erp-page-gap) / 2);
+    gap: 0 4px;
   }
 
   .erp-dev-docs-reader__path {
     order: 1;
-    flex-basis: 100%;
+    flex-basis: 9rem;
+  }
+
+  .erp-dev-docs-reader__path > .erp-dev-docs-path__part:last-child {
+    max-inline-size: min(55%, 10rem);
+  }
+
+  .erp-dev-docs-reader__path + .erp-dev-docs-sync {
+    order: 2;
+  }
+
+  .erp-dev-docs-sync__kind {
+    display: none;
   }
 }
 

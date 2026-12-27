@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createElement } from 'react'
+import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 import { buildOutsourcingReturnProgress, outsourcingReturnProgressLines } from './outsourcingReturnProgress.mjs'
 
 const order = { id: 1, lifecycle_status: 'confirmed' }
@@ -95,4 +97,38 @@ test('a fully returned-to-vendor batch stays traceable without being a current q
   assert.equal(data.qualityIssueCount, 1)
   assert.equal(data.attention.fact.id, 22)
   assert.equal(data.remaining, '700 个')
+})
+
+test('工序回货按关联批次原位查阅，无权限或合同不匹配时不会查询其他生产单', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const [{ default: Progress }, { JsonRpc }] = await Promise.all([
+    import('./OutsourcingReturnProgress.jsx'),
+    import('../../../common/utils/jsonRpc.js'),
+  ])
+  const reads = []
+  const original = JsonRpc.prototype.call
+  t.after(() => { JsonRpc.prototype.call = original })
+  JsonRpc.prototype.call = async (method, params) => {
+    reads.push([method, params.production_order_id])
+    throw new Error('simulated unavailable')
+  }
+  const stage = { ...line, production_order_id: 71, production_wip_batch_id: 99 }
+  const render = async (canReadWIP, items) => {
+    await ui.render(createElement(Progress, {
+      order: { ...order, source_wip_batch_id: 99 },
+      lineItemsState: { status: 'success', items },
+      canReadWIP,
+    }))
+    await ui.flush()
+  }
+  await render(false, [stage])
+  assert.match(ui.container.textContent, /当前账号无法查看工序批次/u)
+  await render(true, [{ ...stage, outsourcing_order_id: 2 }])
+  assert.match(ui.container.textContent, /缺少对应生产单/u)
+  await render(true, [{ ...stage, production_order_id: 0 }])
+  assert.deepEqual(reads, [])
+  await render(true, [stage, { ...stage, id: 13, production_wip_batch_id: 101 }])
+  assert.deepEqual(reads, [['get_production_wip', 71]])
+  assert.equal(ui.container.querySelector('a'), null)
+  assert.ok(ui.container.querySelector('[role="alert"] button'))
 })

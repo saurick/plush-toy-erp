@@ -1677,13 +1677,14 @@ function main() {
     return;
   }
   const indexTransition = args.includes("--index-transition");
-  const unsupported = args.filter((arg) => arg !== "--index-transition");
+  const preflight = args.length === 1 && args[0] === "--runtime-preflight";
+  const unsupported = preflight ? [] : args.filter((arg) => arg !== "--index-transition");
   if (unsupported.length > 0) {
     throw new Error(
       `[qa:db-guard] unsupported arguments: ${unsupported.join(" ")}`,
     );
   }
-  if (process.env.SKIP_DB_GUARD === "1") {
+  if (!preflight && process.env.SKIP_DB_GUARD === "1") {
     console.log("[qa:db-guard] SKIP_DB_GUARD=1，跳过");
     return;
   }

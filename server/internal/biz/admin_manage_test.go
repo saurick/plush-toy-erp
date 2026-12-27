@@ -16,6 +16,7 @@ import (
 )
 
 type stubAdminManageRepo struct {
+	loginSessions        []AdminLoginSession
 	adminsByID           map[int]*AdminUser
 	adminsByName         map[string]*AdminUser
 	adminsByPhone        map[string]*AdminUser
@@ -530,6 +531,19 @@ func (r *stubAdminManageRepo) ChangeAdminPasswordWithAudit(ctx context.Context, 
 		return err
 	}
 	return r.RecordRuntimeAuditEvent(ctx, event)
+}
+
+func (r *stubAdminManageRepo) ListActiveAdminSessions(_ context.Context, _ *AuthClaims) ([]AdminLoginSession, error) {
+	return r.loginSessions, nil
+}
+
+func (r *stubAdminManageRepo) RevokeOtherAdminSessionsWithAudit(_ context.Context, _ *AuthClaims) (int, error) {
+	if len(r.loginSessions) == 0 {
+		return 0, ErrSessionNotFound
+	}
+	count := len(r.loginSessions) - 1
+	r.loginSessions = r.loginSessions[:1]
+	return count, nil
 }
 
 func (r *stubAdminManageRepo) RecordRuntimeAuditEvent(_ context.Context, event *RuntimeAuditEventCreate) error {

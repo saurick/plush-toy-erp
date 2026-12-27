@@ -46,16 +46,16 @@ test("migration make targets keep the guarded low-level plan and apply wrapper",
     assert.match(body, /\$\(LOCAL_MIGRATION_LOCK\)/u);
   }
   assert.match(source, /LOCAL_MIGRATION_LOCK :=.*command -v lockf.*lockf -t 0.*flock -n/u);
-  assert.ok(
-    source.indexOf("MIGRATE_CONFIRM_FROM_COMMAND_ENV :=") <
-      source.indexOf("include $(ENV_FILE)"),
-    "confirmation values must be captured before .env is loaded",
-  );
-  assert.ok(
-    source.indexOf("MIGRATE_OPERATION_CONFIRM_FROM_COMMAND_ENV :=") <
-      source.indexOf("include $(ENV_FILE)"),
-    "workflow confirmation must be captured before .env is loaded",
-  );
+  assert.doesNotMatch(source, /^\s*(?:-?include\s+|export\s*$)/mu);
+  for (const key of [
+    "MIGRATE_TARGET_CONFIRM",
+    "MIGRATE_CONFIRM",
+    "MIGRATE_MAINTENANCE_CONFIRM",
+    "MIGRATE_OPERATION_ID",
+    "MIGRATE_OPERATION_CONFIRM",
+  ]) {
+    assert(source.includes(key + "_FROM_COMMAND_ENV := $(" + key + ")"));
+  }
   assert.doesNotMatch(source, /echo\s+"using DB_URL=\$\$URL"/u);
   assert.match(
     targetBody(source, "print_db_url", ".PHONY: seed_role_demo_admins"),
@@ -203,4 +203,31 @@ test("migration wrapper ignores passive idle clients and blocks dangerous sessio
   assert.match(source, /"-c statement_timeout=120s"/u);
   assert.doesNotMatch(source, /pg_terminate_backend/u);
   assert.doesNotMatch(source, /DISCONNECT_LOCAL_IDLE_DBGATE/u);
+});
+
+test("Make never evaluates private files or overrides pinned image defaults implicitly", async (t) => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdir, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = await mkdtemp(join(tmpdir(), "server-make-config-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cwd = join(root, "server");
+  for (const dir of ["server/internal", "server/api", "config"]) {
+    await mkdir(join(root, dir), { recursive: true });
+  }
+  await writeFile(join(cwd, "Makefile"), await readFile(makefileURL));
+  for (const file of ["server/.env", "config/dev-ports.env", "config/dev-ports.local.env"]) {
+    await writeFile(join(root, file), "$(error interpreted private configuration)\n");
+  }
+  const print = (...args) => execFileSync("make", ["-n", ...args], {
+    cwd,
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, HOME: root, GIT_OPTIONAL_LOCKS: "0" },
+  });
+  assert.doesNotMatch(print("build_server"), /(?:NODE_BUILDER|GO_BUILDER|RUNTIME_BASE)_IMAGE=/u);
+  assert.match(print("build_server", "GO_BUILDER_IMAGE=fixture:local"), /GO_BUILDER_IMAGE=fixture:local/u);
+  assert.match(print("reset_local_admin_password"), /local-admin-command\.mjs reset-local-admin-password/u);
+  assert.match(print("seed_role_demo_admins"), /local-admin-command\.mjs seed-role-demo-admins/u);
+  assert.doesNotMatch(print("migrate_execute"), /interpreted private/u);
 });

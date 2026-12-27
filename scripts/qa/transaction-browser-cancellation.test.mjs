@@ -195,6 +195,40 @@ test('native document destruction requires a matched active read, per-request de
   }
 });
 
+test('手机进度和岗位任务只接受同一旧文档销毁的读取，拒绝同页中断和业务写入', () => {
+  for (const [domain, method] of [['business', 'list_progress'], ['workflow', 'list_role_tasks']]) {
+    const make = () => {
+      const { record, event } = sample();
+      record.domain = domain;
+      record.postDataJSON = () => ({ id: 'rpc-1', method });
+      Object.assign(record.scopeRelease, { domain, method });
+      record.documentRelease = { ...record.scopeRelease, type: 'document-release' };
+      record.documentDestroyed = { frameId: 'main', loaderId: 'old', bootstrapAt: 1000, source: 'Runtime.executionContextDestroyed' };
+      return { record, event };
+    };
+    const { record, event } = make();
+    assert.equal(classifyDisposedDocumentRead(record, 'new').category, 'document_navigation');
+    assert.equal(classifyRPCCancellation(record, event, 'new').category, 'document_navigation');
+    assert.equal(classifyDisposedDocumentRead(record, 'old'), null);
+    assert.equal(classifyRPCCancellation(record, event, 'old').outcome, 'failure');
+    assert.equal(classifyRPCCancellation(record, { ...event, errorText: 'net::ERR_FAILED' }, 'new').outcome, 'failure');
+    for (const change of [
+      r => { delete r.documentDestroyed; },
+      r => { delete r.documentRelease; },
+      r => { r.documentRelease.rpcID = 'unrelated'; },
+      r => { r.documentRelease.requestState = 'completed'; },
+      r => { r.documentDestroyed.loaderId = 'different'; },
+      r => { r.response = { status: 403 }; },
+      r => { r.response = { status: 503 }; },
+    ]) {
+      const value = make();
+      change(value.record);
+      assert.equal(classifyDisposedDocumentRead(value.record, 'new'), null, String(change));
+      assert.equal(classifyRPCCancellation(value.record, value.event, 'new').outcome, 'failure', String(change));
+    }
+  }
+});
+
 test('browser provenance binds to the default execution context and loader; malformed or missing probe evidence fails verification', async () => {
   const session = new EventEmitter();
   let binding, script;

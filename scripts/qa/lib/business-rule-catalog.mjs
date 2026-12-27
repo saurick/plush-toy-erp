@@ -58,7 +58,7 @@ export const BUSINESS_RULES = Object.freeze([
       source("biz/sales_order_test.go", "TestSalesOrderProcessDomainCommandSubmitBindsUsecase", "server"),
       source("biz/sales_order_test.go", "TestSalesOrderAcceptanceProcessSubmitCreatesBossApprovalAndPmcReview", "server"),
       source("biz/sales_order_test.go", "TestSalesOrderUsecaseLifecycleGuards", "server"),
-      source("biz/process_runtime_test.go", "TestProcessRuntimeUsecaseStandardApprovalRejectionCompletesTerminalBranch", "server"),
+      source("biz/process_runtime_task_reject_test.go", "TestProcessRuntimeUsecaseStandardApprovalRejectionCompletesTerminalBranch", "server"),
       source("data/process_runtime_source_order_postgres_test.go", "TestProcessRuntimePostgresSalesApprovalRejectionTerminatesSourceAndProcess"),
     ],
   ),
@@ -290,7 +290,7 @@ export const BUSINESS_RULES = Object.freeze([
     "需人工审批时才创建采购审批任务。通过或拒绝后，服务端调用对应命令结算采购订单，库存和应付仍由各自入口办理。",
     [
       source("biz/process_runtime_test.go", "TestProcessRuntimeUsecaseStartProcessInstanceActivatesFirstWaitingApprovalNode", "server"),
-      source("biz/process_runtime_test.go", "TestProcessRuntimeUsecaseStandardApprovalRejectionCompletesTerminalBranch", "server"),
+      source("biz/process_runtime_task_reject_test.go", "TestProcessRuntimeUsecaseStandardApprovalRejectionCompletesTerminalBranch", "server"),
       source("data/process_runtime_source_order_postgres_test.go", "TestProcessRuntimePostgresPurchaseApprovalRejectionTerminatesSourceAndProcess"),
     ],
   ),
@@ -311,7 +311,7 @@ export const BUSINESS_RULES = Object.freeze([
     "purchase-approval-recovery", "采购批准与原意图恢复", "transaction", "workflow",
     "采购批准命令在同一事务写订单批准和命令回执。原任务动作精确重试时继续同一流程节点；已有持久回执时仅继续结算，保留原审批决定。",
     [
-      source("biz/process_runtime_test.go", "TestProcessRuntimeUsecaseExecuteDomainCommandNodeReplaysStoredResultAfterNodeCommitFailure", "server"),
+      source("biz/process_runtime_command_recovery_test.go", "TestProcessRuntimeUsecaseExecuteDomainCommandNodeReplaysStoredResultAfterNodeCommitFailure", "server"),
       source("service/jsonrpc_workflow_test.go", "TestJsonrpcDispatcher_LinkedProcessReconciliationFailureKeepsMutationRetryable", "server"),
     ],
   ),

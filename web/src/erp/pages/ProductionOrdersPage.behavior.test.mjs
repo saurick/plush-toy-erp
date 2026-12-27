@@ -1,0 +1,457 @@
+import assert from 'node:assert/strict'
+
+import test from 'node:test'
+import { createElement as h } from 'react'
+import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
+import { installRpcCallHarness } from '../../../scripts/test/rpcApiTestHarness.mjs'
+import { productionWipFixture } from '../../../scripts/test/productionWipFixture.mjs'
+
+async function mountOrders(
+  t,
+  permissions,
+  { status = 'RELEASED', failRefresh = false, holdDetail, itemPatch } = {}
+) {
+  const ui = await createReactTestHarness(t)
+  const [
+    { createMemoryRouter, RouterProvider },
+    { App },
+    { default: Page },
+    { BusinessPageContext },
+    { ERPThemeProvider },
+  ] = await Promise.all([
+    import('react-router-dom'),
+    import('antd'),
+    import('./ProductionOrdersPage.jsx'),
+    import('../hooks/useBusinessPageContext.js'),
+    import('../../common/theme/erpTheme.jsx'),
+  ])
+  const { message } = await import('../../common/utils/antdApp.js')
+  const feedback = []
+  for (const level of ['success', 'error', 'warning', 'info']) {
+    t.mock.method(message, level, (value) =>
+      feedback.push([level, value.content ?? value])
+    )
+  }
+  const { production_order, production_order_items, material_requirements } =
+    productionWipFixture()
+  const order = { ...production_order, order_no: 'MO-1', status }
+  const detail = {
+    production_order: order,
+    production_order_items: production_order_items.map((item) => ({
+      ...item,
+      ...itemPatch,
+    })),
+    production_material_requirements: material_requirements,
+    material_requirements_state: 'READY',
+  }
+  const calls = []
+  const setResponse = installRpcCallHarness((cleanup) => t.after(cleanup), { allowLateResponse: Boolean(holdDetail) })
+  const referenceSignals = []
+  setResponse((method, params, { init }) => {
+    calls.push({ method, params })
+    if (method === 'get_production_order') return holdDetail ? holdDetail(detail) : { data: detail }
+    if (method === 'list_units') {
+      return {
+        data: {
+          units: [{ id: 103, name: '只', code: 'PCS', precision: 0 }],
+          total: 1,
+          limit: 200,
+          offset: 0,
+        },
+      }
+    }
+    if (method === 'list_production_order_reference_options') {
+      if (!params.selected_ids) {
+        return {
+          data: {
+            reference_type: params.reference_type,
+            options: [],
+            total: 0,
+            limit: params.limit,
+            offset: params.offset,
+          },
+        }
+      }
+      referenceSignals.push(init.signal)
+      const options = params.selected_ids.map((value) => ({
+        value,
+        label: `已选资料 ${value}`,
+        selectable: true,
+      }))
+      return {
+        data: {
+          reference_type: params.reference_type,
+          options,
+          total: options.length,
+          limit: 50,
+          offset: 0,
+        },
+      }
+    }
+    if (method === 'cancel_production_order') {
+      return {
+        data: {
+          ...detail,
+          production_order: { ...order, version: 3, status: 'CANCELLED' },
+        },
+      }
+    }
+    if (method !== 'list_production_orders') {
+      throw new Error(`Unexpected ${method}`)
+    }
+    if (failRefresh && calls.length > 1) throw new Error('offline')
+    return {
+      data: {
+        production_orders: [
+          {
+            id: 7,
+            version: calls.length,
+            order_no: `MO-${calls.length}`,
+            status,
+            item_count: 1,
+          },
+        ],
+        total: 1,
+        limit: params.limit,
+        offset: params.offset,
+      },
+    }
+  })
+  let refresh = null
+  const context = {
+    adminProfile: {
+      id: 7,
+      permissions,
+      effective_session: { actions: permissions },
+    },
+    registerPageRefresh(handler) {
+      refresh = handler
+      return () => {
+        refresh = null
+      }
+    },
+  }
+  const path = '/erp/production/orders'
+  const element = h(
+    App,
+    null,
+    h(BusinessPageContext.Provider, { value: context }, h(Page))
+  )
+  const router = createMemoryRouter([{ path, element }], {
+    initialEntries: [`${path}?keyword=MO-&status=RELEASED`],
+  })
+  t.after(() => router.dispose())
+  await ui.render(
+    h(
+      ERPThemeProvider,
+      null,
+      h(RouterProvider, { router, future: { v7_startTransition: true } })
+    )
+  )
+  return {
+    ui,
+    calls,
+    referenceSignals,
+    feedback,
+    action: (key) =>
+      ui.container.querySelector(`[data-business-action-key="${key}"]`),
+    async select() {
+      const row = ui.container.querySelector('tr[data-row-key="7"]')
+      assert.ok(Boolean(row))
+      await ui.act(async () => row.click())
+      await ui.flush()
+    },
+    get refresh() {
+      return refresh
+    },
+  }
+}
+
+test('生产计划单沿用外壳刷新，保留查询条件并替换列表，卸载时注销', async (t) => {
+  const screen = await mountOrders(t, ['pmc.plan.read'])
+  const { ui, calls } = screen
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ['list_production_orders']
+  )
+  assert.equal(createOrderButtons(ui).length, 0)
+  assert.equal(calls[0].params.keyword, 'MO-')
+  assert.equal(calls[0].params.status, 'RELEASED')
+  assert.match(ui.container.textContent, /MO-1/u)
+  assert.doesNotMatch(ui.container.textContent, /刷新当前页/u)
+  assert.equal(ui.container.querySelectorAll('[data-icon="reload"]').length, 0)
+  await ui.act(async () => {
+    await screen.refresh()
+  })
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[1], calls[0])
+  assert.doesNotMatch(ui.container.textContent, /MO-1/u)
+  assert.match(ui.container.textContent, /MO-2/u)
+  await ui.unmount()
+  assert.equal(screen.refresh, null)
+})
+
+test('无查看权限时生产计划单首次加载和外壳刷新均不读订单', async (t) => {
+  const screen = await mountOrders(t, [])
+  assert.match(
+    screen.ui.container.textContent,
+    /当前账号没有查看生产订单的权限/u
+  )
+  await screen.ui.act(async () => {
+    await screen.refresh()
+  })
+  assert.deepEqual(screen.calls, [])
+})
+
+function createOrderButtons(ui) {
+  return [...ui.container.querySelectorAll('button')].filter(
+    (button) => button.textContent.trim() === '新建生产订单'
+  )
+}
+
+test('同时具备计划读取和创建权限时，列表提供唯一可用的新建入口', async (t) => {
+  const { ui } = await mountOrders(t, ['pmc.plan.read', 'pmc.plan.create'])
+  const buttons = createOrderButtons(ui)
+  assert.equal(buttons.length, 1)
+  assert.equal(buttons[0].disabled, false)
+})
+
+test('工序只读账号可查看订单快照，不能凭计划写权限越过计划读取授权', async (t) => {
+  const { ui, action, select, calls } = await mountOrders(t, [
+    'production.wip.read',
+    'pmc.plan.update',
+    'pmc.plan.create',
+  ])
+  assert.equal(createOrderButtons(ui).length, 0)
+  await select()
+  assert.equal(Boolean(action('edit')), false)
+  assert.equal(Boolean(action('cancel')), false)
+  assert.equal(Boolean(action('release')), false)
+  assert.match(action('route-execution').textContent, /查看工序/u)
+  assert.equal(action('view').disabled, false)
+  await ui.act(async () => action('view').click())
+  await ui.flush()
+  assert.match(ui.container.textContent, /毛绒小熊/u)
+  assert.match(ui.container.textContent, /棕色短毛绒布/u)
+  assert.doesNotMatch(ui.container.textContent, /保存草稿|新建生产订单/u)
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ['list_production_orders', 'get_production_order']
+  )
+  assert.deepEqual(calls[1].params, { production_order_id: 7 })
+})
+
+const editor = ['pmc.plan.read', 'pmc.plan.update']
+const linkedDraft = {
+  status: 'DRAFT',
+  itemPatch: { sales_order_item_id: 21, bom_header_id: 22 },
+}
+
+for (const [missing, label] of [
+  ['sales_order.read', '销售订单行'],
+  ['sales_order_item.read', '销售订单行'],
+  ['bom.read', 'BOM 版本'],
+]) {
+  test(`草稿编辑缺少 ${missing} 时退回快照且不读取历史候选`, async (t) => {
+    const sources = ['sales_order.read', 'sales_order_item.read', 'bom.read']
+    const { ui, action, select, calls, feedback } = await mountOrders(
+      t,
+      [...editor, ...sources.filter((code) => code !== missing)],
+      linkedDraft
+    )
+    await select()
+    await ui.act(async () => action('edit').click())
+    await ui.flush()
+    assert.deepEqual(feedback, [
+      ['info', `订单关联的${label}不在当前账号读取范围内，已按只读方式打开`],
+    ])
+    assert.match(ui.container.textContent, /毛绒小熊/u)
+    assert.doesNotMatch(ui.container.textContent, /保存草稿/u)
+    assert.deepEqual(calls.map(({ method }) => method), [
+      'list_production_orders',
+      'get_production_order',
+      'get_production_order',
+    ])
+  })
+}
+
+test('列表为草稿但编辑时已发布，重新读取后只读打开', async (t) => {
+  let reads = 0
+  const { ui, action, select, feedback, calls } = await mountOrders(t, editor, {
+    status: 'DRAFT',
+    holdDetail: async (detail) => ({
+      data: ++reads === 1 ? detail : {
+        ...detail,
+        production_order: { ...detail.production_order, version: detail.production_order.version + 1, status: 'RELEASED' },
+      },
+    }),
+  })
+  await select()
+  await ui.act(async () => action('edit').click())
+  await ui.flush()
+  assert.equal(reads, 2)
+  assert.deepEqual(feedback, [['info', '订单已不在草稿状态，已按只读方式打开']])
+  assert.doesNotMatch(ui.container.textContent, /保存草稿/u)
+  assert.equal(calls.some(({ method }) => method === 'list_production_order_reference_options'), false)
+})
+
+test('编辑草稿时仅销售订单行候选带生产单号，五类历史候选共用本次读取信号', async (t) => {
+  const { ui, action, select, calls, referenceSignals, feedback } =
+    await mountOrders(
+      t,
+      [...editor, 'sales_order.read', 'sales_order_item.read', 'bom.read'],
+      linkedDraft
+    )
+  await select()
+  await ui.act(async () => action('edit').click())
+  await ui.flush()
+  assert.deepEqual(feedback, [], JSON.stringify(calls))
+  assert.equal(calls.filter(({ method }) => method === 'list_units').length, 1)
+  const requests = calls
+    .filter(({ method }) => method === 'list_production_order_reference_options')
+    .map(({ params }) => params)
+  for (const query of requests.filter((params) => !params.selected_ids)) {
+    assert.equal(query.production_order_id, query.reference_type === 'sales_order_item' ? 7 : undefined)
+  }
+  const references = requests
+    .filter((params) => params.selected_ids)
+    .sort((a, b) => a.selected_ids[0] - b.selected_ids[0])
+  assert.deepEqual(references, [
+    { reference_type: 'sales_order_item', selected_ids: [21], production_order_id: 7 },
+    { reference_type: 'active_bom', selected_ids: [22] },
+    { reference_type: 'product', selected_ids: [101] },
+    { reference_type: 'product_sku', selected_ids: [102] },
+    { reference_type: 'unit', selected_ids: [103] },
+  ])
+  assert.equal(new Set(referenceSignals).size, 1)
+  assert.equal(referenceSignals[0].aborted, false)
+})
+
+for (const [status, disabled] of [
+  ['DRAFT', [false, true, false]],
+  ['RELEASED', [true, false, false]],
+  ['CLOSED', [true, true, true]],
+]) {
+  test(`${status} 选择生产订单前后按生命周期启用编辑、关闭和取消`, async (t) => {
+    const { action, select } = await mountOrders(
+      t,
+      ['pmc.plan.read', 'pmc.plan.update'],
+      { status }
+    )
+    const state = () =>
+      ['edit', 'close', 'cancel'].map((key) => action(key).disabled)
+    assert.deepEqual(state(), [true, true, true])
+    await select()
+    assert.deepEqual(state(), disabled)
+  })
+}
+
+test('生产订单取消必须有原因，写成功后刷新中断不重放写入', async (t) => {
+  const { ui, action, select, calls, feedback } = await mountOrders(
+    t,
+    ['pmc.plan.read', 'pmc.plan.update'],
+    { failRefresh: true }
+  )
+  const dialog = () => document.querySelector('[role="dialog"]')
+  async function click(button) {
+    assert.ok(Boolean(button))
+    await ui.act(async () => button.click())
+    await ui.flush()
+  }
+  const button = (text) =>
+    [...dialog().querySelectorAll('button')].find(
+      (b) => b.textContent.replace(/\s/gu, '') === text
+    )
+  await select()
+  await click(action('close'))
+  assert.match(dialog().textContent, /生产数量尚未全部完成/u)
+  await click(button('返回'))
+  await click(action('cancel'))
+  assert.match(dialog().textContent, /已有生效生产记录的订单不能直接取消/u)
+  await click(button('确认取消'))
+  // Ant Form publishes validation messages on the next timer turn.
+  const deadline = Date.now() + 1000
+  while (
+    !dialog().textContent.includes('请填写取消原因') &&
+    Date.now() < deadline
+  ) {
+    await ui.flush()
+  }
+  assert.match(dialog().textContent, /请填写取消原因/u)
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    ['list_production_orders', 'get_production_order']
+  )
+  const field = dialog().querySelector('textarea')
+  await ui.act(async () => {
+    Object.getOwnPropertyDescriptor(
+      ui.runtimeWindow.HTMLTextAreaElement.prototype,
+      'value'
+    ).set.call(field, '  客户取消  ')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await click(button('确认取消'))
+  assert.deepEqual(
+    calls.map((c) => c.method),
+    [
+      'list_production_orders',
+      'get_production_order',
+      'cancel_production_order',
+      'list_production_orders',
+    ]
+  )
+  const { idempotency_key, ...intent } = calls[2].params
+  assert.ok(idempotency_key)
+  assert.deepEqual(intent, {
+    production_order_id: 7,
+    expected_version: 2,
+    reason: '客户取消',
+  })
+  assert.equal(action('cancel').disabled, true)
+  assert.deepEqual(feedback[0], ['success', '生产订单取消成功'])
+  assert.match(feedback[1][1], /网络错误|加载生产订单失败/u)
+})
+
+test('查看接续正在加载的生产单，清空选择后迟到的详情不打开也不重新选中', async (t) => {
+  const pending = Promise.withResolvers()
+  const { ui, action, select, calls } = await mountOrders(t, ['pmc.plan.read'], {
+    holdDetail: async (detail) => {
+      await pending.promise
+      return { data: detail }
+    },
+  })
+  await select()
+  await ui.act(async () => action('view').click())
+  assert.equal(calls.filter((call) => call.method === 'get_production_order').length, 1)
+  await ui.act(async () => action('clear-selection').click())
+  await ui.act(async () => pending.resolve())
+  await ui.flush()
+  assert.equal(action('view').disabled, true)
+  assert.doesNotMatch(ui.container.textContent, /棕色短毛绒布/u)
+})
+
+test('刷新列表后查看生产单重新读取，不能沿用刷新前选中快照', async (t) => {
+  const screen = await mountOrders(t, ['pmc.plan.read'])
+  await screen.select()
+  await screen.ui.act(async () => screen.refresh())
+  await screen.ui.act(async () => screen.action('view').click())
+  await screen.ui.flush()
+  assert.equal(screen.calls.filter((call) => call.method === 'get_production_order').length, 2)
+})
+
+test('列表刷新中止未完成的选择，迟到的订单详情不会留下半选中状态', async (t) => {
+  const pending = Promise.withResolvers()
+  const screen = await mountOrders(t, ['pmc.plan.read'], {
+    holdDetail: async (detail) => {
+      await pending.promise
+      return { data: detail }
+    },
+  })
+  await screen.select()
+  await screen.ui.act(async () => screen.refresh())
+  await screen.ui.act(async () => pending.resolve())
+  await screen.ui.flush()
+  assert.equal(screen.action('view').disabled, true)
+  assert.equal(screen.action('clear-selection'), null)
+  assert.equal(screen.ui.container.querySelector('tr.ant-table-row-selected'), null)
+})

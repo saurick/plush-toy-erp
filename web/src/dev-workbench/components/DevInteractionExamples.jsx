@@ -4,13 +4,17 @@ import { ArrowsAltOutlined } from '@ant-design/icons'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppModal from '@/common/components/modal/AppModal'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
+import { FLOW_LABELS } from '@/common/components/diagram/diagramConnections.mjs'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { downloadDiagramSvg } from '@/common/components/diagram/mermaidSvg.mjs'
 import { WorkbenchDiagramCanvas } from './WorkbenchDiagramCanvas.jsx'
+import { useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
 import { businessConnectionRules } from '../config/devBusinessConnectionRuleSource.mjs'
 import { BUSINESS_CONNECTION_RULES_ANCHOR } from '../config/devBusinessConnectionRules.mjs'
 import { RuleSource } from './flow-state/BusinessConnectionRules.jsx'
 import BusinessConnectionDiagram, { isLineageLink } from './flow-state/BusinessConnectionDiagram.jsx'
+import { BUSINESS_EXAMPLE } from '../config/devVisualization.mjs'
+import { ExampleHeading, ExampleLabel, ProjectConvention } from './LegendPurpose.jsx'
 import DevConnectionDirections from './DevConnectionDirections.jsx'
 
 const rules = [...businessConnectionRules.values()]
@@ -20,6 +24,7 @@ const prompts = {
   sequence: '点选节点或连线',
   parallel: '点选分支查看各自去向',
   join: '点选前置，核对同批汇合条件',
+  'exception-return': '点选路径核对回接或终止',
   supply: '点选虚线查看供给内容',
   reference: '点选箭头追溯来源',
   correction: '点选连线查看纠正方式',
@@ -43,18 +48,26 @@ function describeSelection(paths, node, path) {
   if (path) return `${path.from} · ${path.label} → ${path.to}`
   if (!node) return ''
   const outgoing = paths.filter((item) => item.from === node)
-  if (outgoing.length) return `${node} → ${outgoing.map((item) => item.to).join('、')}`
-  return `${paths.filter((item) => item.to === node).map((item) => item.from).join('、')} → ${node}`
+  const incoming = paths.filter((item) => item.to === node)
+  return [
+    incoming.map((item) => item.from).join('、'),
+    node,
+    outgoing.map((item) => item.to).join('、'),
+  ].filter(Boolean).join(' → ')
 }
 
 function RuleExample({ rule, onOpen }) {
   const choices = pathOptions(rule)
   const [selection, setSelected] = useState()
-  const selected = selection === undefined ? choices[0]?.value : selection
+  const recovery = rule.key === 'exception-return'
+  const initial = recovery ? rule.paths.findIndex((path) => path.to === rule.paths[0].from) : choices[0]?.value
+  const selected = selection === undefined ? initial : selection
   const node = typeof selected === 'string' ? selected : null
   const path = typeof selected === 'number' ? rule.paths[selected] : null
   const toggle = (value) => setSelected((current) => current === value ? null : value)
-  const feedback = selection === undefined ? '' : describeSelection(rule.paths, node, path)
+  const feedback = selection === undefined
+    ? (recovery ? `返工子批回到${path.to}` : '')
+    : describeSelection(rule.paths, node, path)
   const clear = (event) => {
     if (event.key === 'Escape' && selected !== null) {
       event.stopPropagation()
@@ -108,9 +121,24 @@ function exportExample(svg, title) {
       targets[index].style.setProperty(key, style.getPropertyValue(key))
     }
   })
-  copy.setAttribute('width', svg.viewBox.baseVal.width)
-  copy.setAttribute('height', svg.viewBox.baseVal.height)
+  // 独立打开 SVG 时仍能辨识示例，给标题留出画布外的空间，不改变图内坐标。
+  const { x, y, width, height } = svg.viewBox.baseVal
+  const headroom = 24
+  copy.setAttribute('viewBox', `${x} ${y - headroom} ${width} ${height + headroom}`)
+  copy.setAttribute('width', width)
+  copy.setAttribute('height', height + headroom)
+  const heading = document.createElementNS(copy.namespaceURI, 'text')
+  heading.setAttribute('x', x + width / 2)
+  heading.setAttribute('y', y - 8)
+  heading.setAttribute('text-anchor', 'middle')
+  heading.setAttribute('font-size', '12')
+  heading.setAttribute('fill', getComputedStyle(svg).color)
+  heading.textContent = `${BUSINESS_EXAMPLE} · ${title}`
+  copy.prepend(heading)
   copy.style.backgroundColor = getComputedStyle(svg.parentElement).backgroundColor
+  const description = document.createElementNS(copy.namespaceURI, 'desc')
+  description.textContent = `${FLOW_LABELS[copy.dataset.notation]} · ${title}`
+  copy.prepend(description)
   downloadDiagramSvg(copy, title)
 }
 
@@ -118,11 +146,17 @@ function ExampleViewer({ rule, interaction }) {
   const [open, setOpen] = useState(false)
   const [failed, setFailed] = useState(false)
   const preview = useRef(null)
+  const exportTrigger = useRef(null)
+  const { remember, close, afterOpenChange } = useWorkbenchPanelFocus()
   const diagram = <BusinessConnectionDiagram rule={rule} interaction={interaction} />
+  const closePreview = () => {
+    close()
+    setOpen(false)
+  }
   const download = () => {
     try {
       exportExample(preview.current.querySelector('svg'), rule.label)
-      setOpen(false)
+      closePreview()
     } catch {
       setFailed(true)
     }
@@ -134,18 +168,26 @@ function ExampleViewer({ rule, interaction }) {
         diagramKind="gallery"
         notation={isLineageLink(rule) ? 'lineage' : 'bpmn'}
         layout="example"
+        exportTriggerRef={exportTrigger}
         title={rule.label}
+        heading={{ title: <><ExampleLabel /> {rule.label}</> }}
         fixedLayoutReason="此示例按固定方向阅读"
-        download={() => { setFailed(false); setOpen(true) }}
+        download={() => {
+          remember(exportTrigger.current)
+          setFailed(false)
+          setOpen(true)
+        }}
       >
         {diagram}
       </DiagramViewer>
       <p className="erp-rule-description">{rule.description}</p>
       <AppModal
-        title={`导出预览 · ${rule.label}`}
+        title={<><ExampleLabel /> 导出预览 · {rule.label}</>}
         open={open}
         getContainer={document.fullscreenElement ?? undefined}
-        onCancel={() => setOpen(false)}
+        onCancel={closePreview}
+        focusTriggerAfterClose={false}
+        afterOpenChange={afterOpenChange}
         onOk={download}
         okText="下载 SVG"
         cancelText="取消"
@@ -157,7 +199,9 @@ function ExampleViewer({ rule, interaction }) {
   )
 }
 
-export default function DevInteractionExamples({ process }) {
+export default function DevInteractionExamples({ topic }) {
+  const process = topic.value === 'bpmn'
+  const flowLabel = FLOW_LABELS[topic.value]
   const [version, reset] = useState(0)
   const [example, setExample] = useState(null)
   if (!rules.length) return <p role="status">连线示例暂不可用，请核对业务节点驱动规范。</p>
@@ -166,10 +210,13 @@ export default function DevInteractionExamples({ process }) {
       {!process && <DevConnectionDirections />}
       <section className="erp-connection-rule-list" data-gallery aria-label="连线规则">
         <header>
-          <h3>{process ? `BPMN 流程片段 · ${processes.length} 类` : `数据血缘 · ${relations.length} 类`}</h3>
+          <ExampleHeading>
+            {flowLabel} · {process ? `BPMN 流程片段 · ${processes.length} 类` : `数据血缘 · ${relations.length} 类`}
+          </ExampleHeading>
           <span className="erp-rule-guide">
             {process && (
               <>
+                <ProjectConvention>{topic.convention}</ProjectConvention>
                 <span className="erp-rule-guide__pass">通过或恢复</span>
                 <span className="erp-rule-guide__wait">条件不足</span>
                 <span className="erp-rule-guide__stop">拒收或终止</span>

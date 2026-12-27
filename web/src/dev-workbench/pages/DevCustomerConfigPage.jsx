@@ -3,7 +3,6 @@ import { SettingOutlined } from '@ant-design/icons'
 import { Alert, Button, Space, Tag, Typography } from 'antd'
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
-import DevTaskNav from '../components/DevTaskNav.jsx'
 import { DevReadingReturn } from '../components/DevReadingNavigation.jsx'
 import { CustomerConfigReview } from './customer-config/CustomerConfigReview.jsx'
 import { ReleasePanel } from './customer-config/ReleasePanel.jsx'
@@ -13,49 +12,54 @@ import {
   MissingCustomerPanel,
 } from './customer-config/presentation.jsx'
 import {
-  CUSTOMER_CONFIG_TASKS, RELEASE_TASK, REVIEW_TASK, VALIDATION_TASK,
+  VALIDATION_TASK, REVIEW_EXTENSIONS, resolveCustomerConfigLocation,
 } from './customer-config/navigation.mjs'
 import { useCustomerConfigOperations } from './customer-config/useCustomerConfigOperations.mjs'
 import { useCustomerConfigRoute } from './customer-config/useCustomerConfigRoute.mjs'
 import './customer-config/customer-config-workflow.css'
 
+import { CUSTOMER_EXTENSION_VIEW, CUSTOMER_IMPACT_VIEW } from '../config/devCustomerConfigRoute.mjs'
+
 const { Title } = Typography
 
-function CustomerConfigTaskContent({ route, operations }) {
+function CustomerConfigTaskContent({ route, operations, controlsHost }) {
   const { overview, activeTask } = route
-
-  if (overview.status !== 'ready') return <MissingCustomerPanel overview={overview} />
-
-  if (activeTask === VALIDATION_TASK) {
-    return (
-      <ValidationPanel
-        route={route}
-        dryRunState={operations.dryRunState}
-        onReload={operations.retryRead}
-      />
-    )
-  }
-
-  if (activeTask === RELEASE_TASK) {
-    return (
-      <ReleasePanel
-        importSummary={overview.importSummary}
-        releaseState={operations.releaseState}
-        releaseBatchesState={operations.releaseBatchesState}
-        releaseBatch={operations.releaseBatch}
-        deploymentTarget={operations.releaseTarget}
-        onDeploymentTargetChange={operations.setReleaseTarget}
-        onReleaseBatchChange={route.selectReleaseBatch}
-        onRetryRead={operations.retryRead}
-        onReviewConfig={() => route.navigate(REVIEW_TASK)}
-      />
-    )
-  }
-
   return (
-    <CustomerConfigReview
-      route={route}
-    />
+    <>
+      {operations.historyState.status === 'error' ? (
+        <Alert
+          type="warning"
+          showIcon
+          message="操作历史暂不可读"
+          description={operations.historyState.error}
+          action={
+            <Button onClick={operations.retryRead}>
+              重试读取
+            </Button>
+          }
+        />
+      ) : null}
+      {activeTask === VALIDATION_TASK ? (
+        <ValidationPanel
+          controlsHost={controlsHost}
+          route={route}
+          dryRunState={operations.dryRunState}
+          onReload={operations.retryRead}
+        />
+      ) : (
+        <ReleasePanel
+          controlsHost={controlsHost}
+          importSummary={overview.importSummary}
+          releaseState={operations.releaseState}
+          releaseBatchesState={operations.releaseBatchesState}
+          releaseBatch={operations.releaseBatch}
+          deploymentTarget={operations.releaseTarget}
+          onDeploymentTargetChange={operations.setReleaseTarget}
+          onReleaseBatchChange={route.selectReleaseBatch}
+          onRetryRead={operations.retryRead}
+        />
+      )}
+    </>
   )
 }
 
@@ -95,23 +99,11 @@ export default function DevCustomerConfigPage() {
             </Space>
           </div>
         }
-        primaryNavigation
-        navigation={
-          !isMissingCustomer ? (
-            <DevTaskNav
-              compact
-              level="primary"
-              idPrefix="dev-customer"
-              className="erp-dev-customer-journey"
-              ariaLabel="客户配置视图"
-              items={CUSTOMER_CONFIG_TASKS}
-              value={activeTask}
-              onChange={(task) => {
-                route.navigate(task)
-              }}
-            />
-          ) : null
-        }
+        primaryNavigation={isMissingCustomer}
+        onWorkspaceViewChange={(view) => {
+          route.selectView(resolveCustomerConfigLocation(view.search).activeSection)
+          return true
+        }}
       >
         <DevReadingReturn />
         <section
@@ -128,32 +120,17 @@ export default function DevCustomerConfigPage() {
         </section>
       </DevPageHeader>
 
-      {activeTask !== REVIEW_TASK && operations.historyState.status === 'error' ? (
-        <Alert
-          type="warning"
-          showIcon
-          message="操作历史暂不可读"
-          description={operations.historyState.error}
-          action={
-            <Button onClick={operations.retryRead}>
-              重试读取
-            </Button>
-          }
-        />
-      ) : null}
       <section
         className="erp-dev-customer-workspace"
         id={isMissingCustomer ? undefined : `dev-customer-panel-${activeTask}`}
         role={isMissingCustomer ? undefined : 'tabpanel'}
-        aria-labelledby={
-          isMissingCustomer ? undefined : `dev-customer-tab-${activeTask}`
-        }
+        aria-label={isMissingCustomer ? undefined : (route.activeSection === REVIEW_EXTENSIONS ? CUSTOMER_EXTENSION_VIEW : CUSTOMER_IMPACT_VIEW).label}
       >
-        <CustomerConfigTaskContent
-          key={overview.customerKey}
-          route={route}
-          operations={operations}
-        />
+        {isMissingCustomer ? <MissingCustomerPanel overview={overview} /> : (
+          <CustomerConfigReview key={overview.customerKey} route={route}>
+            {(controlsHost) => <CustomerConfigTaskContent route={route} operations={operations} controlsHost={controlsHost} />}
+          </CustomerConfigReview>
+        )}
       </section>
     </main>
   )

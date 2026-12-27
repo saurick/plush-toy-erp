@@ -1,4 +1,4 @@
-import { separatedWires } from '../../common/components/diagram/wireGeometry.mjs'
+import { continuationBoxes, routeWires } from '../../common/components/diagram/wireRouting.mjs'
 import { positionWireLabels, straightRuns } from '../../common/components/diagram/diagramRouting.mjs'
 
 export function taskLines(label) {
@@ -91,21 +91,47 @@ function routeGrid(nodes, xs, ys) {
   }
 }
 
-export function layoutBpmn(graph, vertical) {
-  const { roles } = graph
-  const point = (a, b) => vertical ? [b, a] : [a, b]
-  const nodes = graph.nodes.map((node) => {
-    const activity = !['gateway', 'start', 'end'].includes(node.kind)
-    const halfWidth = activity ? 90 : 12
-    const halfHeight = activity ? Math.max(24, taskLines(node.label).length * 9 + 6) : 12
-    return { ...node, halfWidth, halfHeight }
+// 同一泳道内只有一次分流且各出口到此为止时，让方案并排。
+// 网关只有三个空闲顶点，多路共用正交网格会重线。弧段从同一顶点分开，末段留给条件和箭头。
+function singleLaneFork(nodes, edges, vertical, header, point) {
+  const [source, fork, ...targets] = nodes
+  if (fork?.gateway !== 'exclusive' || targets.length < 2 || targets.some((n) => n.kind !== 'task') ||
+      edges.length !== targets.length + 1 || edges[0].from !== source.key || edges[0].to !== fork.key ||
+      targets.some((target, i) => edges[i + 1].from !== fork.key || edges[i + 1].to !== target.key)) return null
+
+  const depth = (node) => vertical ? node.halfHeight : node.halfWidth
+  const stride = vertical ? 216 : Math.max(...targets.map((n) => n.halfHeight * 2)) + 28
+  const pitch = targets.length * stride
+  const center = pitch / 2
+  const entry = header + 32 + depth(source)
+  const split = entry + depth(source) + 60
+  const bend = split + 96
+  const end = bend + (vertical ? 52 : Math.max(...edges.map(captionWidth)) + 32)
+  const place = (node, along, across) => {
+    const [x, y] = point(along, across)
+    Object.assign(node, { x, y })
+  }
+  place(source, entry, center)
+  place(fork, split, center)
+  const xy = (along, across) => point(along, across).join(' ')
+  const paths = new Map([[fork.key, `M${xy(entry + depth(source), center)} L${xy(split - depth(fork), center)}`]])
+  targets.forEach((target, i) => {
+    const track = (i + 0.5) * stride
+    place(target, end + depth(target), track)
+    paths.set(target.key, `M${xy(split + depth(fork), center)} Q${xy(split + 48, track)} ${xy(bend, track)} L${xy(end, track)}`)
   })
+  const [width, height] = point(end + 2 * Math.max(...targets.map(depth)) + 32, pitch)
+  return { width, height, pitch, route: ({ to }) => paths.get(to) }
+}
+
+const captionWidth = ({ label }) => label ? label.length * 14 + 12 : 0
+
+function gridLayout(nodes, edges, roles, vertical, header, point) {
   const pitch = vertical ? 246 : Math.max(nodes.some((n) => n.kind === 'end') ? 148 : 126, ...nodes.map((n) => n.halfHeight * 2 + 72))
-  const header = vertical ? 36 : 78
   const along = [header + 20]
   const across = roles.flatMap((_, i) => [i * pitch + 12, (i + 0.5) * pitch, (i + 1) * pitch - 12])
   let length = header + 48
-  for (const column of ranks(nodes, graph.edges)) {
+  for (const column of ranks(nodes, edges)) {
     const half = Math.max(...column.map((n) => {
       if (n.kind === 'end') return vertical ? 54 : Math.min(n.label.length, 10) * 7 + 12
       return vertical ? n.halfHeight : n.halfWidth
@@ -121,25 +147,41 @@ export function layoutBpmn(graph, vertical) {
   }
   const [width, height] = point(length, pitch * roles.length)
   const route = routeGrid(nodes, ...point(along, across))
-  const edges = graph.edges.map((wire) => {
+  return { width, height, pitch, route }
+}
+
+export function layoutBpmn(graph, vertical) {
+  const { roles } = graph
+  const point = (a, b) => vertical ? [b, a] : [a, b]
+  const nodes = graph.nodes.map((node) => {
+    const activity = !['gateway', 'start', 'end'].includes(node.kind)
+    const halfWidth = activity ? 90 : 12
+    const halfHeight = activity ? Math.max(24, taskLines(node.label).length * 9 + 6) : 12
+    return { ...node, halfWidth, halfHeight }
+  })
+  const header = vertical ? 36 : 78
+  const { width, height, pitch, route } =
+    (roles.length === 1 && singleLaneFork(nodes, graph.edges, vertical, header, point)) ||
+    gridLayout(nodes, graph.edges, roles, vertical, header, point)
+  const items = graph.edges.map((wire) => {
     const d = route(wire)
     const run = straightRuns(d)[0]
-    return { ...wire, d, preferred: [run.start.x, run.start.y], arrow: 10, width: wire.label ? wire.label.length * 14 + 12 : 0, height: 22 }
+    return { ...wire, d, preferred: [run.start.x, run.start.y], arrow: 10, width: captionWidth(wire), height: 22 }
   })
   const boxes = nodes.map(({ x, y, halfWidth: w, halfHeight: h }) => [x - w, y - h, x + w, y + h])
+  const obstacles = []
+  const shaped = new Set(nodes.flatMap((node, i) => node.halfWidth === 12 ? [i] : []))
   for (const { kind, label, x, y } of nodes) {
-    if (kind === 'end') boxes.push([x - 74, y + 12, x + 74, y + 20 + taskLines(label).length * 17])
+    if (kind === 'end') obstacles.push([x - 74, y + 12, x + 74, y + 20 + taskLines(label).length * 17])
   }
-  boxes.push([0, 0, vertical ? width : header, vertical ? header : height])
-  const positions = positionWireLabels(edges, boxes, width, height)
+  obstacles.push([0, 0, vertical ? width : header, vertical ? header : height])
+  const edges = routeWires(items, boxes, { width, height, obstacles, shaped, nodeKeys: nodes.map((node) => node.key) })
+  const positions = positionWireLabels(edges, [...boxes, ...obstacles, ...continuationBoxes(edges)], width, height)
   for (const edge of edges) {
     if (!edge.label) continue
     const { label, leader } = positions.get(edge.key)
     edge.caption = label
     edge.leader = leader
   }
-  separatedWires(edges).forEach((d, i) => {
-    if (d !== edges[i].d) edges[i].paintD = d
-  })
   return { roles, nodes, edges, width, height, pitch, vertical }
 }

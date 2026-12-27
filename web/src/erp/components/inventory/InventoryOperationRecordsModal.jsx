@@ -161,7 +161,7 @@ export default function InventoryOperationRecordsModal({
         title: '作业单号',
         dataIndex: 'operation_no',
         width: 180,
-        render: (value) => <BusinessCopyField label="作业单号" value={value} revealOnHover>{value || '已登记作业'}</BusinessCopyField>,
+        render: (value) => <BusinessCopyField label="作业单号" value={value}>{value || '已登记作业'}</BusinessCopyField>,
       },
       {
         title: '作业类型',

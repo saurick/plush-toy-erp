@@ -30,6 +30,11 @@ func (d *jsonrpcDispatcher) mapWorkflowError(ctx context.Context, err error) *v1
 	l := d.log.WithContext(ctx)
 
 	switch {
+	case errors.Is(err, biz.ErrProductionWIPPreparedContractDependency):
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该生产单已有工序委外合同。未分配且未执行的合同可先取消。已分配或已投入时请标记受阻，处理后恢复并确认排产"}
+	case errors.Is(err, biz.ErrProductionSchedulingCommitted):
+		l.Warnf("[workflow] production scheduling rejection blocked classification=business_rule")
+		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该单已开工或已有领料、发料、入库记录，不能退回排产。请标记受阻，处理后恢复并确认排产"}
 	case errors.Is(err, biz.ErrWorkflowTaskSourceGeneratedOnly):
 		l.Warnf("[workflow] source-generated task create rejected err=%v", err)
 		return &v1.JsonrpcResult{Code: errcode.BusinessRuleViolation.Code, Message: "该任务由业务来源生成，请回到对应业务页面办理"}

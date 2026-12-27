@@ -221,7 +221,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
       chainEdge(
         'sales_order',
         'sales_acceptance',
-        '提交后启动受理',
+        '启动受理并提交订单',
         'starts_process',
         {
           action: 'SalesOrderUsecase.SubmitSalesOrder',
@@ -533,7 +533,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
     'production_to_inventory',
     '生产执行、成品入库与包装',
     'primary',
-    '发布时生成首工序待执行根批和 PMC 排程任务，物料齐套按需查询。未开工且无依赖的计划可以调整后重查。裁片、车缝、手工按工艺路线办理。手工完成后先质检，放行后才能登记和确认成品入库。余料按原领料退仓。验收后的按量返工、整批不合格处置分别追踪。',
+    '发布时生成首工序待执行根批和 PMC 排程任务，物料齐套按需查询。未开工且无依赖的计划可以调整后重查。排产退回前先取消批次生成且未分配的委外合同。退回后撤回工序和包材待办，不能安排加工或新增投入。合同已分配、已有开工或有效领料、工序发料、入库记录时，请标记受阻，处理后恢复并确认。裁片、车缝、手工按工艺路线办理。手工完成后先质检，放行后才能登记和确认成品入库。余料按原领料退仓。验收后的按量返工、整批不合格处置分别追踪。',
     [
       chainNode(
         'released_production_order',
@@ -962,9 +962,10 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         '提交财务放行',
         'starts_process',
         {
-          action: 'OperationalFactUsecase.SubmitShipmentRelease',
+          action: 'customer_config.start_finished_goods_delivery_process',
+          condition: '只启动财务审批。放行决定和仓库实际发运分别办理。',
           factBoundary: 'shipment_release_not_shipped',
-          sourceRefs: ['server/internal/biz/operational_fact_shipment.go'],
+          sourceRefs: ['server/internal/service/jsonrpc_customer_config_shipment_approval.go'],
         }
       ),
       chainEdge(
@@ -1352,7 +1353,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         '取消已过账操作，保留反向流水',
         'reverses',
         {
-          action: 'InventoryUsecase.CancelInventoryOperation',
+          action: 'InventoryOperationUsecase.CancelInventoryOperation',
           condition:
             '提供原因，核对来源状态、版本、经办资格与可用量；不删除或覆盖原记录。',
           factBoundary: 'inventory_reversal',
@@ -1684,6 +1685,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         {
           action:
             'createPurchaseReplacementReceipt / createPreparedPurchaseReceiptItem',
+          condition: '确认补换实点时按新收货行生成待检记录，原行判定不变，新行尚未入库。',
           factBoundary: 'replacement_quality_pending_receipt_not_posted',
           sourceRefs: [
             'server/internal/data/purchase_rejection_disposition_repo.go',
@@ -1893,7 +1895,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         '正式冲正恢复原影响',
         'reverses',
         {
-          action: 'reverse purchase return through repository transaction',
+          action: 'InventoryUsecase.CancelPostedPurchaseReturn',
           factBoundary: 'reversal_audit_and_inventory',
           sourceRefs: ['server/internal/biz/purchase_return.go'],
         }
@@ -1905,7 +1907,7 @@ const BUSINESS_CHAIN_DEFINITIONS = [
         'reverses',
         {
           action:
-            'reverse purchase receipt adjustment through repository transaction',
+            'InventoryUsecase.CancelPostedPurchaseReceiptAdjustment',
           factBoundary: 'reversal_audit_and_inventory',
           sourceRefs: ['server/internal/biz/purchase_receipt_adjustment.go'],
         }

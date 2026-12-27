@@ -248,13 +248,28 @@ export function createTaskDrawerAppearanceScenarios({
           context
         )
         assert.equal(geometry.chainNodes, 0, context)
-        assert.deepEqual(geometry.progress.map(([title]) => title), ['本次流程', '相关工作'], context)
+        assert.deepEqual(geometry.progress.map(([title]) => title), ['本次流程'], context)
         assert.match(geometry.progress[0][1], /独立任务，无跨岗位流程/u, context)
-        assert.match(geometry.progress[1][1], /此类任务无相关工作/u, context)
+        const reading = drawer.getByRole('tablist', { name: '任务查阅', exact: true })
+        const readingBox = await reading.boundingBox()
+        const widthOfPane = () => drawer.evaluate((node) => node.closest('.app-side-target').offsetWidth)
+        const readWidth = await widthOfPane()
+        const headerReturn = drawer.locator('.app-panel-close')
+        const destination = await headerReturn.getAttribute('aria-label')
+        assert.deepEqual(await reading.getByRole('tab').allTextContents(), ['任务追溯', '任务资料'], '无关联能力时没有空入口')
         await openTaskData(page)
+        assert.equal(await headerReturn.getAttribute('aria-label'), destination, '切换资料保留原关闭目标')
+        assert.equal(await drawer.getByRole('button', { name: '返回任务信息', exact: true }).count(), 0)
+        assert.deepEqual(await reading.getByRole('tab').allTextContents(), ['任务追溯', '任务资料'])
+        const dataBox = await reading.boundingBox()
+        assert.ok(Math.abs(dataBox.y - readingBox.y) <= 1 && Math.abs(dataBox.height - readingBox.height) <= 1, JSON.stringify({ readingBox, dataBox }))
         const noteColor = await drawer.getByText('独立任务，无跨岗位流程', { exact: true }).filter({ visible: true }).evaluate((el) => getComputedStyle(el).color)
         assert(getContrastRatio(parseRgb(noteColor), parseRgb(geometry.pageBackground)) >= 4.5, context)
         await returnFromTaskData(page)
+        const readTabs = '.erp-task-action-drawer [aria-label="任务查阅"]'
+        await verifyMobileNavigationMotion(page, assert, readTabs, 1)
+        await verifyMobileNavigationMotion(page, assert, readTabs, 0, true)
+        assert.equal(await widthOfPane(), readWidth)
         assert.deepEqual(
           parseRgb(geometry.pageBackground),
           parseRgb(geometry.expectedPageBackground),
@@ -317,8 +332,25 @@ export function createTaskDrawerAppearanceScenarios({
           assert.equal(await drawer.getByRole('tab', { name: /结果回执/ }).isDisabled(), true)
           await drawer.getByRole('radio', { name: /完成任务/ }).click()
         }
+        // 两种分栏用途分别记宽。核对桌面实际占比和往返恢复，单栏下逐帧检查步骤条。
+        const layout = page.locator('.app-side-layout[data-split-layout="right"]').filter({ has: drawer })
+        const grip = layout.getByRole('slider', { name: '调整右侧面板宽度' })
+        const available = (await layout.boundingBox()).width - (await grip.boundingBox()).width
+        assert.equal(readWidth, Math.round(available * 0.45))
+        const editWidth = Math.round(available * 0.6)
+        assert.equal(await widthOfPane(), editWidth)
+        const viewport = page.viewportSize()
+        await page.setViewportSize({ width: 740, height: 820 })
+        await waitForDrawer()
         await verifyMobileNavigationMotion(page, assert, tabs, 0)
         await verifyMobileNavigationMotion(page, assert, tabs, 1, true)
+        await page.setViewportSize(viewport)
+        await waitForDrawer()
+        assert.equal(await widthOfPane(), editWidth)
+        await drawer.getByRole('tab', { name: /任务信息/ }).click()
+        await expect.poll(widthOfPane).toBe(readWidth)
+        await drawer.getByRole('tab', { name: /任务办理/ }).click()
+        await expect.poll(widthOfPane).toBe(editWidth)
         await drawer.locator('.app-panel-close').click()
         await drawer.waitFor({ state: 'hidden' })
         await page.waitForFunction(
@@ -340,9 +372,8 @@ export function createTaskDrawerAppearanceScenarios({
         expectReasonInput: false,
       })
       await drawer.getByRole('button', { name: '任务办理', exact: true }).click()
-      const more = drawer.locator('.erp-task-secondary-actions')
-      await more.click()
-      await page.getByRole('menuitem', { name: '标记任务受阻', exact: true }).click()
+      const blockAction = drawer.getByRole('button', { name: '标记任务受阻', exact: true })
+      await blockAction.click()
       const collaboration = page.getByRole('dialog', { name: '标记任务受阻', exact: true })
       const submitBlock = collaboration.getByRole('button', { name: '标记受阻', exact: true })
       assert.equal(await submitBlock.isDisabled(), true)
@@ -350,7 +381,7 @@ export function createTaskDrawerAppearanceScenarios({
       assert.equal(await submitBlock.isEnabled(), true)
       await page.keyboard.press('Escape')
       await collaboration.waitFor({ state: 'hidden' })
-      await page.waitForFunction((node) => node === document.activeElement, await more.elementHandle())
+      await page.waitForFunction((node) => node === document.activeElement, await blockAction.elementHandle())
       await drawer.getByRole('radio', { name: /退回协同任务/ }).click()
       assert(
         await drawer.getByRole('button', { name: '核对并确认', exact: true }).isDisabled(),

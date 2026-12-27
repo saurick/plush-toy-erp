@@ -20,8 +20,8 @@ const parallelSplits = new Set(['sales_order/prepare'])
 const inclusiveSplits = new Set(['purchasing/generated', 'financial_settlement/fact'])
 const parallelJoins = new Set(['sales_order/ready'])
 const services = new Set(['sales_order/material_submit', 'sales_order/purchase', 'sales_order/reject_order', 'purchasing/rejected'])
-const negative = new Set(['驳回', '拒绝', '未通过', '不合格', '未通过或条件不足', '申请人撤回', '发生退款或错误', '发现问题', '发生多付、退款或错误'])
-const positive = new Set(['通过', '批准', '合格', '通过，订单生效', '合格或让步接收', '通过且发货条件满足'])
+const negative = new Set(['驳回', '拒绝', '未通过', '不合格', '拒收未处置', '未通过或条件不足', '申请人撤回', '发生退款或错误', '发现问题', '发生多付、退款或错误'])
+const positive = new Set(['通过', '批准', '合格', '通过，订单生效', '合格或让步接收', '合格或获准让步', '通过且发货条件满足'])
 
 export function getProcessOwnerPoolLabel(ownerPool) {
   const roleKey = SALES_ORDER_ACCEPTANCE_RUNTIME_OWNER_POOLS.find(

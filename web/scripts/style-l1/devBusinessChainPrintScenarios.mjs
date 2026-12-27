@@ -19,8 +19,8 @@ export function createDevBusinessChainPrintScenarios({ assert, assertNoHorizonta
         })
       },
       verify: async (page) => {
-        await page.getByLabel('业务地图视图', { exact: true }).getByText('订单履约', { exact: true }).waitFor()
-        assert(await page.getByRole('radio', { name: '订单履约', exact: true }).isChecked(), '打印入口位于订单履约')
+        await page.getByLabel('业务地图视图', { exact: true }).getByText('业务地图与订单履约', { exact: true }).waitFor()
+        assert(await page.getByRole('tab', { name: '业务地图与订单履约', exact: true }).getAttribute('aria-selected')==='true', '打印入口位于订单履约')
         await page.locator('[data-catalog-status="ready"]').waitFor()
         const viewTools = page.locator('.erp-dev-flow-main').getByRole('group', { name: '流程探索工具', exact: true })
         const exportButton = viewTools.getByRole('button', { name: '导出', exact: true })

@@ -54,7 +54,7 @@ test('自动匹配同版计划，隔离历史、失败和未完成清理的诊�
   assert.equal(evaluate({}).title, '已按改动选测')
   const full = evaluate({ plan: { ...plan, localGate: 'full' } })
   assert.equal(full.title, '涉及完整验证')
-  assert.match(full.advice, /如需.*Codex.*会话.*授权/u)
+  assert.equal(full.advice, '如需执行完整诊断，须先在当前会话确认授权。')
   assert.equal(evaluate({ plan: null, planFailed: true }).title, '选测范围读取失败')
   assert.equal(evaluate({ operation }).tone, 'success')
   for (const key of Object.keys(repository)) {

@@ -21,13 +21,20 @@
 }
 .erp-bpmn-legend nav { margin-inline-start: auto; }
 .erp-bpmn-legend nav a { color: var(--erp-primary-strong); text-decoration: underline; text-underline-offset: 3px; }
+.erp-bpmn-legend__groups {
+  display: grid;
+  gap: 8px 12px;
+  padding-block-start: 6px;
+  margin-block-start: 6px;
+  border-block-start: 1px solid var(--erp-border);
+}
+.erp-bpmn-legend__groups > div { min-width: 0; }
+.erp-bpmn-legend__groups strong { color: var(--erp-primary-strong); }
 .erp-bpmn-legend dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr));
-  gap: 12px;
-  padding-block-start: 12px;
-  margin: 10px 0 0;
-  border-block-start: 1px solid var(--erp-border);
+  gap: 6px 12px;
+  margin: 4px 0 0;
 }
 .erp-bpmn-legend dl > div { position: relative; padding-inline-start: 54px; }
 .erp-bpmn-legend dt { font-weight: 600; }
@@ -37,7 +44,12 @@
   .erp-bpmn-legend nav { margin-inline-start: 0; }
 }
 @container bpmn-legend (width >= 1160px) {
-  .erp-bpmn-legend dl { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .erp-bpmn-legend__groups { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .erp-bpmn-legend__groups > div,
+  .erp-bpmn-legend__groups dl { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+  .erp-bpmn-legend__groups strong { grid-column: 1 / -1; }
+  .erp-bpmn-legend__groups > div:first-child { grid-column: span 2; }
+  .erp-bpmn-legend__groups > div:nth-child(2) { grid-column: span 3; }
 }
 
 .erp-connection-rule-list { display: grid; gap: 8px; min-width: 0; }
@@ -100,13 +112,21 @@
 @media (max-height: 920px) {
   @container connection-gallery (width >= 1250px) {
     .erp-connection-rule-list[data-gallery] > dl > div {
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: auto minmax(0, 1fr);
       grid-template-rows: minmax(36px, auto) 1fr;
       column-gap: 6px;
       padding-block: 0;
     }
     .erp-connection-rule-list[data-gallery] .erp-interaction-example__stage { grid-column: 1 / -1; grid-row: 2; margin: 0; }
-    .erp-connection-rule-list[data-gallery] .erp-interaction-example__controls { grid-column: 2; grid-row: 1; margin: 0; }
+    .erp-connection-rule-list[data-gallery] dt { display: flex; gap: 4px; }
+    .erp-connection-rule-list[data-gallery] .erp-interaction-example__controls {
+      grid-column: 2;
+      grid-row: 1;
+      margin: 0;
+      display: flex;
+      flex-flow: row-reverse wrap;
+      gap: 4px 8px;
+    }
     .erp-connection-rule-list[data-gallery] .erp-rule-example { width: min(100%, 300px); }
   }
 }

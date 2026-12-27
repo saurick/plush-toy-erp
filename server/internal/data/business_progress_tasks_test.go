@@ -31,7 +31,7 @@ func TestBusinessProgressTaskPagesKeepOrderAndRoleScope(t *testing.T) {
 	q := biz.BusinessProgressQuery{ID: order.ID, View: "orders", Limit: 100,
 		Access: biz.BusinessProgressAccess{Sales: true, Tasks: true}, TaskVisibility: &biz.WorkflowTaskVisibilityScope{StandaloneVisibleOwnerRoleKeys: []string{"quality"}}}
 	d, err := uc.Detail(ctx, q)
-	if err != nil || d.TaskTotal != 106 || len(d.Sections["tasks"]) != biz.WorkCenterDefaultLimit || !d.HasMore["tasks"] || d.Sections["tasks"][0].ID != blocked.ID {
+	if err != nil || d.TaskTotal != 106 || len(d.Sections.Tasks) != biz.WorkCenterDefaultLimit || !d.HasMore["tasks"] || d.Sections.Tasks[0].ID != blocked.ID {
 		t.Fatalf("first page: detail=%+v err=%v", d, err)
 	}
 	page := func() *biz.BusinessProgressTaskPage {

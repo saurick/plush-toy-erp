@@ -120,6 +120,7 @@ async function runCommand(
   } = {},
 ) {
   const execFile = runtime.execFile || execFileAsync;
+  runtime.onStage?.(stage);
   try {
     return await execFile(command, args, {
       ...options,
@@ -147,6 +148,15 @@ async function runCommand(
     failure.diagnostic = details;
     throw failure;
   }
+}
+
+// These fixed read-only commands need no caller-provided Node preload or
+// module search path. Preserve the native guard's job and budget context.
+function startupCheckEnv() {
+  const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0" };
+  delete env.NODE_OPTIONS;
+  delete env.NODE_PATH;
+  return env;
 }
 
 export async function checkLocalDatabaseMigrations(runtime = {}) {
@@ -181,10 +191,10 @@ export async function checkLocalDatabaseMigrations(runtime = {}) {
   }
   await runCommand(
     "bash",
-    [path.join(repoRoot, "scripts/qa/db-guard.sh")],
+    [path.join(repoRoot, "scripts/qa/db-guard.sh"), "--runtime-preflight"],
     {
       cwd: repoRoot,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", SKIP_DB_GUARD: "" },
+      env: { ...startupCheckEnv(), SKIP_DB_GUARD: "" },
       maxBuffer: 4 * 1024 * 1024,
     },
     runtime,
@@ -263,11 +273,12 @@ export async function checkLocalDatabaseMigrations(runtime = {}) {
       path.join(repoRoot, "scripts/qa/database-programmability.mjs"),
       "--database-url-env",
       "PLUSH_DATABASE_PROGRAMMABILITY_URL",
+      "--runtime-preflight",
     ],
     {
       cwd: repoRoot,
       env: {
-        ...process.env,
+        ...startupCheckEnv(),
         PLUSH_DATABASE_PROGRAMMABILITY_URL: databaseURL,
       },
       maxBuffer: 4 * 1024 * 1024,

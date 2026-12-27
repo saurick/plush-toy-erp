@@ -2,7 +2,8 @@ import {
   readRuntimeBuildInputs,
   runtimeGoBuildArgs,
 } from "./local-runtime-build-inputs.mjs";
-import { createHash } from "node:crypto";
+import { loadDevPorts } from "./dev-ports.mjs";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify, parseEnv } from "node:util";
@@ -44,20 +45,36 @@ function workspaceRuntimeSourceChanged(message) {
   return error;
 }
 
-export function readLocalRuntimeEnvironment(root, env = process.env) {
+// Never treat a workstation file as a Makefile or forward it to unrelated tools.
+function readServerEnvironment(root, keys, env) {
   const file = path.join(root, "server/.env");
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
   const result = {};
-  if (fs.existsSync(file)) {
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0)
+  if (stat) {
+    if (!stat.isFile() || (stat.mode & 0o077) !== 0 ||
+        (process.getuid && stat.uid !== process.getuid())) {
       throw new Error("server/.env 必须是仅当前用户可读的普通文件");
+    }
     const values = parseEnv(fs.readFileSync(file, "utf8"));
-    for (const key of runtimeKeys) if (values[key]) result[key] = values[key];
+    for (const key of keys) if (values[key]) result[key] = values[key];
   }
-  for (const key of runtimeKeys) if (env[key]) result[key] = env[key];
-  // `make dev_restart` exports this project default while direct read-only
-  // identity checks do not. Normalize the effective value so both entrypoints
-  // describe the same runtime configuration.
+  for (const key of keys) if (env[key]) result[key] = env[key];
+  return result;
+}
+
+export function readLocalAccountEnvironment(root, command, env = process.env) {
+  switch (command) {
+    case "seed-role-demo-admins":
+      return readServerEnvironment(root, ["ERP_ROLE_DEMO_PASSWORD"], env);
+    case "reset-local-admin-password":
+      return readServerEnvironment(root, ["APP_ADMIN_USERNAME", "APP_ADMIN_PASSWORD"], env);
+    default:
+      throw new Error("不支持的本地账号命令");
+  }
+}
+
+export function readLocalRuntimeEnvironment(root, env = process.env) {
+  const result = readServerEnvironment(root, runtimeKeys, env);
   result.ERP_CUSTOMER_KEY ||= defaultCustomerKey;
   Object.assign(result, localDatabaseRuntimeEnvironment(root));
   return result;
@@ -95,16 +112,28 @@ export function runtimeBundleDirectory(root, id) {
 
 function hashFiles(root, files) {
   const hash = createHash("sha256");
+  let buffer;
   for (const file of files) {
     const stat = fs.lstatSync(path.join(root, file));
     if (!stat.isFile() || stat.isSymbolicLink()) {
       throw new Error(`运行版本包含非普通文件：${file}`);
     }
-    hash
-      .update(file)
-      .update("\0")
-      .update(fs.readFileSync(path.join(root, file)))
-      .update("\0");
+    hash.update(file).update("\0");
+    // Large binaries must not occupy the worker's full memory budget.
+    const absolute = path.join(root, file);
+    if (stat.size <= 1024 ** 2) hash.update(fs.readFileSync(absolute));
+    else {
+      buffer ??= Buffer.allocUnsafe(1024 ** 2);
+      const fd = fs.openSync(absolute, "r");
+      try {
+        let size;
+        while ((size = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0)
+          hash.update(buffer.subarray(0, size));
+      } finally {
+        fs.closeSync(fd);
+      }
+    }
+    hash.update("\0");
   }
   return hash.digest("hex");
 }
@@ -149,7 +178,10 @@ export async function readRuntimeSource(root) {
       files.push(file);
   }
   files.sort();
-  const environment = readLocalRuntimeEnvironment(root);
+  const environment = {
+    ...readLocalRuntimeEnvironment(root),
+    DEV_HTTP_PORT: String(loadDevPorts(root).http),
+  };
   const backendFiles = files.filter(
     (file) =>
       BACKEND_SOURCE_ROOTS.some((prefix) => file.startsWith(prefix)) ||
@@ -344,6 +376,37 @@ export function readActiveRuntimeBundle(root) {
   };
 }
 
+export function validActivationHistory(last) {
+  return (
+    ID.test(last?.id) &&
+    (last.previousIds === undefined ||
+      (Array.isArray(last.previousIds) &&
+        last.previousIds.every((id) => typeof id === "string" && ID.test(id)))) &&
+    (last.previousLogs === undefined ||
+      (Array.isArray(last.previousLogs) &&
+        last.previousLogs.every((log) => typeof log === "string")))
+  );
+}
+
+// Rotation history is advisory for activation. A corrupt prior pointer must
+// neither discard rollback evidence nor stop an already verified replacement.
+function previousActivation(pointer) {
+  if (!fs.existsSync(pointer)) return null;
+  const info = fs.lstatSync(pointer);
+  if (!info.isFile()) throw new Error("运行指针不是普通文件");
+  try {
+    const last = JSON.parse(fs.readFileSync(pointer, "utf8"));
+    if (validActivationHistory(last)) return last;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  fs.linkSync(
+    pointer,
+    path.join(path.dirname(pointer), `unreadable-active-${randomUUID()}.json`),
+  );
+  return null;
+}
+
 export function activateRuntimeBundle(root, id, evidence) {
   const bundle = readRuntimeBundle(root, id);
   if (
@@ -356,13 +419,34 @@ export function activateRuntimeBundle(root, id, evidence) {
     throw new Error("缺少当前固定版本的运行验证，不能切换日常版本");
   }
   const directory = path.dirname(bundle.directory);
-  const active = { ...evidence, id, activatedAt: new Date().toISOString() };
+  // Rollback follows successful activations, including restarts of older builds.
+  const pointer = path.join(directory, "active.json");
+  let history = [];
+  let previousLogs = [];
+  const last = previousActivation(pointer);
+  if (last) {
+    history = [last.id, ...(last.previousIds || [])];
+    previousLogs = [last.runtime?.logFile, ...(last.previousLogs || [])]
+      .filter((value) => typeof value === "string")
+      .map((value) => path.basename(value))
+      .slice(0, 2);
+  }
+  const previousIds = [...new Set(history)]
+    .filter((value) => ID.test(value) && value !== id)
+    .slice(0, 2);
+  const active = {
+    ...evidence,
+    id,
+    previousIds,
+    previousLogs,
+    activatedAt: new Date().toISOString(),
+  };
   const temporary = path.join(directory, `active-${id}.tmp`);
   fs.writeFileSync(temporary, `${JSON.stringify(active, null, 2)}\n`, {
     mode: 0o600,
     flag: "wx",
   });
-  fs.renameSync(temporary, path.join(directory, "active.json"));
+  fs.renameSync(temporary, pointer);
   return active;
 }
 

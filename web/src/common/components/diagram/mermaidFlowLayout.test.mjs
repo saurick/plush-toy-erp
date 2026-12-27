@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decisionSequence, orthogonalPoints, reserveFlowRun } from './mermaidFlowRouting.mjs'
+import { decisionSequence, markerDimensions, orthogonalPoints, reserveFlowRun } from './mermaidFlowRouting.mjs'
 import { buildBusinessFlowMermaid } from './mermaidGraph.mjs'
 import { fanOutGrid } from './mermaidFanOut.mjs'
-import { separatedWires, wireConflicts, wireSegments } from './wireGeometry.mjs'
+import { routeWires } from './wireRouting.mjs'
+import { wireConflicts, wireSegments } from './wireGeometry.mjs'
 import { labelCenters } from './mermaidFlowLayout.mjs'
 
 test('同一上级的独立事项按实测尺寸分列，带条件、回接、串联或额外来源的图保留原有路径', () => {
@@ -62,16 +63,18 @@ test('连线说明以可见直段为准双侧等距，折点和箭头不占文�
   assert.deepEqual(labelCenters([a, corner], label), [])
 })
 
-test('实际断开次线并保留主线，靠近箭头时改断另一侧，真实汇合不截断', () => {
+test('交叉和重合重排后核对完整路径，真正共用端点保持不变', () => {
   const main = { d: 'M0 30 H100' }
-  const branch = { d: 'M40 0 V90', priority: 2 }
-  assert.deepEqual(separatedWires([branch, main]), ['M40 0 L40 24.5 M40 35.5 L40 90', main.d])
-  const short = { ...branch, d: 'M40 0 V36' }
-  assert.deepEqual(separatedWires([short, main]), [short.d, 'M0 30 L34.5 30 M45.5 30 L100 30'])
+  const cards = [[-60, 10, 0, 50], [100, 10, 160, 50], [20, -60, 60, 0], [20, 90, 60, 150]]
+  for (const d of ['M40 0 V90', 'M20 0 C20 20 50 40 60 90', 'M0 30 H100']) {
+    const paths = routeWires([main, { d, priority: 2 }], cards)
+    assert.equal(paths[0], main)
+    assert.notEqual(paths[1].d, d)
+    assert.deepEqual(wireConflicts(paths.map((edge) => wireSegments(edge.d))), [])
+    assert.equal(paths[1].d.split('M').length, paths[1].continuation ? 3 : 2)
+  }
   const joined = [main, { d: 'M40 0 L100 30' }, { d: 'M0 38 H100' }]
-  assert.deepEqual(separatedWires(joined), joined.map((item) => item.d))
-  const strokes = separatedWires([main, { d: 'M20 0 C20 20 50 40 60 60' }])
-  assert.deepEqual(wireConflicts(strokes.map((d) => wireSegments(d))), [])
+  assert.equal(routeWires(joined, cards), joined)
 })
 
 test('side ports leave and enter perpendicular to the card, including the arrow gap', () => {
@@ -121,4 +124,31 @@ test('直连不得切入障碍、复用占用线段、移动曲边接点或越�
   const occupied = [{ ...obstacle, top: 42, bottom: 42 }]
   assert.equal(route([from, to], occupied), null)
   assert.equal(occupied.length, 1)
+})
+
+test('小圆形节点仍能分道，已登记起点不能被同坐标下的其他卡片替换', () => {
+  const cards = [[-10, 12, 32, 48], [0, 23, 14, 37], [100, 10, 160, 50], [40, -60, 80, 0], [40, 90, 80, 150]]
+  const items = [{ d: 'M0 30 H100', from: 'dot', to: 'right', priority: 2 }, { d: 'M60 0 V90', from: 'top', to: 'bottom' }]
+  const options = { nodeKeys: ['cover', 'dot', 'right', 'top', 'bottom'], shaped: new Set([1]) }
+  assert.throws(() => routeWires(items, cards, options), /缺少可用通道/u)
+  cards[0] = [-40, 10, 2, 50]
+  const routes = routeWires(items, cards, options)
+  const [{ start }] = wireSegments(routes[0].d)
+  assert.equal(Math.hypot(start.x - 7, start.y - 30), 7)
+  assert.deepEqual(wireConflicts(routes.map(({ d }) => wireSegments(d))), [])
+})
+
+test('箭头尖端退距与标签预留分别按标记坐标计算', () => {
+  const marker = {
+    viewBox: { baseVal: { width: 0 } },
+    refX: { baseVal: { value: 19 } },
+    querySelector: () => ({ getBBox: () => ({ x: 9, width: 10 }) }),
+  }
+  assert.deepEqual(markerDimensions(marker, 'marker-end'), { back: 10, tip: 0 })
+  assert.deepEqual(markerDimensions({
+    viewBox: { baseVal: { x: 0, width: 10 } },
+    markerWidth: { baseVal: { value: 8 } },
+    refX: { baseVal: { value: 5 } },
+    querySelector: () => ({ getBBox: () => ({ x: 0, width: 10 }) }),
+  }, 'marker-end'), { back: 4, tip: 4 })
 })

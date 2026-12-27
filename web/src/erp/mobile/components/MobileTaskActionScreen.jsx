@@ -179,7 +179,7 @@ function MobileWorkflowTaskActionScreen({
       : normalizedActions
   const singleVisibleAction =
     visibleActions.length === 1 ? visibleActions[0] : null
-  // 催办只在协作菜单中出现，恢复页面时也要清除已失去权限的办理方式及其草稿。
+  // 催办只在获准的协作操作中出现，恢复页面时也要清除已失去权限的办理方式及其草稿。
   const restoredAction = accessState === MOBILE_TASK_ACTION_ACCESS_STATES.URGE_ONLY &&
     availableActions.includes('urge') ? 'urge' : singleVisibleAction?.key || ''
   const effectiveAction = singleVisibleAction
@@ -620,7 +620,7 @@ function MobileWorkflowTaskActionScreen({
       {task?.id || accessCopy || accessAllowsSubmit || showFooterRetry || showDisabledSubmit ? (
         <div className="mobile-role-action-bar mobile-task-action-footer">
           <MobileTaskAttachments task={task} canManage={canManageAttachments} busy={busy} />
-          {!settled ? <WorkflowTaskSecondaryActions actions={collaborationActions} disabled={busy} /> : null}
+          {!settled ? <WorkflowTaskSecondaryActions compact actions={collaborationActions} disabled={busy} /> : null}
           {accessCopy ? (
             <section
               className={`w-full rounded-xl border px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere] ${
@@ -720,7 +720,7 @@ export default function MobileTaskActionScreen(props) {
         </main>
         <div className="mobile-role-action-bar">
           <MobileTaskAttachments task={task} canManage={canManageAttachments} busy={busy} />
-          <WorkflowTaskSecondaryActions actions={collaborationActions} disabled={busy} />
+          <WorkflowTaskSecondaryActions compact actions={collaborationActions} disabled={busy} />
           {canViewTaskReceipt ? <button type="button" className="mobile-detail-primary" disabled={busy} onClick={onViewTaskReceipt}>查看结果回执</button> : <button type="button" disabled={busy} onClick={onBack}>返回任务信息</button>}
         </div>
       </div>
@@ -772,7 +772,7 @@ export default function MobileTaskActionScreen(props) {
           </div>
         ) : null}
         <MobileTaskAttachments task={task} canManage={canManageAttachments} busy={busy || saving} />
-        <WorkflowTaskSecondaryActions actions={collaborationActions} disabled={busy || saving} />
+        <WorkflowTaskSecondaryActions compact actions={collaborationActions} disabled={busy || saving} />
         <WorkflowTaskActionGroup label="业务办理" className="erp-task-operation-group--primary">
           <div className="mobile-task-business-action-host" ref={actionHostRef} />
           {taskForm && footer ? <div className="mobile-task-business-result-footer">{footer}</div> : footer}

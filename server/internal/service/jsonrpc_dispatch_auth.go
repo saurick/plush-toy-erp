@@ -10,6 +10,7 @@ import (
 	"server/internal/biz"
 	"server/internal/errcode"
 
+	"github.com/go-kratos/kratos/v2/transport"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -25,6 +26,11 @@ func (d *jsonrpcDispatcher) handleAuth(
 		pm = params.AsMap()
 	}
 
+	if method == "admin_login" || method == "sms_login" {
+		if tr, ok := transport.FromServerContext(ctx); ok && tr != nil {
+			ctx = biz.WithLoginClient(ctx, tr.RequestHeader().Get("User-Agent"))
+		}
+	}
 	switch method {
 	case "report_client_error":
 		return d.reportClientError(ctx, id, pm)

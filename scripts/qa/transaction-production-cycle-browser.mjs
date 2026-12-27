@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { verifyCycleInventory } from './lib/production-cycle-map.mjs'
 import { RpcErrorCode as CODE } from '../../web/src/common/consts/errorCodes.generated.js'
 import { BUSINESS_ROUTE_PATHS as routes } from '../../web/src/erp/utils/masterDataOrderView.mjs'
 import { workflowTaskActionInput } from '../../web/src/erp/utils/workflowTaskActionContract.mjs'
@@ -32,7 +33,7 @@ import {
   selectRow,
   settleRPCPage,
 } from './transaction-browser-ui.mjs'
-import { searchReference } from './transaction-production-shipment-browser.mjs'
+import { openDesktopOutsourcingIssue, openProductionPostReview, selectProductionReferences } from './transaction-production-shipment-browser.mjs'
 
 const require = createRequire(new URL('../../web/package.json', import.meta.url))
 const { chromium } = require('playwright')
@@ -212,7 +213,6 @@ async function run(input) {
       await button(form, '物料与规格 全检符合').click()
       await button(form, '数量核对 确认数量一致').click()
       await button(form, '外观与包装 全检符合').click()
-      await button(form, '添加判定备注').click()
     }
     await field(form, '判定备注').fill('模拟批次按单核对合格')
     const before = balances()
@@ -280,8 +280,7 @@ async function run(input) {
     await pageAction(p, /^新建生产订单$/u)
     const form = await businessFormPage(p, '新建生产订单')
     await field(form, '生产单号').fill(source.prefix + '-MO')
-    await searchReference(p, field(form, '销售订单行（可选）'), source.salesOrder.order_no, 'sales_order_item')
-    await searchReference(p, field(form, 'BOM 版本（可选）'), source.bom.version, 'active_bom')
+    await selectProductionReferences(p, form, source)
     await field(form, '计划数量').fill('100')
     await settleRPCPage(p)
     const created = await clickRPC(p, 'create_production_order', () => button(form, '创建草稿').click())
@@ -399,9 +398,12 @@ async function run(input) {
     const scene = '/__dev/flow-explorer?scene=production_to_inventory&stage=prepare'
     const openReadback = async (role) => {
       const p = await open(role, scene)
-      await button(p, '核对齐套与采购入库').click()
-      const panel = p.getByRole('dialog', { name: '核对同一张生产单' })
+      const origin = p.url()
+      await button(p, '单据核对').click()
+      const panel = p.getByRole('dialog', { name: '单据核对', exact: true })
+      await panel.getByRole('tab', { name: '生产齐套核对' }).click()
       await expect(panel).toBeVisible()
+      await expect(p).toHaveURL(origin)
       await field(panel, '生产单号或 ID').fill(order.order_no)
       return panel
     }
@@ -441,9 +443,8 @@ async function run(input) {
     )
     assert.ok(Number.isSafeInteger(txnID) && txnID > 0)
     await expect(inbound).toContainText(`流水 #${txnID}`)
-    await expect(inbound.getByRole('link', { name: '打开原收货单' })).toHaveAttribute(
-      'href', `${routes.purchaseReceipts}?receipt_id=${refill.receiptID}`
-    )
+    await expect(inbound).toContainText(`收货单 #${refill.receiptID}`)
+    await expect(panel.locator('[href]')).toHaveCount(0)
     const refreshed = await clickRPC(page, 'get_production_order_preparation', () =>
       button(panel, '重新核对').click()
     )
@@ -452,37 +453,33 @@ async function run(input) {
     const refreshedCloth = refreshed.items.find((item) => item.material_id === cloth.material_id)
     assert.deepEqual(fields.map((key) => refreshedCloth[key]), fields.map((key) => cloth[key]))
     await expect(inbound).toContainText(`流水 #${txnID}`)
-    const original = panel.getByRole('link', { name: '打开原生产单' })
-    await expect(original).toHaveAttribute('href', orderURL())
-    const [popup] = await Promise.all([page.waitForEvent('popup'), original.click()])
+    await expect(panel.getByRole('region', { name: '生产单', exact: true })).toContainText(order.order_no)
+    await expect(panel.locator('[href]')).toHaveCount(0)
+    // ERP 页面单独验权。工作台只在当前面板读回，不再提供跨页办理入口。
+    const original = await page.context().newPage()
     try {
-      await popup.waitForURL(new URL(orderURL(), options.baseURL).href)
-      await expect(popup.locator(`tr.ant-table-row[data-row-key="${order.id}"]:visible`)).toContainText(order.order_no)
+      await original.goto(new URL(orderURL(), options.baseURL).href)
+      await expect(original.locator(`tr.ant-table-row[data-row-key="${order.id}"]:visible`)).toContainText(order.order_no)
     } finally {
-      await popup.close()
+      await original.close()
     }
-    await record('warehouse', '从流程图核对同一张生产单和首批入库流水', [4, 6], {
+    await record('warehouse', '从建模工作台核对同一张生产单和首批入库流水', [4, 6], {
       productionOrderID: order.id, purchaseOrderID: source.aux.orderID, materialID: cloth.material_id,
       unitID: cloth.unit_id, receiptID: refill.receiptID, receiptLineID: refill.receiptLineID,
       lotID: refill.lotID, txnID, available: Number(cloth.issuable_quantity), shortage: Number(cloth.shortage_quantity),
     })
 
-    const progress = (drawer) => drawer.getByRole('link', { name: /^打开 ERP 工序进度/u })
     const target = new URL(routes.productionProgress, options.baseURL)
     target.search = new URLSearchParams({ display: 'process', source_type: 'PRODUCTION_ORDER', source_id: order.id })
-    await expect(progress(panel)).toHaveAttribute('href', target.pathname + target.search)
-    const context = page.context()
-    const [progressPopup, progressResponse] = await Promise.all([
-      page.waitForEvent('popup'),
-      context.waitForEvent('response', {
-        predicate: res => res.url().includes('/rpc/production_wip') &&
+    const progressPopup = await page.context().newPage()
+    try {
+      const [progressResponse] = await Promise.all([
+        progressPopup.waitForResponse(res => res.url().includes('/rpc/production_wip') &&
           res.request().method() === 'POST' &&
           res.request().postDataJSON()?.params?.production_order_id === order.id &&
-          res.request().postDataJSON()?.method === 'get_production_wip',
-      }),
-      progress(panel).click(),
-    ])
-    try {
+          res.request().postDataJSON()?.method === 'get_production_wip'),
+        progressPopup.goto(target.href),
+      ])
       await progressPopup.waitForURL(target.href)
       await expect(progressPopup.getByRole('region', { name: '生产执行' })).toBeVisible()
       assert.equal(progressResponse.status(), 200)
@@ -512,8 +509,10 @@ async function run(input) {
     const wipOnlyPanel = await openReadback('finance')
     const receivedWip = await clickRPC(page, 'get_production_wip', () => button(wipOnlyPanel, '读取 ERP 记录').click())
     assertSameWip(receivedWip, pg)
-    const [denied] = await Promise.all([page.waitForEvent('popup'), progress(wipOnlyPanel).click()])
+    await expect(wipOnlyPanel.locator('[href]')).toHaveCount(0)
+    const denied = await page.context().newPage()
     try {
+      await denied.goto(target.href)
       await denied.waitForURL(url => url.origin === target.origin && url.pathname.startsWith('/erp/') && url.pathname !== target.pathname)
       await expect(denied.getByRole('region', { name: '生产执行' })).toHaveCount(0)
       await record('finance', '仅在制读权可读批次，工序进度入口被拒', [1], { redirectedTo: new URL(denied.url()).pathname })
@@ -599,15 +598,7 @@ async function run(input) {
   }
   async function post(role, fact, label, modelRows) {
     const p = await open(role, `${routes.productionProgress}?fact_id=${fact.id}`, fact.id)
-    await pageAction(p, label)
-    const product = ['FINISHED_GOODS_RECEIPT', 'REWORK'].includes(fact.fact_type)
-    const review = product
-      ? p.getByRole('dialog', { name: '核对本次生产记录', exact: true })
-      : p.locator('.ant-popover:visible')
-    await expect(
-      product ? review : p.locator(`tr.ant-table-row[data-row-key="${fact.id}"]:visible`)
-    ).toContainText(fact.fact_no)
-    await expect(button(review, label)).toBeVisible()
+    const review = await openProductionPostReview(p, fact, label)
     await record(role, '过账前核对 · ' + label, modelRows, { draftID: fact.id, batchID: fact.production_wip_batch_id, lotID: fact.lot_id })
     const result = await clickRPC(p, 'post_production_fact', () => button(review, label).click())
     assert.equal(result.production_fact.status, 'POSTED')
@@ -655,10 +646,7 @@ async function run(input) {
   }
   async function outsource(lot) {
     const p = await open('warehouse', routes.processingContracts, source.contract.id)
-    await pageAction(p, '办理明细')
-    const details = await businessFormPage(p, `办理明细 · ${source.contract.outsourcing_order_no}`)
-    await button(details, '委外发料').click()
-    const dlg = await businessFormPage(p, '委外发料')
+    const dlg = await openDesktopOutsourcingIssue(p, source.contract)
     await selectOption(p, field(dlg, '仓库'), new RegExp(source.warehouse.name, 'u'))
     await selectOption(p, field(dlg, '材料批次'), new RegExp(lot.lotNo, 'u'))
     await field(dlg, '本次办理数量').fill('100')
@@ -761,6 +749,9 @@ async function run(input) {
   }
   async function finalGates(batch, step) {
     for (const code of ['FINISHED_GOODS', 'SAMPLING']) assert.equal(await gate(batch, step), code)
+    const released = (await state()).production_wip_batches.find((item) => item.id === batch.id)
+    assert.equal(released.status, 'ACCEPTED')
+    return released
   }
   async function completeTask(role, task, sourceNo, note, confirmation = false) {
     const before = balances()
@@ -861,6 +852,7 @@ async function run(input) {
     return internal('HANDWORK', 11)
   }
   async function inbound(batch, suffix, qty, step) {
+    assert.equal(batch.status, 'ACCEPTED')
     const p = await open('warehouse', orderURL(), order.id)
     await pageAction(p, '登记成品收仓')
     const form = await modal(p, '登记成品收仓')
@@ -1035,9 +1027,8 @@ async function run(input) {
       '三只安排本厂手工补制，后续按新批复检和补收仓'
     )
     await resolveFailedReinspection(rejected)
-    const finished = await internal('HANDWORK', 20, fact.id)
-    await finalGates(finished, 20)
-    assert.equal(findBatch(await state(), 'HANDWORK', fact.id, 3).status, 'ACCEPTED')
+    const finished = await finalGates(await internal('HANDWORK', 20, fact.id), 20)
+    assert.equal(findBatch(await state(), 'HANDWORK', fact.id, 3).id, finished.id)
     assert.equal(balances().fg.balance, 97)
     const fresh = await inbound(finished, 'REPLACEMENT', 3, 21)
     assert.deepEqual(balances().fg, { balance: 100, net: 100, entries: 3 })
@@ -1142,11 +1133,22 @@ async function run(input) {
     await preparation(0)
     const second = await ordinary(b)
     await outsource(main)
-    const hand = await stages()
+    const pending = await stages()
     await returnCloth(second)
+    const beforeQuality = balances()
+    const warehouse = await open('warehouse', orderURL(), order.id)
+    const beforeAttempt = report.browserRPC.length
+    await pageAction(warehouse, '登记成品收仓')
+    const blocked = warehouse.getByRole('dialog').filter({ hasText: '暂不能登记成品收仓' })
+    await expect(blocked).toContainText('手工完成或回货后先质检，放行后才能登记成品收仓')
+    await button(blocked, '知道了').click()
+    await expect(blocked).toBeHidden()
+    assert.ok(!report.browserRPC.slice(beforeAttempt).some(({ method }) => method === 'create_production_completion_from_order'))
+    assert.deepEqual(balances(), beforeQuality)
+    const hand = await finalGates(pending, 17)
+    assert.equal(findBatch(await state(), 'HANDWORK').id, hand.id)
+    assert.deepEqual(balances(), beforeQuality)
     const receipt = await inbound(hand, 'FG', 100, 16)
-    await finalGates(hand, 17)
-    assert.equal(findBatch(await state(), 'HANDWORK').status, 'ACCEPTED')
     const { finished, fresh, origin } = await rework(receipt)
     await packing(hand, receipt, 97)
     await packing(finished, fresh, 3, origin)
@@ -1200,6 +1202,7 @@ async function run(input) {
       [['pmc', 'adjust_production_order_plan', CODE.BUSINESS_RULE_VIOLATION]]
     )
     assert.equal(client.query('SELECT to_json(count(*)) FROM production_orders'), 1)
+    report.inventoryChecks = verifyCycleInventory(report, order.id)
     report.flows.push({ key: 'production_cycle', passed: true, productionOrderID: order.id, stock })
     report.status = 'passed'
   } catch (error) {

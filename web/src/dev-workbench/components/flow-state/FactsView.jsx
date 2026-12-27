@@ -5,6 +5,7 @@ import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../Workbench
 import { buildFactDefinitionSelectOptions } from '../../pages/devFlowDefinitionSelectOptions.mjs'
 import { buildFactRuleGraph } from '../../config/devBusinessRuleGraphs.mjs'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
+import { PostingBoundary } from './RuleLineage.jsx'
 import DefinitionSelect from './DefinitionSelect.jsx'
 
 function FactsView({
@@ -79,6 +80,7 @@ function FactsView({
         <WorkbenchSection flat aria-label="业务事实目录">
           <WorkbenchRecordList
             filters={selector}
+            beforeTable={<PostingBoundary />}
             onOpen={(row) => onSelectFact(row.factKey)}
             actionLabel="查看事实规则"
             aria-label="业务事实目录"

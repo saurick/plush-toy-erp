@@ -5,7 +5,7 @@ import { buildBusinessChainDesignLibrary } from './devBusinessChainDesign.mjs'
 import { buildBusinessScenes } from './devBusinessScenes.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import { PURCHASE_CHAIN_KEY } from './devPurchaseChainContracts.mjs'
-import { compareModelPaths, modelConfigurationURL, modelSubprocesses, registeredModelReference } from './devBusinessModeling.mjs'
+import { compareModelPaths, modelSubprocesses, registeredModelReference } from './devBusinessModeling.mjs'
 
 const library = buildBusinessChainDesignLibrary(catalog)
 const chain = library.chainDefinitions.get(PURCHASE_CHAIN_KEY)
@@ -51,10 +51,9 @@ test('候选跳过入库或复用同一节点时保留未匹配结果', () => {
   assert.match(repeated.check.issue, /重复节点/u)
 })
 
-test('版本依据只给已登记配置核对的链路附加范围', () => {
-  const base = '/__dev/customer-config?view=preflight&section=flow'
-  assert.equal(modelConfigurationURL('production_exception'), `${base}&reviewChain=production_exception`)
-  assert.equal(modelConfigurationURL('purchase_to_inventory'), base)
-  assert.equal(modelConfigurationURL('all'), base)
-  assert.equal(modelConfigurationURL(), base)
+test('按业务链就地核对登记版本，未引用子流程的链路不混入其他配置', () => {
+  for (const item of catalog.businessChains) {
+    const expected = new Set(item.steps.flatMap((step) => step.processNodeRefs.map((ref) => ref.processDefinitionKey)))
+    assert.deepEqual(new Set(modelSubprocesses(item, catalog).map((d) => d.key)), expected)
+  }
 })

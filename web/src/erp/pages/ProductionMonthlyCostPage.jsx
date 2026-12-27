@@ -6,6 +6,7 @@ import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import { useMonthlyCostTrial } from '../components/finance/MonthlyCostTrialProvider.jsx'
 import ReviewMonthPicker from '../components/finance/ReviewMonthPicker.jsx'
 import MonthlyCostOrderPicker from '../components/finance/MonthlyCostOrderPicker.jsx'
+import MonthlyMaterialReview from '../components/finance/MonthlyMaterialReview.jsx'
 import MonthlyCostDetailsModal from '../components/finance/MonthlyCostDetailsModal.jsx'
 import BusinessLink from '../components/business-list/BusinessLink.jsx'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
@@ -29,7 +30,7 @@ const totalsColumns = [
 ]
 
 export default function ProductionMonthlyCostPage() {
-  const { visibleMenuPaths = [] } = useBusinessPageContext() || {}
+  const { visibleMenuPaths = [], adminProfile } = useBusinessPageContext() || {}
   const { month, trials, applyTrial, removeTrial, selectMonth } = useMonthlyCostTrial()
   const [keyword, setKeyword] = useState('')
   const [submitted, setSubmitted] = useState('')
@@ -43,6 +44,12 @@ export default function ProductionMonthlyCostPage() {
   )
   const [selection, setSelection] = useState(null)
   const currentRow = visibleRows.find((row) => selection?.month === month && row.id === selection.id)
+  const [review, setReview] = useState(null)
+  const reviewing = review?.month === month && review.id === currentRow?.id ? currentRow : null
+  const openReview = (row) => {
+    setReview({ month, id: row.id })
+    setSelection({ month, id: row.id })
+  }
   const openRow = (row) => setDetails({ month, trial: trials.find(({ id }) => id === row.id) })
   const displayDetails = details?.month === month ? details.trial : null
   const columns = [
@@ -86,12 +93,20 @@ export default function ProductionMonthlyCostPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 90,
-      render: (_, { id, orderNo }) => (
-        <Popconfirm title={`移出 ${orderNo} 的本月试算？`} okText="移出" cancelText="保留" onConfirm={() => removeTrial(month, id)}>
-          <Button size="small" type="link" aria-label={`移出 ${orderNo}`}>移出</Button>
-        </Popconfirm>
-      ),
+      width: 234,
+      fixed: 'right',
+      render: (_, row) => {
+        const { id, orderNo } = row
+        return (
+          <Space size={4}>
+            <Button size="small" type={reviewing?.id === id ? 'primary' : 'default'} aria-label={`${orderNo} 用料核对`} onClick={() => openReview(row)}>用料核对</Button>
+            <Button size="small" type="link" onClick={() => openRow(row)}>成本明细</Button>
+            <Popconfirm title={`移出 ${orderNo} 的本月试算？`} okText="移出" cancelText="保留" onConfirm={() => { if (reviewing?.id === id) setReview(null); removeTrial(month, id) }}>
+              <Button size="small" type="link" aria-label={`移出 ${orderNo}`}>移出</Button>
+            </Popconfirm>
+          </Space>
+        )
+      },
     },
   ]
   return (
@@ -104,6 +119,7 @@ export default function ProductionMonthlyCostPage() {
             month={month}
             onChange={(next) => {
               setPicking(false)
+              setReview(null)
               setDetails(null)
               selectMonth(next)
             }}
@@ -117,7 +133,7 @@ export default function ProductionMonthlyCostPage() {
               allLabel="全部状态"
               showCounts={false}
               value={statusFilter}
-              onChange={setStatusFilter}
+              onChange={(value) => { setStatusFilter(value); setReview(null) }}
               options={[{ label: '仅看待核', value: 'pending' }]}
             />
             <BusinessSearchInput
@@ -125,7 +141,7 @@ export default function ProductionMonthlyCostPage() {
               aria-label="搜索工单或产品"
               placeholder="搜索工单、产品"
               onChange={(event) => setKeyword(event.target.value)}
-              onSearch={(value) => setSubmitted(value.trim().toLowerCase())}
+              onSearch={(value) => { setSubmitted(value.trim().toLowerCase()); setReview(null) }}
             />
           </>
         )}
@@ -135,7 +151,7 @@ export default function ProductionMonthlyCostPage() {
         primaryAction={<ToolbarButton type="primary" icon={<PlusOutlined />} onClick={() => setPicking(true)}>添加工单</ToolbarButton>}
       >
         <SelectionActionBar embedded selectedCount={currentRow ? 1 : 0} selectedLabel={currentRow?.orderNo}>
-          <SelectionClearAction selectedCount={currentRow ? 1 : 0} onClear={() => setSelection(null)} />
+          <SelectionClearAction selectedCount={currentRow ? 1 : 0} onClear={() => { setSelection(null); setReview(null) }} />
           <BusinessActionTooltip disabled={!currentRow} disabledReason="请先选择一条记录">
             <Button icon={recordActionIcons.view} data-business-action-role="view" data-business-action-key="view-details" disabled={!currentRow} onClick={() => openRow(currentRow)}>
               查看成本明细
@@ -147,7 +163,10 @@ export default function ProductionMonthlyCostPage() {
         rowSelection={{
           type: 'radio',
           selectedRowKeys: currentRow ? [currentRow.id] : [],
-          onChange: ([id]) => setSelection({ month, id }),
+          onChange: ([id]) => {
+            setSelection({ month, id })
+            if (reviewing) setReview({ month, id })
+          },
         }}
         onOpenRecord={openRow}
         tableHeader={(
@@ -165,6 +184,18 @@ export default function ProductionMonthlyCostPage() {
         pagination={false}
         emptyDescription={rows.length ? '没有符合条件的工单' : '本月暂无试算工单。添加工单后录入费用和来源。'}
       />
+      {reviewing && <MonthlyMaterialReview
+        key={`${month}:${reviewing.id}`}
+        trial={reviewing}
+        month={month}
+        adminProfile={adminProfile}
+        onClose={() => setReview(null)}
+        onEdit={() => openRow(reviewing)}
+        onNote={(key, value) => {
+          const trial = trials.find((item) => item.id === reviewing.id)
+          applyTrial(month, { ...trial, materialNotes: { ...trial.materialNotes, [key]: value } })
+        }}
+      />}
       {picking && <MonthlyCostOrderPicker
         key={month}
         month={month}

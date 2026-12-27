@@ -245,7 +245,7 @@ export default function DevUIBusinessTabComparison() {
         </ToolbarButton>
       </div>
       <p className="erp-dev-tab-comparison__reason">
-        分别切换页签、搜索或查看记录，对照查看角度与办理职责的区别。各视图保留已提交搜索。
+        直接选择页签，对照办理职责和查询角度。搜索或选中记录后，同级入口与当前页签保持不变。切回原视图可继续查看已提交的搜索。
       </p>
       <ERPPageActionsContext.Provider value={null}>
         <BusinessPageContext.Provider value={context}>

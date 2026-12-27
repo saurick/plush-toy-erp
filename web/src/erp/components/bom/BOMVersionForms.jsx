@@ -1,5 +1,6 @@
 import React from 'react'
 import { Form, Input } from 'antd'
+import { BOM_VERSION_LABEL } from '../../config/businessModules.mjs'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
 import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
@@ -77,10 +78,10 @@ export function BOMVersionSummary({ form, readState }) {
   const version = Form.useWatch('version', { form, preserve: true })
   const ready = readState === 'ready'
   return (
-    <span className="erp-bom-version-summary" aria-label="BOM 版本" data-bom-version-state={readState}>
-      <span>BOM 版本</span>
+    <span className="erp-bom-version-summary" aria-label={BOM_VERSION_LABEL} data-bom-version-state={readState}>
+      <span>{BOM_VERSION_LABEL}</span>
       <strong>{ready ? version || '保存后自动生成' : readState === 'loading' ? '正在读取' : '尚未读取'}</strong>
-      {ready ? <BusinessCopyButton label="BOM 版本" value={version} /> : null}
+      {ready ? <BusinessCopyButton label={BOM_VERSION_LABEL} value={version} /> : null}
     </span>
   )
 }

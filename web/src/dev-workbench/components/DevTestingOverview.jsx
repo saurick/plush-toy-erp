@@ -12,7 +12,7 @@ import DevChainScenarioMatrix from './DevChainScenarioMatrix.jsx'
 import { EvidenceBreakdown } from './DevEvidenceRing.jsx'
 import { LocalDiagnosticsSummary } from './quality-gates/QualityGateRunView.jsx'
 import DevCheckOverview from './DevCheckOverview.jsx'
-import { DEV_CHAIN_AUDIT_API, describeChainAuditResult } from '../config/devBusinessChainAudit.mjs'
+import { DEV_CHAIN_AUDIT_API } from '../config/devBusinessChainAudit.mjs'
 import { readChainAuditReport, readChainVerificationBatches } from '../config/devBusinessChainVerification.mjs'
 import { DEV_TESTING_NAV_ITEMS, DEV_QUALITY_ROUTE } from '../config/devRoutes.mjs'
 import { DEV_QUALITY_GAPS_VIEW, DEV_WORKSPACE_TOOLS } from '../config/devWorkspaceTools.mjs'
@@ -20,7 +20,7 @@ import { useCurrentQualityGaps, useLocalDiagnostics } from '../hooks/useLocalDia
 import { DEV_QUALITY_GATE_ACTIVE_STATUSES, selectDisplayedQualityGateOperation } from '../config/devQualityGates.mjs'
 import { currentStageLabel, deriveStages, getQualityGateProfileLabel } from '../config/qualityGatePresentation.mjs'
 import { getDevCoverageOperationPresentation } from '../config/devCoverageOperation.mjs'
-import { describeTestingCoverage, mostRecentTestingBatch, taskGapSummary } from '../config/devTestingOverview.mjs'
+import { describeChainAuditRun, describeTestingCoverage, mostRecentTestingBatch, taskGapSummary } from '../config/devTestingOverview.mjs'
 import '../styles/dev-reading-navigation.css'
 import '../styles/dev-testing-overview.css'
 
@@ -64,7 +64,6 @@ export function LatestScenarioMatrix() {
   return (
     <DevChainScenarioMatrix
       title="逐链验收矩阵"
-      fromLabel="验收要求"
       showSummary
       data={chain?.audit}
       loading={!chain}
@@ -83,17 +82,10 @@ export default function DevTestingOverview({ coverage }) {
   }
   const gap = gaps.loading || gaps.error ? null : taskGapSummary(gaps.data)
   const audit = chain?.audit
-  const observedRun = audit?.execution?.status === 'verified'
+  const run = audit && describeChainAuditRun(audit)
   const stepResults = audit?.report.metrics.stepStates
-  const chainFailed = (observedRun && audit.execution.outcome === 'failed') || stepResults?.failed > 0
-  const chainPassed = observedRun && audit.execution.outcome === 'passed' && audit.report.scope.stepCount > 0 && stepResults.passed === audit.report.scope.stepCount
-  // 批次报告只登记提交号，环节全部通过也无法覆盖当前工作区指纹。
-  const batchOnly = chainPassed && audit.freshness !== 'historical'
-  const chainResult = audit ? describeChainAuditResult(audit) : chain?.message || '正在读取链路报告'
-  const chainSource = audit ? [
-    observedRun ? audit.execution.environment : '实测报告 · 执行环境未证明',
-    audit.freshness === 'historical' ? '历史批次' : '未核对工作区',
-  ].filter(Boolean).join(' · ') : null
+  const batchOnly = run?.passed && audit.freshness !== 'historical'
+  const chainResult = run?.result || chain?.message || '正在读取链路报告'
   const coverageResult = coverage.loading ? {} : describeTestingCoverage(coverage.workspace, coverage.snapshot)
   const sections = buildDevTestingCoverageSectionSummaries(coverage[coverageResult.source]?.report)
   const { summary: diagnostics, error: diagnosticsError } = useLocalDiagnostics(revision)
@@ -115,11 +107,11 @@ export default function DevTestingOverview({ coverage }) {
       to: latestResultLinks['business-chain-audit'].to + (audit ? `?batch=${audit.batch}` : ''),
       result: batchOnly ? `仅本批 · ${chainResult}` : chainResult,
       group: !chain ? 'loading' : chain.failed ? 'unavailable' : audit?.freshness === 'historical' ? 'history'
-        : chainFailed ? 'failed' : batchOnly ? 'partial' : 'gap',
-      source: chainSource,
+        : run?.failed ? 'failed' : batchOnly ? 'partial' : 'gap',
+      source: run ? `${run.scope} · ${run.environment}` : null,
       identity: audit?.report.scope.sourceCommit,
-      time: observedRun ? audit.execution.finishedAt : audit?.report.generatedAt,
-      timeHint: audit && !observedRun ? '报告生成' : undefined,
+      time: run?.verified ? audit.execution.finishedAt : audit?.report.generatedAt,
+      timeHint: audit && !run.verified ? '报告生成' : undefined,
     },
     ...['business', 'code'].map((key) => {
       const { status } = sections.find((section) => section.value === key)

@@ -1004,8 +1004,8 @@ const FLOW_DEFINITIONS = [
     terminalStates: ['closed', 'canceled'],
     transitions: [
       transition('draft', 'submitted', {
-        guard: '草稿提交必须由正式销售订单受理流程发起。',
-        action: 'start_sales_order_acceptance_process',
+        guard: '启动受理后执行提交命令，订单才从草稿转为已提交。',
+        action: 'execute_sales_order_acceptance_submit',
         permission: [PermissionCode.SALES_ORDER_SUBMIT],
         factBoundary: 'source_document_only',
       }),
@@ -1202,7 +1202,7 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'source_document_only',
       }),
       transition('confirmed', 'closed', {
-        guard: '按委外关单规则核对批次、发料与结清量。',
+        guard: '按委外关单规则核对批次、发料与结清量。正常关单还需完成已发起的回货检验与拒收处置。',
         action: 'close_outsourcing_order',
         permission: [PermissionCode.OUTSOURCING_ORDER_UPDATE],
         factBoundary: 'source_document_only',
@@ -1252,7 +1252,7 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'source_document_only',
       }),
       transition('RELEASED', 'CLOSED', {
-        guard: '关闭前核对在制批次、业务记录和关联任务。',
+        guard: '关闭要求排产已确认，另核对在制批次、未结异常和生产记录。',
         action: 'close_production_order',
         permission: [PermissionCode.PMC_PLAN_UPDATE],
         factBoundary: 'source_document_only',
@@ -1264,7 +1264,7 @@ const FLOW_DEFINITIONS = [
         factBoundary: 'source_document_only',
       }),
       transition('RELEASED', 'CANCELLED', {
-        guard: '有生效记录、在制批次或关联任务时禁止取消。',
+        guard: '排产须已完成或已退回，且无活动在制批次、未取消生产记录和未结异常依赖。',
         action: 'cancel_production_order',
         permission: [PermissionCode.PMC_PLAN_UPDATE],
         factBoundary: 'source_document_only',
@@ -2220,15 +2220,15 @@ const FLOW_DEFINITIONS = [
     terminalStates: ['SPLIT'],
     transitions: [
       transition('PLANNED', 'SPLIT', {
-        guard: '核对拆分数量、来源批次和幂等回执。',
+        guard: '核对拆分数量、来源批次和幂等回执。包装批还须核对收仓仓库范围。',
         action: 'execute_production_wip_action:SPLIT_BATCH',
         permission: [PermissionCode.PRODUCTION_WIP_ASSIGN],
         factBoundary: 'production_wip',
       }),
       transition('PLANNED', 'IN_PROGRESS', {
-        guard: '本厂加工，包材和工序条件均满足。',
+        guard: '本厂工序按生产执行权限开工。包装须有仓库包装权限，核对收仓仓库范围和包材确认。',
         action: 'execute_production_wip_action:START_OPERATION',
-        permission: [PermissionCode.PRODUCTION_WIP_EXECUTE],
+        permission: [PermissionCode.PRODUCTION_WIP_EXECUTE, PermissionCode.WAREHOUSE_PACKAGING_EXECUTE],
         factBoundary: 'production_wip',
       }),
       transition('PLANNED', 'OUTSOURCED', {
@@ -2239,7 +2239,7 @@ const FLOW_DEFINITIONS = [
       }),
       transition('PLANNED', 'CANCELLED', {
         label: '撤回未开工批次',
-        guard: '有分派权限时可取消未开工批次。生产冲正返工或重做处置时，系统也会撤回该处置创建的未开工批次。',
+        guard: '有分派权限时可取消未开工批次，包装批另核对收仓仓库范围。生产冲正返工或重做处置时，系统也会撤回该处置创建的未开工批次。',
         action: 'execute_production_wip_action:CANCEL_BATCH / reverse_production_exception',
         permission: [PermissionCode.PRODUCTION_WIP_ASSIGN, PermissionCode.PRODUCTION_FACT_POST],
         factBoundary: 'production_wip',
@@ -2257,12 +2257,14 @@ const FLOW_DEFINITIONS = [
         }),
         transition(from, 'ACCEPTED', {
           label: from === 'OUTSOURCED' ? '回货后接收' : '完工后接收',
-          guard: '工序完成且冻结路线不要求质量关口。',
+          guard: '工序完成且冻结路线不要求质量关口。包装完工须有仓库包装权限且在收仓仓库范围内。',
           action:
             from === 'IN_PROGRESS'
               ? 'execute_production_wip_action:COMPLETE_OPERATION'
               : 'execute_production_wip_action:RECEIVE_OUTSOURCING_RETURN',
-          permission: [from === 'IN_PROGRESS' ? PermissionCode.PRODUCTION_WIP_EXECUTE : PermissionCode.OUTSOURCING_RETURN_RECEIPT_CREATE],
+          permission: from === 'IN_PROGRESS'
+            ? [PermissionCode.PRODUCTION_WIP_EXECUTE, PermissionCode.WAREHOUSE_PACKAGING_EXECUTE]
+            : [PermissionCode.OUTSOURCING_RETURN_RECEIPT_CREATE],
           factBoundary: 'production_wip',
         }),
       ]),

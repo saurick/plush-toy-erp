@@ -56,9 +56,8 @@
   margin-inline-start: auto;
 }
 
-.erp-control-use-filter {
-  width: 178px;
-  max-width: 100%;
+.erp-control-usage-options {
+  max-inline-size: 352px;
 }
 
 .erp-control-use {
@@ -339,9 +338,23 @@
   height: 320px;
 }
 
+.erp-control-menu-feedback {
+  min-height: 1.5em;
+  margin-top: 8px;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+  text-align: center;
+}
+
 .erp-control-library-stage--mobile {
   max-width: 430px;
   margin-inline: auto;
+}
+
+.erp-control-library-stage--sheet {
+  position: relative;
+  min-height: 320px;
+  isolation: isolate;
 }
 
 .erp-control-library-variants {
@@ -691,10 +704,6 @@
 }
 
 @media (max-width: 760px) {
-  .erp-control-library-toolbar .erp-control-use-filter {
-    flex: 1 1 120px;
-  }
-
   .erp-control-library-toolbar .erp-search-input {
     flex-basis: calc(100% - 90px);
   }

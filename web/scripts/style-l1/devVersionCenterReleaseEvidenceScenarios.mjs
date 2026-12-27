@@ -108,6 +108,7 @@ export function createDevVersionCenterReleaseEvidenceScenarios({ assert }) {
         assert(await topologyTab.evaluate((node) => node === document.activeElement), '键盘焦点保留在页签')
         const topologyGroups = topology.locator('.erp-markdown-mermaid__canvas .cluster-label')
         await topologyGroups.first().waitFor()
+        assert.equal(await topology.locator('[data-diagram-notation="c4Deployment"]').innerText(), 'C4 部署图（参考）')
         assert.deepEqual((await topologyGroups.allTextContents()).map((title) => title.trim()).sort(),
           ['使用端', '应用目标边界', '持久层与恢复'].sort())
         await topology.getByRole('button', { name: '电脑 ERP', exact: true }).click()

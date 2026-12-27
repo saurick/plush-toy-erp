@@ -1008,6 +1008,23 @@ func (r *operationalFactRepo) postOutsourcingFact(ctx context.Context, in *biz.O
 		if row.Status != biz.OperationalFactStatusDraft {
 			return nil, biz.ErrBadParam
 		}
+		// 旧单可能在绑定材料分配前已从批次生成合同，发料仍须核对来源排产。
+		if dependencyBatchID == 0 && row.FactType == biz.OutsourcingFactMaterialIssue {
+			source, err := tx.client.OutsourcingOrder.Query().Where(outsourcingorder.ID(orderID)).Select(outsourcingorder.FieldSourceWipBatchID).Only(ctx)
+			if err != nil {
+				return nil, err
+			}
+			dependencyBatchID = optionalIntValue(source.SourceWipBatchID)
+		}
+		if dependencyBatchID != 0 {
+			batch, err := tx.client.ProductionWIPBatch.Get(ctx, dependencyBatchID)
+			if err != nil {
+				return nil, err
+			}
+			if err := requireProductionSchedulingNotRejected(ctx, tx.client, batch.ProductionOrderID); err != nil {
+				return nil, err
+			}
+		}
 		if err := validateOutsourcingOrderFactQuantity(ctx, tx.client, item, row.FactType, row.Quantity); err != nil {
 			return nil, err
 		}

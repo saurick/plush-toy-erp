@@ -1,13 +1,13 @@
 import database from '../../../../server/docs/database/table-catalog.json' with { type: 'json' }
 
 const tableByName = new Map(database.tables.map((table) => [table.name, table]))
-const domainFiles = new Map(database.domains.map(({ key, file }) => [key, file]))
+const domains = new Map(database.domains.map((domain) => [domain.key, domain]))
 
 export function databaseDictionaryTable(name) {
   const table = tableByName.get(name)
-  const file = domainFiles.get(table?.domain)
-  if (!file) throw new Error(`Missing database dictionary table for ${name}`)
-  return { ...table, document: `server/docs/database/${file}`, anchor: `table-${name.replaceAll('_', '-')}` }
+  const domain = domains.get(table?.domain)
+  if (!domain?.file) throw new Error(`Missing database dictionary table for ${name}`)
+  return { ...table, domainTitle: domain.title, document: `server/docs/database/${domain.file}`, anchor: `table-${name.replaceAll('_', '-')}` }
 }
 
 function documentedTableSection(source, table) {

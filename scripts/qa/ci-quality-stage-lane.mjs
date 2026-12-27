@@ -27,7 +27,12 @@ import {
   parseGateStageTimings,
   summarizeGateCategories,
 } from "./run-gate-with-receipt.mjs";
-import { LAYOUT_SCENARIO, LAYOUT_WIDTHS, selectLayoutPlan, validDensityEvidence } from "./lib/page-layout-plan.mjs";
+import {
+  LAYOUT_SCENARIO,
+  LAYOUT_WIDTHS,
+  resolvePlanLayout,
+  validDensityEvidence,
+} from "./lib/page-layout-plan.mjs";
 import { stableSha256 } from "../lib/stable-json.mjs";
 import {
   writeCiReceiptJson,
@@ -317,7 +322,7 @@ function readPlan(root, planFile, rangeFile, shard) {
   }
   return Object.freeze({
     range,
-    ...(shard === "browser" ? selectLayoutPlan(plan.changedFiles) : {}),
+    ...(shard === "browser" ? resolvePlanLayout(plan) : {}),
     planSha256: sha256File(absolutePlan),
     rangeSha256: sha256File(absoluteRange),
   });

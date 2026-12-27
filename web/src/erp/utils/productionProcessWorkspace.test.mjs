@@ -229,6 +229,20 @@ test('handwork acceptance, receipt draft and posted inbound stay separate', () =
   assert.equal(matter.owner, '仓库')
 })
 
+test('受限账号不能把其他仓收仓误判为尚未入库或待移交', () => {
+  const data = fixture()
+  Object.assign(data.batches[0], { production_order_operation_id: 43, status: 'ACCEPTED', receipt_scope_limited: true, receipt_remaining_quantity: '0' })
+  const current = () => buildProductionProcessWorkspace(data).items[0].current
+  assert.equal(Boolean(current()?.action), false)
+  data.finishedGoodsReceipts.push({ id: 71, production_wip_batch_id: 51, fact_no: 'FG-071', status: 'POSTED', quantity: '2', reworked_quantity: '0' })
+  assert.equal(current().action, 'TRANSFER_TO_NEXT_OPERATION')
+  assert.equal(current().quantity, '2')
+  data.finishedGoodsReceipts = []
+  data.batches.push({ ...data.batches[0], id: 52, source_batch_id: 51, production_order_operation_id: 44, status: 'IN_PROGRESS', receipt_remaining_quantity: null })
+  assert.equal(current().state, '包装中')
+  assert.equal(Boolean(current().action), false)
+})
+
 test('pending inspection and partial inbound drafts remain separate matters for one batch', () => {
   const data = fixture()
   Object.assign(data.batches[0], {

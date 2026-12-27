@@ -59,7 +59,7 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
           if (topic.key === 'mobile-entry') {
             assert.deepEqual(await preview.locator('.erp-wc-profile-row').evaluateAll((rows) =>
               rows.map((row) => row.firstElementChild?.textContent || row.textContent)
-            ), ['查看岗位', '显示设置', '修改密码', '隐私与使用规则', '关于系统', '切换至电脑版', '退出登录'])
+            ), ['任务查看范围', '登录手机号', '修改密码', '登录设备', '显示设置', '隐私与使用规则', '关于系统', '问题反馈', '切换至电脑版', '退出登录'])
           }
           if (topic.key === 'work-tracking') {
             const flow = preview.locator('[data-design-point="flow"]')
@@ -127,8 +127,8 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
               await reopen.press('Enter')
               await scroll.waitFor()
               assert(await preview.getByRole('button', { name: '返回任务' }).evaluate((node) => document.activeElement === node))
-              await access.getByText('仅刷新', { exact: true }).click()
-              assert.equal(await footer.getByRole('button').count(), 2, '仅刷新时只保留刷新和图解标注')
+              await access.getByText('仅摘要', { exact: true }).click()
+              assert.equal(await footer.getByRole('button').count(), 2, '手机仅摘要时只保留刷新和图解标注')
               assert.equal((await refresh.boundingBox()).width, before.width)
             }
             if (topic.key === 'task-cards') {
@@ -189,9 +189,9 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
         await guide.getByRole('complementary', { name: '当前界面解释' }).getByRole('button').first().click()
         await page.goto(new URL('/__dev/ui-design?page=controls&control=mobile-picker', page.url()).href)
         const stage = page.getByRole('region', { name: '交互样例', exact: true })
-        const trigger = stage.getByRole('button', { name: /^查看岗位/u })
+        const trigger = stage.getByRole('button', { name: /^任务查看范围/u })
         await trigger.click()
-        const picker = page.getByRole('dialog', { name: '查看岗位' })
+        const picker = page.getByRole('dialog', { name: '任务查看范围' })
         await picker.getByRole('button', { name: '仓库' }).click()
         await picker.waitFor({ state: 'hidden' })
         await trigger.getByText('仓库').waitFor()
@@ -261,7 +261,7 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
         await guide.getByText('电脑版', { exact: true }).click()
         const board = usage.getByRole('link', { name: '预览进度看板' })
         await board.click()
-        const delivery = frame.getByRole('table', { name: '订单交付紧凑总览' }).getByRole('columnheader', { name: '按剩余待交升序排列' })
+        const delivery = frame.getByRole('table', { name: '订单交付紧凑总览' }).getByRole('columnheader', { name: '交付进度 按待交量', exact: true })
         assert.match(await delivery.innerText({ timeout: 12000 }), /交付进度/u)
         await frame.getByRole('tab', { name: '生产执行', exact: true }).click()
         await frame.getByRole('columnheader', { name: /有效完工 \/ 计划/u }).waitFor()

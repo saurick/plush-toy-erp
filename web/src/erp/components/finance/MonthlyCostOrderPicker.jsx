@@ -61,6 +61,8 @@ export default function MonthlyCostOrderPicker({ month, trials, onClose, onSelec
       onSelect({
         id: order.id,
         orderNo: order.order_no,
+        sourceStatus: order.status,
+        releasedAt: order.released_at,
         product: [...new Set(items.map(({ product_name_snapshot }) => product_name_snapshot).filter(Boolean))].join('、'),
         amounts: {},
         references: {},

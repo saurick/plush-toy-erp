@@ -14,6 +14,7 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { loadDevPorts } from '../../scripts/dev-ports.mjs'
 import { stopRuntimeListeners } from '../../scripts/local-runtime-control.mjs'
 import {
   prepareRuntimeProcess,
@@ -707,6 +708,15 @@ function operationLogFile(projectRoot, operationId) {
   return path.join(directory, `${operationId}.log`)
 }
 
+// A restored build may predate the current port assignment. Use one checked
+// port for the listener stop, server launch and readiness probe.
+export function resolveRuntimeLaunchEnvironment(fixedEnvironment, apiOrigin, ports) {
+  if (new URL(apiOrigin).port !== String(ports.http)) {
+    throw new Error('后端检查地址与当前开发端口不一致，请核对端口配置后重新启动前端')
+  }
+  return { ...fixedEnvironment, DEV_HTTP_PORT: String(ports.http) }
+}
+
 export function createDevDatabaseMigrationRuntime(
   projectRoot,
   apiOrigin,
@@ -907,6 +917,12 @@ export function createDevDatabaseMigrationRuntime(
         ? JSON.parse(readFileSync(environmentFile, 'utf8'))
         : {}
       assertRuntimeEnvironment(fixedEnvironment)
+      const ports = loadDevPorts(root)
+      const launchEnvironment = resolveRuntimeLaunchEnvironment(
+        fixedEnvironment,
+        apiOrigin,
+        ports
+      )
       const configured = await configuredDatabaseURL(root)
       const roles = readLocalDatabaseRoles(root, configured)
       // Stop the previous process before health checks can accept its response.
@@ -919,7 +935,10 @@ export function createDevDatabaseMigrationRuntime(
       }
       await setLocalDatabaseMaintenance(root, false)
       onProgress('数据库兼容性核对通过；正在停止本工作区旧后端并释放登记端口')
-      await stopRuntimeListeners(root, operationId, { execute: executeCommand })
+      await stopRuntimeListeners(root, operationId, {
+        execute: executeCommand,
+        ports: () => ports,
+      })
       let child
       let logFile
       let logStartOffset = 0
@@ -940,7 +959,7 @@ export function createDevDatabaseMigrationRuntime(
           cwd: path.join(bundle.directory, 'source/server'),
           env: {
             ...process.env,
-            ...fixedEnvironment,
+            ...launchEnvironment,
             PLUSH_GITLAB_READ_TOKEN: '',
             PLUSH_GITLAB_TOKEN: '',
             GIT_OPTIONAL_LOCKS: '0',

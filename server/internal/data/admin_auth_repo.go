@@ -304,8 +304,8 @@ LIMIT 1`
 	}
 
 	if _, err := tx.ExecContext(ctx, `
-INSERT INTO admin_sessions (session_key, admin_user_id, auth_version, issued_at, expires_at, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $4, $4)`, session.SessionKey, session.AdminUserID, session.AuthVersion, session.IssuedAt, session.ExpiresAt); err != nil {
+INSERT INTO admin_sessions (session_key, admin_user_id, auth_version, issued_at, expires_at, created_at, updated_at, client_label)
+VALUES ($1, $2, $3, $4, $5, $4, $4, NULLIF($6, ''))`, session.SessionKey, session.AdminUserID, session.AuthVersion, session.IssuedAt, session.ExpiresAt, session.ClientLabel); err != nil {
 		return err
 	}
 	return tx.Commit()

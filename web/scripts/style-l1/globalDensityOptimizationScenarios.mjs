@@ -268,10 +268,10 @@ export function createGlobalDensityOptimizationScenarios(scenarios, { assert, ou
     await capture(page, `${key}-detail`, dialog)
     await assertTrackingNavigation(page, assert, dialog)
     if (!baseline) {
-      await dialog.getByRole('button', { name: '更多操作', exact: true }).click()
+      await dialog.getByRole('button', { name: '复制选项', exact: true }).click()
       assert.equal(await page.getByRole('menuitem', { name: '复制任务链接', exact: true }).count(), 0, '流程编号不能拼成任务链接')
       await capture(page, `${key}-copy-menu`)
-      const trigger = dialog.getByRole('button', { name: '更多操作', exact: true })
+      const trigger = dialog.getByRole('button', { name: '复制选项', exact: true })
       const item = page.getByRole('menuitem', { name: '复制产品信息', exact: true })
       await assertTaskCopy(page, item, ['PRODUCT-7', 'PRODUCT-8', '任务识图小熊'], { keyboard: true, returnFocus: trigger })
       await item.waitFor({ state: 'hidden' })

@@ -144,7 +144,7 @@ function ChangeRecord({ change, line, unit, reviewAllowed, ownRequest }) {
 }
 
 export default function SalesOrderDetailsModal({
-  record, lineItems, mayRequestChange, mayConfirmChange, actorID, getUnitLabel, progressAction, ...detailsProps
+  record, lineItems, mayRequestChange, mayConfirmChange, actorID, getUnitLabel, ...detailsProps
 }) {
   const formId = useId()
   const [view, setView] = useState(null)
@@ -398,7 +398,6 @@ customer_evidence: values.customer_evidence.trim(),
     const primary = pending.length ? pending : history.length ? history : eligible
     return (
       <>
-        {progressAction}
         {primary.length ? (
           <Button key="delivery-change" onClick={(event) => enter(history.length ? 'record' : 'apply', primary, controls, event.currentTarget)}>
             {pending.length ? '查看改期申请' : history.length ? '查看改期记录' : '申请改期'}

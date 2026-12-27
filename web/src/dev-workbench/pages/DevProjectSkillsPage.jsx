@@ -337,6 +337,7 @@ export default function DevProjectSkillsPage() {
                   {topics.length > 1 ? (
                     <SlidingTabList
                       className="erp-dev-skills__topics"
+                      boxed
                       aria-label="执行专题"
                       horizontalScroll
                       value={topic.id}

@@ -20,7 +20,7 @@ function Arrow({ edge, onSelectEdge }) {
           <path d="M0 0L9 4 0 8Z" fill="currentColor" />
         </marker>
       </defs>
-      <ConnectionStroke data-from={edge.from} data-to={edge.to} edgeKey={key} d={edge.paintD || d} markerEnd={`url(#${id})`} stroke="currentColor" fill="none" strokeWidth={bpmnPathTypes[tone].weight ?? 2.3} />
+      <ConnectionStroke data-from={edge.from} data-to={edge.to} edgeKey={key} d={d} continuation={edge.continuation} markerEnd={`url(#${id})`} stroke="currentColor" fill="none" strokeWidth={bpmnPathTypes[tone].weight ?? 2.3} />
       {label && (
         <>
           {edge.leader && <line x1={edge.leader[0]} y1={edge.leader[1]} x2={edge.leader[2]} y2={edge.leader[3]} stroke="currentColor" />}
@@ -77,6 +77,14 @@ function Step({ node, selected, onPick }) {
   )
 }
 
+function laneRoleLines(role, vertical) {
+  if (vertical) return role.match(/.{1,15}/gu) || [role]
+  if (role.includes(' / ')) return role.split(' / ').map((s) => s.trim()).filter(Boolean)
+  const spaceParts = role.trim().split(/\s+/u)
+  if (spaceParts.length > 1 && spaceParts.every((p) => p.length <= 6)) return spaceParts
+  return role.match(/.{1,5}/gu) || [role]
+}
+
 function Pool({ diagram, title, selected, onPick, onSelectEdge }) {
   const { roles, width, height, pitch, vertical, edges, nodes } = diagram
   return (
@@ -88,7 +96,7 @@ function Pool({ diagram, title, selected, onPick, onSelectEdge }) {
           <g key={role} data-lane={role} transform={vertical ? `translate(${i * pitch} 0)` : `translate(0 ${i * pitch})`}>
             <rect x="1" y="1" width={laneWidth - 2} height={laneHeight - 2} fill="none" stroke="var(--erp-border)" />
             <rect x="2" y="2" width={vertical ? pitch - 4 : 76} height={vertical ? 34 : pitch - 4} fill="var(--erp-surface-bg-soft)" />
-            {role.match(vertical ? /.{1,15}/gu : /.{1,5}/gu).map((line, j, parts) => (
+            {laneRoleLines(role, vertical).map((line, j, parts) => (
               <text key={j} x={vertical ? pitch / 2 : 40} y={(vertical ? 19 : pitch / 2) + (j - (parts.length - 1) / 2) * 16}>{line}</text>
             ))}
           </g>

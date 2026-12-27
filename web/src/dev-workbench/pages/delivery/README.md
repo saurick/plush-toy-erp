@@ -4,7 +4,7 @@
 
 侧栏常驻交付核对、客户配置、版本与发布、安全与恢复。
 
-[交付概览](../DevWorkbenchAreaPage.jsx)按环境展示核对图和版本对照。点节点看说明及入口，切换到[明细表](/__dev/delivery?format=table)按状态筛选六项检查。[数据库迁移](../DevDatabaseMigrationPage.jsx)、[版本发布](../DevVersionCenterPage.jsx)和[安全与恢复](../DevDrillRecoveryPage.jsx)各自组织范围、当前操作与结果。客户配置沿用相邻的[客户配置模块](../customer-config/README.md)。
+[交付概览](../DevWorkbenchAreaPage.jsx)按环境展示核对图和版本对照。点节点看说明及入口，切换到[明细表](/__dev/delivery?format=table)按状态筛选客户配置、固定版本与制品、数据结构与迁移、目标环境、备份与恢复、发布回执六项检查。[数据库迁移](../DevDatabaseMigrationPage.jsx)、[版本发布](../DevVersionCenterPage.jsx)和[安全与恢复](../DevDrillRecoveryPage.jsx)各自组织范围、当前操作与结果。客户配置沿用相邻的[客户配置模块](../customer-config/README.md)。
 
 <!-- dev-docs:overview -->
 

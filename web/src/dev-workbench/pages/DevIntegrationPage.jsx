@@ -18,7 +18,6 @@ import {
   RpcTransport,
 } from '@/common/consts/rpcMethods.generated.mjs'
 import apiSource from '../../../../server/docs/api.md?raw'
-import integrationGuideSource from '../../../../docs/engineering/跨层公共契约与生成规范.md?raw'
 import { BusinessDataTable, BusinessOperationPanel } from '@/erp/components/business-list/BusinessListLayout.jsx'
 import { recordDetailRow } from '@/erp/components/business-list/RecordDetailLayout.jsx'
 import DevPageHeader, { DevPageRefresh } from '../components/DevPageHeader.jsx'
@@ -29,28 +28,24 @@ import DevIntegrationGuide from '../components/DevIntegrationGuide.jsx'
 import DevProjectGraphView from '../components/DevProjectGraphView.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
 import DevIntegrationCallDetails from '../components/DevIntegrationCallDetails.jsx'
-import { readingSourceFor, DevDocumentReferenceLink, DevReadingLink, DevReadingReturn, returnToDevReadingSource } from '../components/DevReadingNavigation.jsx'
-import { isDocumentReadingClick } from '../components/useDevDocumentReading.js'
+import { DevReadingReturn, returnToDevReadingSource } from '../components/DevReadingNavigation.jsx'
 import DevRPCContractReview from '../components/DevRPCContractReview.jsx'
 import { DevIntegrationAccess } from '../components/DevIntegrationRelationships.jsx'
 import { IntegrationRelations, ScenarioOperations } from '../components/DevIntegrationOperationLinks.jsx'
 import { operationByMethod, sequenceType } from '../config/devIntegrationOperations.mjs'
-import { buildProjectGraph } from '../config/devProjectGraph.mjs'
 import { resolveDevWorkspaceTool } from '../config/devWorkspaceTools.mjs'
 import { buildIntegrationDomainSelectOptions } from '../config/devCatalogSelectOptions.mjs'
 import { integrationDetailViews, parseIntegrationSearch, sequenceLabels } from '../config/devIntegrationQuery.mjs'
 import { readPermissionRelationshipSnapshot } from '../config/devPermissionRelationshipApi.mjs'
-import { resolveDevDocsReaderHref } from './devDocsNavigation.mjs'
 import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE, normalizeBusinessPageSize } from '@/common/utils/pagination.mjs'
-import { DEV_DOCS_ROUTE, DEV_INTEGRATION_TITLE, DEV_INTEGRATION_ROUTE } from '../config/devRoutes.mjs'
+import { DEV_INTEGRATION_TITLE } from '../config/devRoutes.mjs'
 import {
-  INTEGRATION_GUIDE_DOCUMENT,
   buildIntegrationEntries,
   filterIntegrationEntries,
   integrationEndpoint,
+  integrationAccessLabel,
   integrationPermissions,
   readIntegrationEvidence,
-  readIntegrationGuide,
   readIntegrationBoundary,
   readIntegrationScenarios,
 } from '../config/devIntegration.mjs'
@@ -61,19 +56,16 @@ import { useDevTestingMobileNavigation } from '../components/DevTestingMobileNav
 
 const DevIntegrationArchitecture = lazy(() => import('../components/DevIntegrationArchitecture.jsx'))
 const DevIntegrationSequence = lazy(() => import('../components/DevIntegrationSequence.jsx'))
-const graph = buildProjectGraph('integration')
 const entries = buildIntegrationEntries(RpcMethod, apiSource, RpcInspection)
-const availableMethods = new Set(entries.map(({ key }) => key))
-const integrationGuide = readIntegrationGuide(integrationGuideSource)
-const resolveGuideHref = (href) => resolveDevDocsReaderHref(href, INTEGRATION_GUIDE_DOCUMENT)
+const methodContracts = new Map(entries.map((entry) => [entry.key, entry.contract]))
 const integrationBoundary = readIntegrationBoundary(apiSource)
 const scenarios = readIntegrationScenarios(apiSource)
 
 const emptyPermissions = new Map()
 const accessPanelId = 'integration-access-panel'
 const accessViews = [
-  ['guide', '接入指引'],
   ['evidence', '接入验证'],
+  ['guide', '接入指引'],
 ].map(([value, label]) => ({ value, label, tabId: `integration-tab-${value}`, panelId: accessPanelId }))
 const domainOptions = buildIntegrationDomainSelectOptions(entries)
 const contractLabel = (contract) =>
@@ -130,18 +122,7 @@ export default function DevIntegrationPage() {
   const readingChanges = query.view === 'changes'
   const readingCatalog = query.view === 'inventory' || readingChanges
   const readingEvidence = query.view === 'evidence'
-  const previousReading = location.state?.flowReturnFrames?.at(-1)
-  const architectureSource = query.view === 'architecture' && previousReading?.sharedHeader &&
-    previousReading.pathname === location.pathname ? new URLSearchParams(previousReading.search) : null
-  const systemReadingReturn = architectureSource?.get('view') === 'architecture' && architectureSource.get('architectureTab') === 'system'
-    ? {
-      params: architectureSource,
-      layerJump: Boolean(previousReading.sourceContext?.systemEntry),
-      restore: () => returnToDevReadingSource(navigate, location.state),
-    }
-    : null
   const accessView = accessViews.find(({ value }) => value === query.view)
-  const guideSurface = useRef(null)
   const pendingParams = useRef(params)
   const [permissionState, setPermissionState] = useState({
     loading: true,
@@ -184,22 +165,6 @@ export default function DevIntegrationPage() {
     return () => controller.abort()
   }, [permissionReload, readingCatalog])
 
-  useEffect(() => {
-    const container = guideSurface.current
-    if (!container) return undefined
-    const followGuideLink = (event) => {
-      if (!isDocumentReadingClick(event)) return
-      const anchor = event.target?.closest?.('a[href]')
-      if (!anchor || !container.contains(anchor) || (anchor.target && anchor.target !== '_self')) return
-      const href = anchor.getAttribute('href')
-      if (!href.startsWith(`${DEV_DOCS_ROUTE}?path=`)) return
-      event.preventDefault()
-      navigate(href, { state: { readingSource: readingSourceFor(location) }, preventScrollReset: true })
-    }
-    container.addEventListener('click', followGuideLink)
-    return () => container.removeEventListener('click', followGuideLink)
-  }, [navigate, query.view, location])
-
   const updateQuery = useCallback(
     (values, replace = false, state = location.state) => {
       // Router search updates do not queue; merge rapid filter changes before
@@ -220,7 +185,7 @@ export default function DevIntegrationPage() {
     rowPosition.current = { rpc, top: row.getBoundingClientRect().top }
     updateQuery({ rpc, section: '' })
   }
-  // 同一条变更只占一层历史。差异切换到正式合同、面板内切页都沿用这一层。
+  // 同一条变更只占一层历史，关闭详情后保留报告筛选。
   const openReportPanel = (values) => {
     updateQuery(values, false, { ...location.state, reportPanel: values.change || values.rpc })
   }
@@ -232,11 +197,6 @@ export default function DevIntegrationPage() {
     }
     // 直达详情链接没有本页创建的上一层，原地收起并保留报告筛选。
     updateQuery({ change: '', rpc: '', detail: '', section: '' }, true)
-  }
-  const openReportMethod = (rpc) => {
-    const target = document.getElementById(`rpc-change-${rpc}`)
-    if (target) reportContractFocus.remember(target)
-    updateQuery({ rpc, change: '', detail: '', section: '' }, true)
   }
   useLayoutEffect(() => {
     if (readingChanges) window.scrollTo({ top: 0, behavior: 'instant' })
@@ -285,6 +245,8 @@ export default function DevIntegrationPage() {
       // 分栏收起后列宽改变，原行上方的多行文字会重新排版。
       const position = rowPosition.current
       rowPosition.current = null
+      // 关闭动画结束前，用户可能已在目录中开始下一次搜索。
+      if (inventorySurface.current?.contains(document.activeElement) && document.activeElement !== row) return
       if (row && position?.rpc === method) {
         window.scrollBy({ top: row.getBoundingClientRect().top - position.top, behavior: 'instant' })
       }
@@ -364,7 +326,7 @@ export default function DevIntegrationPage() {
           .slice(0, 2)
           .map((item) => item.name)
           .join('、') + (values.length > 2 ? ` 等 ${values.length} 项` : '')
-      : '未登记'
+      : integrationAccessLabel(entry)
   }
   const columns = [
     {
@@ -382,16 +344,26 @@ export default function DevIntegrationPage() {
       ),
     },
     { title: '领域', dataIndex: 'domainLabel', width: '9%' },
-    { title: '类别', key: 'kind', width: '10%', render: (_, entry) => <Tag>{entry.contract ? contractLabel(entry.contract) : '未登记合同'}</Tag> },
+    {
+      title: '类别',
+      key: 'kind',
+      width: '10%',
+      render: (_, entry) => (
+        <>
+          <Tag color={entry.operationLabel === '查询' ? 'blue' : 'gold'}>{entry.operationLabel}</Tag>
+          <Tag>{entry.contract ? contractLabel(entry.contract) : '未登记合同'}</Tag>
+        </>
+      ),
+    },
     { title: '权限与状态', key: 'permissions', width: '24%', render: (_, entry) => permissionText(entry) },
     { title: '调用用途', dataIndex: 'description', width: '26%', render: (description) => description || '用途未登记' },
   ]
   const exportInventory = () => downloadCSVRows({
     filename: '接口目录.csv',
     rows: [
-      ['业务接口', '方法', '领域', '类别', '调用用途'],
+      ['业务接口', '方法', '领域', '类别', '读写性质', '调用用途'],
       ...filtered.map((entry) => [entry.label || entry.method, entry.key, entry.domainLabel,
-        entry.contract ? contractLabel(entry.contract) : '未登记合同', entry.description || '用途未登记']),
+        entry.contract ? contractLabel(entry.contract) : '未登记合同', entry.operationLabel, entry.description || '用途未登记']),
     ],
   })
 
@@ -427,6 +399,7 @@ export default function DevIntegrationPage() {
           <WorkbenchSurface kind="operations">
             <SlidingTabList
               className="erp-dev-integration__tabs"
+              boxed
               aria-label="接入核对内容"
               options={accessViews}
               value={accessView.value}
@@ -448,8 +421,7 @@ export default function DevIntegrationPage() {
                   onFilter={(values) => updateQuery(values, true)}
                   onOpenChange={(change) => openReportPanel({ change })}
                   onCloseChange={closeReportPanel}
-                  availableMethods={availableMethods}
-                  onOpenMethod={openReportMethod}
+                  contracts={methodContracts}
                 />
               ) : (
                 <div className="erp-dev-integration__inventory-surface" ref={inventorySurface}>
@@ -505,6 +477,7 @@ export default function DevIntegrationPage() {
                         )}
                       />
                       <BusinessDataTable
+                        aria-label="接口清单"
                         rowKey="key"
                         rowClassName={(entry) => entry.key === selected?.key ? 'erp-dev-integration__row--selected' : ''}
                         onRow={(entry) => {
@@ -550,6 +523,7 @@ export default function DevIntegrationPage() {
                     {selected ? (
                       <>
                         <span>{selected.domainLabel}</span>
+                        <Tag>{selected.operationLabel}</Tag>
                         <Tag>{selected.contract ? contractLabel(selected.contract) : '未登记合同'}</Tag>
                       </>
                     ) : null}
@@ -587,25 +561,16 @@ export default function DevIntegrationPage() {
                         </div>
                       ) : null}
                       <SlidingTabList
-                        className="erp-navigation-tabs erp-navigation-tabs--options erp-dev-integration__detail-tabs"
+                        boxed
+                        horizontalScroll
+                        className="erp-dev-integration__detail-tabs"
                         aria-label="接口详情资料"
-                      >
-                        {integrationDetailViews.map(([key, label]) => (
-                          <button
-                            key={key}
-                            type="button"
-                            role="tab"
-                            id={`integration-detail-tab-${key}`}
-                            aria-controls={`integration-detail-panel-${key}`}
-                            aria-selected={query.detail === key}
-                            onClick={() => {
-                              if (query.detail !== key) updateQuery({ detail: key, section: '' }, readingChanges)
-                            }}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </SlidingTabList>
+                        value={query.detail}
+                        options={integrationDetailViews.map(([value, label]) => ({
+                          value, label, tabId: `integration-detail-tab-${value}`, panelId: `integration-detail-panel-${value}`,
+                        }))}
+                        onChange={(detail) => updateQuery({ detail, section: '' }, readingChanges)}
+                      />
                       <div
                         className="erp-dev-integration__detail-panel"
                         role="tabpanel"
@@ -640,7 +605,7 @@ export default function DevIntegrationPage() {
                                   <WorkbenchMarkdown source={selected.contract.authorization} />
                                 </div>
                               ) : permissionState.data && !selectedPermissions.length ? (
-                                <p>未登记独立权限码，实际访问条件以服务端校验为准。</p>
+                                <p>{integrationAccessLabel(selected)}，实际访问条件以服务端校验为准。</p>
                               ) : null}
                             </section>
                             <section data-integration-section="contract" tabIndex={-1} className={query.section === 'contract' ? 'erp-dev-integration__section--target' : ''}>
@@ -661,9 +626,7 @@ export default function DevIntegrationPage() {
                               )}
                               <div data-integration-section="access" tabIndex={-1} className={query.section === 'access' ? 'erp-dev-integration__section--target' : ''}>
                                 <p>按正式合同鉴权 · 未关联实际适配器</p>
-                                <DevReadingLink buttonType="default" fromLabel="接口合同" to={`${DEV_INTEGRATION_ROUTE}?view=guide&node=access`} directoryDestination={(href) => href === `${DEV_INTEGRATION_ROUTE}?view=guide&node=access`}>
-                                  查看接入边界与鉴权规则
-                                </DevReadingLink>
+                                {integrationBoundary && <WorkbenchMarkdown source={integrationBoundary} renderLink={(link) => link.props.children} />}
                               </div>
                             </section>
                             {registeredScenarios.length ? (
@@ -729,114 +692,82 @@ export default function DevIntegrationPage() {
                 params={params}
                 presentations={architecturePresentations.current}
                 onPatch={updateQuery}
-                systemReadingReturn={systemReadingReturn}
               />
             </Suspense>
           ) : readingEvidence ? (
-            <WorkbenchSection className="erp-dev-integration__surface erp-dev-integration__evidence" title="接入场景与运行证据">
-              <div className="erp-dev-integration__evidence-content">
-                <p>场景通过只证明对应版本与操作。</p>
-                <section
-                  className="erp-dev-integration__table"
-                  aria-label="模拟接入运行证据"
-                >
-                  <div className="erp-dev-integration__source">
-                    <h3>模拟接入运行证据</h3>
-                  </div>
-                  {evidenceState.error ? (
-                    <p role="alert">场景运行证据读取失败，请核对原始报告后重试。</p>
-                  ) : null}
-                  {!evidenceState.data && !evidenceState.error ? (
-                    <p role="status">正在读取场景运行证据。</p>
-                  ) : null}
-                  {evidenceState.data ? (
-                    <>
-                      <p>
-                        {evidenceState.data.run ? (
-                          <>
-                            {evidenceState.data.current
-                              ? '受测版本与当前工作区一致'
-                              : '历史证据，未覆盖当前工作区'}
-                            {evidenceState.data.run.repository
-                              ? ` · 提交 ${evidenceState.data.run.repository.commit.slice(0, 12)} · 指纹 ${evidenceState.data.run.repository.fingerprint.slice(0, 12)}`
-                              : ' · 缺少受测版本'}
-                            {` · ${evidenceState.data.run.scopeLabel || '数据库验证'}${evidenceState.data.run.status === 'passed' ? '通过' : '未通过'} · 清理${evidenceState.data.run.cleanupComplete ? '完成' : '未证明完成'}`}
-                          </>
-                        ) : (
-                          '尚无可关联的隔离数据库运行回执。'
-                        )}
-                      </p>
-                      {evidenceState.data.run?.finishedAt ? (
-                        <DevTimestamp
-                          value={evidenceState.data.run.finishedAt}
-                          action="运行完成于"
-                        />
-                      ) : null}
-                      <Table
-                        rowKey="test"
-                        size="small"
-                        pagination={false}
-                        dataSource={evidenceState.data.scenarios}
-                        columns={[
-                          { title: '模拟场景', dataIndex: 'label' },
-                          { title: '关键操作时序', key: 'operations', render: (_, row) => <ScenarioOperations methods={row.methods} /> },
-                          {
-                            title: '执行结果',
-                            dataIndex: 'status',
-                            render: scenarioStatus,
-                          },
-                          {
-                            title: '回归用例',
-                            dataIndex: 'test',
-                            render: (test) => <code>{test}</code>,
-                          },
-                        ]}
-                      />
+            <WorkbenchSection className="erp-dev-integration__surface erp-dev-integration__evidence" title="模拟接入验证">
+              <section className="erp-dev-integration__evidence-content" aria-label="模拟接入运行证据">
+                {evidenceState.error ? (
+                  <p role="alert">场景运行证据读取失败，请核对原始报告后重试。</p>
+                ) : null}
+                {!evidenceState.data && !evidenceState.error ? (
+                  <p role="status">正在读取场景运行证据。</p>
+                ) : null}
+                {evidenceState.data ? (
+                  <>
+                    <p>
                       {evidenceState.data.run ? (
-                        <p>
-                          原始回执：<code>{evidenceState.data.run.receipt}</code>
-                        </p>
-                      ) : null}
-                      <p className="erp-dev-integration__note">
-                        结果只证明对应模拟场景；不代表全部接口、外部合作方授权或真实第三方验收通过。
+                        <>
+                          {evidenceState.data.current
+                            ? '受测版本与当前工作区一致'
+                            : '历史证据，未覆盖当前工作区'}
+                          {evidenceState.data.run.repository
+                            ? ` · 提交 ${evidenceState.data.run.repository.commit.slice(0, 12)} · 指纹 ${evidenceState.data.run.repository.fingerprint.slice(0, 12)}`
+                            : ' · 缺少受测版本'}
+                          {` · ${evidenceState.data.run.scopeLabel || '数据库验证'}${evidenceState.data.run.status === 'passed' ? '通过' : '未通过'} · 清理${evidenceState.data.run.cleanupComplete ? '完成' : '未证明完成'}`}
+                        </>
+                      ) : (
+                        '尚无可关联的隔离数据库运行回执。'
+                      )}
+                    </p>
+                    {evidenceState.data.run?.finishedAt ? (
+                      <DevTimestamp
+                        value={evidenceState.data.run.finishedAt}
+                        action="运行完成于"
+                      />
+                    ) : null}
+                    <Table
+                      rowKey="test"
+                      size="small"
+                      pagination={false}
+                      dataSource={evidenceState.data.scenarios}
+                      columns={[
+                        { title: '模拟场景', dataIndex: 'label' },
+                        { title: '关键操作时序', key: 'operations', render: (_, row) => <ScenarioOperations methods={row.methods} /> },
+                        {
+                          title: '执行结果',
+                          dataIndex: 'status',
+                          width: 120,
+                          render: scenarioStatus,
+                        },
+                        {
+                          title: '回归用例',
+                          dataIndex: 'test',
+                          width: '40%',
+                          render: (test) => <code>{test}</code>,
+                        },
+                      ]}
+                    />
+                    {evidenceState.data.run ? (
+                      <p>
+                        原始回执：<code>{evidenceState.data.run.receipt}</code>
                       </p>
-                    </>
-                  ) : null}
-                </section>
-              </div>
+                    ) : null}
+                    <p className="erp-dev-integration__note">
+                      回执仅覆盖所列版本与模拟场景。外部授权、真实联调和客户验收需另行核对。
+                    </p>
+                  </>
+                ) : null}
+              </section>
             </WorkbenchSection>
           ) : (
-            <>
-              <DevIntegrationGuide
-                stepKey={params.get('guideStep')}
-                onStepChange={(guideStep) => updateQuery({ guideStep })}
-                onReview={() => updateQuery({ view: 'evidence', access: '', guideStep: '' })}
-              />
-              <section className="erp-dev-integration__materials erp-dev-integration__materials-content" aria-label="接入方式与边界资料">
-                <section className="erp-dev-integration__table erp-dev-integration__guide" aria-label="接入方式选择" ref={guideSurface}>
-                  <h2>接入方式选择</h2>
-                  {integrationGuide ? (
-                    <>
-                      <WorkbenchMarkdown source={integrationGuide.selectionSource} resolveLinkHref={resolveGuideHref} />
-                      {integrationGuide.boundarySource ? <div className="erp-dev-integration__note"><WorkbenchMarkdown source={integrationGuide.boundarySource} resolveLinkHref={resolveGuideHref} /></div> : null}
-                      <div className="erp-dev-integration__source">
-                        <DevDocumentReferenceLink fromLabel="接入指引" path={INTEGRATION_GUIDE_DOCUMENT} headingId="接入方式选择--integration-selection">登记与验收说明</DevDocumentReferenceLink>
-                        <DevDocumentReferenceLink fromLabel="接入指引" path={INTEGRATION_GUIDE_DOCUMENT} headingId="接入关系展示--integration-relationships">未实施的接入设计示例</DevDocumentReferenceLink>
-                      </div>
-                    </>
-                  ) : <p role="status">接入方式选择指引缺失，请核对正式规范。</p>}
-                </section>
-                <section className="erp-dev-integration__table erp-dev-integration__relationships">
-                  <DevIntegrationAccess boundary={integrationBoundary} />
-                </section>
-                <section className="erp-dev-reading-section erp-dev-integration__graph">
-                  <h3>接入边界图</h3>
-                  <div className="erp-dev-project-relationships">
-                    <DevProjectGraphView graph={graph} selectedNodeId={query.node} onNodeSelect={selectNode} />
-                  </div>
-                </section>
-              </section>
-            </>
+            <div className="erp-dev-integration__guide">
+              <DevIntegrationGuide stepKey={params.get('guideStep')} />
+              <div className="erp-dev-integration__graph">
+                <DevIntegrationAccess boundary={integrationBoundary} />
+                <DevProjectGraphView selectedNodeId={query.node} onNodeSelect={selectNode} />
+              </div>
+            </div>
           )}
         </div>
       </main>

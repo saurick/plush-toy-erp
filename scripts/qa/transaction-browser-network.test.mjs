@@ -221,6 +221,60 @@ test('out-of-order lifecycle messages use request identity and the last known ph
   assert.equal(tracker.unclassifiedCancellations.size, 0);
 });
 
+test('手机冷启动重载后，旧进度和任务读取不冒充成功，也不核销新请求、错域查询或写入', () => {
+  const tracker = createRPCNetworkTracker();
+  const start = (id, domain, method, loaderId = 'old') => {
+    const item = { ...request(id, method, 2), frameId: 'main', loaderId };
+    item.request.url = `http://127.0.0.1:15201/rpc/${domain}`;
+    tracker.started(item);
+    tracker.observedRelease(release(id, 'document-release', { domain, method, loaderId }));
+  };
+  start('progress', 'business', 'list_progress');
+  start('tasks', 'workflow', 'list_role_tasks');
+  start('write', 'workflow', 'complete_task_action');
+  start('other', 'business', 'list_role_tasks');
+  tracker.navigated({ frame: { id: 'main', loaderId: 'new' } });
+  start('current', 'workflow', 'list_role_tasks', 'new');
+  tracker.flushCancellations();
+  assert.equal(tracker.pending.size, 5);
+  tracker.observedRelease({ type: 'document-destroyed', frameId: 'main', loaderId: 'old', bootstrapAt: 1, source: 'Runtime.executionContextsCleared' });
+  tracker.flushCancellations();
+  assert.deepEqual([...tracker.pending].map(item => item.requestId), ['write', 'other', 'current']);
+  assert.deepEqual(tracker.counts, { started: 5, completed: 0, failed: 0, navigationAborted: 2, scopeAborted: 0 });
+  tracker.failed({ requestId: 'progress', canceled: false, errorText: 'net::ERR_CONNECTION_RESET' });
+  tracker.finished({ requestId: 'tasks' });
+  assert.deepEqual(tracker.counts, { started: 5, completed: 1, failed: 1, navigationAborted: 0, scopeAborted: 0 });
+});
+
+test('岗位读取的中断和文档销毁乱序到达，迟到的 HTTP 错误仍阻断', () => {
+  const destroyed = { type: 'document-destroyed', frameId: 'main', loaderId: 'old', bootstrapAt: 1, source: 'Runtime.executionContextsCleared' };
+  for (const earlyAbort of [true, false]) {
+    const failures = [];
+    const tracker = createRPCNetworkTracker({ onFailure: record => failures.push(record.cancellationDecision.reason) });
+    tracker.started({ ...request('tasks', 'list_role_tasks', 2), frameId: 'main', loaderId: 'old' });
+    tracker.observedRelease(release('tasks', 'document-release', { method: 'list_role_tasks' }));
+    if (earlyAbort) tracker.failed(aborted('tasks'));
+    tracker.observedRelease(destroyed);
+    tracker.navigated({ frame: { id: 'main', loaderId: 'new' } });
+    tracker.flushCancellations();
+    assert.equal(tracker.counts.navigationAborted, 1);
+    assert.equal(tracker.counts.failed, 0);
+    assert.equal(tracker.pending.size, 0);
+    assert.deepEqual(failures, []);
+    if (!earlyAbort) {
+      tracker.responded({ requestId: 'tasks', response: { status: 503 } });
+      tracker.flushCancellations();
+      assert.equal(tracker.pending.size, 1);
+      assert.equal(tracker.counts.navigationAborted, 0);
+      assert.equal(tracker.cancellations.length, 0);
+      tracker.failed(aborted('tasks'));
+      tracker.flushCancellations();
+      assert.equal(tracker.counts.failed, 1);
+      assert.deepEqual(failures, ['http_failure']);
+    }
+  }
+});
+
 test('native document destruction retires only evidenced reads; late network completion or genuine failure takes precedence', () => {
   for (const late of ['completed', 'failed']) {
     const completions = [], failures = [];

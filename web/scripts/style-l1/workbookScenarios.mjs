@@ -86,6 +86,29 @@ export function createWorkbookScenarios({
         assert.equal(writes[0].code, '0012')
         assert.equal(writes[0].default_payment_term_days, 0)
         await page.getByRole('button', { name: '完成', exact: true }).click()
+        await page.route('**/rpc/masterdata', async (route) => {
+          const { method, id } = route.request().postDataJSON()
+          if (method !== 'create_customer') return route.fallback()
+          return route.fulfill({ json: {
+            jsonrpc: '2.0', id,
+            result: { code: 50001, message: '保存异常 {"detail":"private-fixture"}', data: {} },
+          } })
+        })
+        await page.getByRole('button', { name: '导入 Excel' }).click()
+        const retry = await businessWorkbookBlob([{
+          name: template.name,
+          headers: template.rows[0].values,
+          rows: [['C-14', '待核对客户'], ['C-15', '后续客户']],
+        }])
+        await page.locator('.ant-modal input[type=file]').setInputFiles({
+          name: '客户核对.xlsx', mimeType: retry.type, buffer: Buffer.from(await retry.arrayBuffer()),
+        })
+        await page.getByRole('button', { name: '确认新增 2 条' }).click()
+        await page.getByText('本行新增结果未确认，请先按编号核对，避免重复新增', { exact: true }).waitFor()
+        await page.getByText('尚未提交', { exact: true }).waitFor()
+        assert.deepEqual(writes.map(({ code }) => code), ['0012', 'C-14'])
+        assert.equal(await page.getByText(/private-fixture/u).count(), 0)
+        await page.getByRole('button', { name: '完成', exact: true }).click()
         await assertNoHorizontalOverflow(page)
       },
     },

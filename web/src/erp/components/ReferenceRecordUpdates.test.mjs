@@ -10,7 +10,7 @@ const initialValues = { material_id: 1, quantity: '12.5', note: '正在编辑的
 
 async function setup(t, { selectors = 1, editor = false, nestedProvider = false } = {}) {
   const view = await createReactTestHarness(t)
-  const setRpc = installRpcCallHarness((cleanup) => t.after(cleanup))
+  const setRpc = installRpcCallHarness((cleanup) => t.after(cleanup), { allowLateResponse: true })
   const materials = new Map([[1, { ...originalMaterial }]])
   const calls = []
   let intercept

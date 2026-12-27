@@ -399,6 +399,58 @@ export function restoreCoverage(evidence) {
   }
 }
 
+// 有效演练可能只覆盖幂等、回滚或旧版单库还原，不能据此认定成套恢复和业务对账通过。
+export function recoveryVerification(overview, stale) {
+  const access = overview.securityChecks.find(({ key }) => key === 'access')
+  const backup = overview.securityChecks.find(({ key }) => key === 'backup')
+  const restore = overview.drills.find(({ key }) => key === 'backup-restore-isolated')
+  const coverage = restoreCoverage(restore.evidenceState)
+  const drillCount = overview.drills.filter(({ status, evidenceState }) => status === 'current' && evidenceState.operationId).length
+  const paired = !stale && restore.status === 'current' && coverage.business && Boolean(restore.evidenceState.operationId)
+  const lastRead = '上次读取，待复核'
+  const receipt = stale ? lastRead : drillCount ? `有效演练回执 ${drillCount} 项` : '尚无有效演练回执'
+  const restoreLabel = coverage.database && !coverage.attachments ? '仅数据库恢复已核验'
+    : coverage.attachments && !coverage.business ? '业务读取待核验'
+      : !restore.evidenceState.operationId ? '缺少有效回执' : restore.statusPresentation.label
+  return {
+    access,
+    backup,
+    receipt,
+    steps: {
+      access: {
+        label: '目标身份与入口',
+        detail: stale ? lastRead : `${overview.currentSha ? overview.currentSha.slice(0, 12) : '版本未证明'} · 入口${access.statusLabel}`,
+        tone: !stale && overview.currentSha ? 'warning' : 'neutral',
+        requirement: access.next,
+      },
+      backup: {
+        label: '同批次库与附件备份',
+        detail: stale ? lastRead : backup.statusLabel,
+        tone: stale ? 'neutral' : 'warning',
+        requirement: '按同一备份编号保留 PostgreSQL 数据库与 SeaweedFS 附件，另查离线副本和删除权限。',
+      },
+      restore: {
+        label: '隔离目标成套还原',
+        detail: stale ? lastRead : restoreLabel,
+        tone: stale ? 'neutral' : paired ? 'success' : 'warning',
+        requirement: stale ? '重新核验目标版本和备份编号，再查隔离恢复回执。' : restore.evidenceState.note,
+      },
+      reconcile: {
+        label: '单据 / 库存 / 财务对账',
+        detail: '待核对',
+        tone: 'warning',
+        requirement: '按恢复点核对单据、库存流水和财务余额。业务读取成功不能证明账实一致。',
+      },
+      receipt: {
+        label: '有效演练回执（禁直写生产）',
+        detail: receipt,
+        tone: stale || !drillCount ? 'neutral' : paired ? 'success' : 'warning',
+        requirement: '分项核对回执的目标、版本和有效期。缺证时回到目标核验，禁止直接覆盖生产环境。',
+      },
+    },
+  }
+}
+
 export function devDrillRiskPresentation(risk) {
   return RISK_PRESENTATION[risk] || RISK_PRESENTATION.interrupting
 }

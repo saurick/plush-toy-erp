@@ -1,16 +1,15 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Tag } from 'antd'
 import { useLocation } from 'react-router-dom'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import { CHAIN_AUDIT_STATES } from '../config/devBusinessChainAudit.mjs'
 import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
-import { chainScenarioStepAuditLink, chainStepAuditURL } from '../config/devBusinessChainVerification.mjs'
+import { evidenceType } from '../config/devEvidenceReading.mjs'
+import { EvidenceBody } from './DevEvidenceReader.jsx'
 import { describeDevBusinessChainResponsibility, describeDevBusinessChainStep } from '../config/devBusinessChainProjection.mjs'
-import { DEV_TESTING_ROUTE } from '../config/devRoutes.mjs'
 import { buildTestingScenarioCoverage } from '../config/devTestingOverview.mjs'
 import { useDevTestingReportSearch } from '../hooks/useDevTestingReading.mjs'
-import { DevReadingLink } from './DevReadingNavigation.jsx'
 import { WorkbenchFacts, WorkbenchReading, WorkbenchSection, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
 import '../styles/dev-testing-overview.css'
 
@@ -18,9 +17,33 @@ const SCENARIO_TYPES = DEV_FLOW_STATE_CATALOG.businessChains[0].acceptanceScenar
 const EVIDENCE_LABELS = { contract_test: '合同检查', dataset: '隔离数据', browser: '浏览器验证' }
 const MATRIX_SCROLL_REGION = 'dev-chain-scenario-matrix'
 
-export default function DevChainScenarioMatrix({ data, chainKey, title = '链路场景覆盖矩阵', fromLabel, showSummary = false, loading = false, unavailable = false }) {
+// 只读当前批次已登记的文件，换步或换批卸载预览并中止上次读取。
+function StepEvidence({ data, items }) {
+  const [file, select] = useState('')
+  const files = new Set(data.files.map((entry) => entry.path))
+  const available = items.filter(({ path }) => files.has(path) && evidenceType(path))
+  const current = available.find((entry) => entry.path === file)
+  return (
+    <WorkbenchSection flat title="本步凭据" headingLevel={4}>
+      {available.length > 0 && (
+        <FilterChipGroup
+          aria-label="查阅本步凭据"
+          options={available.map(({ path, label }) => ({ value: path, label }))}
+          value={file}
+          onChange={select}
+        />
+      )}
+      {items.filter((item) => !available.includes(item)).map((item) => (
+        <p key={item.path}>{item.label} · {files.has(item.path) ? '无法在线预览' : '本批未登记文件'}</p>
+      ))}
+      {current && <EvidenceBody key={file} batch={data.batch} file={file} label={current.label} />}
+    </WorkbenchSection>
+  )
+}
+
+export default function DevChainScenarioMatrix({ data, chainKey, title = '链路场景覆盖矩阵', showSummary = false, loading = false, unavailable = false }) {
   const [params, setParams] = useDevTestingReportSearch()
-  const { pathname, state } = useLocation()
+  const { state } = useLocation()
   const focus = useWorkbenchPanelFocus()
   const cell = useRef(null)
   const chains = DEV_FLOW_STATE_CATALOG.businessChains.filter(({ key }) => !chainKey || chainKey === 'all' || key === chainKey)
@@ -40,7 +63,6 @@ export default function DevChainScenarioMatrix({ data, chainKey, title = '链路
   const stepReceipt = reportChain?.steps.find(({ key }) => key === selectedStep?.key)
   const stepStatus = stepReceipt ? CHAIN_AUDIT_STATES[stepReceipt.status]?.label : '实测待取证'
   const sourceObject = selectedStep && chain.nodes.find(({ key }) => key === selectedStep.ports.input.objectKey)
-  const readingSource = fromLabel || (pathname === DEV_TESTING_ROUTE ? '业务覆盖' : '链路场景')
   const description = data
     ? '按当前登记场景核对本批关联步骤。点选单元格查看依据，场景结论需独立取证。'
     : '按场景查关联步骤和登记的验证方式。实际结果随链路实测回执核对。'
@@ -124,16 +146,6 @@ export default function DevChainScenarioMatrix({ data, chainKey, title = '链路
               flat
               title={chain.label}
               headingLevel={2}
-              tools={(
-                <DevReadingLink
-                  to={chainStepAuditURL(chain.key, '', reportChain ? data.batch : '', scenario.kind, selectedStep?.key)}
-                  fromLabel={readingSource}
-                  scrollRegionId={MATRIX_SCROLL_REGION}
-                  buttonType="default"
-                >
-                  查看完整链路实测
-                </DevReadingLink>
-              )}
             >
               <FilterChipGroup
                 aria-label="办理场景"
@@ -151,6 +163,7 @@ export default function DevChainScenarioMatrix({ data, chainKey, title = '链路
                 { label: '登记验证方式', value: scenario.evidenceModes.map((key) => EVIDENCE_LABELS[key] || key).join('、') },
                 { label: '关联步骤覆盖', value: scenario.statusLabel },
                 { label: '场景独立结论', value: '未单独采集' },
+                ...(reportChain ? [{ label: '实测批次', value: data.batch }, { label: '整链结果', value: reportChain.statusLabel }] : []),
                 ...(reportScenario ? [{ label: '该批次覆盖范围', value: reportScenario.result }] : []),
               ]}
               />
@@ -185,14 +198,7 @@ export default function DevChainScenarioMatrix({ data, chainKey, title = '链路
                       </div>
                     </WorkbenchSection>
                     {stepReceipt?.evidence?.length ? (
-                      <DevReadingLink
-                        buttonType="default"
-                        to={chainScenarioStepAuditLink(data, chain.key, selectedStep.key, scenario.kind).to}
-                        fromLabel={readingSource}
-                        scrollRegionId={MATRIX_SCROLL_REGION}
-                      >
-                        查看本步骤证据
-                      </DevReadingLink>
+                      <StepEvidence key={`${data.batch}:${selectedStep.key}`} data={data} items={stepReceipt.evidence} />
                     ) : null}
                   </WorkbenchSection>
                 </WorkbenchReading>

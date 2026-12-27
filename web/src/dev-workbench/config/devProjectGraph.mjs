@@ -205,7 +205,21 @@ export function buildProjectGraph(exampleKey, { references = false, highlightRet
   if (!owns(DEV_PROJECT_GRAPH_EXAMPLES, exampleKey)) throw new Error('项目图示例未登记')
   const example = DEV_PROJECT_GRAPH_EXAMPLES[exampleKey]
   const edges = references && example.referenceEdge ? [...example.edges, example.referenceEdge] : example.edges
-  const graph = { ...example, edges }
+  return describeProjectGraph(exampleKey, { ...example, edges }, highlightReturns)
+}
+
+// 指引只解释当前接入点的直接来源与去向，全图及逐点追踪由项目关系图提供。
+export function integrationBoundaryGraph(nodeId) {
+  const example = DEV_PROJECT_GRAPH_EXAMPLES.integration
+  const focus = nodeId || 'access'
+  if (!example.nodes.some(({ id }) => id === focus)) return null
+  const edges = example.edges.filter(({ from, to }) => from === focus || to === focus)
+  const ids = new Set(edges.flatMap(({ from, to }) => [from, to]))
+  const nodes = example.nodes.filter(({ id }) => ids.has(id))
+  return describeProjectGraph('integration', { ...example, nodes, edges, focus }, true)
+}
+
+function describeProjectGraph(exampleKey, graph, highlightReturns) {
   return {
     ...graph,
     chart: buildProjectGraphChart(graph, { highlightReturns }),

@@ -519,7 +519,8 @@ for (const purchaseRead of [false, true]) {
       calculationBasis.textContent,
       /自动送审时会冻结本次订单、BOM.*后续资料变更不会自动改写/u
     )
-    assert.equal(Boolean(document.querySelector('a[href="/erp/purchase/accessories?purchase_order_id=91"]')), purchaseRead)
+    assert.equal(document.querySelector('a[href*="purchase_order_id="]'), null)
+    assert.equal(Boolean(ui.button('打印本次采购合同')), purchaseRead)
     assert.equal(ui.button('填写核价'), undefined)
   })
 }

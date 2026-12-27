@@ -27,6 +27,7 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
         assert.equal(await button.getAttribute('aria-pressed'), 'true', name)
       }
       await expectText('当前定义一致')
+      assert.equal(await main.getByText('查看门禁证据', { exact: true }).count(), 0)
       const symbols = main.getByRole('group', { name: '节点符号' })
       for (const kind of ['user', 'exclusive', 'end']) {
         await symbols.locator(`[data-symbol-kind="${kind}"] svg`).first().waitFor()
@@ -59,6 +60,15 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       await click('重置')
       await expectText('当前定义一致')
       await selected('仓库确认材料入库')
+      await click('核对依据')
+      const sources = main.locator('.erp-receipt-check__list button')
+      assert.equal(await sources.count(), 5)
+      for (const source of await sources.all()) {
+        await source.click()
+        const detail = main.locator('.erp-receipt-check__detail')
+        assert.equal(await detail.locator('a[href]:not([href*="/__dev/docs"])').count(), 0)
+        assert.ok((await detail.locator('p').first().innerText()).length > 0)
+      }
       await waitForFiniteAnimations(page)
       await assertNoHorizontalOverflow(page, '采购入库规则一致性')
       assert.deepEqual(writes.get(page), [], '演示和复验不发送写入请求')

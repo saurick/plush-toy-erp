@@ -11,12 +11,13 @@ test('generated purchase orders remain readable on the phone without document or
     import('react-router-dom'),
   ])
   const request = { status: MaterialRequestStatus.APPROVED, purchase_orders: [{ id: 8, purchase_order_no: 'PO-008', supplier_name: '模拟供应商' }] }
-  const render = (path) => renderTree(createElement(MemoryRouter, { key: path, initialEntries: [path], future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Orders, { request, canOpen: true })))
+  const render = (path) => renderTree(createElement(MemoryRouter, { key: path, initialEntries: [path], future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Orders, { request, canPrint: true })))
   await render('/m/engineering/tasks')
   assert.match(container.textContent, /PO-008.*模拟供应商/u)
   assert.equal(container.querySelectorAll('a, button').length, 0)
   await render('/erp/task-board')
-  assert.equal(container.querySelector('a').getAttribute('href'), '/erp/purchase/accessories?purchase_order_id=8')
+  assert.match(container.textContent, /PO-008.*模拟供应商/u)
+  assert.equal(container.querySelector('a'), null)
   assert.equal(container.querySelectorAll('button').length, 1)
   assert.match(container.querySelector('button').textContent, /打印本次采购合同/u)
 })

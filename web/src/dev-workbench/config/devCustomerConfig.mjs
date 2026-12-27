@@ -17,7 +17,7 @@ import {
   selectedProcessPoolDefinitions,
   workPoolRoleOverrideIssues,
 } from '../../../../config/catalog/customerWorkPoolRoles.mjs'
-import { customerPackageSchema } from '../../../../config/schemas/customerPackageSchema.mjs'
+import { customerPackageSchema, forbiddenCustomerPayloadPath, inspectExtensionExecution } from '../../../../config/schemas/customerPackageSchema.mjs'
 import { DEV_CUSTOMER_CONFIG_ROUTE } from './devCustomerConfigRoute.mjs'
 import {
   DEFAULT_DEV_CUSTOMER_SCOPE_KEY,
@@ -140,6 +140,7 @@ const PRINT_TEMPLATE_FACT_BOUNDARY_LABELS = Object.freeze({
 })
 
 const CATALOG_STATUS_LABELS = Object.freeze({
+  blocked: '声明待修正',
   preview_only: '预览，不接运行时',
   controlled_empty: '受控空目录',
   contract_preview_only: '合同预览，不启用处理器',
@@ -409,8 +410,17 @@ function uniqueValues(values = []) {
   return [...new Set(values.filter(Boolean))]
 }
 
-function hasExecutableExtensionBinding(item = {}) {
-  return item.runtimeEnabled === true || Boolean(item.handler || item.module)
+function extensionIssue(item) {
+  const { previewOnly, disabled, unbound } = inspectExtensionExecution(item)
+  if (!unbound || item?.runtimeEnabled === true) return '客户包不得上传扩展点实现或启用处理器。'
+  if (!previewOnly || !disabled) return '扩展必须声明为仅预览并明确关闭执行开关，请核对配置。'
+  return ''
+}
+
+function runtimeDeclarationLabel(value) {
+  if (value === undefined) return '未声明'
+  if (value === true) return '声明开启（未生效）'
+  return value === false ? '声明关闭' : '声明格式有误'
 }
 
 const FORBIDDEN_STATE_TRANSITIONS = Object.freeze([
@@ -438,7 +448,7 @@ function allPackageBoundariesOk(boundaries = []) {
   return boundaries.every((item) => item.ok)
 }
 
-function buildCompiledCatalogSummary(config = {}) {
+function buildCompiledCatalogSummary(config, extensionIssues) {
   const businessFlows = Array.isArray(config.businessFlows)
     ? config.businessFlows
     : []
@@ -451,8 +461,8 @@ function buildCompiledCatalogSummary(config = {}) {
   const extensionPoints = Array.isArray(config.extensionPoints)
     ? config.extensionPoints
     : []
-  const extensionCatalogStatus =
-    extensionPoints.length > 0 ? 'contract_preview_only' : 'controlled_empty'
+  const extensionCatalogStatus = extensionIssues > 0 ? 'blocked'
+    : extensionPoints.length > 0 ? 'contract_preview_only' : 'controlled_empty'
   const withCatalogLabels = (item) => ({
     ...item,
     runtimeEnabledLabel:
@@ -499,8 +509,8 @@ function buildCompiledCatalogSummary(config = {}) {
       customerPackageHandlerAllowed: false,
       blockedReasons: [...EXTENSION_RUNTIME_BLOCKERS],
       itemCount: extensionPoints.length,
-      summary:
-        extensionPoints.length > 0
+      summary: extensionIssues > 0 ? '扩展声明待修正'
+        : extensionPoints.length > 0
           ? `${extensionPoints.length} 个扩展点合同预览`
           : '当前未声明扩展候选',
       note: '当前没有运行时扩展能力；禁止客户包上传或启用处理器，新增扩展须先完成专项评审。',
@@ -745,18 +755,18 @@ candidateRole,
   const unregisteredCommandBindingCount = workflowCommandKeys.filter(
     (key) => !catalogCommandKeys.has(key)
   ).length
-  const unregisteredExtensionBindingCount = extensionPoints.filter(
-    hasExecutableExtensionBinding
-  ).length
+  const hasExtensionList = Array.isArray(config.extensionPoints)
+  const unregisteredExtensionBindingCount = hasExtensionList ? extensionPoints.filter(extensionIssue).length : 1
+  const forbiddenPayload = Boolean(forbiddenCustomerPayloadPath(config))
   const boundaries = [
     {
       key: 'runtimeEnabled',
       label: BOUNDARY_LABELS.runtimeEnabled,
-      value: config.runtimeEnabled === true,
-      valueLabel: config.runtimeEnabled === true ? '是' : '否',
+      value: config.runtimeEnabled,
+      valueLabel: typeof config.runtimeEnabled === 'boolean' ? (config.runtimeEnabled ? '是' : '否') : runtimeDeclarationLabel(config.runtimeEnabled),
       expected: false,
       expectedLabel: '否',
-      ok: config.runtimeEnabled !== true,
+      ok: config.runtimeEnabled === false,
     },
     {
       key: 'previewOnly',
@@ -769,6 +779,25 @@ candidateRole,
     },
     ...buildBoundaryItems(config),
   ]
+  if (forbiddenPayload) {
+    boundaries.push({
+      key: 'forbiddenPayload',
+      label: '禁止携带的内容',
+      valueLabel: '含禁止字段，请检查原始资料、代码、查询语句或凭据',
+      ok: false,
+    })
+  }
+  if (unregisteredExtensionBindingCount) {
+    boundaries.push({
+      key: 'extensionPoints',
+      label: '扩展执行边界',
+      value: unregisteredExtensionBindingCount,
+      valueLabel: hasExtensionList ? `${unregisteredExtensionBindingCount} 项待修正` : '未取得有效的扩展清单',
+      expected: 0,
+      expectedLabel: '仅预览，明确关闭执行',
+      ok: false,
+    })
+  }
   if (config.sourcePolicy?.trackedConfigFormat === CUSTOMER_DRAFT_JSON_FORMAT) {
     const validMenu = isCustomerDraftDesktopMenu(config.desktopMenu)
     boundaries.push({
@@ -786,7 +815,8 @@ candidateRole,
     customerKey: config.customerKey,
     label: config.label,
     status: config.status,
-    runtimeEnabled: config.runtimeEnabled === true,
+    runtimeEnabled: config.runtimeEnabled,
+    forbiddenPayload,
     previewOnly: config.sourcePolicy?.previewOnly === true,
     publishEnabled: config.sourcePolicy?.publishEnabled === true,
     activateEnabled: config.sourcePolicy?.activateEnabled === true,
@@ -874,17 +904,20 @@ candidateRole,
         ? '命令声明已通过目录校验；预览不执行命令，正式流程由产品核心已登记合同决定。'
         : '流程节点命令未登记，必须阻断客户配置发布。',
     })),
-    extensionRegistryChecks:
+    extensionRegistryChecks: !hasExtensionList ? [] :
       extensionPoints.length > 0
-        ? extensionPoints.map((item) => ({
+        ? extensionPoints.map((entry) => {
+          const item = entry ?? {}
+          const issue = extensionIssue(item)
+          return {
             key: item.key,
             label: resolveRegistryCheckLabel(
               item.label,
               REGISTRY_CHECK_FALLBACK_LABELS.extension
             ),
-            status: hasExecutableExtensionBinding(item)
-              ? 'blocked'
-              : 'contract_preview_only',
+            status: issue ? 'blocked' : 'contract_preview_only',
+            runtimeEnabledLabel: runtimeDeclarationLabel(item.runtimeEnabled),
+            declarationStatusLabel: item.status === undefined ? '未声明' : item.status === 'preview_only' ? '仅预览' : '声明不符合要求',
             declaration: {
               key: item.key,
               label: item.label,
@@ -898,10 +931,9 @@ candidateRole,
             handlerAllowedLabel: CUSTOMER_PACKAGE_HANDLER_FORBIDDEN_LABEL,
             customerPackageHandlerAllowed: false,
             blockedReasons: [...EXTENSION_RUNTIME_BLOCKERS],
-            note: hasExecutableExtensionBinding(item)
-              ? '客户包不得上传扩展点实现或启用处理器。'
-              : ['仅记录待评审扩展候选，当前没有运行时实现。', typeof item.guardrail === 'string' ? item.guardrail.trim() : ''].join(''),
-          }))
+            note: issue || ['仅记录待评审扩展候选，当前没有运行时实现。', typeof item.guardrail === 'string' ? item.guardrail.trim() : ''].join(''),
+          }
+        })
         : [
             {
               key: 'controlled-empty-extension-catalog',
@@ -917,7 +949,7 @@ candidateRole,
               note: '当前没有运行时扩展能力；有具体需求时先评审用途、影响和验证方式。',
             },
           ],
-    compiledCatalogSummary: buildCompiledCatalogSummary(config),
+    compiledCatalogSummary: buildCompiledCatalogSummary(config, unregisteredExtensionBindingCount),
     printTemplateDefaultCount: printTemplateDefaults.length,
     printTemplateDefaults: printTemplateDefaults.map((item) => ({
       templateKey: item.templateKey,
@@ -1612,10 +1644,10 @@ export function buildCustomerPackageConsoleSummary({
     validationChecks: [
       {
         key: 'no-code-sql-secret',
-        label: '禁止代码 / SQL / secret',
-        status: boundaryOk ? 'passed' : 'blocked',
+        label: '禁止携带代码、查询语句和凭据',
+        status: customerPackageSummary?.forbiddenPayload === false ? 'passed' : 'blocked',
         level: '高',
-        note: '客户包不能携带 JS / Go / SQL / secret 或原始客户资料。',
+        note: '配置包不得携带可执行代码、查询语句、密钥或原始客户资料。',
       },
       {
         key: 'unregistered-strategy',
@@ -1634,7 +1666,7 @@ export function buildCustomerPackageConsoleSummary({
         level: '高',
         note:
           unregisteredExtensionCount > 0
-            ? `${unregisteredExtensionCount} 项扩展声明包含处理器或启用执行，必须阻断客户配置发布。`
+            ? `${unregisteredExtensionCount} 项扩展声明缺失或违反执行限制，必须阻断客户配置发布。`
             : '扩展声明未启用执行；当前没有运行时扩展能力，新增扩展须先完成专项评审。',
       },
       {
@@ -1689,10 +1721,10 @@ export function buildCustomerPackageConsoleSummary({
       },
       {
         key: 'runtime-loader',
-        label: '运行时 loader',
-        status: customerPackageSummary?.runtimeEnabled ? 'blocked' : 'passed',
+        label: '运行时加载',
+        status: customerPackageSummary?.runtimeEnabled === false ? 'passed' : 'blocked',
         level: '高',
-        note: '配置包仍是 preview，不接后端 loader。',
+        note: '预览包必须明确关闭执行开关，不加载到运行环境。',
       },
       {
         key: 'module-states',

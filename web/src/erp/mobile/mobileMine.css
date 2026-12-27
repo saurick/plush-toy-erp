@@ -12,39 +12,121 @@
   background: var(--erp-surface-bg);
   color: var(--erp-text);
 }
-.mobile-mine-facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-}
-.mobile-mine-facts > div {
-  min-width: 0;
-  padding: 10px;
-  border-radius: 8px;
-  background: var(--erp-surface-bg-soft);
-}
-.mobile-mine-facts dt {
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
-}
-.mobile-mine-facts dd {
-  margin: 4px 0 0;
-  font-size: var(--erp-font-small);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
 .mobile-mine-actions {
   padding: 0 14px;
 }
-.mobile-mine-version {
-  margin: 12px 0;
-  padding: 10px;
-  border-radius: 8px;
-  background: var(--erp-surface-bg-soft);
+.mobile-mine-profile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 13px 0;
+  border: 0;
+  text-align: left;
+  background: transparent;
+}
+.mobile-mine-profile:focus-visible {
+  outline: 2px solid var(--erp-control-focus-border);
+}
+.mobile-mine-profile > span:last-child {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--erp-font-caption);
+  color: var(--erp-primary-strong);
+}
+.mobile-mine-scope {
+  border-top: 1px solid var(--erp-border);
+}
+.mobile-mine-scope strong {
+  font-weight: 600;
+  color: var(--erp-primary-strong);
+}
+.mobile-mine-scope-hint {
+  display: block;
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
+  font-weight: 400;
+  line-height: 1.55;
+  margin: 3px 0 5px;
 }
+.mobile-mine-detail,
+.mobile-account-details,
+.mobile-account-copy,
+.mobile-account-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+}
+.mobile-account-details {
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.mobile-account-details p,
+.mobile-account-note,
+.mobile-account-copy,
+.mobile-account-fact {
+  margin: 0;
+  font-size: var(--erp-font-small);
+  line-height: 1.6;
+  color: var(--erp-text-muted);
+}
+.mobile-account-note {
+  margin-inline: 5px;
+  font-size: var(--erp-font-caption);
+}
+.mobile-account-fact {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  justify-content: space-between;
+}
+.mobile-account-fact strong,
+.mobile-account-fact dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--erp-text);
+  font-variant-numeric: tabular-nums;
+}
+.mobile-login-client {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mobile-account-fact:not(:first-child),
+.mobile-login-client + .mobile-login-client {
+  padding-top: 12px;
+  border-top: 1px solid var(--erp-border);
+}
+.mobile-login-client > .anticon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--erp-primary-soft);
+  color: var(--erp-primary-strong);
+  font-size: 22px;
+}
+.mobile-login-client > span:last-child {
+  margin-inline-start: auto;
+  font-size: var(--erp-font-caption);
+  color: var(--erp-visual-success-text);
+  flex: none;
+}
+.mobile-account-status {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--erp-surface-bg-soft);
+}
+.mobile-account-status[data-tone='success'] { color: var(--erp-visual-success-text); }
+.mobile-account-status[data-tone='warning'] { color: var(--erp-warning-text); }
+.mobile-account-status[data-tone='error'] { color: var(--erp-visual-danger-text); }
 .mobile-mine-accent {
   display: inline-block;
   width: 10px;

@@ -2,6 +2,7 @@ import {
   RpcDomain,
   RpcMethod,
 } from '../../common/consts/rpcMethods.generated.mjs'
+import { requireSourceActionRecord, requireSourceReadRecord } from '../utils/sourceBusinessAction.mjs'
 import { AUTH_SCOPE } from '@/common/auth/auth'
 import { ADMIN_BASE_PATH } from '@/common/utils/adminRpc'
 import { JsonRpc, requireRpcArray, requireRpcData as dataOf } from '@/common/utils/jsonRpc'
@@ -652,7 +653,7 @@ export async function allocateFinancePayment(params = {}) {
     RpcMethod.operational_fact.ALLOCATE_FINANCE_PAYMENT,
     params
   )
-  return dataOf(result)?.payment || null
+  return requireSourceActionRecord(dataOf(result)?.payment, params.id)
 }
 
 export async function reverseFinanceAllocation(params = {}) {
@@ -697,7 +698,7 @@ export async function getFinancePayment(params = {}, options = {}) {
     params,
     options
   )
-  return dataOf(result)?.payment || null
+  return requireSourceReadRecord(dataOf(result)?.payment, params.id)
 }
 
 export async function listAllFinancePayments(params = {}, options = {}) {

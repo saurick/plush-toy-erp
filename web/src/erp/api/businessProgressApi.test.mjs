@@ -1,71 +1,73 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readContractSource as readFileSync } from '../../../scripts/test/publicContractSource.mjs'
-
-import * as contract from '../utils/businessProgress.mjs'
+import { checkAdminAccess } from '../../../scripts/test/rpcPageContract.mjs'
+import { registerJSXTestLoader } from '../../../scripts/test/reactRuntime.mjs'
+import { mockRpc } from '../../../scripts/test/rpcApiTestHarness.mjs'
 import { progressFixtureData } from '../../../scripts/style-l1/businessProgressFixtures.mjs'
 
-async function load(call) {
-  globalThis.__progressApiContract = contract
-  globalThis.__progressApiCall = call
-  const source = readFileSync(
-    new URL('./businessProgressApi.mjs', import.meta.url),
-    'utf8'
-  )
-    .replace(
-      "import { AUTH_SCOPE } from '@/common/auth/auth'",
-      "const AUTH_SCOPE={ADMIN:'admin'}"
-    )
-    .replace(
-      "import { ADMIN_BASE_PATH } from '@/common/utils/adminRpc'",
-      "const ADMIN_BASE_PATH='/admin'"
-    )
-    .replace(
-      "import { JsonRpc } from '@/common/utils/jsonRpc'",
-      'class JsonRpc { call(...args) { return globalThis.__progressApiCall(...args) } }'
-    )
-    .replace(
-      /import \{[^}]*\} from '\.\.\/utils\/businessProgress\.mjs'/u,
-      'const {requireProgressBoard,requireProgressDetail,requireProgressTaskPage}=globalThis.__progressApiContract'
-    )
-  return import(
-    `data:text/javascript;base64,${Buffer.from(source).toString('base64')}#${Math.random()}`
-  )
-}
-test('progress API forwards cancellation and filters to authoritative list/detail reads', async () => {
+registerJSXTestLoader()
+const api = await import('./businessProgressApi.mjs')
+
+test('进度列表和详情请求保留筛选条件和取消信号', async (t) => {
+  const setResponse = mockRpc(t)
   const calls = []
-  const api = await load(async (method, params, options) => {
-    calls.push({ method, params, options })
+  const { signal } = new AbortController()
+  setResponse((method, params, { url, init }) => {
+    calls.push({ method, params, url, cancellable: init.signal === signal })
     return {
       data: progressFixtureData(params, { detail: method === 'get_progress' }),
     }
   })
-  const { signal } = new AbortController()
-  const filters = { view: 'production', due_status: 'overdue', blocked_only: true, unlinked_only: true, offset: 20 }
+  const filters = {
+    view: 'production',
+    due_status: 'overdue',
+    blocked_only: true,
+    unlinked_only: true,
+    offset: 20,
+  }
+  await checkAdminAccess(() => api.listBusinessProgress(filters), calls)
   await api.listBusinessProgress(filters, { signal })
   await api.getBusinessProgress({ view: 'orders', id: 3 }, { signal })
   assert.deepEqual(calls, [
     {
       method: 'list_progress',
       params: filters,
-      options: { signal },
+      url: '/rpc/business',
+      cancellable: true,
     },
     {
       method: 'get_progress',
       params: { view: 'orders', id: 3 },
-      options: { signal },
+      url: '/rpc/business',
+      cancellable: true,
     },
   ])
 })
-test('progress API never turns failure or incomplete envelopes into empty results', async () => {
-  let api = await load(async () => ({ data: { rows: [] } }))
-  await assert.rejects(api.listBusinessProgress(), /进度数据暂不可用/)
+
+test('进度数据残缺或网络中断时保留失败原因', async (t) => {
+  const setResponse = mockRpc(t)
+  setResponse(() => ({ data: { rows: [] } }))
+  await assert.rejects(api.listBusinessProgress(), /进度数据暂不可用/u)
   const failure = new Error('network unavailable')
-  api = await load(async () => {
+  setResponse(() => {
     throw failure
   })
   await assert.rejects(
     api.getBusinessProgress({ id: 1 }),
-    (error) => error === failure
+    (error) => error.isNetworkError && error.cause === failure
   )
+})
+
+test('逐款查阅只接受本单的完整一页，越界空页留给看板恢复页码', async (t) => {
+  const respond = mockRpc(t)
+  const params = { view: 'orders', display: 'lines', scope: 'all', id: 1, limit: 20, offset: 0 }
+  const page = progressFixtureData(params)
+  respond(() => ({ data: page }))
+  assert.equal((await api.listBusinessProgress(params)).rows.length, 2)
+  respond(() => ({ data: progressFixtureData({ ...params, id: 2 }) }))
+  await assert.rejects(api.listBusinessProgress(params), /进度数据暂不可用/u)
+  respond(() => ({ data: { ...page, rows: page.rows.slice(0, 1) } }))
+  await assert.rejects(api.listBusinessProgress(params), /进度数据暂不可用/u)
+  respond(() => ({ data: { ...page, rows: [] } }))
+  assert.equal((await api.listBusinessProgress({ ...params, offset: 20 })).total, 2)
 })

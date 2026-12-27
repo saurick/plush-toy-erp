@@ -325,8 +325,7 @@ test('独立履约工序按办理命令和状态引用具名验证，采购交�
   assert(separate.length > 0)
   for (const row of separate) {
     const ids = fulfillmentStageRuleIds(row)
-    const expected = row.stageKey === 'purchasing' ? 'purchase-source-order'
-      : row.id === 'stage:cutting_issue/issue' ? 'outsourcing-source-handoff' : 'production-completion'
+    const expected = row.stageKey === 'purchasing' ? 'purchase-source-order' : 'production-completion'
     assert.deepEqual(ids, [expected], row.id)
     assert(BUSINESS_RULES.find((rule) => rule.id === ids[0]).tests.length > 0)
   }

@@ -3,28 +3,30 @@ import { Button } from 'antd'
 import { ArrowRightOutlined } from '@ant-design/icons'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { describeDevBusinessChainStep } from '../../config/devBusinessChainProjection.mjs'
+import { CHAIN_DESIGN_TYPES } from '../../config/devBusinessChainDesign.mjs'
+import { businessNodeRules } from '../../config/devBusinessComposition.mjs'
 import {
   businessChainNodeContext,
   businessNodeStatePreview,
   businessChainNeighbors,
 } from '../../config/devBusinessChainDesignView.mjs'
 import { businessChainApprovalChoices } from '../../config/devBusinessChainReading.mjs'
-import { purchaseChainEdgeContract, purchaseChainReceiptContext } from '../../config/devPurchaseChainContracts.mjs'
+import { purchaseChainEdgeContract } from '../../config/devPurchaseChainContracts.mjs'
 import { buildDevFlowStateRuleGraph } from '../../pages/devFlowStateRulePresentation.mjs'
-import { NodeComposition, NodeRelations } from './BusinessNodeFlow.jsx'
+import { nodePathDiagram } from '../../config/devBusinessNodeDiagrams.mjs'
+import { NodeComposition, NodeRelations, NodePath } from './BusinessNodeFlow.jsx'
+import { WorkbenchFacts, WorkbenchNotice } from '../WorkbenchPattern.jsx'
+import { DecisionTable } from './DecisionRulesView.jsx'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
 import { ChainApprovalDetails } from './BusinessChainReadingDetails.jsx'
 
-export function PurchaseChainRelationDetails({ library, relation, onOpenPurchaseReadback }) {
+export function PurchaseChainRelationDetails({ library, relation }) {
   const contract = purchaseChainEdgeContract(library, relation)
   if (!contract) return null
   return (
     <section aria-label="连线含义">
       <h4>{contract.kind}</h4>
       <p>{contract.detail}</p>
-      {onOpenPurchaseReadback && [relation.from, relation.to].some((id) => purchaseChainReceiptContext(library.byId.get(id))) ? (
-        <Button onClick={onOpenPurchaseReadback}>核对同一张收货单</Button>
-      ) : null}
     </section>
   )
 }
@@ -108,7 +110,7 @@ function branchSuccessors(library, from, to) {
     .map((edge) => library.byId.get(edge.to))
 }
 
-export function ChainBranchRelationDetails({ catalog, library, relation, onInspect, onOpenPurchaseReadback }) {
+export function ChainBranchRelationDetails({ catalog, library, relation, onInspect }) {
   const { evidence, from, to, kind, branchLabel } = relation
   const source = library.byId.get(from)
   const target = library.byId.get(to)
@@ -142,7 +144,7 @@ export function ChainBranchRelationDetails({ catalog, library, relation, onInspe
           </div>
         </section>
       ) : null}
-      <PurchaseChainRelationDetails library={library} relation={relation} onOpenPurchaseReadback={onOpenPurchaseReadback} />
+      <PurchaseChainRelationDetails library={library} relation={relation} />
       <section data-reading-group>
         <h3>关系依据与完整条件</h3>
         <ChainDesignEvidence evidence={evidence} />
@@ -151,9 +153,36 @@ export function ChainBranchRelationDetails({ catalog, library, relation, onInspe
   )
 }
 
-function NodeStates({ catalog, node, context }) {
+export function CarrierBoundary({ node }) {
+  return (
+    <section aria-label="载体边界" className="erp-node-contract">
+      <h3>载体边界</h3>
+      <WorkbenchFacts
+        layout="rows"
+        items={[
+        { label: '载体类型', value: CHAIN_DESIGN_TYPES[node.type] },
+        { label: '办理责任', value: '单据、记录、结果或分组本身不直接执行写入。状态流转、权限守卫与事实过账归属上下游可执行动作节点。' },
+      ]}
+      />
+    </section>
+  )
+}
+
+export function ArchivePath({ catalog, library, entry }) {
+  const { node } = entry
+  const { flow } = useMemo(() => {
+    const action = nodeActionEvidence(catalog, node)
+    return nodePathDiagram(library, entry, action && actionPortFacts(node, action))
+  }, [catalog, library, entry, node])
+  return <NodePath flow={flow} node={node} />
+}
+
+export function NodeStates({ catalog, node, context, nodeRole }) {
   const { flows, initial, associated } = businessNodeStatePreview(catalog, node, context)
-  if (!flows.length) return <p>未登记状态对象</p>
+  if (!flows.length) {
+    if (!nodeRole) return null
+    return nodeRole === 'carrier' ? <CarrierBoundary node={node} /> : <p>未登记状态对象</p>
+  }
   return (
     <section aria-label="状态" className="erp-node-diagrams">
       {flows.map((flow) => {
@@ -176,10 +205,89 @@ function NodeStates({ catalog, node, context }) {
   )
 }
 
-function BusinessChainDesignDetails({ catalog, library, entry, onExpand, onHighlight, onOpenPurchaseReadback }) {
+const tupleLabels = {
+  input: 'In 输入与前态',
+  guard: 'Guard 岗位、权限与守卫',
+  execution: 'Exec 六层落点与正式入口',
+  commit: 'Commit 事实与幂等并发边界',
+  output: 'Out 产出与状态跃迁',
+}
+
+export function ActionContract({ entry, section = 'all' }) {
+  const { node, contract: { fiveTuple, tables } } = entry
+  const rules = businessNodeRules(node)
+  return (
+    <>
+      {section !== 'evidence' && (
+        <>
+          <section aria-label="五元组契约" className="erp-node-contract">
+            <h3>五元组契约</h3>
+            <WorkbenchFacts
+              className="erp-node-contract__tuple"
+              items={Object.entries(tupleLabels).map(([key, label]) => ({
+          label,
+          // 办理路径已完整展示节点说明，保留其余权限、前态和逐条跃迁守卫。
+          value: fiveTuple[key].filter((text) => key !== 'guard' || node.processNode || text !== node.definition).join(' · '),
+        }))}
+            />
+          </section>
+          {tables.length > 0 && (
+          <section aria-label="本步决策表" className="erp-node-contract">
+            <h3>本步决策表</h3>
+            {tables.map((table) => (
+              <div className="erp-node-contract__decision" key={table.key}>
+                <strong>{table.label}</strong>
+                <p>{table.scope}</p>
+                {table.check.valid ? <DecisionTable entry={table} /> : (
+                  <WorkbenchNotice tone="error" title={table.check.error || table.check.issues.join('。')} />
+              )}
+                <span>后端判断 · <code>{table.source}</code></span>
+              </div>
+          ))}
+          </section>
+      )}
+        </>
+      )}
+      {section !== 'conditions' && (
+      <section aria-label="验证与版本边界" className="erp-node-contract">
+        <h3>验证与版本边界</h3>
+        {rules.length ? rules.map((rule) => (
+          <div key={rule.id}>
+            <strong>{rule.label}</strong> · <code>{rule.id}</code> · {rule.tests.length} 个具名用例
+            <p>{rule.standard}</p>
+          </div>
+        )) : <p>本步未绑定业务验证规则。</p>}
+        <WorkbenchFacts
+          layout="rows"
+          aria-label="版本依据"
+          items={[
+          { label: '代码与目录', value: '由 Git 追溯同版代码、目录和验证定义，无需手填版本。' },
+          { label: '生效配置', value: 'ActiveRevision 确定新实例采用的配置修订。' },
+          { label: '在途流程', value: '涉及流程时，ProcessInstance 保留启动时冻结的定义。' },
+          { label: '单据与回执', value: '按入口校验预期版本与幂等键。并发冲突先读回，同一意图按原回执恢复。' },
+        ]}
+        />
+      </section>
+      )}
+    </>
+  )
+}
+
+export function NodeTaskDiagrams({ catalog, library, node, context, onHighlight, archive }) {
+  const approvals = useMemo(() => businessChainApprovalChoices(catalog, library, node), [catalog, library, node])
+  return (
+    <>
+      <NodeRelations library={library} node={node} context={context} />
+      {approvals.length > 0 ? (
+        <ChainApprovalDetails library={library} choices={approvals} onHighlight={onHighlight} />
+      ) : archive && <p>未关联独立审批流程，办理条件以所属动作的权限与规则为准。</p>}
+    </>
+  )
+}
+
+function BusinessChainDesignDetails({ catalog, library, entry, onExpand, onHighlight }) {
   const { node } = entry
   const context = useMemo(() => businessChainNodeContext(library, node.id), [library, node.id])
-  const approvals = useMemo(() => businessChainApprovalChoices(catalog, library, node), [catalog, library, node])
   const action = nodeActionEvidence(catalog, node)
   const evidence = node.atomicEvidence || action
   const runtimePorts = node.processNode && node.source.ports
@@ -200,7 +308,6 @@ function BusinessChainDesignDetails({ catalog, library, entry, onExpand, onHighl
     runtimePorts && node.source.type === 'domain_command' && evidence.results.length > 0 && { label: '办理结果', value: evidence.results.join('；') },
   ].filter(Boolean)
   const condition = evidence?.guards?.length === 1 ? evidence.guards[0] : evidence?.condition
-  const readback = onOpenPurchaseReadback && purchaseChainReceiptContext(node)
   return (
     <div className="erp-node-diagrams" aria-label="节点资料">
       <NodeComposition
@@ -210,21 +317,16 @@ function BusinessChainDesignDetails({ catalog, library, entry, onExpand, onHighl
         condition={condition}
         summary={summary}
       >
-        {(onExpand || readback) && (
+        {onExpand && (
           <div className="erp-chain-design__actions">
-            {onExpand && (
-              <>
-                <ToolbarButton onClick={() => onExpand('upstream')}>显示直接上游</ToolbarButton>
-                <ToolbarButton onClick={() => onExpand('downstream')}>显示直接下游</ToolbarButton>
-              </>
-            )}
-            {readback && <ToolbarButton onClick={onOpenPurchaseReadback}>核对同一张收货单</ToolbarButton>}
+            <ToolbarButton onClick={() => onExpand('upstream')}>显示直接上游</ToolbarButton>
+            <ToolbarButton onClick={() => onExpand('downstream')}>显示直接下游</ToolbarButton>
           </div>
         )}
       </NodeComposition>
-      <NodeStates catalog={catalog} node={node} context={context} />
-      <NodeRelations library={library} node={node} context={context} />
-      {approvals.length > 0 && <ChainApprovalDetails library={library} choices={approvals} onHighlight={onHighlight} />}
+      <NodeStates catalog={catalog} node={node} context={context} nodeRole={entry.contract.nodeRole} />
+      <NodeTaskDiagrams catalog={catalog} library={library} node={node} context={context} onHighlight={onHighlight} />
+      {entry.contract.nodeRole === 'action' && <ActionContract entry={entry} />}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { readTemplateRows } from './xlsxWorkbook.mjs'
+import { isMutationResultUnknown } from './mutationAttempt.mjs'
 import {
   buildMasterDataParams,
   buildProductParams,
@@ -188,15 +189,19 @@ export async function createMasterRows(
     try {
       saved = await create(row.params)
     } catch (error) {
-      if (current()) report(row.index, describeError(error))
+      if (current()) {
+        report(row.index, isMutationResultUnknown(error)
+          ? { status: 'unconfirmed', message: '本行新增结果未确认，请先按编号核对，避免重复新增' }
+          : { status: 'rejected', message: `本行请求未通过。返回说明为“${describeError(error)}”` })
+      }
       return
     }
     if (!current()) return
     const code = row.params.code ?? row.params.sku_code
     if (!saved?.id || (saved.code ?? saved.sku_code) !== code) {
-      report(row.index, '保存结果未确认，请刷新列表按编号核对')
+      report(row.index, { status: 'unconfirmed', message: '保存结果未确认，请刷新列表按编号核对' })
       return
     }
-    report(row.index, '已新增')
+    report(row.index, { status: 'created', message: '已新增' })
   }
 }

@@ -12,7 +12,7 @@ import { CI_WORKFLOW_SECTIONS } from '../../src/dev-workbench/config/devCiWorkfl
 import { BUSINESS_RULE_DIAGRAMS } from '../../src/dev-workbench/config/devBusinessRules.mjs'
 import { DEV_PROJECT_GRAPH_EXAMPLES } from '../../src/dev-workbench/config/devRelationshipPerspectives.mjs'
 import { buildResponsibilityGraph, buildTaskResponsibilityView, getTaskResponsibilityRoleOptions } from '../../src/dev-workbench/config/devRoleResponsibilities.mjs'
-import { buildProjectGraph } from '../../src/dev-workbench/config/devProjectGraph.mjs'
+import { buildProjectGraph, integrationBoundaryGraph } from '../../src/dev-workbench/config/devProjectGraph.mjs'
 
 import { DOCUMENT_INVENTORY_PATH, isWorkbenchDocumentPath, listInventoryDocuments } from '../../../scripts/docs/workbench-documents.mjs'
 import { buildDevDocsTree, buildDevDocsDirectoryGraph, buildDevDocsItems } from '../../src/dev-workbench/config/devDocs.mjs'
@@ -31,13 +31,14 @@ export function diagramCases() {
       const directed = withMermaidDirection(chart, direction)
       const input = typeof source === 'string'
         ? { chart: directed }
-        : { graph: { chart: directed, fanOut: source.fanOut, connections: source.connections } }
+        : { graph: { chart: directed, notation: source.notation, fanOut: source.fanOut, connections: source.connections } }
       result.push({ key: `${name}/${direction || 'fixed'}`, props: { ...options, ...input } })
     }
   }
   const addFlow = (name, graph, detailed) =>
     add(name, graph, { detailed, interactiveNodes: graph.nodes, interactiveEdges: graph.edges })
-  const flow = (name, data, detailed = false) => addFlow(name, buildBusinessFlowMermaid(data, { detailed }), detailed)
+  const flow = (name, data, detailed = false, notation = data.notation) =>
+    addFlow(name, buildBusinessFlowMermaid({ ...data, notation }, { detailed }), detailed)
   const markdown = new Remarkable()
   for (const file of globSync(['docs/**/*.md', '.agents/skills/*/SKILL.md', 'server/{,third_party/}README.md',
     'scripts/**/*.md', 'deployments/**/*.md', 'tools/plush-erp-mcp/README.md', 'README.md', 'web/**/*.md'], {
@@ -75,20 +76,29 @@ export function diagramCases() {
     const record = buildDevFlowRecordRelationship(item)
     const sources = Map.groupBy(item.transitions.filter((t) => t.from !== t.to), (t) => t.from)
     const forks = [...sources.values()].filter((edges) => new Set(edges.map((e) => e.to)).size > 1)
-    flow(`state/${item.key}`, record || graph, !record && (forks.length > 1 || Boolean(graph.groups)))
-    for (const rule of item.lifecycleRules) flow(`life/${item.key}/${rule.key}`, buildMasterLifecycleGraph(rule))
-    for (const rule of item.actionRules) flow(`action/${item.key}/${rule.key}`, buildActionRelationGraph(rule))
+    flow(`state/${item.key}`, record || graph, !record && (forks.length > 1 || Boolean(graph.groups)), record ? 'lineage' : 'state')
+    for (const rule of item.lifecycleRules) flow(`life/${item.key}/${rule.key}`, buildMasterLifecycleGraph(rule), false, 'association')
+    for (const rule of item.actionRules) flow(`action/${item.key}/${rule.key}`, buildActionRelationGraph(rule), false, 'lineage')
   }
-  for (const item of catalog.factDefinitions) flow(`fact/${item.factKey}`, buildFactRuleGraph(item), true)
+  for (const item of catalog.factDefinitions) flow(`fact/${item.factKey}`, buildFactRuleGraph(item), true, 'lineage')
   for (const item of catalog.processDefinitions) flow(`process/${item.key}`, item, true)
   for (const chain of catalog.businessChains) {
-    flow(`chain/${chain.key}`, chain)
+    flow(`chain/${chain.key}`, chain, false, 'dependency')
     const { chain: review } = buildDevBusinessChainCustomerReview({ catalog, chainKey: chain.key })
     for (const part of review.diagram.parts) add(`review/${chain.key}/${part.key}`, part.mermaidSource, { flowchartHtmlLabels: false })
   }
   for (const key of Object.keys(DEV_PROJECT_GRAPH_EXAMPLES)) {
     const graph = buildProjectGraph(key)
     if (graph.chart) add(`project/${key}`, graph)
+  }
+  for (const { id } of DEV_PROJECT_GRAPH_EXAMPLES.integration.nodes) {
+    const graph = integrationBoundaryGraph(id)
+    add(`integration/boundary/${id}`, graph, {
+      nativeSize: true,
+      selectedNodeId: id,
+      interactiveNodes: graph.nodes,
+      interactiveEdges: graph.connections.edges,
+    })
   }
   for (const role of [...getTaskResponsibilityRoleOptions().map(({ value }) => value), 'all']) {
     const scopes = buildTaskResponsibilityView(role).groups
@@ -104,7 +114,7 @@ export function diagramCases() {
   const visit = (folder, children) => {
     const { nodes, edges } = buildDevDocsDirectoryGraph(tree, folder)
     const graph = buildBusinessFlowMermaid({
-      direction: 'LR', nodeSpacing: 18, nodes, edges,
+      direction: 'LR', nodeSpacing: 18, nodes, edges, notation: 'structure',
     }, { nodeLabelWidth: 32 })
     addFlow(`directory/${folder || 'root'}`, graph)
     for (const dir of children) if (dir.type === 'directory') visit(dir.path, dir.children)

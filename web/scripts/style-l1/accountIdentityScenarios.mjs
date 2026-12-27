@@ -142,8 +142,8 @@ export function createAccountIdentityScenarios({ customerRuntimeEffectiveSession
           await assertNoHorizontalOverflow(page, `${name}-mobile-${width}`)
         }
         if (superAdmin) {
-          await page.getByRole('button', { name: /^查看岗位/u }).click()
-          const roles = page.getByRole('dialog', { name: '查看岗位' })
+          await page.getByRole('button', { name: /^任务查看范围/u }).click()
+          const roles = page.getByRole('dialog', { name: '任务查看范围' })
           await roles.getByRole('button', { name: '全部岗位', pressed: true }).waitFor()
           await waitForFiniteAnimations(page)
           await page.screenshot({ path: `${outputDir}/mine-role-options.png` })

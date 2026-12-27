@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   getWorkbenchSummaryOptions,
+  postedPaymentRows,
   readPaymentSummaryPeriod,
   readSalesSummaryFilters,
   summaryPage,
@@ -169,5 +170,32 @@ test('summary selections use customer identity and full owner names, with visibl
   assert.equal(readSalesSummaryFilters(old).sales_owner, '跟单')
   for (const id of ['0', '-1', '1.5', '1e2', '9007199254740993']) {
     assert.equal(readSalesSummaryFilters(new URLSearchParams({ 'sales.customer_id': id })).customer_id, undefined)
+  }
+})
+
+test('原表对照按来源列顺序、区分交付计划，不带入受限报价或系统产品编号', async () => {
+  const { orderSheetColumns } = await import('./workbenchSummary.mjs')
+  const cols = ['unit_price', 'planned_delivery_date', 'production_quantity', 'order_no', 'product_code_snapshot', 'customer_product_no', 'order_date']
+    .map((dataIndex) => ({ dataIndex, title: dataIndex, hiddenByEffectiveFieldPolicy: dataIndex === 'unit_price' }))
+  const sheet = orderSheetColumns(cols)
+  assert.deepEqual(sheet.map((column) => column.dataIndex), ['order_date', 'order_no', 'customer_product_no', 'production_quantity', 'planned_delivery_date'])
+  assert.equal(sheet[2].title, '产品编号')
+  assert.equal(sheet.at(-1).title, '出货日期（计划）')
+  assert.equal(cols.at(-2).title, 'customer_product_no')
+})
+
+test('按已入账原币核算收付净额，单向、净流出、零值和超大合计保持六位精度', () => {
+  const receipt = { direction: 'RECEIPT', status: 'POSTED', count: 1, currency: 'CNY', amount: '100000000000000.000001' }
+  const payment = { ...receipt, direction: 'DISBURSEMENT', amount: '100000000000000' }
+  const totals = [receipt, payment, { ...payment, currency: 'USD', amount: '12.25' },
+    { ...receipt, currency: 'JPY' }, { ...payment, currency: 'JPY', amount: receipt.amount }]
+  assert.deepEqual(postedPaymentRows({ totals, total: 5 }).map((row) => [row.currency, row.net]), [
+    ['CNY', '0.000001'], ['JPY', '0.00'], ['USD', '-12.25'],
+  ])
+  assert.deepEqual(postedPaymentRows({ totals: [], total: 0 }), [])
+  assert.throws(() => postedPaymentRows({ totals: [receipt, receipt], total: 2 }))
+  assert.throws(() => postedPaymentRows({ totals: [receipt], total: 2 }))
+  for (const item of [{ status: 'REVERSED' }, { status: 'APPROVED' }, { amount: null }, { amount: '0.0000001' }, { direction: 'UNKNOWN' }]) {
+    assert.throws(() => postedPaymentRows({ totals: [{ ...receipt, ...item }], total: 1 }))
   }
 })

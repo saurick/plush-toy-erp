@@ -6,8 +6,11 @@ import (
 	"server/internal/biz"
 	"server/internal/data/model/ent"
 	"server/internal/data/model/ent/outsourcingfact"
+	"server/internal/data/model/ent/outsourcingorder"
+	"server/internal/data/model/ent/outsourcingorderitem"
 	"server/internal/data/model/ent/outsourcingreturndisposition"
 	"server/internal/data/model/ent/productionwipoutsourcingallocation"
+	"server/internal/data/model/ent/qualityinspection"
 
 	"github.com/shopspring/decimal"
 )
@@ -40,13 +43,70 @@ func outsourcingFactEffectiveQuantities(ctx context.Context, client *ent.Client,
 	return totals, nil
 }
 
+// 普通回货按净量结算。已送检的批次须有结论，拒收数量全部处置后再核对补回量。
+// 仅在正常关闭时检查，不改变履约数量、短结或历史冲正的口径。
+func requireOutsourcingReturnDecisions(ctx context.Context, client *ent.Client, orderID int) error {
+	facts, err := client.OutsourcingFact.Query().Where(
+		outsourcingfact.SourceType(biz.OutsourcingOrderSourceType), outsourcingfact.SourceID(orderID),
+		outsourcingfact.FactType(biz.OutsourcingFactReturnReceipt), outsourcingfact.Status(biz.OperationalFactStatusPosted),
+	).Select(outsourcingfact.FieldID, outsourcingfact.FieldQuantity).All(ctx)
+	if err != nil || len(facts) == 0 {
+		return err
+	}
+	ids := make([]int, 0, len(facts))
+	quantities := make(map[int]decimal.Decimal, len(facts))
+	for _, fact := range facts {
+		ids = append(ids, fact.ID)
+		quantities[fact.ID] = fact.Quantity
+	}
+	inspections, err := client.QualityInspection.Query().Where(
+		qualityinspection.SourceType(biz.QualityInspectionSourceOutsourcingFact), qualityinspection.SourceIDIn(ids...),
+		qualityinspection.SupersededAtIsNil(), qualityinspection.StatusNotIn(biz.QualityInspectionStatusCancelled, biz.QualityInspectionStatusPassed),
+	).All(ctx)
+	if err != nil || len(inspections) == 0 {
+		return err
+	}
+	remaining := make(map[int]decimal.Decimal, len(inspections))
+	for _, inspection := range inspections {
+		if inspection.Status != biz.QualityInspectionStatusRejected {
+			return biz.ErrOutsourcingOrderFactDependency
+		}
+		remaining[inspection.ID] = quantities[*inspection.SourceID]
+	}
+	rows, err := client.OutsourcingReturnDisposition.Query().Where(
+		outsourcingreturndisposition.OutsourcingReturnFactIDIn(ids...),
+		outsourcingreturndisposition.StatusNEQ(biz.OutsourcingDispositionCancelled),
+	).All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if row.Status != biz.OutsourcingDispositionPosted {
+			return biz.ErrOutsourcingOrderFactDependency
+		}
+		if value, ok := remaining[row.QualityInspectionID]; ok {
+			remaining[row.QualityInspectionID] = value.Sub(row.Quantity)
+		}
+	}
+	for _, value := range remaining {
+		if !value.IsZero() {
+			return biz.ErrOutsourcingOrderFactDependency
+		}
+	}
+	return nil
+}
+
 // Stage work settles against its accepted WIP allocation. Ordinary receipts
 // settle against inventory facts, net of returns to the vendor. These paths
 // never manufacture one another's facts.
 func outsourcingOrderSettledQuantities(ctx context.Context, client *ent.Client, orderID int, items []*ent.OutsourcingOrderItem) (map[int]decimal.Decimal, error) {
 	totals := map[int]decimal.Decimal{}
+	materialLines := map[int]bool{}
 	ids := []int{}
 	for _, item := range items {
+		if item.SubjectType == biz.OutsourcingOrderSubjectMaterial {
+			materialLines[item.ID] = true
+		}
 		ids = append(ids, item.ID)
 	}
 	if len(ids) == 0 {
@@ -71,10 +131,30 @@ func outsourcingOrderSettledQuantities(ctx context.Context, client *ent.Client, 
 	if err != nil {
 		return nil, err
 	}
+	// 普通混合合同的材料只核对实发；纯材料合同不能单凭发料结清。
+	// 工序合同即使还未分配批次，也不能提前用普通发料替代工序验收。
+	ordinaryMixed := false
+	if len(materialLines) > 0 && len(stageLines) == 0 {
+		ordinaryMixed, err = client.OutsourcingOrder.Query().Where(
+			outsourcingorder.ID(orderID),
+			outsourcingorder.Not(stageOutsourcingOrder()),
+			outsourcingorder.HasItemsWith(outsourcingorderitem.SubjectType(biz.OutsourcingOrderSubjectProduct), outsourcingorderitem.LineStatusNEQ(biz.OutsourcingOrderItemStatusCanceled)),
+		).Exist(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, fact := range facts {
-		allocation := stageLines[*fact.SourceLineID]
-		if allocation == nil && fact.FactType == biz.OutsourcingFactReturnReceipt || allocation != nil && allocation.SubjectType == biz.OutsourcingOrderSubjectMaterial && allocation.Edges.ProductionWipBatch.Status == biz.ProductionWIPStatusAccepted && fact.FactType == biz.OutsourcingFactMaterialIssue {
-			totals[*fact.SourceLineID] = totals[*fact.SourceLineID].Add(effective[fact.ID])
+		lineID := *fact.SourceLineID
+		allocation := stageLines[lineID]
+		mixedMaterial := ordinaryMixed && materialLines[lineID]
+		switch {
+		case allocation == nil && fact.FactType == biz.OutsourcingFactReturnReceipt && !mixedMaterial:
+			totals[lineID] = totals[lineID].Add(effective[fact.ID])
+		case fact.FactType == biz.OutsourcingFactMaterialIssue:
+			if mixedMaterial || (allocation != nil && allocation.SubjectType == biz.OutsourcingOrderSubjectMaterial && allocation.Edges.ProductionWipBatch.Status == biz.ProductionWIPStatusAccepted) {
+				totals[lineID] = totals[lineID].Add(fact.Quantity)
+			}
 		}
 	}
 	return totals, nil

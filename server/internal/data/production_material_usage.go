@@ -6,6 +6,7 @@ import (
 	"server/internal/biz"
 	"server/internal/data/model/ent"
 	"server/internal/data/model/ent/outsourcingfact"
+	"server/internal/data/model/ent/outsourcingorder"
 	"server/internal/data/model/ent/productionfact"
 	"server/internal/data/model/ent/productionordermaterialrequirement"
 	"server/internal/data/model/ent/productionwipbatch"
@@ -13,6 +14,53 @@ import (
 
 	"github.com/shopspring/decimal"
 )
+
+// 只看实际投入。尚未开工的安排和发料草稿可以撤回，已冲正的发料不再占用。
+func validateProductionSchedulingRejection(ctx context.Context, client *ent.Client, orderID int) error {
+	started, err := client.ProductionWIPBatch.Query().Where(productionwipbatch.ProductionOrderID(orderID), productionwipbatch.StartedAtNotNil()).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if started {
+		return biz.ErrProductionSchedulingCommitted
+	}
+	posted, err := productionOrderHasPostedFacts(ctx, client, orderID)
+	if err != nil {
+		return err
+	}
+	if posted {
+		return biz.ErrProductionSchedulingCommitted
+	}
+	// 批次生成的合同在分配前就会阻止撤批，不能先终结排产再处置合同。
+	prepared, err := client.OutsourcingOrder.Query().Where(
+		outsourcingorder.HasSourceWipBatchWith(productionwipbatch.ProductionOrderID(orderID)),
+		outsourcingorder.LifecycleStatusNEQ(biz.OutsourcingOrderStatusCanceled),
+	).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if prepared {
+		return biz.ErrProductionWIPPreparedContractDependency
+	}
+	lines, err := client.ProductionWIPOutsourcingAllocation.Query().Where(
+		productionwipoutsourcingallocation.HasProductionWipBatchWith(productionwipbatch.ProductionOrderID(orderID)),
+		productionwipoutsourcingallocation.SubjectType(biz.OutsourcingOrderSubjectMaterial),
+	).Select(productionwipoutsourcingallocation.FieldOutsourcingOrderItemID).Ints(ctx)
+	if err != nil || len(lines) == 0 {
+		return err
+	}
+	issued, err := client.OutsourcingFact.Query().Where(
+		outsourcingfact.SourceType(biz.OutsourcingOrderSourceType), outsourcingfact.SourceLineIDIn(lines...),
+		outsourcingfact.FactType(biz.OutsourcingFactMaterialIssue), outsourcingfact.Status(biz.OperationalFactStatusPosted),
+	).Exist(ctx)
+	if err != nil {
+		return err
+	}
+	if issued {
+		return biz.ErrProductionSchedulingCommitted
+	}
+	return nil
+}
 
 // Normal production and its material outsourcing consume the same frozen
 // demand. Approved REMAKE batches own separate fresh-material allocations;

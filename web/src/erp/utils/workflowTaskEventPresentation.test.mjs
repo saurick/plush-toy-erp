@@ -140,7 +140,7 @@ test('workflow task event presentation distinguishes exception recovery and resp
   assert.equal(recovered.categoryLabel, '恢复')
   assert.equal(recovered.label, '任务已恢复待处理')
   assert.equal(escalated.categoryLabel, '责任流转')
-  assert.equal(escalated.label, '已升级至 PMC')
+  assert.equal(escalated.label, '已升级至计划人员（PMC）')
   assert.equal(escalated.actorLabel, 'warehouse01（仓库）')
   assert.equal(escalated.actorName, 'warehouse01')
   assert.equal(escalated.actorRoleLabel, '仓库')

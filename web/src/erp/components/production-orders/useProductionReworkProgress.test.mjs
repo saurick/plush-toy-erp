@@ -36,7 +36,7 @@ function reworkRoute(orderID) {
 
 test('rework progress follows the selected order even when a previous read finishes last', async (t) => {
   const view = await createReactTestHarness(t)
-  const setRpc = installRpcCallHarness((cleanup) => t.after(cleanup))
+  const setRpc = installRpcCallHarness((cleanup) => t.after(cleanup), { allowLateResponse: true })
   const { default: useProductionReworkProgress } =
     await import('./useProductionReworkProgress.mjs')
   let progress

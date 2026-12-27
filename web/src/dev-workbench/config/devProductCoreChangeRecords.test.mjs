@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createElement as h } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
 import { listProductChangeRecords } from './devProductCoreChangeApi.mjs'
 import {
   applyProductChange,
@@ -7,6 +10,9 @@ import {
   filterProductChangeRecords,
   normalizeLegacyProductChange,
   productChangeHistory,
+  productChangeDistribution,
+  PRODUCT_CHANGE_AREAS,
+  PRODUCT_CHANGE_TYPES,
 } from './devProductCoreChangeRecords.mjs'
 
 const first = '2026-11-01T01:00:00.000Z'
@@ -111,6 +117,77 @@ test('decision versions count confirmed decisions in order and retain older valu
   assert.equal(history[0].decision.previousRule, initialDecision.rule)
   assert.equal(history[2].decision.rule, initialDecision.rule)
   assert.equal(revised.events[1].decisionVersion, undefined)
+})
+
+test('分布使用筛选后的全部记录，空集不产生虚假占比', () => {
+  const rows = ['finance', 'purchase', 'finance'].map((area, i) =>
+    createRecord({ ...fields, area, type: i ? 'rule' : 'defect' }, i + 1))
+  const areas = productChangeDistribution(rows, 'area', PRODUCT_CHANGE_AREAS)
+  assert.deepEqual(areas.map(({ count, percent }) => [count, percent]), [[1, 100 / 3], [2, 200 / 3]])
+  const filtered = filterProductChangeRecords(rows, { area: 'finance' })
+  const types = productChangeDistribution(filtered, 'type', PRODUCT_CHANGE_TYPES)
+  assert.deepEqual(types.map(({ label, percent }) => [label, percent]), [['规则变更', 50], ['缺陷修复', 50]])
+  assert.deepEqual(productChangeDistribution([], 'area', PRODUCT_CHANGE_AREAS), [])
+})
+
+async function renderChanges(t, entry = '/__dev/product-core') {
+  const ui = await createReactTestHarness(t)
+  const { default: Changes } = await import('../pages/DevProductCoreChanges.jsx')
+  const { DevWorkspaceNavigation } = await import('../components/DevPageNav.jsx')
+  const { ERPThemeProvider } = await import('../../common/theme/erpTheme.jsx')
+  await ui.render(h(
+    MemoryRouter,
+    { initialEntries: [entry], future: { v7_startTransition: true, v7_relativeSplatPath: true } },
+    h(ERPThemeProvider, { browserStorageKey: 'changes-test' }, h(DevWorkspaceNavigation, null, h(Changes)))
+  ))
+  await ui.flush()
+  return ui
+}
+
+test('恢复模块筛选但读取失败时不展示零占比分布，重试成功后恢复统计', async (t) => {
+  const productChange = { filters: { area: 'finance' } }
+  const state = { flowRestoreFrame: { sourceContext: { productChange } } }
+  let failed = true
+  t.mock.method(globalThis, 'fetch', async () => failed
+    ? Response.json({}, { status: 503 })
+    : Response.json({ records: [createRecord(fields, 1)] }))
+  const ui = await renderChanges(t, { pathname: '/__dev/product-core', state })
+  assert.match(ui.container.textContent, /暂时无法读取变更记录/u)
+  assert.equal(ui.container.querySelectorAll('[data-notation="proportion"]').length, 0)
+  failed = false
+  const retry = [...ui.container.querySelectorAll('button')].find((button) => button.textContent.replace(/\s/gu, '') === '重试')
+  await ui.act(() => retry.click())
+  await ui.flush()
+  assert.match(ui.container.querySelector('[data-notation="proportion"]').textContent, /1 · 100%/u)
+})
+
+test('分布快筛可叠加和分别取消，表格与占比同步恢复', async (t) => {
+  const records = [
+    createRecord({ ...fields, area: 'purchase' }, 1),
+    createRecord({ ...fields, type: 'defect' }, 2),
+    createRecord(fields, 3),
+  ]
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ records }))
+  const ui = await renderChanges(t)
+  const rows = () => ui.container.querySelectorAll('tr[data-row-key]').length
+  const bucket = (name) => [...ui.container.querySelectorAll('[data-notation="proportion"] button')]
+    .find((button) => button.textContent.startsWith(name))
+  const click = async (name) => {
+    await ui.act(() => bucket(name).click())
+    await ui.flush()
+  }
+  assert.equal(rows(), 3)
+  assert.match(bucket('财务').textContent, /2 · 66.7%/u)
+  await click('财务')
+  assert.equal(rows(), 2)
+  assert.equal(bucket('财务').getAttribute('aria-pressed'), 'true')
+  assert.equal(bucket('缺陷修复').querySelector('rect:last-child').getAttribute('width'), '50%')
+  await click('缺陷修复')
+  assert.equal(rows(), 1)
+  await click('缺陷修复')
+  assert.equal(rows(), 2)
+  await click('财务')
+  assert.equal(rows(), 3)
 })
 
 test('filters combine module, type and status and can find a previous decision', () => {

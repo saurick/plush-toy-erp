@@ -4,10 +4,12 @@ import { createElement as h } from 'react'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 import { registerMermaidTestRenderer } from '../../../../scripts/test/mermaidRuntime.mjs'
 import { ERP_LIGHT_PALETTE, ERP_DARK_PALETTE } from '../../theme/erpThemePalette.mjs'
+import { diagramNotations } from './diagramNotation.mjs'
 import { buildBusinessFlowMermaid } from './mermaidGraph.mjs'
 import {
   CONNECTIONS,
   connectionIndex,
+  connectionLegendSections,
   connectionStyle,
   viewerConnectionLegend,
 } from './diagramConnections.mjs'
@@ -75,7 +77,7 @@ test('自定义画布按用途校验，非连线声明不能绕过真实图源',
   assert.throws(() => viewerConnectionLegend({ renderer }), /自定义图形/u)
   assert.throws(() => viewerConnectionLegend({ renderer, diagramKind: 'flow' }), /自定义图形/u)
   assert.throws(() => viewerConnectionLegend({ renderer, diagram: { legend: ' ' } }), /专用图例/u)
-  assert.equal(viewerConnectionLegend({ renderer, diagram: { legend: '虚线为返回消息' } }), undefined)
+  assert.throws(() => viewerConnectionLegend({ renderer, diagram: { legend: '虚线为返回消息' } }), /结构化专用图例/u)
   assert.equal(viewerConnectionLegend({ renderer, graph: { edges: [] } }), undefined)
   assert.equal(viewerConnectionLegend({ renderer, printSize: true }), undefined)
   assert.throws(() => viewerConnectionLegend({ renderer, printSize: 'false' }), /布尔值/u)
@@ -107,10 +109,10 @@ test('自定义渲染器只传数据但不挂载图例时拒绝显示', async (t
 
 test('原生路径和独立标签只能接入所在画布登记的边', async (t) => {
   const { ConnectionProvider, ConnectionSurface, ConnectionPath, ConnectionTarget } = await import('./DiagramConnections.jsx')
-  const plot = (child) => h(ConnectionProvider, { legend: { nodes, edges } }, h(ConnectionSurface, null, h('svg', null, child)))
+  const plot = (child) => h(ConnectionProvider, { legend: { nodes, edges, notation: 'dependency' } }, h(ConnectionSurface, null, h('svg', null, child)))
   for (const [name, content, error] of [
     ['孤立路径', h('svg', null, h(ConnectionPath, { edge: edges[0] })), /ConnectionSurface/u],
-    ['绕开画布', h(ConnectionProvider, { legend: { nodes, edges } }, h('svg', null, h(ConnectionTarget, { edgeKey: 'a' }))), /ConnectionSurface/u],
+    ['绕开画布', h(ConnectionProvider, { legend: { nodes, edges, notation: 'dependency' } }, h('svg', null, h(ConnectionTarget, { edgeKey: 'a' }))), /ConnectionSurface/u],
     ['错配的标签', plot(h(ConnectionTarget, { edgeKey: 'missing' })), /未在当前图例登记/u],
     ['错配的端点', plot(h(ConnectionPath, { edge: { ...edges[0], from: '2' } })), /端点或线型/u],
   ]) {
@@ -182,6 +184,9 @@ test('图形查看器直接接收业务图即可选线，部分节点开放操�
   assert.equal(count('path[data-graph-wire][tabindex="0"]'), 2)
   assert.equal(count('.erp-connections__hit'), 2)
   assert.equal(count('[data-line-kind]'), 2)
+  await render({ nodeLegend: h('span', null, '本图节点') })
+  assert.equal(count('[data-diagram-legend-target]'), 1)
+  assert.equal(legend.textContent.includes('本图节点'), true)
   const actions = []
   await render({ interactiveNodes: graph.nodes.slice(1), onNodeSelect: (id) => actions.push(id) })
   const source = find('[data-graph-node="0"]')
@@ -269,6 +274,65 @@ async function fixture(t) {
   }
 }
 
+test('按图种区分业务用途，同名连线不跨图种推断，缺项不生成空分类', () => {
+  assert.deepEqual(connectionLegendSections([], 'bpmn'), [])
+  assert.throws(() => connectionLegendSections(['unregistered'], 'lineage'), /未登记/u)
+  const titles = {
+    bpmn: '推进流',
+    state: '状态转换',
+    sequence: '消息交互',
+    entities: '实体关系',
+    drd: '决策依赖',
+    lineage: '数据与账据流',
+    dependency: '依赖关系',
+    topology: '网络连接',
+    association: '对象关联',
+    structure: '结构关系',
+    flowchart: '流程连接',
+    tree: '决策分支',
+    mindmap: '主题分支',
+    c4Container: '系统交互',
+    c4Deployment: '部署连接',
+  }
+  for (const notation of Object.keys(diagramNotations)) {
+    if (['bars', 'distribution', 'decision'].includes(notation)) continue
+    assert.ok(titles[notation], notation)
+    assert.deepEqual(connectionLegendSections(['main'], notation), [{ label: titles[notation], kinds: ['main'] }])
+  }
+  for (const notation of [undefined, 'unknown', 'toString']) {
+    assert.throws(() => connectionLegendSections(['main'], notation), /图种分类/u)
+  }
+  assert.throws(() => connectionLegendSections(['association'], 'bpmn'), /未登记/u)
+  assert.deepEqual(connectionLegendSections(['main', 'correction'], 'state'), [
+    { label: '状态转换', kinds: ['main', 'correction'] },
+  ])
+  const sections = connectionLegendSections(['main', 'reference', 'supply', 'correction'], 'dependency')
+  assert.deepEqual(sections.find(({ label }) => label === '数据与账据流').kinds, ['supply', 'correction'])
+  assert.equal(sections.some(({ label }) => label === '推进流'), false)
+})
+
+test('画布按当前连线分组，换图清除分类和高亮，普通关联不充当账据', async (t) => {
+  const { render, get, all, click } = await fixture(t)
+  const titles = () => Array.from(all('.erp-connections__keys > strong'), (item) => item.textContent)
+  const progress = {
+    notation: 'bpmn',
+    nodes: nodes.map((node, i) => ({ ...node, kind: i === 2 ? 'object' : 'user' })),
+    edges: [{ ...edges[0], kind: 'main' }, { ...edges[2], kind: 'dataAssociation' }],
+  }
+  await render(progress)
+  assert.deepEqual(titles(), ['推进流', 'BPMN 关联'])
+  assert.equal(get('[aria-label="推进流"] [data-line-kind]').dataset.lineKind, 'main')
+  await click('[data-line-kind="main"]')
+  await render({ nodes, notation: 'lineage', edges: ['supply', 'reference', 'correction'].map((kind, i) => ({ ...edges[i], kind })) })
+  assert.deepEqual(titles(), ['数据与账据流'])
+  assert.equal(all('[aria-label="数据与账据流"] [data-line-kind]').length, 3)
+  assert.equal(all('[data-line-kind][aria-pressed="true"]').length, 0)
+  await render({ nodes, notation: 'sequence', edges: [{ ...edges[0], kind: 'reference' }] })
+  assert.deepEqual(titles(), ['消息交互'])
+  await render({ ...progress, edges: [] })
+  assert.equal(all('.erp-connections__keys').length, 0)
+})
+
 test('图例按原图和阅读下限分栏，临界宽度切换保留高亮', async (t) => {
   const { render, act, get, click } = await fixture(t)
   const original = globalThis.ResizeObserver
@@ -283,7 +347,7 @@ test('图例按原图和阅读下限分栏，临界宽度切换保留高亮', as
   t.after(() => { globalThis.ResizeObserver = original })
   const resize = (width) => act(() => observe([{ contentRect: { width } }]))
   const layout = () => get('.erp-connections').dataset.splitLayout
-  const legend = { scope: 'reading', nodes, edges }
+  const legend = { scope: 'reading', notation: 'dependency', nodes, edges }
   const checkBoundary = async (options, plot, model = legend) => {
     await render(model, options)
     await resize(plot + 12 + 184)
@@ -351,6 +415,7 @@ test('画布图例只列已登记的线型，不显示无关示例', async (t) =
   const { render, get, all } = await fixture(t)
   const legend = {
     scope: 'line-only',
+    notation: 'dependency',
     nodes: [{ ...nodes[0], kind: 'initial' }, { ...nodes[1], kind: 'terminal' }, nodes[2]],
     edges,
   }
@@ -373,7 +438,7 @@ test('画布图例只列已登记的线型，不显示无关示例', async (t) =
 
 test('就地多选、单线、恢复与换源互不污染', async (t) => {
   const { render, get, click, all } = await fixture(t)
-  await render({ scope: 'test', nodes, edges })
+  await render({ scope: 'test', notation: 'dependency', nodes, edges })
   const lit = () =>
     all('path[data-connection-kind][data-connection-focus="lit"]').length
   await click('[data-line-kind="condition"]')
@@ -394,7 +459,7 @@ test('就地多选、单线、恢复与换源互不污染', async (t) => {
   panel.focus()
   assert.equal(panel.ownerDocument.activeElement === panel, true)
   assert.equal(lit(), 2)
-  await render({ scope: 'next', nodes, edges: edges.slice(0, 1) })
+  await render({ scope: 'next', notation: 'dependency', nodes, edges: edges.slice(0, 1) })
   assert.equal(lit(), 0)
   assert.equal(get('[data-line-kind="return"]'), null)
   assert.equal(all('[data-line-kind]').length, 1)
@@ -403,7 +468,7 @@ test('就地多选、单线、恢复与换源互不污染', async (t) => {
 
 test('外部选中、切换和恢复转换同步图例单线，不丢失原有多选', async (t) => {
   const { render, get, click, all } = await fixture(t)
-  const legend = { scope: 'transitions', nodes, edges }
+  const legend = { scope: 'transitions', notation: 'dependency', nodes, edges }
   const lit = () => Array.from(all('path[data-connection-kind][data-connection-focus="lit"]'), (path) => path.dataset.graphEdge)
   await render(legend)
   await click('[data-line-kind="condition"]')
@@ -421,7 +486,7 @@ test('外部选中、切换和恢复转换同步图例单线，不丢失原有�
 
 test('方向键在图例内按线型循环，在画布按登记顺序选线，Esc 恢复原多选', async (t) => {
   const { render, get, click, press, all, act } = await fixture(t)
-  const legend = { scope: 'keys', nodes, edges: [...edges, { ...edges[0], key: 'd', label: '再次核对' }] }
+  const legend = { scope: 'keys', notation: 'dependency', nodes, edges: [...edges, { ...edges[0], key: 'd', label: '再次核对' }] }
   const group = '[data-line-kind="condition"]'
   const wire = (key) => `path[data-connection-kind][data-graph-edge="${key}"]`
   const lit = () => Array.from(all('path[data-connection-kind][data-connection-focus="lit"]'), (p) => p.dataset.graphEdge)
@@ -454,6 +519,7 @@ test('双向、单向依赖和无向层级端点按声明绘制，只读与隐�
   const { render, get, click, all } = await fixture(t)
   const demo = {
     scope: 'directions',
+    notation: 'dependency',
     nodes,
     edges: [
       { ...edges[0], kind: 'main', bidirectional: true },
@@ -485,4 +551,18 @@ test('双向、单向依赖和无向层级端点按声明绘制，只读与隐�
   await render({ ...demo, edges: [] })
   assert.equal(get('.app-split-layout'), null)
   assert.equal(get('.erp-connections__toolbar'), null)
+})
+
+test('连线图的刷新边界只导出组件，方向键选择仍能从任一端开始并循环', async (t) => {
+  await createReactTestHarness(t)
+  const components = await import('./DiagramConnections.jsx')
+  const { nextDiagramWire } = await import('./diagramConnections.mjs')
+  for (const [key, value] of Object.entries(components)) {
+    assert.match(key, /^[A-Z]/u)
+    assert.equal(typeof value, 'function')
+  }
+  assert.equal(nextDiagramWire([], undefined, 1), null)
+  assert.equal(nextDiagramWire(['a', 'b'], undefined, -1), 'b')
+  assert.equal(nextDiagramWire(['a', 'b'], undefined, 1), 'a')
+  assert.equal(nextDiagramWire(['a', 'b'], 'b', 1), 'a')
 })

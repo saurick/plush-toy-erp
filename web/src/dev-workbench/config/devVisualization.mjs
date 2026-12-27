@@ -1,6 +1,21 @@
 import { Remarkable } from 'remarkable'
-import { LINEAGE_LINKS } from '../../common/components/diagram/diagramConnections.mjs'
+import { connectionLegendSections, LINEAGE_LINKS } from '../../common/components/diagram/diagramConnections.mjs'
 import { resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
+
+export const legendTitle = (notation) => connectionLegendSections(['main'], notation)[0].label
+
+export const BUSINESS_EXAMPLE = '业务示例'
+
+export const legendTopics = [
+  { value: 'bpmn', convention: '路径配色', label: 'BPMN 流程', hint: '下一步由谁办理？在什么条件下继续、分支、汇合或回退？' },
+  { value: 'lineage', convention: '线型与配色', label: '血缘与关联', hint: '数据从哪里来、供谁使用、如何追溯与纠正？这些关联不直接派发任务。' },
+  { value: 'state', convention: '分类与配色', label: legendTitle('state'), hint: '看同一张单据经过什么操作，从哪个状态转到哪个状态。' },
+  { value: 'drd', convention: '分组与配色', label: legendTitle('drd'), hint: '箭头指向使用该输入或上游结论的决策。' },
+  { value: 'sequence', convention: '消息配色', label: legendTitle('sequence'), hint: '按时间顺序区分发出的调用和返回的消息。' },
+  { value: 'entities', convention: '关联线型', label: legendTitle('entities'), hint: '看实体如何关联，以及每一端允许关联多少条记录。' },
+  { value: 'system', convention: '连线分类', label: '架构与拓扑', hint: '按用途区分系统调用、网络路径、部署与依赖。' },
+  { value: 'symbols', convention: '领域与节点', label: '链路标记', hint: '看业务领域和节点类型，对照标准符号与项目标记。' },
+]
 
 const CHOICES_HEADING = '选择表达 / Choosing A View'
 const DIRECTORY_HEADING = '正式控制台入口 / Workbench Views'
@@ -53,7 +68,7 @@ export function readVisualizationGuideSection(source, anchor) {
 
 export function readBpmnSymbols(source) {
   const remaining = new Set(['start', 'intermediate', 'end', 'task', 'exclusive', 'parallel', 'sequence', 'message', 'pool', 'lane',
-    'user', 'service', 'manual', 'subprocess', 'timer', 'messageevent', 'boundary', 'inclusive'])
+    'user', 'service', 'manual', 'subprocess', 'timer', 'messageevent', 'boundary', 'inclusive', 'object', 'store', 'dataassociation', 'association', 'conditional', 'annotation'])
   const symbols = []
   for (const cells of readVisualizationRows(source, 'BPMN 标准图例 / BPMN Notation')) {
     const [identity, appearance, meaning] = cells

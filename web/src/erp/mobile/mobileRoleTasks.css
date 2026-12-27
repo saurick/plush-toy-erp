@@ -24,23 +24,9 @@
   padding: 3px var(--task-list-inset);
 }
 
-.mobile-task-workbench__navigation > .erp-sliding-segmented {
-  flex: 1 1 222px;
-  min-width: 0;
-}
-
 .mobile-task-workbench__head > span {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-small);
-}
-
-.mobile-task-workbench__summary-tabs {
-  flex-basis: 100%;
-  min-width: 0;
-}
-
-.mobile-task-workbench__summary-tabs.erp-sliding-tab-list > [role='tab'] {
-  min-height: 44px;
 }
 
 .mobile-task-workbench__head {
@@ -54,6 +40,7 @@
 
 .mobile-task-workbench__navigation > .mobile-task-workbench__head {
   flex-wrap: wrap;
+  flex: 1 1 100%;
   overflow-wrap: anywhere;
 }
 
@@ -64,46 +51,27 @@
   font-weight: 600;
 }
 
-.mobile-task-workbench__head button {
-  min-height: 44px;
-  color: var(--erp-primary-strong);
-  font: inherit;
-  background: transparent;
-  border: 0;
-  padding: 2px 4px;
-}
-
-.mobile-task-workbench__shortcuts {
+.mobile-task-workbench__counts {
   display: flex;
   align-items: center;
   gap: 4px;
   margin-inline: var(--task-list-inset);
 }
 
-.mobile-task-workbench__shortcuts button {
-  display: flex;
-  position: relative;
+.mobile-workbench-count {
+  display: inline-flex;
   flex: 1 0 auto;
-  gap: 4px;
-  align-items: center;
+  gap: 6px;
+  align-items: baseline;
   justify-content: center;
-  height: var(--erp-mobile-row-control-height);
-  padding: 0 6px;
-  color: var(--erp-control-text);
-  background: var(--erp-control-surface);
-  border: 1px solid var(--erp-control-border);
-  border-radius: var(--erp-control-radius);
-  font-size: var(--erp-font-small);
-  font-weight: 500;
-  line-height: 20px;
+  color: var(--erp-text-muted);
   white-space: nowrap;
+  line-height: 22px;
+  padding: 8px 4px;
 }
 
-.mobile-task-workbench__shortcuts strong {
-  padding-inline: 3px;
-  border-radius: 4px;
-  background: var(--erp-control-track);
-  color: var(--workbench-count-color, var(--erp-primary-strong));
+.mobile-workbench-count strong {
+  color: var(--workbench-count-color, var(--erp-text));
   font-variant-numeric: tabular-nums;
 }
 
@@ -139,7 +107,7 @@
 }
 
 @media (max-width: 389px) {
-  .mobile-task-workbench__shortcuts .anticon {
+  .mobile-task-workbench__counts .anticon {
     display: none;
   }
 }
@@ -458,6 +426,10 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+}
+
+.mobile-role-tasks-page__detail-main {
+  scroll-padding-block: 16px 44px;
 }
 
 .mobile-role-tasks-page__scroll--pull-refresh {
@@ -837,14 +809,20 @@
   animation: mobile-role-skeleton-pulse 1.4s ease-in-out infinite;
 }
 
-.mobile-role-skeleton__title {
-  width: 62%;
-  height: 22px;
+/* 标题和编号使用真实行高，窄卡片可自然换行。 */
+.mobile-role-skeleton__title,
+.mobile-role-skeleton__suffix {
+  width: 6em;
+  height: 1lh;
   background: var(--mobile-role-skeleton-bg-strong);
 }
 
+.mobile-role-skeleton__suffix {
+  width: 3em;
+}
+
 .mobile-role-skeleton__status {
-  width: 44px;
+  width: calc(3em + 14px);
   border-radius: 999px;
 }
 
@@ -856,28 +834,28 @@
 }
 
 .mobile-role-skeleton__product,
-.mobile-role-skeleton__meta {
+.mobile-role-skeleton__meta,
+.mobile-role-skeleton__source {
   height: calc(var(--erp-font-small) * 1.5);
 }
 
 .mobile-role-skeleton__product {
-  width: 70%;
+  width: 28%;
   background: var(--mobile-role-skeleton-bg-strong);
 }
 
 .mobile-role-skeleton__meta {
-  width: 120px;
+  width: 40%;
 }
 
 .mobile-role-skeleton__source {
-  width: 160px;
-  height: calc(var(--erp-font-small) * 1.5);
+  max-width: 88%;
 }
 
 .mobile-role-skeleton__assignee,
 .mobile-role-skeleton__time {
   width: 40%;
-  height: calc(var(--erp-font-caption) * 1.5);
+  height: 1lh;
 }
 
 .mobile-role-skeleton__time {
@@ -1342,6 +1320,9 @@
 
 .mobile-task-flow-step {
   display: flex;
+  container-type: inline-size;
+  font-size: var(--erp-font-caption);
+  line-height: 1;
   min-width: 0;
   min-height: 44px;
   align-items: center;
@@ -1378,7 +1359,8 @@
   opacity: 1;
 }
 
-@media (max-width: 354px) {
+/* 单步行高跟随系统文字缩放，先留足四字标题，再容纳 19px 编号和 4px 间距。 */
+@container (width < calc(4lh + 23px)) {
   .mobile-task-flow-step > .mobile-task-flow-step__number {
     display: none;
   }
@@ -1415,10 +1397,7 @@
 .mobile-task-flow-step__title {
   display: block;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--erp-font-caption);
+  text-wrap: balance;
   font-weight: 750;
   line-height: 1.25;
 }
@@ -1993,7 +1972,6 @@
 }
 
 /* 向上下扩展按钮的命中范围，保持与快捷筛选一致的 44px 触区。 */
-.mobile-task-workbench__shortcuts button::before,
 .mobile-list-view-trigger.ant-btn::before {
   content: '';
   position: absolute;

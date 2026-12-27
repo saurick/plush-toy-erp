@@ -19,8 +19,8 @@ const HEADERS = {
   hair_direction: '单方向',
   note: '需要验证清空的原备注',
 }
-const FIELD_BY_KEY = { version: 'BOM 版本', quantity_text: '订单数量', source_order_no: '来源订单号', spare_text: '备品', designer: '设计师', maker: '制表人', auditor: '审核人', hair_direction: '毛向', note: '备注', print_date: '制表日期' }
-const FIELD_LABELS = ['产品', 'BOM 版本', '订单数量', '来源订单号', '备品', '制表日期', '设计师', '制表人', '审核人', '毛向', '备注']
+const FIELD_BY_KEY = { version: '物料清单（BOM）版本', quantity_text: '订单数量', source_order_no: '来源订单号', spare_text: '备品', designer: '设计师', maker: '制表人', auditor: '审核人', hair_direction: '毛向', note: '备注', print_date: '制表日期' }
+const FIELD_LABELS = ['产品', '物料清单（BOM）版本', '订单数量', '来源订单号', '备品', '制表日期', '设计师', '制表人', '审核人', '毛向', '备注']
 const DATES = { print_date: '2026-10-27' }
 const READONLY_BOM_PERMISSIONS = ['workflow.task.read', 'workflow.task.update', 'workflow.task.complete', 'sales_order.read', 'sales_order.item.read', 'sales_order.engineering.update', 'product.read', 'product_sku.read', 'material.read', 'unit.read', 'bom.read']
 const XLSX = { name: '任务材料明细.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: createBOMImportWorkbookFixture() }
@@ -102,7 +102,7 @@ async function openEditor(page, { entry, task }, assert) {
       await assertTaskStepWidth(page, assert, 1)
     } else await page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab').nth(1).click()
     const workspace = page.locator('[data-business-editor-workspace]:visible')
-    await workspace.locator('.erp-bom-editor:visible').getByLabel('BOM 版本', { exact: true }).waitFor()
+    await workspace.locator('.erp-bom-editor:visible').getByLabel('物料清单（BOM）版本', { exact: true }).waitFor()
     assert.equal(await workspace.locator('[role="tablist"]').evaluateAll((nodes) => nodes.filter((node) => !node.closest('[data-business-form-page]')).length), 0, 'related business objects are not a permanent second tab strip')
     assert.equal(await workspace.locator('[data-business-editor-pane="bom"]:visible').count(), 1, 'engineering tasks open the original complete BOM editor directly')
     assert.equal(await workspace.locator('[data-business-editor-pane="product"], [data-business-editor-pane="sku"]').count(), 0, 'related product editors remain on demand')
@@ -110,7 +110,7 @@ async function openEditor(page, { entry, task }, assert) {
     assert.equal(await workspace.getByRole('button', { name: /^订单关联与打样|整理用料汇总/u }).count(), 0)
   }
   const editor = page.locator('.erp-bom-editor:visible')
-  await editor.getByLabel('BOM 版本', { exact: true }).waitFor()
+  await editor.getByLabel('物料清单（BOM）版本', { exact: true }).waitFor()
   await waitForFiniteAnimations(page)
   return editor
 }
@@ -287,7 +287,7 @@ menus: [
             available: node.closest('.app-side-target').clientWidth,
           }))
           assert.equal(geometry.width, geometry.available, 'BOM 编辑器占满任务办理分栏的可用宽度')
-          await editor.getByRole('heading', { name: definition.readonly ? /查看 BOM 版本/u : /编辑 BOM 草稿/u }).waitFor()
+          await editor.getByRole('heading', { name: definition.readonly ? /查看物料清单（BOM）版本/u : /编辑物料清单（BOM）草稿/u }).waitFor()
         }
         const navigation = editor.getByRole('navigation', { name: '表单分区', exact: true })
         await navigation.waitFor()
@@ -457,7 +457,7 @@ menus: [
             await page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab').nth(1).click()
           }
           editor = page.locator('.erp-bom-editor:visible')
-          await editor.getByLabel('BOM 版本', { exact: true }).waitFor()
+          await editor.getByLabel('物料清单（BOM）版本', { exact: true }).waitFor()
           for (const [field, value] of Object.entries(HEADERS)) if (field !== 'note') assert.equal(await readHeaderValue(editor, field), value, `readback ${field}`)
           for (const [field, value] of Object.entries(DATES)) assert.equal(await readHeaderValue(editor, field), value.replaceAll('-', '/'), `readback ${field}`)
           assert.equal(await editor.getByLabel('备注', { exact: true }).inputValue(), '')

@@ -1,14 +1,16 @@
 import React, { useMemo, useState } from 'react'
-import { Button, Space } from 'antd'
+import { Alert, Button, Space } from 'antd'
 import {
   ReloadOutlined,
   TableOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons'
+import { MaterialRequestStatus } from '@/common/consts/statuses.generated.mjs'
+import useMaterialPurchaseLines from './useMaterialPurchaseLines.js'
+import { BOM_VERSION_LABEL } from '../../config/businessModules.mjs'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
-import BusinessLink from '../business-list/BusinessLink.jsx'
 import BusinessModal from '../business-list/BusinessModal.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Table from '@/common/components/table/AppTable'
@@ -23,15 +25,14 @@ import {
   formatMaterialQuantity as quantity,
   formatMaterialSourceQuantity,
   materialRowKey,
+  materialProductUsage,
   materialStockQuantity,
   materialSummaryProducts,
   materialSummaryRows,
   materialSummaryTotals,
 } from '../../utils/engineeringMaterialSummary.mjs'
 
-function MaterialParts({ parts, mobile }) {
-  const { adminProfile } = useBusinessPageContext() || {}
-  const canViewBOM = !mobile && hasActionPermission(adminProfile || {}, PermissionCode.BOM_READ)
+function MaterialParts({ parts }) {
   return (
     <Table
       className="erp-material-parts"
@@ -49,17 +50,10 @@ function MaterialParts({ parts, mobile }) {
             `${part.product_name || '—'} · 第 ${part.line_no} 行`,
         },
         {
-          title: 'BOM',
+          title: BOM_VERSION_LABEL,
           dataIndex: 'bom_version',
-          width: 90,
-          render: (version, part) => canViewBOM && part.bom_id && part.bom_item_id ? (
-            <BusinessLink
-              title="查看当前 BOM 对应部位，审核依据仍以本次用料为准"
-              to={`/erp/purchase/material-bom?source_bom=${encodeURIComponent(part.bom_id)}&source_part=${encodeURIComponent(part.bom_item_id)}`}
-            >
-              {version || '查看明细'}
-            </BusinessLink>
-          ) : (version || '—'),
+          width: 170,
+          render: (version) => version || '—',
         },
         { align: 'left', title: '部位', dataIndex: 'position', width: 110 },
         {
@@ -141,6 +135,21 @@ export default function EngineeringMaterialSummarySheet({
   )
   const totals = materialSummaryTotals(request.items)
   const inventory = request.inventory_reference
+  const { adminProfile } = useBusinessPageContext() || {}
+  const commercial = hasActionPermission(adminProfile, PermissionCode.FIELD_PROCUREMENT_COMMERCIAL_READ)
+  const canCompare = !mobile && request.status === MaterialRequestStatus.APPROVED &&
+    request.purchase_orders?.length > 0 && hasActionPermission(adminProfile, PermissionCode.PURCHASE_ORDER_READ)
+  const purchases = useMaterialPurchaseLines(request, adminProfile, canCompare, commercial)
+  const purchaseCell = (field) => (_, item) => {
+    const lines = purchases.lines?.get(materialRowKey(item))
+    if (!lines?.length) return '—'
+    return lines.map((line) => (
+      <div key={line.id}>
+        {field === 'orderNo' ? line.orderNo : field === 'quantity' ? quantity(line.quantity) :
+          line[field] == null ? '—' : `${line[field]} ${line.currency || ''}`}
+      </div>
+    ))
+  }
   const displayQuantity = (value) => (
     <span
       className="erp-material-number"
@@ -166,7 +175,6 @@ export default function EngineeringMaterialSummarySheet({
     </Button>
   ) : '—'
   const columns = [
-    { title: '部位', key: 'parts', width: 135, render: (_, item) => materialPartsAction(item) },
     {
       title: '序号',
       key: 'sequence',
@@ -179,7 +187,7 @@ export default function EngineeringMaterialSummarySheet({
       title: '材料品名',
       key: 'material',
       fixed: 'left',
-      width: mobile ? 140 : 185,
+      width: mobile ? 140 : 167,
       render: (_, item) => (
         <div className="erp-material-name">
           <strong>{item.material_name}</strong>
@@ -191,7 +199,7 @@ export default function EngineeringMaterialSummarySheet({
       align: 'left',
       title: '厂商料号 / 厂商',
       key: 'supplier',
-      width: 200,
+      width: 176,
       render: (_, item) => (
         <div>
           <div>{item.supplier_item_no || '—'}</div>
@@ -208,6 +216,17 @@ export default function EngineeringMaterialSummarySheet({
       render: (value) => value || '—',
     },
     { title: '单位', dataIndex: 'unit_name', width: 65 },
+    ...(!mobile ? [{
+      title: '产品编号 / 产品名称 · 材料耗量',
+key: 'products',
+width: 238,
+align: 'left',
+      render: (_, item) => item.parts.length ? materialProductUsage(item.parts).map(({ product, quantity: usage }) => (
+        <div key={product.sales_order_item_id}>
+          {product.customer_product_no || '—'} / {product.product_name || '—'} · {quantity(usage)}
+        </div>
+      )) : '—',
+    }] : []),
     {
       title: (
         <BusinessHelpLabel
@@ -217,7 +236,7 @@ export default function EngineeringMaterialSummarySheet({
         />
       ),
       key: 'required',
-      width: 125,
+      width: 112,
       align: 'right',
       render: (_, item) => (
         <strong>{displayQuantity(item.required_quantity)}</strong>
@@ -232,15 +251,24 @@ export default function EngineeringMaterialSummarySheet({
         />
       ),
       key: 'stock',
-      width: 125,
+      width: 112,
       align: 'right',
       render: (_, item) => stock(item),
     },
+    ...(purchases.lines ? [
+      { title: '采购订单', key: 'orderNo', width: 190, render: purchaseCell('orderNo') },
+      { title: '实际采购数量', key: 'purchased', align: 'right', width: 130, render: purchaseCell('quantity') },
+      ...(commercial ? [
+        { title: '单价', key: 'price', align: 'right', width: 128, render: purchaseCell('price') },
+        { title: '金额', key: 'amount', align: 'right', width: 148, render: purchaseCell('amount') },
+      ] : []),
+    ] : []),
+    { title: '部位', key: 'parts', width: 124, render: (_, item) => materialPartsAction(item) },
     {
       align: 'left',
       title: '材料备注',
       key: 'material_note',
-      width: 280,
+      width: 265,
       render: (_, item) => notes(item),
     },
   ]
@@ -250,9 +278,7 @@ export default function EngineeringMaterialSummarySheet({
       className={`erp-material-sheet${mobile ? ' erp-material-sheet--mobile' : ''}`}
       aria-label="材料汇总明细"
     >
-      {mobile ? (
-        <p className="erp-material-sheet__order">订单号：{request.order_no}</p>
-      ) : null}
+      {mobile && <p className="erp-material-sheet__order">订单编号：{request.order_no}</p>}
       <div className="erp-material-sheet__products">
         {products.map((product) => (
           <article
@@ -268,9 +294,8 @@ export default function EngineeringMaterialSummarySheet({
               <h3>{product.product_name || '产品名称未记录'}</h3>
               <div>
                 产品编号：
-                {product.customer_product_no ||
-                  product.product_code ||
-                  '未记录'}
+                {product.customer_product_no || '未记录'}
+                {product.product_code && product.product_code !== product.customer_product_no ? ` · 系统编号 ${product.product_code}` : ''}
                 {products.length > 1 ? ` · 订单第 ${product.line_no} 行` : ''}
               </div>
               <div className="erp-material-summary-hint">
@@ -302,6 +327,11 @@ export default function EngineeringMaterialSummarySheet({
       </div>
       <div className="erp-material-sheet__toolbar">
         <strong>{request.items.length} 种材料</strong>
+        {canCompare ? (
+          <Button loading={purchases.loading} onClick={purchases.active && !purchases.error ? purchases.close : purchases.read}>
+            {purchases.error ? '重新核对采购单' : purchases.active ? '返回用料汇总' : '核对采购单'}
+          </Button>
+        ) : null}
         {mobile || inventory?.status === 'UNAVAILABLE' ? (
           <Button
             type="text"
@@ -335,9 +365,11 @@ export default function EngineeringMaterialSummarySheet({
           />
         ) : null}
       </div>
+      {purchases.error && <Alert type="warning" message="采购单暂时无法核对，仍可查看送审时的材料用量。" showIcon />}
       <p className="erp-material-sheet__purchase-basis">
         <strong>采购口径：</strong>
         财务批准后，采购订单按本表总用数量生成；当前库存仅供参考，未自动抵扣。
+        {purchases.lines ? '按本次有效采购单逐行列示，未关联的补采不计入。横线表示无可核对值。' : null}
         <BusinessPageHelpTrigger pageKey="engineering-material-request" />
       </p>
       {mobile && mobileView === 'cards' ? (
@@ -431,7 +463,7 @@ export default function EngineeringMaterialSummarySheet({
         size="recordDetails"
         destroyOnHidden
       >
-        {material ? <MaterialParts parts={material.parts} mobile={mobile} /> : null}
+        {material ? <MaterialParts parts={material.parts} /> : null}
       </BusinessModal>
       <section className="erp-material-sheet__help">
         <h3>

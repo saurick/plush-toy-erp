@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import { createElement as h } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { transformWithEsbuild } from 'vite'
+import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
 import { readContractSource as readFileSync } from '../../../scripts/test/publicContractSource.mjs'
 
 const source = readFileSync(
@@ -69,6 +72,31 @@ test('permission capability page and menu remain valid JSX', async () => {
   }
 })
 
+test('有效权限四个页签分别关联当前面板，面板由选中页签命名', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { default: Page } = await import('./DevPermissionRelationshipsPage.jsx')
+  const { DevWorkspaceNavigation } = await import('../components/DevPageNav.jsx')
+  const { ERPThemeProvider } = await import('../../common/theme/erpTheme.jsx')
+  t.mock.method(globalThis, 'fetch', async () => Response.json({}, { status: 503 }))
+  await ui.render(h(
+    MemoryRouter,
+    { initialEntries: ['/__dev/permission-relationships?tab=menu'] },
+    h(ERPThemeProvider, { browserStorageKey: 'permission-tabs-test' }, h(DevWorkspaceNavigation, null, h(Page)))
+  ))
+  await ui.flush()
+  const list = ui.container.querySelector('[role="tablist"][aria-label="有效权限内容"]')
+  assert.equal(list.querySelectorAll('[role="tab"]').length, 4)
+  for (const value of ['menu', 'access', 'review', 'graph']) {
+    const tab = list.querySelector(`#permission-effective-tab-${value}`)
+    await ui.act(() => tab.click())
+    await ui.flush()
+    assert.equal(tab.getAttribute('aria-selected'), 'true')
+    assert.equal(tab.getAttribute('aria-controls'), `permission-effective-panel-${value}`)
+    const panel = ui.container.querySelector(`[role="tabpanel"]#${tab.getAttribute('aria-controls')}`)
+    assert.equal(panel.getAttribute('aria-labelledby'), tab.id)
+  }
+})
+
 test('permission lookup reads the controlled snapshot without business writes or impersonation', () => {
   assert.match(source, /readPermissionRelationshipSnapshot/u)
   assert.match(source, /base|snapshot/u)
@@ -95,7 +123,7 @@ test('permission lookup preserves the shared Mermaid view, capability checks and
   assert.match(visualizationSource, /showSourceOnError=\{false\}/u)
   assert.match(graphSource, /请选择功能范围/u)
   assert.match(graphSource, /未授予/u)
-  assert.match(source, /<Tabs/u)
+  assert.match(source, /<SlidingTabList[^>]*boxed[^>]*aria-label="有效权限内容"/u)
   for (const label of ['权限关系图', '电脑', '手机', '授权明细', '责任矩阵']) {
     assert.match(source, new RegExp(`label: '${label}'`, 'u'))
   }
@@ -117,7 +145,7 @@ test('permission lookup preserves the shared Mermaid view, capability checks and
   assert.match(source, /单据能否操作还需满足业务状态与责任条件/u)
 })
 
-test('context is carried through flow/configuration navigation and one-step auxiliary views', () => {
+test('岗位职责与动作就地切换，角色配置保留正式入口和返回焦点', () => {
   for (const key of [
     'mode',
     'target',
@@ -138,11 +166,12 @@ test('context is carried through flow/configuration navigation and one-step auxi
   }
   assert.match(source, /useNavigate/u)
   assert.match(source, /\/erp\/system\/permissions\?tab=roles&role=/u)
-  assert.match(source, /DEV_FLOW_STATE_QUERY_KEYS\.relationPermission/u)
-  assert.match(source, /DEV_FLOW_STATE_QUERY_KEYS\.roleStage/u)
-  assert.match(source, /DEV_FLOW_STATE_QUERY_KEYS\.relationAction/u)
+  assert.match(source, /onSelect=\{\(duty\) => updateSearch\(\{ duty, activity: '' \}\)\}/u)
+  assert.match(source, /onSelectAction=\{\(activity\) => updateSearch\(\{ activity \}\)\}/u)
+  assert.match(responsibilitySource, /selectedKey=\{actionKey\}/u)
+  assert.match(responsibilitySource, /onSelect=\{onSelectAction\}/u)
   assert.match(responsibilitySource, /onOpenRole\(role\.key\)/u)
-  assert.match(responsibilitySource, /onOpenChain\(selected, actionKey\)/u)
+  assert.doesNotMatch(source + responsibilitySource, /onOpenChain/u)
   assert.doesNotMatch(source, /window\.location|window\.open/u)
   assert.match(source, /preventScroll: true/u)
   assert.doesNotMatch(source, /scrollIntoView/u)

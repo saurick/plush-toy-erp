@@ -244,15 +244,6 @@ export function resolveProductionExceptionActionAvailability({
         unavailableReason: !sourceAuthorized ? '当前账号没有此类申请的提交权限' : '只有本人提交且待审批的申请可以核对审批流',
         busyReason: '当前操作完成后可核对审批流',
       })
-    case 'decide':
-      return resolveAction({
-        ...common,
-        relevant: status === ProductionExceptionStatus.SUBMITTED,
-        applicable: status === ProductionExceptionStatus.SUBMITTED,
-        busy,
-        unavailableReason: '只有待审批申请可以前往任务中心审批',
-        busyReason: '当前操作完成后可前往审批',
-      })
     case 'withdraw':
       return resolveAction({
         ...common,

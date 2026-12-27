@@ -6,6 +6,8 @@
 
 | 活跃事项或风险 | 接手时先查什么 |
 | --- | --- |
+| 控制台文档核对 | 决定 `87:1` 的[来源标签与核对规则](docs/engineering/文档阅读与维护规范.md#document-sync)已在本机验证。共享工作区在验证期间变化，[需求记录](web/dev-server/README.md#change-trace)未关联同版结果。工作区稳定后按 `output/qa/document-sync/20261226-87-v1/suites.txt` 重跑正式验证并回读记录。 |
+| 手机“我的”与登录设备 | 决定 `14:3`。2026-12-26 共享开发库已应用[登录设备标签迁移](server/internal/data/model/migrate/20261226103658_migrate.sql)，升级回执 `d707b1c4-19e8-4349-bbf3-7892bb09df17` 记录恢复演练、实际升级、读回与后端切换。已用本机手机版读回本次登录。退出其他登录的隔离验证见[事务测试](server/internal/data/admin_login_sessions_test.go)，未撤销共享账号的其他登录。发布与客户验收另核。 |
 | 采购用途与三单核对 | 决定 `73:1`、`75:1`、`76:2`。2026-12-24 22:29 共享开发库已应用[采购用途与核对记录迁移](server/internal/data/model/migrate/20261224110927_migrate.sql)，待迁移 0 项。后端切换、健康和就绪检查通过。[操作回执](/__dev/database-migration?view=history)编号 `b126439c-288a-4067-94a7-7c8fa6379650`，停写恢复点 `br-yoyoosun-20261224T222838+0800`。本地超级管理员已验证采购用途筛选、供应商类型选项及[三单核对](docs/business/finance/财务业务与核销.md#purchase-invoice-check)读取。共享库未写入测试发票，未实测付款。 |
 | 需求变更附件的控制台升级 | 决定 `54:2`。本机专用库已应用 `20261222134000`，54 条记录摘要一致。隔离恢复后实测 9 件含单件 200 MiB 的保存、下载与回执重放。远端专用库、网关与服务未升级。后续升级独立控制台前按[专用库备份与迁移](server/deploy/workbench/README.md#workbench-change-database)核实目标库，使用同版页面与服务验证[附件](web/dev-server/README.md#change-files)。 |
 | 生产分段检验调整 | 决定 `52:1`。2026-12-22 23:58 共享开发库已应用[质检约束迁移](server/internal/data/model/migrate/20261222071051_migrate.sql)，存量恢复演练、后端切换和读回通过，待迁移 0 项。[控制台操作记录](/__dev/database-migration?view=history)可按开始时间 23:41:44 核对。尚未用切换后的实际岗位页面验证成品检验直接转抽检。 |

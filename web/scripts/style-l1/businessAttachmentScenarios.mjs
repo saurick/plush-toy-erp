@@ -982,7 +982,7 @@ export function createBusinessAttachmentScenarios({
     verify: async (page) => {
       const editor = page.locator('.erp-business-form-page:not([hidden])')
       const panel = editor.getByRole('region', {
-        name: 'BOM 附件',
+        name: '物料清单（BOM）附件',
         exact: true,
       })
       const assertSettled = async () => {
@@ -1004,7 +1004,7 @@ export function createBusinessAttachmentScenarios({
       }
       await page.getByTitle('BOM-STYLE-DRAFT', { exact: true }).dblclick()
       await editor
-        .getByRole('heading', { name: '编辑 BOM 草稿 · 未生效', exact: true })
+        .getByRole('heading', { name: '编辑物料清单（BOM）草稿 · 未生效', exact: true })
         .waitFor()
       await assertInlineAttachmentsVisible(panel)
       await panel
@@ -1044,7 +1044,7 @@ export function createBusinessAttachmentScenarios({
         failNextList = true
         await page.getByTitle('BOM-STYLE-L1', { exact: true }).dblclick()
         await editor
-          .getByRole('heading', { name: '查看 BOM 版本 · 已启用 · 只读', exact: true })
+          .getByRole('heading', { name: '查看物料清单（BOM）版本 · 已启用 · 只读', exact: true })
           .waitFor()
         await panel.getByText('附件列表加载失败', { exact: true }).waitFor()
         assert(await panel.locator('.business-attachment-panel__content').isVisible(), '读取失败时保留内容与重试入口')

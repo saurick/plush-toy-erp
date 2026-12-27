@@ -381,7 +381,7 @@ test('production has four authorized business entries and execution and records 
   const sections = [section('production-orders', 'production-progress', 'production-exceptions')]
   const options = { adminProfile: { permissions: ['production.fact.read', 'production.wip.read'], effective_session: { actions: ['production.fact.read', 'production.wip.read'] } }, search: '?display=process' }
   const workspace = getBusinessModuleTabs('/erp/production/progress', sections, options)
-  assert.deepEqual(workspace.tabs.map((tab) => tab.label), ['生产订单', '生产执行', '生产记录', '异常处理'])
+  assert.deepEqual(workspace.tabs.map((tab) => tab.label), ['生产订单（MO）', '生产执行', '生产记录', '异常处理'])
   assert.equal(workspace.activeKey, 'production-execution')
   const cache = new Map()
   rememberBusinessModuleLocation(cache, { pathname: '/erp/production/progress', search: '?fact_id=8' })

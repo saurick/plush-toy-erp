@@ -332,7 +332,7 @@
 }
 
 .erp-progress-overview .erp-progress-concerns,
-.erp-progress-overview .erp-progress-overview-stages {
+.erp-progress-overview:where(:not(.erp-order-inline)) .erp-progress-overview-stages {
   min-width: 0;
   align-self: start;
   border: 1px solid var(--erp-border);
@@ -362,17 +362,47 @@
   overflow-anchor: none;
 }
 .erp-order-inline .erp-progress-overview-stages {
-  gap: 0;
+  gap: 12px;
+  min-width: 0;
 }
-.erp-order-inline > [hidden] {
-  display: none;
+.erp-order-stage {
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-control-radius);
+  min-width: 0;
 }
-.erp-order-stage + .erp-order-stage {
-  border-top: 1px solid var(--erp-border);
+.erp-order-stage[data-progress-stage='materials'] {
+  --order-stage-padding: 0;
+  --order-stage-value-margin: 0;
+}
+.erp-order-stage-directory {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr) minmax(0, 1fr);
+  padding: 3px;
+  margin-right: 28px;
+  background: var(--erp-surface-bg-muted);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-control-radius);
+}
+.erp-order-stage-directory .erp-directory-item {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+.erp-order-stage-directory small {
+  font-size: var(--erp-font-caption);
+  font-variant-numeric: tabular-nums;
+}
+@container progress-detail (max-width: 460px) {
+  .erp-order-stage-directory {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .erp-order-stage-directory small {
+    display: none;
+  }
 }
 .erp-order-stage-heading,
-.erp-order-stage-summary,
-.erp-order-task-meta {
+.erp-order-stage-summary {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -381,6 +411,8 @@
 .erp-order-stage-heading {
   gap: 0;
   padding-inline: 10px 4px;
+  background: var(--erp-surface-bg-soft);
+  border-radius: var(--erp-control-radius) var(--erp-control-radius) 0 0;
 }
 .erp-order-stage-summary {
   flex: 1;
@@ -392,9 +424,12 @@
   font-size: var(--erp-font-body);
 }
 .erp-order-stage-heading .erp-progress-metric-trigger,
-.erp-order-stage-kind,
-.erp-order-task-meta {
+.erp-order-stage-kind {
   color: var(--erp-text-muted);
+}
+.erp-order-stage[data-progress-stage='materials'] .erp-progress-metric-trigger {
+  font-size: var(--erp-font-caption);
+  white-space: nowrap;
 }
 .erp-progress-overview h3 .anticon {
   color: var(--erp-primary-strong);
@@ -408,7 +443,7 @@
   max-width: 160px;
 }
 .erp-order-stage-value {
-  margin-inline-start: auto;
+  margin-inline-start: var(--order-stage-value-margin, auto);
   font-weight: 500;
   text-align: right;
   overflow-wrap: anywhere;
@@ -425,13 +460,8 @@
 .erp-order-stage[data-progress-stage='quality'].is-attention .erp-order-stage-value {
   color: var(--erp-visual-danger-text);
 }
-.erp-order-stage-body,
-.erp-order-stage-heading,
-.erp-order-task-meta {
-  background: var(--erp-surface-bg-soft);
-}
 .erp-order-stage-body {
-  padding: 0 12px 8px;
+  padding: var(--order-stage-padding, 0 12px 8px);
 }
 .erp-order-stage-body h4 {
   margin: 0;
@@ -441,43 +471,7 @@
 .erp-order-stage-body .erp-progress-record {
   padding-block: 8px;
 }
-.erp-order-quality {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  background: var(--erp-surface-bg);
-}
-.erp-order-quality :is(td, th) {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--erp-border);
-  overflow-wrap: anywhere;
-  text-align: left;
-}
-.erp-order-quality th {
-  background: var(--erp-table-header-bg);
-  font-weight: 500;
-}
-.erp-order-task-meta {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  padding: 6px 8px;
-  overflow-wrap: anywhere;
-}
-.erp-order-inline .erp-progress-concern-row {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  padding-block: 8px;
-}
-.erp-order-task-list {
-  padding: 10px;
-  min-width: 0;
-  max-height: 54dvh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
 @container progress-overview (max-width: 540px) {
-  .erp-order-inline .erp-progress-concern-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
   .erp-order-stage-summary {
     gap: 6px;
   }
@@ -485,14 +479,7 @@
     min-width: 2em;
   }
   .erp-order-stage-body {
-    padding-inline: 5px;
-  }
-  .erp-order-quality :is(td, th) {
-    padding-inline: 4px;
-  }
-  .erp-order-quality .ant-tag {
-    white-space: normal;
-    margin: 0;
+    padding-inline: var(--order-stage-padding, 5px);
   }
 }
 @container progress-overview (max-width: 390px) {

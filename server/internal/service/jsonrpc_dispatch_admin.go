@@ -576,6 +576,30 @@ func (d *jsonrpcDispatcher) handleAdmin(
 			}),
 		}, nil
 
+	case "list_my_sessions":
+		if res := rejectUnknownAdminParams(pm); res != nil {
+			return id, res, nil
+		}
+		sessions, err := d.adminManageUC.ListMySessions(ctx)
+		if err != nil {
+			return id, d.mapAdminManageError(ctx, err), nil
+		}
+		items := make([]any, 0, len(sessions))
+		for _, session := range sessions {
+			items = append(items, map[string]any{
+				"client_label": session.ClientLabel, "issued_at": session.IssuedAt.Unix(), "current": session.Current,
+			})
+		}
+		return id, okData(map[string]any{"sessions": items}), nil
+	case "revoke_other_sessions":
+		if res := rejectUnknownAdminParams(pm); res != nil {
+			return id, res, nil
+		}
+		count, err := d.adminManageUC.RevokeOtherSessions(ctx)
+		if err != nil {
+			return id, d.mapAdminManageError(ctx, err), nil
+		}
+		return id, okData(map[string]any{"revoked_session_count": count}), nil
 	case "change_password":
 		if res := rejectUnknownAdminParams(pm, "old_password", "new_password"); res != nil {
 			return id, res, nil
@@ -695,6 +719,10 @@ func (d *jsonrpcDispatcher) mapAdminManageError(ctx context.Context, err error) 
 		return &v1.JsonrpcResult{Code: errcode.InvalidParam.Code, Message: "新密码不能与旧密码相同"}
 	case errors.Is(err, biz.ErrAuthVersionStale):
 		return &v1.JsonrpcResult{Code: errcode.AuthCredentialsChanged.Code, Message: errcode.AuthCredentialsChanged.Message}
+	case errors.Is(err, biz.ErrSessionNotFound), errors.Is(err, biz.ErrSessionRevoked):
+		return &v1.JsonrpcResult{Code: errcode.AuthInvalid.Code, Message: errcode.AuthInvalid.Message}
+	case errors.Is(err, biz.ErrSessionExpired):
+		return &v1.JsonrpcResult{Code: errcode.AuthExpired.Code, Message: errcode.AuthExpired.Message}
 	case errors.Is(err, biz.ErrForbidden), errors.Is(err, biz.ErrNoPermission):
 		l.Warnf("[admin] permission denied err=%v", err)
 		return &v1.JsonrpcResult{Code: errcode.PermissionDenied.Code, Message: errcode.PermissionDenied.Message}

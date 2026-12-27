@@ -47,6 +47,13 @@
 - 待提交或交接时在最终答复留被动 `Git handoff record`，列文件或片段、分组与中文意图、验证与盲区、外部脏文件、commit / push 授权。不产生授权或调度。
 - 不恢复执行规格目录、短任务模板或本地审查报告目录。
 
+<a id="mac-downloads"></a>
+
+### Mac 下载与归档
+
+- 代理下载或另存的普通附件、原稿和导出件，直接存入 `~/Documents/Plush/<类别>/`。只保留「原型评审、流程图表、项目资料、导出文件」一级分类，分类下不建子目录。核对内容后去重，不同版本用文件名区分。依赖相对路径的多文件资料整包保存。用户指定位置、原型工作目录、QA 和发布回执沿用各自约定。客户原件和私密资料只进受控存储。
+- 先选目标目录。浏览器强制落到 `~/Downloads` 时，只移动已确认下载完成且属于本轮的文件。交付前核对最终文件直接位于所属分类下，下载根目录没有本轮散件。不改全局下载设置，不扫移其他任务的文件。
+
 ## 过程记录
 
 仅跨会话续接、阻塞、显著风险、schema / migration、发布 / 回滚、重大决策或用户要求时更新 `progress.md`。只留活跃项、风险、下一步和证据入口。普通闭环查 Git 和测试。
@@ -66,6 +73,7 @@
 
 ## 系统分层与 Workflow / Fact
 
+- 按[分层扩展原则](docs/architecture/架构决策.md#layered-extension)定位变化，优先复用所属模块和已登记配置。新增接入方式沿用领域用例，验证原有入口与新入口的授权、业务结果和异常恢复。
 - Workflow 管任务、事件、责任和状态；MasterData 管主数据；Fact 管采购、库存、质检、生产、出货、财务事实；RBAC 管角色、权限、owner/assignee 与敏感操作。API/UI、帮助/QA、交付、报表/审计/集成各守职责。
 - Workflow task done 不等于 Fact posted，payload 只作展示快照。`warehouse_inbound done` 不自动采购/库存入账；质检任务完成不等于质检事实完成。`shipment_release done` 仅表示 `shipping_released`，应收/开票至少在真实 `shipped` 后再评审。
 - `WorkflowUsecase` 不写库存、出货、财务、应收、应付、发票或收付款事实。已迁后端的动作禁止前端再派生或双写。
@@ -112,7 +120,7 @@
 
 - 可从[文档阅读](/__dev/docs)按[真源与展示](docs/engineering/文档阅读与维护规范.md#source-and-presentation)核对同版原文。Skill 读指定文件。
 - 改代码或 Skill 按[文档规范](docs/engineering/文档阅读与维护规范.md)和 `$plush-docs-governance` 同步并验证受影响的文档、控制台入口与引用。长期文档用中文名与英文锚点，README/AGENTS/CHANGELOG、生成或外部固定路径除外。
-- 聊天、控制台和 ERP 遵循[可视化表达规范](docs/design/可视化表达规范.md#visualization-choices)。流程、异常、状态、动作、守卫、结果或恢复变化按[流程与规则同步](docs/architecture/业务链与运行轨迹边界.md#flow-rule-sync)核对业务链路四页签与测试，以领域规则为准。
+- 聊天、文档、控制台和 ERP 按[可视化约束](docs/design/可视化表达规范.md#notation-policy)选图。标准能表达时禁止自造记法。语义、数据口径与导出一致性强制校验，布局按实页评审。流程、异常、状态、动作、守卫、结果或恢复变化按[流程与规则同步](docs/architecture/业务链与运行轨迹边界.md#flow-rule-sync)核对业务链路四页签与测试，以领域规则为准。
 - 控制台的业务关系、流程、审批、依赖和状态转换按[关系图验收](docs/design/可视化表达规范.md#workbench-relation-proof)画出关键路径和条件，核对方向、分支、回接和终点。精确值、权限矩阵和证据留表格或正文。
 - 能力台账随能力边界、状态或关键阻塞更新，客户矩阵只随启用、发布或验收更新，真源索引只随入口或主路径更新。
 
@@ -121,12 +129,13 @@
 - 修改 `server/internal/data/model/schema/**` 按[领域治理](.agents/skills/plush-domain-boundary-governance/SKILL.md#domain-workflow)从仓库根执行 `make -C server data`，审查并纳入 Ent、Atlas migration、`atlas.sum`，再跑 `bash scripts/qa/db-guard.sh`。hook 只检查。
 - 数据库改动含精度、枚举、状态及转换：收口前在 `server/` 跑 `make migrate_check`（工作区合同，不连库）、`make migrate_audit`（只读审计登记开发库），查 seed/fixture。存量转换用现库备份隔离升级，覆盖已过账事实、冻结快照与历史缺值，空库不能替代。审计失败、缺必要迁移或零漂移等证据均报 `incomplete`，本轮处理或交接。
 - 获准实施涉及迁移或交付登记开发环境时，按[运行治理](.agents/skills/plush-operations-governance/SKILL.md#operations-workflow)主动执行 `make -C server migrate`。登记共享开发库的常规结构变更通过审计与恢复演练后自动迁移、切换、验证并留痕，免人工确认。数据损失风险或无法判定时先审查并取得当次确认。预检失败、身份漂移、结果未知则停止并读回。未 apply 明示，真实页面点验通过才报生效。隔离库走 lifecycle，其他目标另核授权。
-- 本地前端用工作区 Vite 热更新，禁制品覆盖。后端切换前查迁移、编译和验证，失败保留原进程，不报新版启动。数据库与数量规则实证存量升级、附件恢复和候选业务。预检失败或超时只阻断业务，保留恢复页，启动和刷新禁跳检、自动迁移和自动重试。启动与迁移修复实测 `pnpm start`、故障迁移页、恢复后业务入口及同名回归。
+- 本地前端用工作区 Vite 热更新，禁制品覆盖；改 Vite Node 侧插件（`web/dev-server/**` 及被其引用的配置）须支持开发态重载或安全重启运行中的本机前端/控制台，并在真实访问端口点验通过才报生效。后端切换前查迁移、编译和验证，失败保留原进程，不报新版启动。数据库与数量规则实证存量升级、附件恢复和候选业务。预检失败或超时只阻断业务，保留恢复页，启动和刷新禁跳检、自动迁移和自动重试。启动与迁移修复实测 `pnpm start`、故障迁移页、恢复后业务入口及同名回归。
 - 发布按[部署约定](docs/engineering/部署约定.md)核对提交/镜像、迁移、配置、回滚、副本与恢复回执。Compose 用 `server/deploy/compose/prod`，线上 Atlas 用指定宿主工具和串行锁。备份工具/配置修改同轮安装并实证定时执行，沿用已授权 PD-SSD 加密备份；清理保留当前与回滚版本。
 
 ## 前端、原型与错误
 
-- [同一任务就地完成](docs/design/可视化表达规范.md#页内理解与上下文--in-context-reading)。必要的跨任务入口放在对应对象的操作区，写明去向。控制台按 `$plush-workbench-visualization` 核对。
+- **凡是给人看的信息都要便于理解和查证。** 业务端、通知、错误、日志、追踪、审计、测试、交付、文档与导出按[阅读、查证与机器核验](docs/design/可视化表达规范.md#information-audience)验收。研发控制台给人用，AI 辅助开发。结论、风险与下一步直接可见，人工可查必要明细，AI 按同源的授权契约和结构化原证核对。禁止让人解读机器输出才能判断，或让工具靠解析界面文案认定事实。所有渠道守权限和脱敏边界。
+- [同一任务就地完成](docs/design/可视化表达规范.md#页内理解与上下文--in-context-reading)。[按用户意图区分导航与隐式跳转](docs/engineering/前端实现与交互约定.md#explicit-navigation)。保留正常页签、目录、路由和主从选择。同级入口稳定可见，跨任务操作写明去向，保存、筛选、悬停或聚焦不能擅自换页。控制台按 `$plush-workbench-visualization` 核对。
 - 按 `$plush-page-design-governance` 禁止折叠正文或整表。表内分组与行资料默认展开，可收放。见[查阅规范](docs/engineering/前端实现与交互约定.md#content-visibility)。按[共享控件边界](docs/engineering/前端实现与交互约定.md#共享控件样式边界--shared-control-style-boundary)跑 `pnpm --dir web css` 和浏览器隔离回归，禁全局或单页补丁绕检。
 - 共享组件、布局、导航或操作变化按[设计同步](.agents/skills/plush-page-design-governance/references/page-semantics.md#design-sync)核四页签并实测。控制台复用[页面组合](docs/design/ui-design/交互设计说明.md#workbench-patterns)。[高保真交付](.agents/skills/plush-page-design-governance/references/prototype-delivery.md)缺回执只报草稿。原型只作输入，Draft/To Implement/Current 与实现、测试、运行态分开核对。
 - 同权限任务的核心信息、动作、追踪和结果两端一致。手机只办任务，不跳来源单，完整单据在电脑查。仅“切换工作入口”可换端，其余用 `useBusinessNavigate` / `BusinessLink` 和手机路由边界。

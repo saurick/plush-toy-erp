@@ -2,9 +2,9 @@ import React, { useEffect, useId, useState } from 'react'
 import { Button, Flex, Space, Tag } from 'antd'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
-import { chainStepAuditURL, readChainAuditReport, readChainVerificationBatches } from '../../config/devBusinessChainVerification.mjs'
+import { readChainAuditReport, readChainVerificationBatches } from '../../config/devBusinessChainVerification.mjs'
+import { describeChainAuditRun } from '../../config/devTestingOverview.mjs'
 import { chainAuditStepKeysWithEvidence } from '../../config/devBusinessChainAudit.mjs'
-import { DevReadingLink } from '../DevReadingNavigation.jsx'
 import { NodeFlow } from './BusinessNodeFlow.jsx'
 import './purchaseFlowReceipt.css'
 import { WorkbenchNotice } from '../WorkbenchPattern.jsx'
@@ -47,7 +47,7 @@ function ReceiptOrigins({ steps, selected, onSelect }) {
 
 // Read one published batch at a time. A later partial run cannot borrow
 // individual results from a previous order or a rules-only batch.
-export default function PurchaseFlowReceipt({ chainKey }) {
+export default function PurchaseFlowReceipt({ chainKey, onChangeChain }) {
   const indexId = useId()
   const [reload, setReload] = useState(0)
   const [batches, setBatches] = useState([])
@@ -95,10 +95,12 @@ export default function PurchaseFlowReceipt({ chainKey }) {
   }
   if (!data || batch !== data.batch) return <p role="status">读取采购实测记录…</p>
   const { report, files } = data
+  const run = describeChainAuditRun(data)
   const checked = chainAuditStepKeysWithEvidence(report, files)
   const verified = (key, step) => step.status === 'passed' && checked[key]?.includes(step.key)
   const current = report.chains.find((c) => c.key === chain)
   const selected = current.steps.find((step) => step.key === focus) || current.steps[0]
+  const evidence = Array.isArray(selected.evidence) ? selected.evidence : []
   const passed = current.steps.filter((step) => verified(chain, step)).length
   return (
     <Flex vertical gap="middle">
@@ -111,11 +113,12 @@ export default function PurchaseFlowReceipt({ chainKey }) {
           onChange={setBatch}
           options={batches.map((b) => ({ value: b.id, label: new Date(b.generatedAt).toLocaleString('zh-CN', { hour12: false }) }))}
         />
-        <DevReadingLink buttonType="default" to={chainStepAuditURL(chain, '', batch)} fromLabel="采购试跑">完整证据与适用范围</DevReadingLink>
+        <span>隔离样本 · {batch}</span>
+        <span>{run.scope}</span>
       </Flex>
       <Space wrap>
         {report.chains.filter((c) => purchaseScenes.includes(c.key)).map((c) => (
-          <Button key={c.key} aria-pressed={chain === c.key} type={chain === c.key ? 'primary' : 'default'} onClick={() => { setChain(c.key); setFocus('') }}>
+          <Button key={c.key} aria-pressed={chain === c.key} type={chain === c.key ? 'primary' : 'default'} onClick={() => { setChain(c.key); onChangeChain?.(c.key); setFocus('') }}>
             {c.label} {c.steps.filter((s) => verified(c.key, s)).length} / {c.steps.length}
           </Button>
         ))}
@@ -150,7 +153,7 @@ export default function PurchaseFlowReceipt({ chainKey }) {
                       {current.steps.some((other) => other.key !== s.key && other.label === s.label) && `${s.fromLabel} · `}
                       {s.label}
                     </strong>
-                    <Tag color={verified(chain, s) ? 'green' : 'orange'}>{verified(chain, s) ? '通过' : s.status === 'passed' ? '依据不足' : s.statusLabel}</Tag>
+                    <Tag color={verified(chain, s) ? 'green' : 'orange'}>{verified(chain, s) ? '本批通过' : s.status === 'passed' ? '依据不足' : s.statusLabel}</Tag>
                   </div>
                 </th>
               </tr>
@@ -160,13 +163,29 @@ export default function PurchaseFlowReceipt({ chainKey }) {
         </div>
         <article aria-live="polite">
           <NodeFlow row={selected} role={selected.responsibleRole} ports={[selected.fromLabel, selected.toLabel]} />
-          <Space wrap role="group" aria-label="当前步骤操作">
-            <DevReadingLink buttonType="default" to={chainStepAuditURL(chain, selected.key, batch)} fromLabel="采购试跑">核对本步骤原证</DevReadingLink>
-          </Space>
           <h3>本批实际结果</h3>
           <p>{selected.observed}</p>
           <h3>办理条件</h3>
-          <p>{selected.preconditions[0]}</p>
+          {selected.preconditions.map((line, i) => <p key={i}>{line}</p>)}
+          {[['办理动作', selected.actions], ['预期结果', selected.results], ['核对事实', selected.facts]].map(([label, lines]) => (
+            lines.length > 0 && (
+              <section key={label}>
+                <h3>{label}</h3>
+                {lines.map((line, i) => <p key={i}>{line}</p>)}
+              </section>
+            )
+          ))}
+          <h3>本批验证依据</h3>
+          <p>受测版本 · <code>{report.scope.sourceCommit}</code></p>
+          <p>{run.environment} · {report.scope.data}</p>
+          {report.coverageLimits.map((note) => <p key={note}>{note}</p>)}
+          {report.scope.notIncluded.length > 0 && <p>未覆盖 · {report.scope.notIncluded.join('、')}</p>}
+          {evidence.length ? evidence.map((item, i) => (
+            <p key={i}>
+              {item?.label || '验证附件'} · {files.some((entry) => entry.path === item?.path) ? '已归档' : '未找到归档文件'}
+              {item?.path && <code>{item.path}</code>}
+            </p>
+          )) : <p>本步骤没有可核对的证据文件。</p>}
           <div className="erp-receipt-check__boundary">
             {selected.level} · 隔离样本
             <p>正常收货、退回、补换和纠正分别按原单核对。编号用于定位，各分支可以来自不同单据。</p>

@@ -46,7 +46,7 @@ function FlowReader({ flowKey, selectedNode, onFlow, onNode }) {
   return (
     <div>
       <DevTaskNav
-        compact
+        boxed
         ariaLabel="门禁流程专题"
         items={Object.entries(QUALITY_GATE_FLOWS).map(([value, item]) => ({
           value,
@@ -138,6 +138,7 @@ function HookIndex({ selectedFile, onFile, onFlow }) {
       flat
     >
       <Table
+        aria-label="Hook 入口与调用关系"
         rowKey="file"
         onRow={onRow}
         size="small"
@@ -154,6 +155,7 @@ function HookIndex({ selectedFile, onFile, onFlow }) {
       <section className="erp-dev-reading-section">
         <h3>提交和推送准备</h3>
         <Table
+          aria-label="提交和推送准备"
           rowKey="file"
           onRow={onRow}
           size="small"
@@ -255,7 +257,7 @@ export default function QualityGateRulesView({
       <WorkbenchSurface kind="operations">
         <WorkbenchToolbar tools={tools}>
           <DevTaskNav
-            compact
+            boxed
             ariaLabel="门禁规则内容"
             items={sectionOnly ? GUIDE_ONLY_VIEWS : QUALITY_GATE_RULE_VIEWS}
             value={guide}
@@ -291,6 +293,7 @@ export default function QualityGateRulesView({
             <section className="erp-dev-reading-section erp-workbench-stack">
               <h3>提交前与完整 CI 覆盖对照</h3>
               <Table
+                aria-label="提交前与完整 CI 覆盖对照"
                 rowKey={(row) => row[0]}
                 size="small"
                 pagination={false}

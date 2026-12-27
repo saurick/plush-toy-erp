@@ -19,6 +19,8 @@ import { integrationViewSearch, resolveIntegrationWorkspaceView } from './devInt
 import { resolveDevTestingNavKey, resolveDevTestingServerSection } from './devTesting.mjs'
 import { DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS, resolveDevFlowViewRoute } from '../pages/devFlowStateQuery.mjs'
 
+import { CUSTOMER_CONFIG_REVIEW_TABS, CUSTOMER_EXTENSION_VIEW, CUSTOMER_IMPACT_VIEW } from './devCustomerConfigRoute.mjs'
+
 const areas = DEV_WORKBENCH_AREA_KEYS
 const registeredEntries = [
   ...DEV_WORKSPACE_NAV_ITEMS,
@@ -38,14 +40,33 @@ function subview(primaryLabel, sourceKey, label, search) {
   return { ...view(sourceKey, label, search), primaryLabel }
 }
 
+// 专题与原工具共用正式路由。保留带参数的报告、配置和规则链接，侧栏先进入专题。
+export const BUSINESS_CASE_MAPPING = {
+  ...subview('业务用例', 'rules', '规则与用例映射', '?review=mapping'),
+  review: 'mapping',
+  keywords: ['按节点映射'],
+}
+
+const reviewTabs = {
+  coverage: [['matrix', '六类验证矩阵'], ['drift', '缺口与漂移']],
+  'quality-gates': [['truth', '同源真源核对'], ['ci', 'CI 与原型门禁']],
+}
+
 function tool(key, areaKey, label, description, views, subviews = []) {
-  const { route, search } = views[0]
-  return { key, areaKey, label, description, route, search, views, subviews }
+  const first = views[0]
+  const reviews = reviewTabs[key]?.map(([review, title, shortLabel]) => {
+    const params = new URLSearchParams(first.search)
+    params.set('review', review)
+    return { ...subview(first.label, first.sourceKey, title, `?${params}`), review, shortLabel }
+  })
+  const { route, search } = reviews?.[0] ?? first
+  return { key, areaKey, label, description, route, search, views, subviews: reviews ? [...subviews, ...reviews] : subviews, reviews }
 }
 
 export const DEV_TASK_HANDLING_PANELS = {
   flow: { tabId: 'dev-task-handling-tab-flow', panelId: 'dev-task-handling-panel-flow' },
   list: { tabId: 'dev-task-handling-tab-list', panelId: 'dev-task-handling-panel-list' },
+  rules: { tabId: 'dev-task-handling-tab-rules', panelId: 'dev-task-handling-panel-rules' },
 }
 
 export const DEV_PERMISSION_ACCESS_VIEWS = ['menu', 'mobile', 'access', 'review', 'graph']
@@ -70,11 +91,12 @@ export const DEV_WORKSPACE_TOOLS = [
   tool('product-core', areas.productEngineering, '需求变更', '登记需求、追溯决定版本和影响范围', [
     view('product-core', '需求变更'),
   ]),
-  tool('flow-explorer', areas.productEngineering, '建模工作台', '查节点定义、链路交接、业务场景与订单履约', [
+  tool('flow-explorer', areas.productEngineering, '建模工作台', '查业务对象、标准动作、流程节点、链路交接与订单履约', [
     { ...view('flow-explorer', '业务地图'), keywords: ['流程探索'] },
   ], [
     subview('业务地图', 'status-flows', '订单履约'),
-    subview('业务地图', 'flow-explorer', '标准节点库', '?library=all'),
+    { ...subview('业务地图', 'flow-explorer', '建模目录', '?library=all'),
+      keywords: ['标准动作', '业务对象', '流程环节', '流程分组', '节点全貌'] },
   ]),
   tool('business-rules', areas.productEngineering, '规则与事实', '查办理条件、正式流程、状态变化、业务事实与财务口径', [
     view('business-rules', '状态流转'),
@@ -86,17 +108,16 @@ export const DEV_WORKSPACE_TOOLS = [
     subview('财务口径', 'business-rules', '财务记录', '?view=finance_records'),
   ]),
   tool('task-handling', areas.productEngineering, '岗位与任务', '查谁负责、设备能做什么、实际可见菜单与权限', [
-    { ...view('task-handling', '任务清单'), ...DEV_TASK_HANDLING_PANELS.list },
-    { ...view('task-handling', '任务流', '?view=flow'), ...DEV_TASK_HANDLING_PANELS.flow },
-    view('permission-relationships', '岗位职责'),
-    view('permission-relationships', '有效权限', '?tab=menu'),
-  ], [
-    subview('任务清单', 'task-handling', '通用办理规则', '?view=rules'),
+    { ...view('task-handling', '任务清单'), ...DEV_TASK_HANDLING_PANELS.list, shortLabel: '清单' },
+    { ...view('task-handling', '任务流', '?view=flow'), ...DEV_TASK_HANDLING_PANELS.flow, shortLabel: '任务流' },
+    { ...view('task-handling', '通用办理规则', '?view=rules'), ...DEV_TASK_HANDLING_PANELS.rules, shortLabel: '规则' },
+    { ...view('permission-relationships', '岗位职责'), shortLabel: '职责' },
+    { ...view('permission-relationships', '有效权限', '?tab=menu'), shortLabel: '权限' },
   ]),
   tool('integration', areas.developmentResources, DEV_INTEGRATION_TITLE, '查接口字段、权限、验证来源与项目关系', [
     view('integration', '接口目录'),
     view('integration', '架构与数据', '?view=architecture'),
-    view('integration', '接入核对', '?view=guide'),
+    view('integration', '接入核对', '?view=evidence'),
   ]),
   {
     ...tool('infrastructure', areas.developmentResources, '网络与存储', '查访问路径、故障影响、附件存储与成套恢复', [
@@ -128,7 +149,7 @@ export const DEV_WORKSPACE_TOOLS = [
     view('business-chain-audit', '链路实测'),
     view('full-acceptance', '完整回归'),
     view('pressure', '性能与对账'),
-    { ...view('archive', '执行记录', '?view=archive&section=batches'), headerAction: '查记录', keywords: ['旧版归档', '历史目录', '查记录'] },
+    { ...view('archive', '执行记录', '?view=archive&section=batches'), keywords: ['旧版归档', '历史目录', '查记录'] },
   ], [
     { ...subview('执行记录', 'quality-gates', '诊断记录', '?view=run'), keywords: ['本机诊断', '诊断回执'] },
     { ...subview('执行记录', 'data-records', '数据准备记录'), keywords: ['测试数据', '造数记录'] },
@@ -139,6 +160,7 @@ export const DEV_WORKSPACE_TOOLS = [
     view('coverage', '代码覆盖'),
     view('coverage', '验收要求', '?view=coverage&coverage=acceptance'),
   ], [
+    BUSINESS_CASE_MAPPING,
     { ...subview('业务用例', 'source-cases', '链路用例'), keywords: ['验收步骤', '具名用例', '业务规则'] },
     subview('验收要求', 'acceptance-matrix', '验收矩阵'),
     { ...subview('验收要求', 'data-coverage', '样本覆盖'), keywords: ['测试数据', '覆盖范围'] },
@@ -151,11 +173,12 @@ export const DEV_WORKSPACE_TOOLS = [
     view('server', '环境核验', '?view=server&section=targets'),
     { ...view('database-migration', '数据库迁移'), keywords: ['开发库迁移'] },
   ]),
-  tool('customer-config', areas.delivery, '客户配置', '核对配置差异、校验影响与发布交接', [
-    view('customer-config', '配置与差异'),
-    view('customer-config', '校验与影响', '?view=import'),
-    view('customer-config', '发布交接', '?view=import&action=release'),
-  ]),
+  tool('customer-config', areas.delivery, '客户配置', '核对配置差异、影响与外部接入边界', [
+    { ...view('customer-config', CUSTOMER_IMPACT_VIEW.label, CUSTOMER_IMPACT_VIEW.search), shortLabel: '差异影响', keywords: ['影响分析', '固定领域规则', '联动检查'] },
+    { ...view('customer-config', CUSTOMER_EXTENSION_VIEW.label, CUSTOMER_EXTENSION_VIEW.search), shortLabel: '扩展', keywords: ['扩展登记', '外部接入'] },
+  ], CUSTOMER_CONFIG_REVIEW_TABS.slice(1).map(({ label, search }) =>
+    subview(CUSTOMER_IMPACT_VIEW.label, 'customer-config', label, search)
+  )),
   tool('version-center', areas.delivery, '版本与发布', '核对候选资格、部署条件和操作回执', [
     { ...view('version-center', '候选资格', '?view=overview'), keywords: ['候选版本资格', '发布核验'] },
     view('version-center', '版本与部署'),
@@ -190,6 +213,21 @@ for (const matches of viewOwners.values()) {
   matches.sort((left, right) => right.criteria.size - left.criteria.size)
 }
 
+const reviewParameters = new Set(['origin', 'scope', 'item', 'customer', 'config', 'result', 'query'])
+
+function matchesReview(view, criteria, pathname, search) {
+  if (view.route !== pathname) return false
+  const input = new URLSearchParams(search)
+  // 仅为裸专题补齐门禁范围，显式传入的 view 保留原值和重复项供校验。
+  if (pathname === DEV_QUALITY_GATES_ROUTE && !input.has('view') && input.has('review')) {
+    input.set('view', 'governance')
+  }
+  for (const key of input.keys()) {
+    if (input.getAll(key).length !== 1 || (!criteria.has(key) && !reviewParameters.has(key))) return false
+  }
+  return [...criteria].every(([key, value]) => input.get(key) === value)
+}
+
 export function resolveDevWorkspaceTool(pathname, search = '', hash = '') {
   const params = new URLSearchParams(search)
   const requestedView = params.get('view')?.trim()
@@ -205,12 +243,25 @@ export function resolveDevWorkspaceTool(pathname, search = '', hash = '') {
   if (route === DEV_QUALITY_ROUTE || route === DEV_TESTING_ROUTE) {
     const report = resolveDevTestingNavKey(route, search, hash)
     sourceKey = report === 'overview' ? 'quality' : report
+    if (route === DEV_TESTING_ROUTE && params.has('review')) {
+      // 三个专题均可单独打开。附带报告范围时，仍须完整、唯一地匹配业务用例的规则范围。
+      const entry = viewOwners.get(BUSINESS_CASE_MAPPING.sourceKey).find(({ view }) => view.review === params.get('review'))
+      if (entry) {
+        const { tool, view, primaryView } = entry
+        const criteria = new URLSearchParams(params.has('view') ? primaryView.search : '')
+        criteria.set('review', view.review)
+        if (matchesReview(view, criteria, route, params)) return { tool, view, primaryView }
+      }
+    }
     if (report === 'server') {
       params.set('view', 'server')
       params.set('section', resolveDevTestingServerSection(new URLSearchParams(search), hash))
     } else if (report === 'coverage' && params.get('coverage') === 'gates') {
       params.set('coverage', 'acceptance')
     }
+  }
+  if (sourceKey === 'customer-config' && !params.has('view') && !params.has('review')) {
+    params.set('review', CUSTOMER_IMPACT_VIEW.value)
   }
   if (sourceKey === 'ui-design') params.set('view', resolveDevUIDesignView(params))
   if (sourceKey === 'development-resources' && requestedView === 'relationships') {
@@ -227,8 +278,20 @@ export function resolveDevWorkspaceTool(pathname, search = '', hash = '') {
     params.set('section', 'targets')
   }
   const matches = viewOwners.get(sourceKey)
-  const match = matches?.find(({ criteria }) => [...criteria].every(([key, value]) => params.get(key) === value)) || matches?.at(-1)
+  const match = matches?.find(({ view, criteria }) => view.review
+    ? matchesReview(view, criteria, route, search)
+    : [...criteria].every(([key, value]) => params.get(key) === value)) || matches?.findLast(({ view }) => !view.review)
   return match ? { tool: match.tool, view: match.view, primaryView: match.primaryView } : null
+}
+
+export function modelReviewURL(review, options = {}) {
+  const selected = DEV_WORKSPACE_TOOLS.flatMap((item) => item.subviews).find((item) => item.review && item.review === review)
+  if (!selected) throw new Error('未登记的核对视图')
+  const params = new URLSearchParams(selected.search)
+  for (const [key, value] of Object.entries(options)) {
+    if (value && reviewParameters.has(key)) params.set(key, value)
+  }
+  return `${selected.route}?${params}`
 }
 
 export function getDevWorkspaceAreaTools(areaKey) {
@@ -258,7 +321,7 @@ export function devWorkspaceViewSearch(view, pathname, search) {
     const scope = new URLSearchParams(deliveryScopeSearch(params, { target: scopedTarget }))
     for (const [key, value] of scope) selection.set(key, value)
   }
-  if (view.route !== pathname || view.sourceKey === 'delivery') {
+  if (view.route !== pathname || view.sourceKey === 'delivery' || view.sourceKey === 'customer-config') {
     return selection.size ? `?${selection}` : ''
   }
   if (view.sourceKey === 'infrastructure') {
@@ -273,7 +336,7 @@ export function devWorkspaceViewSearch(view, pathname, search) {
   if (pathname === DEV_TESTING_ROUTE) {
     const existingReport = params.get('view')
     const nextReport = selection.get('view')
-    const retained = existingReport === nextReport && nextReport === 'coverage'
+    const retained = !view.review && existingReport === nextReport && nextReport === 'coverage'
       ? ['reportSource', 'coverageDomain']
       : []
     for (const key of retained) {

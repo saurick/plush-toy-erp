@@ -5,6 +5,7 @@ import DevTimestamp from '../../../components/DevTimestamp.jsx'
 import {
   deliveryReleaseEvidenceDescription,
   formatDeliveryBytes,
+  formatDeliveryText,
   shortGitSha,
 } from '../../../config/devDelivery.mjs'
 import { formatQualityGateDuration } from '../../../config/devQualityGates.mjs'
@@ -27,7 +28,7 @@ export function deploymentChecks({ target, initializationPreflight, initializati
         ? { label: '目标预检阻断', color: 'warning' }
         : { label: reading ? '目标预检读取中' : '尚未取得目标预检证明', color: reading ? 'processing' : 'default' }
   const entryPresentation = publicEntry?.status === 'passed'
-    ? { label: `入口与${selectedTargetDefinition.shortLabel}版本一致`, color: 'success' }
+    ? { label: formatDeliveryText(`入口与${selectedTargetDefinition.shortLabel}版本一致`), color: 'success' }
     : publicEntry?.status === 'blocked'
       ? { label: '公网入口检查阻断', color: 'warning' }
       : { label: reading ? '公网入口读取中' : '尚未取得公网入口证明', color: reading ? 'processing' : 'default' }
@@ -172,7 +173,7 @@ export function VersionOverview({
                 </td>
               </tr>
               <tr className="erp-dev-version-fact" data-kind="release">
-                <th scope="row">{deliveryProviderName}不可变版本</th>
+                <th scope="row">{formatDeliveryText(`${deliveryProviderName}不可变版本`)}</th>
                 <td>
                   <div className="erp-dev-version-fact__primary">
                     <Text strong>{versions[0]?.version || '尚无可用版本'}</Text>
@@ -191,7 +192,7 @@ export function VersionOverview({
               </tr>
               <tr className="erp-dev-version-fact" data-kind="target">
                 <th scope="row">
-                  {selectedTargetDefinition.shortLabel}运行状态
+                  {formatDeliveryText(`${selectedTargetDefinition.shortLabel}运行状态`)}
                 </th>
                 <td>
                   <div className="erp-dev-version-fact__primary">

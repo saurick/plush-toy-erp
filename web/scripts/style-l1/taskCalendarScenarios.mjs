@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto'
 import { cancelMobileListSearch, mobileSearchPage, openMobileListSearch } from './mobileListSearchActions.mjs'
 import { mobileTaskListOptionsScenario } from './mobileTaskListOptionsScenario.mjs'
 import { createDashboardTaskScenarios } from './dashboardTaskScenarios.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
-import { currentBusinessDate, unixSecondsToBusinessDate } from '../../src/erp/utils/businessDate.mjs'
+import { currentBusinessDate } from '../../src/erp/utils/businessDate.mjs'
+import { buildWorkflowTaskCalendarMock, matchesWorkflowTaskMockListFilters } from '../../src/mocks/workflowTaskBoardMock.mjs'
 import { shiftCalendarMonth } from '../../src/erp/utils/workflowTaskCalendar.mjs'
 import { WORKFLOW_TASKS_CHANGED } from '../../src/erp/utils/workflowTaskChanges.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
@@ -20,6 +20,7 @@ async function verifyCalendarAlignment(calendar, assert) {
     const selection = day.querySelector('.workflow-task-calendar__date')
     const number = day.querySelector('.workflow-task-calendar__number')
     const toolbar = root.querySelector('.workflow-task-calendar__toolbar')
+    const trigger = toolbar.querySelector('.workflow-task-calendar__year-trigger')
     const week = [...root.querySelectorAll('.workflow-task-calendar__week span')]
     const dayCells = [...root.querySelector('.workflow-task-calendar__grid').children]
     return {
@@ -27,8 +28,8 @@ async function verifyCalendarAlignment(calendar, assert) {
       selection: center(selection),
       number: center(number),
       toolbar: center(toolbar),
-      month: center(toolbar.querySelector('strong')),
-      headerGap: toolbar.querySelector('.workflow-task-calendar__navigation').getBoundingClientRect().left - toolbar.querySelector('strong').getBoundingClientRect().right,
+      month: center(trigger),
+      headerGap: toolbar.querySelector('.workflow-task-calendar__navigation').getBoundingClientRect().left - trigger.getBoundingClientRect().right,
       columnOffsets: dayCells.flatMap((node, index) => node.matches('button') ? [Math.abs(center(node).x - center(week[index % 7]).x)] : []),
       overflow: root.scrollWidth - root.clientWidth,
       foreground: getComputedStyle(number).color,
@@ -43,6 +44,70 @@ async function verifyCalendarAlignment(calendar, assert) {
   assert(geometry.overflow <= 1, `calendar has no horizontal overflow: ${JSON.stringify(geometry)}`)
   assert(getContrastRatio(parseRgb(geometry.foreground), parseRgb(geometry.background)) >= 4.5, `selected date remains readable: ${JSON.stringify(geometry)}`)
   return geometry
+}
+
+async function verifyYearSelection(calendar, assert, { month, mobile, calls, screenshot }) {
+  const page = calendar.page()
+  const year = Number(month.slice(0, 4))
+  const trigger = calendar.getByRole('button', { name: /月，选择年份$/u })
+  const picker = calendar.getByRole('group', { name: '选择年份' })
+  const panel = calendar.locator('.workflow-task-calendar__month')
+  const choice = (value) => picker.getByRole('button', { name: `${value}年`, exact: true })
+  const focused = (button) => button.evaluate((node) => node === document.activeElement)
+  const idle = calendar.locator('.workflow-task-calendar__agenda[aria-busy="false"]')
+  await calendar.locator(`button[data-date="${month}-12"]`).click()
+  await idle.getByText('当前筛选下暂无待办', { exact: true }).waitFor()
+  const original = page.url()
+  const before = calls.length
+  const { height } = await panel.boundingBox()
+  await trigger.press('Enter')
+  await picker.waitFor()
+  assert(await focused(choice(year)), '键盘打开后定位正在查看的年份')
+  assert.equal(await choice(year).getAttribute('aria-pressed'), 'true')
+  assert.equal(await picker.getByRole('button', { name: /^\d{4}年$/u }).count(), 12)
+  assert.equal((await panel.boundingBox()).height, height, '选年时保持待办列表的位置')
+  assert(await panel.locator('.workflow-task-calendar__dates').evaluate((node) =>
+    node.inert && !node.checkVisibility({ checkOpacity: true })), '选年时整个月历不可见且不能误触')
+  assert(await picker.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), '年份及翻页操作不溢出')
+  if (mobile) {
+    assert(await picker.evaluate((node) => Array.from(node.querySelectorAll('button')).every((button) =>
+      button.offsetWidth >= 44 && button.offsetHeight >= 44)), '手机选年和翻页触区至少 44px')
+  }
+  await panel.screenshot({ path: screenshot })
+  await picker.getByRole('button', { name: '前12年' }).click()
+  await choice(year - 12).waitFor()
+  await picker.getByRole('button', { name: '后12年' }).click()
+  await choice(year).waitFor()
+  await page.keyboard.press('Escape')
+  await trigger.waitFor()
+  assert(await focused(trigger), 'Esc 返回年月标题')
+  await trigger.click()
+  await picker.getByRole('button', { name: '取消' }).click()
+  await trigger.click()
+  await choice(year).click()
+  await calendar.locator(`button[data-date="${month}-12"][aria-pressed="true"]`).waitFor()
+  assert.equal(page.url(), original, '浏览年份、取消和重选原年份保留日期')
+  assert.equal(calls.length, before, '浏览年份不重新查询')
+
+  await trigger.click()
+  const target = await choice(year + 1).count() ? year + 1 : year - 1
+  const destination = `${target}${month.slice(4)}`
+  await choice(target).click()
+  await calendar.locator(`button[data-date="${destination}-01"][aria-pressed="true"]`).waitFor()
+  await idle.waitFor()
+  assert(await focused(trigger), '选年后焦点回到年月标题')
+  const expected = new URL(original)
+  expected.searchParams.set('month', destination)
+  expected.searchParams.set('day', `${destination}-01`)
+  assert.equal(page.url(), expected.href)
+  assert.deepEqual(
+    calls.slice(before).map((q) => [q.calendar_month, q.calendar_selection, q.calendar_offset]),
+    [[destination, `${destination}-01`, 0]],
+    '换年只查询同月默认日期一次'
+  )
+  await trigger.click()
+  await choice(year).click()
+  await idle.getByText('下月跟进', { exact: true }).waitFor()
 }
 
 async function verifyCalendarScroll(calendar, assert, { monthSticks, headingSticks, screenshot }) {
@@ -153,33 +218,18 @@ deviceScaleFactor,
           const reply = (result) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jsonrpc: '2.0', id, result }) })
           if (failNext) { failNext = false; return reply({ code: 50000, message: '暂时无法读取' }) }
           const now = Math.floor(Date.now() / 1000)
-          const visible = tasks.filter((task) => ['ready', 'blocked'].includes(task.task_status_key) && (!q.keyword || task.task_name.includes(q.keyword)) && (!(q.status_key || q.status) || q.status === 'all' || task.task_status_key === (q.status_key || q.status)))
-          const days = {}
-          for (const task of visible) { const day = unixSecondsToBusinessDate(task.due_at); if (day.startsWith(`${q.calendar_month}-`)) days[day] = (days[day] || 0) + 1 }
-          const overdue = visible.filter((task) => task.due_at && task.due_at < now)
-          const undated = visible.filter((task) => task.due_at == null)
-          const selected = q.calendar_selection === 'overdue' ? overdue : q.calendar_selection === 'undated' ? undated : visible.filter((task) => unixSecondsToBusinessDate(task.due_at) === q.calendar_selection)
-          const revision = createHash('sha256')
-            .update(JSON.stringify(selected.map((task) => [task.id, task.version, task.due_at])))
-            .digest('hex')
-          const restarted = q.calendar_revision && q.calendar_revision !== revision
-          const offset = restarted || (duplicateNext && q.calendar_offset) ? 0 : q.calendar_offset || 0
-          if (q.calendar_offset) duplicateNext = false
-          return reply({ code: 0,
-message: 'OK',
-data: { calendar: {
-            month: q.calendar_month,
-selection: q.calendar_selection,
-days,
-overdue: overdue.length,
-undated: undated.length,
-            total: selected.length,
-offset: restarted ? 0 : q.calendar_offset || 0,
-limit: q.limit,
-snapshot_at: now,
-revision,
-            items: selected.slice(offset, offset + q.limit),
-          } } })
+          const candidates = tasks.filter((task) => matchesWorkflowTaskMockListFilters(task, q, now))
+          const duplicate = duplicateNext && q.calendar_offset > 0
+          const data = buildWorkflowTaskCalendarMock({
+            candidates,
+            params: duplicate ? { ...q, calendar_offset: 0 } : q,
+            snapshotAt: now,
+          })
+          if (duplicate) {
+            duplicateNext = false
+            data.calendar.offset = q.calendar_offset
+          }
+          return reply({ code: 0, message: 'OK', data })
         })
       },
       verify: async (page) => {
@@ -532,6 +582,9 @@ revision,
         await calendar.getByRole('button', { name: '下个月', exact: true }).click()
         await calendar.getByText('下月跟进', { exact: true }).waitFor()
         await verifyCalendarAlignment(calendar, assert)
+        await verifyYearSelection(calendar, assert, {
+          month: nextMonth, mobile, calls, screenshot: path.join(outputDir, `${name}-year-picker.png`),
+        })
         assert.equal(await calendar.getByRole('button', { name: /^(已逾期|未设置截止)/u }).count(), 0, 'calendar shows deadline choices only in filters')
         if (!mobile) {
           await selectBucket('undated')

@@ -219,13 +219,13 @@ try {
   await page.getByRole('heading', { name: '执行与证据', exact: true }).waitFor()
   assert.equal(new URL(page.url()).searchParams.get('view'), 'run')
   await page.getByRole('tab', { name: '诊断记录', exact: true }).waitFor()
-  const records = page.locator('[data-workbench-area="title"]').getByRole('link', { name: '查记录', exact: true })
-  assert.equal(await records.count(), 0, '诊断记录不重复显示页头查记录入口')
+  const records = page.locator('[data-workbench-area="title"]').getByRole('tab', { name: '执行记录', exact: true, selected: true })
+  await records.waitFor()
   assert.equal(await page.getByRole('button', { name: /运行本机/u }).count(), 0)
   await page.getByRole('tab', { name: '查记录', exact: true }).click()
   await page.getByRole('heading', { name: '执行记录', exact: true }).waitFor()
   assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, '/__dev/testing?view=archive&section=batches')
-  assert.equal(await records.count(), 0)
+  await records.waitFor()
   checks.push(
     'login restores deep link and the built standalone diagnostic branch'
   )

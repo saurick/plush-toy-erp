@@ -6,14 +6,19 @@ import {
 import {
   CHAIN_AUDIT_BATCH_PATTERN,
   CHAIN_AUDIT_STATES,
+  CHAIN_DEFINITION_STATES,
   DEV_CHAIN_AUDIT_API,
   chainAuditArtifactURL,
   chainAuditStepKeysWithEvidence,
   validateBusinessChainReport,
 } from './devBusinessChainAudit.mjs'
 import { requestWorkbenchJson } from './devWorkbenchRequest.mjs'
+import { presentChainReport } from './devChainReadback.mjs'
+import { chainStateLabels } from './devChainEvidenceLabels.mjs'
 import { inspectBusinessChainRuleResults } from '../../../../scripts/qa/lib/business-chain-rule-contract.mjs'
 import { DEV_FLOW_STATE_CATALOG } from './devFlowStateCatalog.mjs'
+
+const stateLabel = chainStateLabels(DEV_FLOW_STATE_CATALOG.flows)
 
 export function findChainAcceptanceScenario(chainKey, kind) {
   return DEV_FLOW_STATE_CATALOG.businessChains.find(({ key }) => key === chainKey)
@@ -77,11 +82,19 @@ export async function readChainAuditReport({
     signal, method: 'GET', headers: { Accept: 'application/json' },
   })
   validateBusinessChainReport(value.report)
+  const comparison = value.definitionComparison
+  if (comparison != null && (
+    !['changed', 'unchanged', 'unverified'].includes(comparison.status) ||
+    !Array.isArray(comparison.chains) ||
+    comparison.chains.some((row) => !row?.key || !Object.hasOwn(CHAIN_DEFINITION_STATES, row.status) ||
+      !Array.isArray(row.stepChanges) || !Array.isArray(row.unrecordedSteps)) ||
+    new Set(comparison.chains.map((row) => row.key)).size !== comparison.chains.length
+  )) throw new Error('业务链定义核对结果不完整')
   if (value.batch !== batch ||
     !Array.isArray(value.files) || !['historical', 'unverified', 'unknown'].includes(value.freshness)) {
     throw new Error('链路报告范围不匹配')
   }
-  return value
+  return { ...value, report: presentChainReport(value.report, stateLabel) }
 }
 
 export async function readChainVerificationBatch({

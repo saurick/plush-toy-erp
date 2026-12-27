@@ -39,14 +39,14 @@ const business = (desktop, check, mobileCheck, role = 'warehouse') => ({
 })
 
 const workCenterRules = {
-  'task-cards': { label: '任务卡片', rule: '任务卡片的条件差异', use: business(taskBoard, '在待办列表核对办理事项、关联对象和责任人', '进入任务管理，核对卡片标题和关联清单') },
+  'task-cards': { label: '任务卡片', rule: '任务卡片的条件差异', use: business(taskBoard, '在待办列表核对办理事项，在任务查询筛选独立任务并核对经办人', '进入任务管理，核对卡片标题和关联清单') },
   'task-handling': { label: '办理信息', rule: 'task-action-input', use: business(taskBoard, '打开待办，核对可选动作及所需资料', '进入任务管理，打开可办理的待办核对输入') },
-  'work-progress': { label: '进度数字', rule: '7-订单进度与详情', use: business(progress, '切换订单交付与生产执行，核对表头与排序', '在「进度」对照订单交付与生产执行', 'all') },
-  'work-tracking': { label: '流程跟踪', rule: '流程跟踪', use: business(taskBoard, '打开流程跟踪，核对处理记录和返回位置', '进入流程跟踪，核对单页返回和底栏') },
-  'work-exceptions': { label: '异常', rule: 'exception-follow-up', use: business(taskBoard, '查异常跟踪中的责任、原因和处理历史', '在异常跟踪核对当前卡点和责任') },
+  'work-progress': { label: '进度数字', rule: '7-订单进度与详情', use: business(progress, '核对订单交付与生产执行，在订单详情查看卡点、按需查本单流程并返回', '在「进度」对照订单交付与生产执行', 'all') },
+  'work-tracking': { label: '流程跟踪', rule: '流程跟踪', use: business(previewLink('desktop', '/erp/task-board?tracking=visible', '工作跟踪'), '在流程追溯和异常跟踪的分栏中切换关联、资料和记录，核对当前环节、异常责任和办理后的返回位置', '进入流程跟踪，核对单页返回和底栏') },
+  'work-exceptions': { label: '异常', rule: 'exception-follow-up', use: business(previewLink('desktop', '/erp/task-board?tracking=visible&view=exceptions', '异常跟踪'), '查异常跟踪中的责任、原因和处理历史', '在异常跟踪核对当前卡点和责任') },
   'work-results': { label: '办理结果', rule: '提交结果', use: business(taskBoard, '办理演示任务后，核对回执和返回去向', '在任务管理办理演示任务，核对结果和下一步') },
-  'work-overview': { label: '待办日历', rule: '待办日历', use: business(taskBoard, '切换待办列表和日历，核对任务截止日期', '在工作概览查风险，再到任务管理核对日历') },
-  'mobile-entry': { label: '岗位与换端', rule: '手机任务界面层级--mobile-task-presentation', use: business(null, null, '打开「我的」，核对查看岗位和工作入口', 'all') },
+  'work-overview': { label: '待办日历', rule: '待办日历', use: business(taskBoard, '从待我处理切到日历，点年月选年，核对同月的任务截止日期', '从待办切到日历，试选年份、取消和回到今天') },
+  'mobile-entry': { label: '岗位与换端', rule: '手机任务界面层级--mobile-task-presentation', use: business(null, null, '打开「我的」，核对任务查看范围与工作入口', 'all') },
 }
 
 const UI_DESIGN_TOPICS = [

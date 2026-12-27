@@ -1,6 +1,6 @@
 [
-  { "key": "pass", "gate": "READY" },
-  { "key": "waiver", "gate": "READY" },
-  { "key": "wait", "gate": "PENDING" },
-  { "key": "reject", "gate": "REJECTED" }
+  { "key": "pass", "label": "合格", "gate": "READY" },
+  { "key": "waiver", "label": "获准让步", "gate": "READY" },
+  { "key": "wait", "label": "待检", "gate": "PENDING" },
+  { "key": "reject", "label": "拒收未处置", "gate": "REJECTED" }
 ]

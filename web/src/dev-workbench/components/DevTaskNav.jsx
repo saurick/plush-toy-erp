@@ -7,14 +7,37 @@ export default function DevTaskNav({
   items,
   value,
   onChange,
+  onReselect,
   disabled = false,
   compact = false,
+  boxed = false,
   wrap = false,
   level = 'secondary',
   className = '',
   idPrefix = '',
 }) {
   const { token } = theme.useToken()
+
+  if (boxed) {
+    return (
+      <SlidingTabList
+        boxed={boxed}
+        className={className}
+        aria-label={ariaLabel}
+        aria-orientation="horizontal"
+        disabled={disabled}
+        value={value}
+        onChange={onChange}
+        onReselect={onReselect}
+        options={items.map((item) => ({
+          value: item.value,
+          label: <span title={item.description}>{item.label}</span>,
+          tabId: idPrefix ? `${idPrefix}-tab-${item.value}` : undefined,
+          panelId: idPrefix ? `${idPrefix}-panel-${item.value}` : undefined,
+        }))}
+      />
+    )
+  }
 
   return (
     <SlidingTabList

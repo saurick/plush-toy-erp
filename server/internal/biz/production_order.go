@@ -60,6 +60,8 @@ var (
 	ErrProductionOrderHasPostedFacts                 = errors.New("production order has posted facts")
 	ErrProductionOrderFactDependency                 = errors.New("production order has unsettled facts")
 	ErrProductionOrderCloseReasonRequired            = errors.New("production order close reason required")
+	ErrProductionSchedulingCommitted                 = errors.New("production already started or posted")
+	ErrProductionSchedulingRejected                  = errors.New("production scheduling rejected")
 	ErrProductionOrderSchedulingTaskRequired         = errors.New("production order scheduling task required")
 	ErrProductionOrderSchedulingTaskActive           = errors.New("production order scheduling task active")
 	ErrProductionOrderWIPActive                      = errors.New("production order has active WIP")
