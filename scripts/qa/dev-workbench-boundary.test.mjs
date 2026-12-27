@@ -393,7 +393,11 @@ const allowedERPImportsByFile = new Map([
     new Set(["utils/productionReadback.mjs"]),
   ]),
   ["web/src/dev-workbench/config/devERPDesignPreview.mjs", new Set(["config/appRegistry.mjs"])],
-  ["web/src/dev-workbench/erp-preview/entry.jsx", new Set(["styles/app.css"])],
+  ["web/src/dev-workbench/erp-preview/entry.jsx", new Set(["styles/app.css", "components/WorkCenterSecondaryTabs.jsx"])],
+  ["web/src/dev-workbench/config/devERPDesignPreview.test.mjs", new Set(["components/WorkCenterSecondaryTabs.jsx"])],
+  ["web/src/dev-workbench/components/DevChainAuditEvidence.jsx", new Set(["utils/roleKeys.mjs"])],
+  ["web/src/dev-workbench/config/devChainReadback.mjs", new Set(["utils/roleKeys.mjs"])],
+  ["web/src/dev-workbench/pages/DevBusinessChainAuditPage.jsx", new Set(["config/businessModules.mjs"])],
   ["web/src/dev-workbench/erp-preview/previewAccounts.mjs", new Set(["config/appRegistry.mjs", "config/seedData.mjs"])],
   ["web/src/dev-workbench/pages/DevFlowExplorerPage.test.mjs", new Set(["utils/productionRecordViews.mjs"])],
   ["web/src/dev-workbench/erp-preview/previewBusinessFixtures.mjs", new Set([
@@ -706,6 +710,32 @@ test("role responsibilities reuse the pure policy adapter only in relationship m
   }
   assert.equal(isAllowedERPImport("web/src/dev-workbench/pages/DevTestingPage.jsx", "@/erp/utils/rolePermissionPolicy.mjs"), false);
   assert.doesNotMatch(read("web/src/erp/utils/rolePermissionPolicy.mjs"), /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b/u);
+});
+
+test("chain readback and embedded previews use only their own display adapters", () => {
+  const tabs = "components/WorkCenterSecondaryTabs.jsx";
+  const titles = "config/businessModules.mjs";
+  const roles = "utils/roleKeys.mjs";
+  for (const [file, adapter] of [
+    ["components/DevChainAuditEvidence.jsx", roles],
+    ["config/devChainReadback.mjs", roles],
+    ["pages/DevBusinessChainAuditPage.jsx", titles],
+    ["erp-preview/entry.jsx", tabs],
+    ["config/devERPDesignPreview.test.mjs", tabs],
+  ]) {
+    const consumer = "web/src/dev-workbench/" + file;
+    for (const target of [tabs, titles, roles, "api/masterDataOrderApi.mjs"]) {
+      assert.equal(isAllowedERPImport(consumer, "@/erp/" + target), target === adapter);
+    }
+  }
+  for (const [adapter, dependencies] of [
+    [titles, ["../../common/consts/workflowTaskDiscovery.generated.mjs"]],
+    [tabs, ["react", "@/common/components/navigation/SlidingTabList.jsx"]],
+  ]) {
+    const source = read("web/src/erp/" + adapter);
+    assert.doesNotMatch(source, /\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|sessionStorage)\b|\/api\//u);
+    assert.deepEqual([...source.matchAll(/(?:from\s+|import\s*(?:\(\s*)?)["']([^"']+)["']/gu)].map((match) => match[1]), dependencies);
+  }
 });
 
 test("finance role labels reuse a pure display helper with an explicit consumer boundary", () => {

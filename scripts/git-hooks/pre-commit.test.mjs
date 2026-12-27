@@ -178,12 +178,15 @@ test("pre-commit lints indexed Web tests and preserves both index and unstaged c
   installHookFixture(root);
   writeFileSync(path.join(root, ".gitignore"), "web/node_modules\n");
   writeFileSync(path.join(root, "web/package.json"), '{"type":"module","scripts":{"test":"node --test"}}\n');
-  copyFileSync(path.join(ROOT, "web/eslint.config.js"), path.join(root, "web/eslint.config.js"));
-  mkdirSync(path.join(root, "web/src/common/components/diagram"), { recursive: true });
-  copyFileSync(
-    path.join(ROOT, "web/src/common/components/diagram/diagramConnections.mjs"),
-    path.join(root, "web/src/common/components/diagram/diagramConnections.mjs"),
-  );
+  for (const file of [
+    "web/eslint.config.js",
+    "web/scripts/explicitNavigationRule.mjs",
+    "web/src/common/components/diagram/diagramConnections.mjs",
+  ]) {
+    const target = path.join(root, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    copyFileSync(path.join(ROOT, file), target);
+  }
   symlinkSync(path.join(ROOT, "web/node_modules"), path.join(root, "web/node_modules"));
   mkdirSync(path.join(root, "web/src"), { recursive: true });
   const relative = "web/src/indexed.test.mjs";

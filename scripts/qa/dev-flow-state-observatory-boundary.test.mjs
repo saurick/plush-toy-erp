@@ -350,7 +350,10 @@ test("dev flow state observatory: state rules explain exceptional paths without 
   const view = read("web/src/dev-workbench/components/flow-state/StateRulesView.jsx");
   assert.match(view, /buildDevFlowStateRuleGraph\(flow\)/u);
   assert.match(view, /<BusinessFlowDiagram[^>]*\bflow=\{recordRelationship \|\| graph\}/u);
-  assert.match(view, /<BusinessFlowDiagram[^>]*\bonSelectEdge=\{hasTransitions \? selectTransition : undefined\}/u);
+  const diagramProps = view.match(/<BusinessFlowDiagram\b([\s\S]*?)\/>/u)?.[1];
+  assert.match(diagramProps, /onSelect=\{\(key\) => \{\s*setTab\('states'\)\s*selectState\(key\)\s*\}\}/u);
+  assert.match(diagramProps, /selectedEdgeKey=\{transition\?\.key\}/u);
+  assert.match(diagramProps, /onSelectEdge=\{hasTransitions \? \(key\) => \{\s*setTab\('conditions'\)\s*selectTransition\(key\)\s*\} : undefined\}/u);
   assert.match(view, /<StateTransitionConditions[^>]*\btransition=\{transition\}/u);
   assert.match(view, /flow\.transitions\.filter/u);
   assert.match(view, /<FlowActionRules\b/u);
