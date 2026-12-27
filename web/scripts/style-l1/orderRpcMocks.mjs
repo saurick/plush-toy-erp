@@ -88,6 +88,29 @@ export async function installOrderRpcMocks(page, context) {
 
     let data = {}
     switch (method) {
+      case 'list_sales_order_summary':
+        data = stylePaginatedRpcData([{
+          id: salesOrderItem.id,
+          sales_order_id: salesOrderItem.sales_order_id,
+          order_no: salesOrder.order_no,
+          order_date: salesOrder.order_date,
+          customer_name: salesOrder.customer_snapshot.name,
+          lifecycle_status: salesOrder.lifecycle_status,
+          line_status: salesOrderItem.line_status,
+          product_id: salesOrderItem.product_id,
+          product_name_snapshot: salesOrderItem.product_name_snapshot,
+          product_code_snapshot: salesOrderItem.product_code_snapshot,
+          ordered_quantity: salesOrderItem.ordered_quantity,
+          pre_shipment_sample_quantity: '0',
+          production_quantity: salesOrderItem.ordered_quantity,
+          unshipped_quantity: salesOrderItem.ordered_quantity,
+          unit_name: salesOrderItem.unit_name_snapshot,
+          currency: salesOrder.currency,
+        }], 'items', params, 20)
+        break
+      case 'list_sales_order_summary_filter_options':
+        data = { customers: [{ ...salesOrder.customer_snapshot, previous_names: [] }], sales_owners: [] }
+        break
       case 'list_sales_orders':
         data = stylePaginatedRpcData([salesOrder], 'sales_orders', params)
         break

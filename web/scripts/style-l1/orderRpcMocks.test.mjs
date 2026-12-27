@@ -81,6 +81,20 @@ test('sales order item L1 mock follows the backend source and paging contract', 
   )
 })
 
+test('工作概览销售汇总按订单明细分页并复用订单客户', async () => {
+  const call = await orderMockHarness('**/rpc/sales_order')
+  const { sales_orders: [order] } = (await call('list_sales_orders')).result.data
+  const { items: [item], limit } = (await call('list_sales_order_summary')).result.data
+  assert.equal(limit, 20)
+  assert.equal(item.sales_order_id, order.id)
+  assert.equal(item.order_no, order.order_no)
+  const { customers } = (await call('list_sales_order_summary_filter_options')).result.data
+  assert.equal(customers.find(({ id }) => id === order.customer_id)?.name, item.customer_name)
+  assert.deepEqual(customers[0].previous_names, [])
+  const next = await call('list_sales_order_summary', { limit: 1, offset: 1 })
+  assert.deepEqual(next.result.data, { items: [], total: 1, limit: 1, offset: 1 })
+})
+
 test('sales order list L1 mock echoes requested paging through the shared helper', () => {
   const listCase = source.slice(
     source.indexOf("case 'list_sales_orders'"),
