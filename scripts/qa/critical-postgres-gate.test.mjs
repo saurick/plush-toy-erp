@@ -28,7 +28,7 @@ function invokeTargetHelper(args) {
   });
 }
 
-test("quality and deployment tools stay on the existing toolchain outside Git closeout and native guard tooling", () => {
+test("quality and deployment tools keep Python scoped to Git closeout, native guards and local Codex policy", () => {
   const nativeGuardTools = new Set([
     "scripts/qa/native/install-node-test-guard.py",
     "scripts/qa/native/install-node-tool-guard.py",
@@ -57,6 +57,23 @@ test("quality and deployment tools stay on the existing toolchain outside Git cl
     );
   }
   for (const file of sources) {
+    if (file === "web/dev-server/codex-subagents.py") {
+      const imports = [...read(file).matchAll(/^\s*(?:from|import) ([a-z_]+)/gmu)];
+      assert.deepEqual(imports.map((match) => match[1]).sort(), [
+        "contextlib", "datetime", "fcntl", "hashlib", "json", "os",
+        "pathlib", "re", "stat", "subprocess", "sys", "uuid",
+      ]);
+      continue;
+    }
+    if (file === "web/dev-server/devSubagentPolicyPlugin.mjs") {
+      const source = read(file);
+      const invocation = "execFile('python3', ['-I', script, intent ? 'apply' : 'status'],";
+      assert.match(source, /const script = join\(home, '\.codex', 'subagents\.py'\)/u);
+      const versionCheck = source.indexOf("if (!installed.equals(source)) throw");
+      assert(versionCheck >= 0 && source.indexOf(invocation) > versionCheck);
+      assert.doesNotMatch(source.replace(invocation, ""), /\bpython(?:[23](?:\.\d+)*)?\b/iu);
+      continue;
+    }
     if (nativeGuardTools.has(file)) {
       assert.match(read(file), /^#!\/usr\/bin\/env python3\n/u);
       const imports = [...read(file).matchAll(/^(?:from ([a-z_]+)(?:\.[\w.]+)? import [\w ,*]+|import ([a-z_]+)(?:\.[\w.]+)?(?: as \w+)?)$/gmu)];
@@ -71,9 +88,14 @@ test("quality and deployment tools stay on the existing toolchain outside Git cl
       assert.match(read(file), /^#!\/usr\/bin\/env python3\n/u);
       const standardLibrary = new Set([
         "argparse", "fcntl", "hashlib", "json", "os", "pathlib", "re",
-        "signal", "stat", "subprocess", "sys", "tempfile",
+        "signal", "stat", "subprocess", "sys", "tempfile", "time",
       ]);
-      for (const match of read(file).matchAll(/^(?:from|import) ([a-z_]+)/gmu)) {
+      const source = read(file);
+      // 提交耗时只读单调时钟，不能用休眠改变锁等待或重试行为。
+      assert.match(source, /^import time$/mu);
+      assert.match(source, /\btime\.monotonic\(\)/u);
+      assert.doesNotMatch(source, /\bfrom time import|\bimport time as|\btime\.(?!monotonic\(\))/u);
+      for (const match of source.matchAll(/^(?:from|import) ([a-z_]+)/gmu)) {
         assert(standardLibrary.has(match[1]), `Git closeout must use only its reviewed standard-library dependencies: ${match[1]}`);
       }
       continue;

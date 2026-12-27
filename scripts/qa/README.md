@@ -37,7 +37,7 @@ ERP、研发控制台及共享组件源码变化时，`affected` 选入[正文�
 
 ### 工具环境与专项检查
 
-普通本地与 CI 辅助工具使用现有 Node.js，数据库测试入口共用 `postgres-target-contract.mjs` 校验一次性目标。macOS 的[原生测试保护](native/README.md)安装与故障验证使用 Python 3 和本机 SDK；独立 Git 提交入口使用 Python 3 标准库。两者均不进入业务运行或目标部署链路。目标宿主机继续使用已有 Shell、jq 和系统工具，部署前检及回执不依赖宿主 Node.js 或 Go，见[部署脚本](../deploy/README.md)。
+普通本地与 CI 辅助工具使用现有 Node.js，数据库测试入口共用 `postgres-target-contract.mjs` 校验一次性目标。macOS 的[原生测试保护](native/README.md)安装与故障验证使用 Python 3 和本机 SDK。独立 Git 提交入口使用 Python 3 标准库，以单调时钟记录各阶段耗时。[本机 Codex 子代理开关](../../web/dev-server/README.md#codex-subagents)仅在核对安装版后通过 Python 3 隔离模式调用固定脚本。这些工具均不进入业务运行或目标部署链路。目标宿主机继续使用已有 Shell、jq 和系统工具，部署前检及回执不依赖宿主 Node.js 或 Go，见[部署脚本](../deploy/README.md)。
 
 macOS 原生启动器的编译、退出、凭据清理和信号转发用例仅在 Mac 注册并实际执行；Linux CI 运行直接进程生命周期合同。两类结果按执行平台保留，不用跳过的 macOS 原生用例代表 Linux 验证通过，也不把 Linux 合同写成已执行 Mac 原生检查。
 
