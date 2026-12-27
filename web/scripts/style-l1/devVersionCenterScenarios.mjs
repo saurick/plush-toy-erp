@@ -878,12 +878,18 @@ export function createDevVersionCenterScenarios({
           node.querySelectorAll('.erp-dev-operation-history-result, .erp-dev-operation-history-filter-field, .erp-dev-operation-history-actions'),
           (field) => {
             const box = field.getBoundingClientRect()
-            return { x: box.x, center: box.y + box.height / 2, width: box.width }
+            return {
+              x: box.x, center: box.y + box.height / 2, width: box.width,
+              basis: getComputedStyle(field).flexBasis,
+              groupWidth: field.parentElement.clientWidth,
+              groupGap: getComputedStyle(field.parentElement).columnGap,
+              toolbarWidth: node.clientWidth,
+            }
           }
         ))
         const initialBoxes = await filterBoxes()
         assert.equal(initialBoxes.length, 5)
-        assert(initialBoxes.every(({ center }) => Math.abs(center - initialBoxes[0].center) <= 1), '桌面筛选和操作应共用一行')
+        assert(initialBoxes.every(({ center }) => Math.abs(center - initialBoxes[0].center) <= 1), `桌面筛选和操作应共用一行，实测 ${JSON.stringify(initialBoxes)}`)
         assert((await historyView.locator('thead').boundingBox()).y - (await statistics.boundingBox()).y <= 32, '统计摘要应与表头紧邻')
         assert.equal(await clearFilters.isDisabled(), true)
         await action.press('ArrowDown')

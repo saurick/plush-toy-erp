@@ -113,8 +113,13 @@
   flex: 0 1 240px;
 }
 
-.erp-dev-operation-history-filters .erp-workbench-toolbar__actions {
-  flex: 1 1 min(100%, 430px);
+/* 按筛选项和搜索操作的完整宽度分配空间，放不下时整组换行。 */
+.erp-dev-operation-history-filters > .erp-workbench-toolbar__controls {
+  flex-basis: min(100%, 700px);
+}
+
+.erp-dev-operation-history-filters > .erp-workbench-toolbar__actions {
+  flex: 1 1 min(100%, 440px);
 }
 
 .erp-dev-operation-history-filter-field--keyword {
