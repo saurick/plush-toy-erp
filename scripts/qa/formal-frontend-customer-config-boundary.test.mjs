@@ -213,9 +213,12 @@ test("formal frontend customer config boundary: page, action, and field projecti
   const mobileTasksSource = readRelative(
     "web/src/erp/mobile/pages/MobileRoleTasksPage.jsx",
   );
-  assert(mobileTasksSource.includes("canMountCustomerRuntime"));
-  assert(mobileTasksSource.includes("canMountCustomerTasks"));
-  assert(mobileTasksSource.includes("if (!canMountCustomerTasks)"));
+  assert(mobileTasksSource.includes("const canMountCustomerTasks = canMountCustomerRuntime(adminProfile)"));
+  assert.match(
+    mobileTasksSource,
+    /const loadTaskView = useCallback\([\s\S]*?\) => \{\s*if \(!canMountCustomerTasks \|\| taskScopeKeyRef\.current !== taskScopeKey\) return false\s+const requestScopeKey = taskScopeKey[\s\S]*?await listWorkflowRoleTasks\(/u,
+    "mobile task requests must reject unavailable customer access and stale query scopes before loading",
+  );
   assert(
     mobileTasksSource.includes("adminAccessRequestIdentity"),
     "mobile task scope must reuse the complete admin access identity",

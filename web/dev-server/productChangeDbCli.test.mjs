@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -23,7 +23,10 @@ test('专用库与应用共用运行凭据路径，拒绝未知覆盖、漂移�
   symlinkSync(managed, override)
   assert.throws(() => assertManagedRuntime(override, 'old-private', managed), /权限/u)
   rmSync(override)
-  writeFileSync(override, 'old-private', { mode: 0o644 })
+  writeFileSync(override, 'old-private', { mode: 0o600 })
+  assert.doesNotThrow(() => assertManagedRuntime(override, 'old-private', managed))
+  // 创建时的模式会受 Runner 的 umask 收紧，显式改变模拟文件的访问权限。
+  chmodSync(override, 0o644)
   assert.throws(() => assertManagedRuntime(override, 'old-private', managed), /权限/u)
 })
 
