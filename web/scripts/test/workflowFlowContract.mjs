@@ -36,10 +36,16 @@ export function assertSourceOmitsSymbols(source, sourceName, symbols) {
 }
 
 export function assertCanonicalTaskReload(source) {
+  const refresh = source.match(
+    /const refreshAfterSuccess = async \(confirmedTask\) => \{([\s\S]*?)\n  \}/u
+  )?.[1]
+  assert.match(refresh, /if \(!isCurrentAccess\(\)\) return\s*try \{/u)
   assert.match(
-    source,
-    /loadTasks\(\{\s*canonicalTask: confirmedTask\s*\}\)\.catch/
+    refresh,
+    /await currentView\.current\.loadTasks\(\s*isCurrentView\(\) \? \{ canonicalTask: confirmedTask \} : \{ refreshList: true \}\s*\)/u
   )
+  assert.match(refresh, /catch \{\s*warnIfCurrent\('操作已成功但列表刷新失败，请手动刷新'\)/u)
+  assert.equal(source.match(/\brefreshAfterSuccess\(confirmedTask\)/gu)?.length, 2)
 }
 
 export function assertServerOwnedTaskMatchers(flow, contracts) {
