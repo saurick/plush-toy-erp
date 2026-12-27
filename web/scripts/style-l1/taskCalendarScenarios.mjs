@@ -9,6 +9,7 @@ import { WORKFLOW_TASKS_CHANGED } from '../../src/erp/utils/workflowTaskChanges.
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 import { assertContentTabAffordance } from './controlAffordanceAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { withDeadline } from './boundedWait.mjs'
 
 async function verifyCalendarAlignment(calendar, assert) {
   const geometry = await calendar.evaluate((root) => {
@@ -282,7 +283,7 @@ deviceScaleFactor,
         if (mobile) await page.getByRole('button', { name: '切换到日历', exact: true }).click()
         else await verifyMobileNavigationMotion(page, assert, switcher, 1)
         const calendar = page.getByRole('region', { name: '待办日历', exact: true })
-        await initial.started.promise
+        await withDeadline(initial.started.promise, '待办日历首次加载请求', 30_000)
         await verifyLayout('calendar')
         try {
           assert.equal(await calendar.locator('.workflow-task-calendar__count').count(), 0, 'initial load leaves unavailable counts blank')
@@ -378,7 +379,7 @@ deviceScaleFactor,
         const held = { expectedSelection: emptySelection, started: Promise.withResolvers(), release: Promise.withResolvers() }
         heldNext = held
         await emptyDay.click()
-        await held.started.promise
+        await withDeadline(held.started.promise, '待办日历切换日期请求', 30_000)
         try {
           await calendar.locator('.ant-spin-spinning').waitFor()
           await page.screenshot({ path: path.join(outputDir, `${name}-pending-date.png`), fullPage: false })
@@ -414,7 +415,7 @@ deviceScaleFactor,
           }
         })
         await emptyDay.click()
-        await cancelled.started.promise
+        await withDeadline(cancelled.started.promise, '待办日历取消前的日期切换请求', 30_000)
         assert.equal(cancelled.selection, emptySelection, 'the held request belongs to the date the user selected')
         try {
           await calendar.getByRole('button', { name: '今天', exact: true }).click()
@@ -442,7 +443,7 @@ deviceScaleFactor,
           await search.press('Enter')
         }
         await submitSearch('未设置截止的跟进')
-        await filtered.started.promise
+        await withDeadline(filtered.started.promise, '待办日历搜索请求', 30_000)
         try {
           if (mobile) {
             await searchPage.getByText('正在搜索…', { exact: true }).waitFor()
@@ -479,7 +480,7 @@ deviceScaleFactor,
         const refreshing = { expectedSelection: today, expectedKeyword: '', started: Promise.withResolvers(), release: Promise.withResolvers() }
         heldNext = refreshing
         await refreshButton.click()
-        await refreshing.started.promise
+        await withDeadline(refreshing.started.promise, '待办日历刷新请求', 30_000)
         try {
           assert.equal(await refreshButton.isDisabled(), true, 'refresh stays disabled for the whole request')
           assert.equal(await refreshButton.getAttribute('aria-busy'), 'true')
@@ -617,7 +618,7 @@ deviceScaleFactor,
           }
           heldNext = searchCleared
           await submitSearch('')
-          await searchCleared.started.promise
+          await withDeadline(searchCleared.started.promise, '待办日历清空搜索请求', 30_000)
           searchCleared.release.resolve()
           await calendar.getByText('下月跟进', { exact: true }).waitFor()
         }

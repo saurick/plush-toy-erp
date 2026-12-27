@@ -189,6 +189,9 @@ test("Web, Server and Browser internal lane catalogs partition canonical work on
   assert.deepEqual(Object.keys(CI_BROWSER_QUALITY_LANES), [
     "boundary_entry_print",
   ]);
+  assert.deepEqual(CI_BROWSER_QUALITY_LANES.boundary_entry_print.command, [
+    "node", "web/scripts/styleL1.mjs", "--ci-parallel",
+  ]);
   assert.deepEqual(CI_WEB_QUALITY_LANES.checks.substeps, ["web_test"]);
   assert.deepEqual(CI_WEB_QUALITY_LANES.build.substeps, [
     "eslint", "stylelint", "production_build", "production_boundary",

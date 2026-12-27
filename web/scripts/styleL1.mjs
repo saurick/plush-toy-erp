@@ -85,6 +85,7 @@ import { createStyleL1Scenarios } from './style-l1/scenarios.mjs'
 import { installDeliverySummaryRoute } from './style-l1/devVersionCenterScenarios.mjs'
 import { rotateWebOutputs } from '../../scripts/qa/output-rotation.mjs'
 import { loadDevPorts } from '../../scripts/dev-ports.mjs'
+import { LAYOUT_SCENARIO } from '../../scripts/qa/lib/page-layout-plan.mjs'
 
 const webDir = path.resolve(import.meta.dirname, '..')
 const repoRoot = path.resolve(webDir, '..')
@@ -386,6 +387,54 @@ export function getScenarios() {
   })
 }
 
+// 主线 CI 将布局和图形各分一组，其他场景保留目录顺序和原有的串行关系。
+export async function runStyleL1Groups(scenarios, { parallel, execute, save, continueOnFailure = false }) {
+  const groups = new Map()
+  for (const [index, scenario] of scenarios.entries()) {
+    const key = parallel && [LAYOUT_SCENARIO, 'dev-diagram-geometry'].includes(scenario.name)
+      ? scenario.name
+      : 'main'
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push({ index, scenario })
+  }
+  const results = []
+  let writing = Promise.resolve()
+  let failure
+  const stop = (error) => { failure ??= error instanceof Error ? error : new Error(String(error)) }
+  await Promise.all([...groups].map(async ([group, entries]) => {
+    const start = performance.now()
+    let completed = 0
+    for (const { index, scenario } of entries) {
+      if (failure) break
+      try {
+        const evidence = await execute(scenario)
+        results[index] = { ...evidence, status: 'passed' }
+        completed++
+        console.log(`[style:l1] passed ${scenario.name}`)
+      } catch (error) {
+        results[index] = { status: 'failed', error: String(error?.stack || error) }
+        if (parallel) console.error(`[style:l1:failure] group=${group} id=${scenario.name} step=scenario`)
+        if (!parallel && continueOnFailure) console.error(results[index].error)
+        else stop(error)
+      }
+      results[index].name = scenario.name
+      results[index].recordedAt = new Date().toISOString()
+      // 完成顺序不影响报告顺序。即使某组失败，也要等已开始的场景关闭上下文并写完报告。
+      const snapshot = results.filter(Boolean)
+      writing = writing.then(() => save(snapshot)).catch((error) => {
+        console.error(`[style:l1:failure] group=${group} id=${scenario.name} step=report`)
+        stop(error)
+      })
+      await writing
+    }
+    if (parallel) {
+      console.log(`[style:l1:group] id=${group} passed=${completed} selected=${entries.length} durationMs=${Math.round(performance.now() - start)}`)
+    }
+  }))
+  if (failure) throw failure
+  return results
+}
+
 async function main() {
   await fs.mkdir(outputDir, { recursive: true })
   const scenarios = getScenarios()
@@ -433,6 +482,13 @@ async function main() {
     )
   }
 
+  const parallel = process.argv.includes('--ci-parallel')
+  if (parallel) {
+    assert(scenarioFilter.size && !externalBaseURL && headless && browserName === 'chromium' && scenarioMaxAttempts === 1,
+      '[style:l1] CI 并行检查要求明确的场景清单、自有服务、无头 Chromium 和单次执行')
+    assert.equal(selectedScenarios.length, scenarioFilter.size, '[style:l1] CI 场景登记不能重复')
+  }
+
   try {
     if (!externalBaseURL) {
       await assertPortAvailable(devServerPort)
@@ -463,39 +519,21 @@ async function main() {
     })
     const browserVersion = activeBrowser.version()
     console.log(`[style:l1] browser=${browserName} version=${browserVersion}`)
-    const results = []
-    for (const scenario of selectedScenarios) {
-      const entry = {
-        name: scenario.name,
-        browser: browserName,
-        browserVersion,
-        playwrightVersion: playwrightPackage.version,
-        selectedCount: selectedScenarios.length,
-      }
-      try {
-        const gestureEvidence = await runScenario(activeBrowser, scenario)
-        results.push({
-          ...entry,
-          ...gestureEvidence,
-          status: 'passed',
-        })
-        console.log(`[style:l1] passed ${scenario.name}`)
-      } catch (error) {
-        results.push({
-          ...entry,
-          status: 'failed',
-          error: String(error.stack || error),
-        })
-        if (process.env.STYLE_L1_CONTINUE_ON_FAILURE !== '1') throw error
-        console.error(String(error.stack || error))
-      } finally {
-        results.at(-1).recordedAt = new Date().toISOString()
-        await fs.writeFile(
-          path.join(outputDir, STYLE_L1_RESULTS_FILE),
-          JSON.stringify(results, null, 2)
-        )
-      }
+    const metadata = {
+      browser: browserName,
+      browserVersion,
+      playwrightVersion: playwrightPackage.version,
+      selectedCount: selectedScenarios.length,
     }
+    const results = await runStyleL1Groups(selectedScenarios, {
+      parallel,
+      continueOnFailure: process.env.STYLE_L1_CONTINUE_ON_FAILURE === '1',
+      execute: (scenario) => runScenario(activeBrowser, scenario),
+      save: (entries) => fs.writeFile(
+        path.join(outputDir, STYLE_L1_RESULTS_FILE),
+        JSON.stringify(entries.map((entry) => ({ ...metadata, ...entry })), null, 2)
+      ),
+    })
     const failed = results.filter((item) => item.status === 'failed')
     assert.equal(
       failed.length,
@@ -888,6 +926,14 @@ async function runScenario(browser, scenario) {
 
 async function runScenarioOnce(browser, scenario) {
   const context = await browser.newContext(getStyleL1ContextOptions(scenario))
+  try {
+    return await verifyScenarioContext(context, scenario)
+  } finally {
+    await context.close()
+  }
+}
+
+async function verifyScenarioContext(context, scenario) {
   // WebKit cannot grant clipboard-write; copy scenarios use their controlled probe.
   if (browserType === chromium) {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
@@ -1179,7 +1225,6 @@ async function runScenarioOnce(browser, scenario) {
         localStorage.removeItem('plush_erp_theme_mode')
       })
       .catch(() => {})
-    await context.close()
   }
 }
 

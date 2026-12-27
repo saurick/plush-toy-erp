@@ -110,6 +110,12 @@ export function createDevQualityGateRulesScenarios({
             await rules.locator('[data-mermaid-node-id="TARGET"]').first().click()
             await rules.getByRole('region', { name: '门禁节点说明' }).getByText(/项目 SKILL\.md 另测控制台路线/u).waitFor()
           }
+          if (flow === QUALITY_GATE_FLOWS.ci) {
+            await rules.locator('[data-mermaid-node-id="BROWSER"]').first().click()
+            const explanation = rules.getByRole('region', { name: '门禁节点说明' })
+            await explanation.getByText(/布局巡检按计划选入/u).waitFor()
+            await explanation.getByText(/失败后停止分派新场景/u).waitFor()
+          }
           if (flow === QUALITY_GATE_FLOWS.push) {
             const explanation = rules.getByRole('region', { name: '门禁节点说明' })
             await rules.locator('[data-mermaid-node-id="HALT"]').first().click()

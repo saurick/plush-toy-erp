@@ -627,7 +627,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       '此图解释项目编排规则。每次真正运行的 Job 依赖、排队、重试和日志，仍以 GitLab 对应流水线为准。',
     default: 'LANES',
     chart:
-      'flowchart LR\n PLAN["计划与身份"] --> KIND{"此次范围"}\n KIND -->|"仅文档"| DOC["文档检查"] --> DOCPROOF["文档 CI 结果"]\n KIND -->|"完整"| PREP["准备运行包"] --> LANES["领域执行"] --> AGG["证据聚合"] --> GATE["CI Gate"]\n LANES -. "查看机制" .-> RESOURCE["依赖与资源"]\n class AGG,GATE diagramFocus\n class RESOURCE diagramMuted',
+      'flowchart LR\n PLAN["计划与身份"] --> KIND{"此次范围"}\n KIND -->|"仅文档"| DOC["文档检查"] --> DOCPROOF["文档 CI 结果"]\n KIND -->|"完整"| PREP["准备运行包"] --> LANES["领域执行"] --> AGG["证据聚合"] --> GATE["CI Gate"]\n LANES -. "查看机制" .-> RESOURCE["依赖与资源"]\n RESOURCE -. "查看分组" .-> BROWSER["浏览器并行检查"]\n class AGG,GATE diagramFocus\n class RESOURCE diagramMuted',
     nodes: {
       PLAN: {
         label: '计划与候选版本',
@@ -715,6 +715,18 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         ],
         result: '允许并行的任务不被误画成固定串行。',
         failure: '具体 Job 状态和时序使用 GitLab 真实 DAG。',
+        more: '',
+      },
+      BROWSER: {
+        label: '浏览器并行检查',
+        trigger: '同一提交的 Web 构建就绪，数据库和资源作业完成清理。',
+        checks: [
+          '生产边界只检查一次，随后复用同一个 Vite 服务与 Chromium 实例。',
+          '布局巡检按计划选入，图形检查独立运行，其余场景按目录串行。三组各自计时。',
+          '每个场景使用独立的浏览器上下文。按作业起止时间计算总耗时。',
+        ],
+        result: '全部场景各通过一次，清理成功后汇总为一份浏览器回执。',
+        failure: '失败后停止分派新场景，等待在途检查收尾。先查首个失败，缺项或重试均不能放行。',
         more: '',
       },
     },

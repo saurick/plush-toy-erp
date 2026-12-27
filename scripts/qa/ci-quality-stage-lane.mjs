@@ -175,7 +175,7 @@ export const CI_BROWSER_QUALITY_SCENARIOS = Object.freeze([
 export const CI_BROWSER_QUALITY_LANES = Object.freeze({
   boundary_entry_print: Object.freeze({
     job: "quality_browser 1/2",
-    command: Object.freeze(["internal", "browser-quality"]),
+    command: Object.freeze(["node", "web/scripts/styleL1.mjs", "--ci-parallel"]),
     stages: Object.freeze(["browser"]),
     substeps: Object.freeze([]),
     requiresTests: true,
@@ -604,7 +604,7 @@ export function parseCiBrowserScenarioTimings(output, expectedScenarios) {
   ) {
     throw new Error("browser quality scenario inventory is incomplete");
   }
-  // Style L1 runs selected scenarios in catalog order; receipts use plan order.
+  // Parallel contexts finish independently. Receipts always follow plan order.
   return Object.freeze(expectedScenarios.map((id) => timings.get(id)));
 }
 
@@ -694,7 +694,7 @@ async function runBrowserQualityLane({
   }
   const style = await runProcess(
     process.execPath,
-    ["web/scripts/styleL1.mjs"],
+    definition.command.slice(1),
     {
       cwd: root,
       env: childEnv,

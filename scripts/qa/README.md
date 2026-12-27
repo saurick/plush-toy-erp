@@ -287,7 +287,15 @@ Server/PostgreSQL 内部拆为 `schema`、`upgrade`、`test_build` 与 `critical
 
 所有 Node/resource/Web/Server 内部 lane 的每个 Job 都按 exact SHA、plan/range、完整清单、zero-skip 和清理读回 fan-in 为唯一 `node.json`、`web.json`、`server.json` / `resource.json`。
 
-Browser 另保留一条场景串行 lane，只读复用同一 SHA 的唯一 Web build digest，并按 pipeline/job/lane 隔离端口、Chromium、临时目录、lock 和输出；场景穷尽/互斥、取消/超时清理及 fan-in 仍只产出规范 `browser.json`。外部七类合同不变。
+Browser 只读复用同一 SHA 的 Web 构建，按 pipeline/job/lane 隔离端口、Chromium、临时目录、锁和输出。[执行作业](ci-quality-stage-lane.mjs)只运行一次协作 MCP 计划检查和生产边界检查。随后通过 [Style L1](../../web/scripts/README.md#只运行所需场景) 在一个 Vite 服务和一个 Chromium 进程内并行运行最多三组，每个场景使用独立浏览器上下文。
+
+| 组 | 覆盖范围 | 组内顺序 |
+| --- | --- | --- |
+| `page-layout-boundaries` | 仅计划命中时运行的布局巡检，保留选页、宽度、主题和密度检查 | 按布局计划 |
+| `dev-diagram-geometry` | 图源清单与实际画布的几何检查 | 按图形清单 |
+| `main` | 其余固定场景，包括双端入口、打印和业务操作 | 按目录串行 |
+
+每个场景只执行一次。任一失败即停止分派后续场景，等待在途检查收尾，记录首个错误并清理资源。报告按目录顺序串行写入，汇总按计划核对场景、构建摘要和清理回执，缺项、重复、额外场景和重试均阻断。各组耗时有重叠，按作业实际起止时间衡量效果。外部仍只产出一份规范 `browser.json`，不跨提交或跨流水线复用结果。
 
 每个可进入 Core CI 的分组 Node 测试因此恰好归属一次；客户交付文档专项仍只按 affected 或显式入口运行，不进入 Core CI。缺少、重复、额外、身份漂移或新 fixture 残留都会阻断，既存 fixture 现场不会被清理。
 
@@ -339,11 +347,11 @@ GitLab CI 的 Web / Server 测试仍在进程内解析完整 TAP / Go JSON，但
 
 默认单一 `origin/main` 的实际推送地址匹配[项目 GitLab 入口](../lib/gitlab-project.mjs)时，普通 `prepare-push` 签发 `server-ci` 回执：保留聚合范围风险计划、数据库 guard、remote URL、live checks 和 gate-tree 指纹，执行 git-log、严格 secrets 和下述定向 Node 检查。
 
-pre-push hook 在连接后按真实 stdin 重算回执身份与检查清单，再执行 git-log / secrets；同一有效回执覆盖的定向测试不重复运行。其他 remote/ref、多 ref 与显式 `--full` 保持 affected/full 保守合同。
+开发时按改动运行选测。需要集中推送时，在最后一个提交完成后按完整待推范围准备一次回执。30 分钟内仅在提交、工作区、范围、环境、门禁和签名均通过复核时复用。pre-push hook 在连接后按真实 stdin 重算回执身份与检查清单，再执行 git-log / secrets；同一有效回执覆盖的定向测试不重复运行。其他 remote/ref、多 ref 与显式 `--full` 保持 affected/full 保守合同。
 
 普通新 remote ref 的聚合范围固定为 `empty-tree..HEAD`，仍实际进入 affected / DB guard，不能消费 `server-ci` 回执。
 
-定向检查由 affected 在同一计划中选择：普通推送短回执（`prepare-push`）包含受影响的 fast Node 测试、改动或同名的 `web/src/**` 及 `web/scripts/test/**` 测试、登记的拆分套件和专项夹具关联测试，并在前端源码或 Vite 配置变化时补 DEV 隔离静态边界测试（不跑完整 Web 构建）。开发期 `affected` 计划除上述检查外，还在 `web/package.json` 或 `web/pnpm-lock.yaml` 变更时于 `web-build` 前置执行 `pnpm-audit-retry.mjs` 生产依赖安全审计（即使混合改动升级为 `full` 也显式保留），并在 `web/package.json`、`web/pnpm-lock.yaml` 或 `web/vite.config.*` 变更时于构建后执行 `dev-workbench-production-boundary.mjs` 生产源码/产物边界检查（Vite 单独变更不执行依赖审计）。控制台的非测试 `.jsx` 或 `.mjs` 源码变更时，开发选测和推送前检查都校验静态 Mermaid 图。CI 指引变更还会列出门禁页面、规则和版本中心的浏览器复验场景。CI 实现、分组、门禁入口或 Runner 配置变化时补 GitLab / Job 说明合同。即使开发期计划升级为 full，短检查清单也保留。
+定向检查由 affected 在同一计划中选择：普通推送短回执（`prepare-push`）包含受影响的 fast Node 测试、改动或同名的 `web/src/**` 及 `web/scripts/test/**` 测试、登记的拆分套件和专项夹具关联测试，并在前端源码或 Vite 配置变化时补 DEV 隔离静态边界测试（不跑完整 Web 构建）。开发期 `affected` 计划除上述检查外，还在 `web/package.json` 或 `web/pnpm-lock.yaml` 变更时于 `web-build` 前置执行 `pnpm-audit-retry.mjs` 生产依赖安全审计（即使混合改动升级为 `full` 也显式保留），并在 `web/package.json`、`web/pnpm-lock.yaml` 或 `web/vite.config.*` 变更时于构建后执行 `dev-workbench-production-boundary.mjs` 生产源码/产物边界检查（Vite 单独变更不执行依赖审计）。浏览器执行器、其同名测试或 CI 阶段执行脚本变化时，推送前检查会选入一次 [Style L1 调度测试](../../web/scripts/styleL1.test.mjs)。控制台的非测试 `.jsx` 或 `.mjs` 源码变更时，开发选测和推送前检查都校验静态 Mermaid 图。CI 指引变更还会列出门禁页面、规则和版本中心的浏览器复验场景。CI 实现、分组、门禁入口或 Runner 配置变化时补 GitLab / Job 说明合同。即使开发期计划升级为 full，短检查清单也保留。
 
 此入口不执行数据库、浏览器、发布或资源敏感分组，不扩大到全部 Web 测试、构建或业务浏览器。定向 Node 检查按选测清单原顺序串行执行，每批最多 50 个文件。批内最多 4 个文件并发，macOS 由原生保护固定为单并发。每批沿用整份清单计算的时限，每个选中文件 2 秒，最短 120 秒、最长 300 秒。各批独立核对执行摘要。任一批超时、缺摘要、零执行、失败或跳过，立即停止，不自动重试，不签发回执。超时会中止当批进程组。
 

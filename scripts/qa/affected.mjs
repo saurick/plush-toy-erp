@@ -623,6 +623,12 @@ function selectPrePushNodeTests(changedFiles, commands, directTests, fixtureTest
   if (changedFiles.some(isSceneMappingInput)) {
     for (const suite of SCENE_MAPPING_TESTS) selected.add(suite);
   }
+  if (changedFiles.some((file) =>
+    /^web\/scripts\/styleL1(?:\.test)?\.mjs$/u.test(file) ||
+    file === "scripts/qa/ci-quality-stage-lane.mjs"
+  )) {
+    selected.add("web/scripts/styleL1.test.mjs");
+  }
   if (changedFiles.some((file) => isDiagramInput(file, root))) selected.add(DIAGRAM_TEST);
   if (changedFiles.some(isReceiptDocumentInput)) {
     for (const suite of RECEIPT_DOCUMENT_TESTS) selected.add(suite);

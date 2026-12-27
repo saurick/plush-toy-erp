@@ -69,6 +69,8 @@ pnpm preview:yoyoosun
 
 ### 只运行所需场景
 
+普通选测按目录串行。完整 CI 的[浏览器执行作业](../../scripts/qa/README.md#分片顺序与回执)传入 `--ci-parallel`，要求自有服务、无头 Chromium、明确的场景清单和单次执行。布局、图形与其余场景最多三组并行，未选中的布局不启动。每个场景独立创建和关闭浏览器上下文。日志的 `[style:l1:group]` 给出各组实际通过数、计划数和耗时。任一组失败后等待已启动场景结束并返回非零。CI 清理临时报告和截图，排查时从作业日志查看 `[style:l1:failure]` 的分组、场景名和失败步骤。
+
 `STYLE_L1_SCENARIOS` 支持逗号分隔的场景名，适合局部页面回归；`STYLE_L1_SCENARIO_MAX_ATTEMPTS` 只接受 `1` 或 `2`，CI 固定为一次；`STYLE_L1_OUTPUT_DIR` 只接受仓库 `output/` 下的受管目录。
 
 `mobile-task-handling-*` 走“任务信息 → 任务办理 → 结果回执”，覆盖历史来源资料、事件回执、步骤往返、手机附件触区及零写入；`mobile-task-handling-sales-pending` 检查未办理时的回执锁定与手机办理限制。来源上下文与流程记录的模拟响应遵循当前接口合同；回执中的“来源业务当前资料”独立读取，与历史办理结论分开核对。实际提交、失败重试和回执恢复复用 `task-unified-onsite-*`、`task-unified-capture-*`，两端来源只读回归复用 `task-unified-history-*`。 `task-unified-authoring-*` 覆盖工程入口的按需打开与 BOM 保存；普通来源场景同时检查未打开工程编辑器时不查询空订单、办理页不存在读取失败占位。

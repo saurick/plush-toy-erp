@@ -223,7 +223,7 @@ export const CI_JOB_CATALOG = Object.freeze([
   {
     name: "quality_browser 1/2",
     label: "浏览器主路径检查",
-    summary: "复用同一 SHA 的 Web 构建；等待 Schema、升级、关键 PostgreSQL 和资源作业清理，避免 Docker 网络拆除干扰本机请求，再验证入口、响应式边界和打印主路径。",
+    summary: "等待数据库和资源作业清理后复用同一 SHA 的 Web 构建。布局、图形和其余业务场景最多三组并行，每个场景使用独立浏览器上下文。",
     checks: [
       check("桌面与移动入口", "分别核对可见页面", "两端均可进入", "某一端无法进入", { step: "browser" }),
       check("打印中心预览", "核对预览内容", "预览可读", "预览未加载"),

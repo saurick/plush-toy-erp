@@ -732,6 +732,15 @@ test("affected: short push checks retain CI contracts when full subsumes the pla
   assert(!ids(plan).some((id) => id.startsWith("node-tests:")));
 });
 
+test("浏览器执行器和 CI 调度共用一份推送前并行回归", () => {
+  const suite = "web/scripts/styleL1.test.mjs";
+  const files = ["web/scripts/styleL1.mjs", suite, "scripts/qa/ci-quality-stage-lane.mjs"];
+  for (const paths of [...files.map((file) => [file]), files]) {
+    const { prePushNodeTests } = buildAffectedPlan(paths, { root: ROOT });
+    assert.deepEqual(prePushNodeTests.filter((file) => file === suite), [suite]);
+  }
+});
+
 test("affected: CI examples are rechecked when the illustrated gate changes", () => {
   for (const file of ["web/.stylelintrc", "web/scripts/stylelint/styleBoundaries.mjs", "web/scripts/style-l1/viewportWidth.mjs"]) {
     assert(buildAffectedPlan([file], { root: ROOT }).prePushNodeTests.includes("web/src/dev-workbench/config/devCiJobs.test.mjs"), file);
