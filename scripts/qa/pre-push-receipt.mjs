@@ -51,7 +51,8 @@ export const REMOTE_REF_QUERY_TIMEOUT_MS = 20_000;
 const ZERO_SHA = "0000000000000000000000000000000000000000";
 const LIVE_PUSH_CHECKS_CONTRACT = "plush.live-push-checks/v1";
 const SERVER_CI_REQUIRED_CONTRACT = "plush.server-ci-required/v1";
-const LOCAL_NODE_CHECKS_CONTRACT = "plush.pre-push-local-node-checks/v1";
+const LOCAL_NODE_CHECKS_CONTRACT = "plush.pre-push-local-node-checks/v2";
+const LOCAL_NODE_BATCH_SIZE = 50;
 const CANONICAL_GITLAB_REMOTE = "origin";
 const CANONICAL_GITLAB_REF = "refs/heads/main";
 const CLOCK_SKEW_MS = 30_000;
@@ -693,7 +694,7 @@ function resolveServerCiRequirement(pushPlan, allowServerCi) {
 }
 
 export function localNodeCheckDeadlineMs(fileCount) {
-  // Large source changes can select many tests, which macOS executes serially.
+  // 同一计划的各批沿用原选测总量计算的时限，避免串行执行时尾批预算骤降。
   return Math.max(120_000, Math.min(300_000, fileCount * 2_000));
 }
 
@@ -724,6 +725,7 @@ export function resolvePrePushGateDecision(
     ? Object.freeze({
         contract: LOCAL_NODE_CHECKS_CONTRACT,
         tests: Object.freeze([...affectedPlan.prePushNodeTests]),
+        batchSize: LOCAL_NODE_BATCH_SIZE,
         concurrency: 4,
         timeoutMs: localNodeCheckDeadlineMs(affectedPlan.prePushNodeTests.length),
       })
@@ -1622,35 +1624,40 @@ function runLocalNodeChecks(root, checks, env) {
     console.log("[qa:prepare-push] local_node_checks=not_applicable files=0");
     return;
   }
-  console.log(
-    `[qa:prepare-push] 定向 Node 检查 files=${checks.tests.length} concurrency=${checks.concurrency} timeout_ms=${checks.timeoutMs}`,
-  );
-  runCommand(
-    "node",
-    [
-      path.join(root, "scripts/qa/run-test-gate.mjs"),
-      "--kind",
+  const count = Math.ceil(checks.tests.length / checks.batchSize);
+  for (let index = 0; index < count; index++) {
+    const start = index * checks.batchSize;
+    const tests = checks.tests.slice(start, start + checks.batchSize);
+    console.log(
+      `[qa:prepare-push] 定向 Node 检查 batch=${index + 1}/${count} files=${tests.length} concurrency=${checks.concurrency} timeout_ms=${checks.timeoutMs}`,
+    );
+    runCommand(
       "node",
-      "--label",
-      "pre-push-local",
-      "--output-mode",
-      "summary",
-      "--timeout-ms",
-      String(checks.timeoutMs),
-      "--",
-      "node",
-      "--test",
-      "--test-reporter=tap",
-      `--test-concurrency=${checks.concurrency}`,
-      ...checks.tests,
-    ],
-    {
-      cwd: root,
-      env: { ...env, GIT_OPTIONAL_LOCKS: "0" },
-      inherit: true,
-      reason: "local_node_checks_failed",
-    },
-  );
+      [
+        path.join(root, "scripts/qa/run-test-gate.mjs"),
+        "--kind",
+        "node",
+        "--label",
+        "pre-push-local",
+        "--output-mode",
+        "summary",
+        "--timeout-ms",
+        String(checks.timeoutMs),
+        "--",
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        `--test-concurrency=${checks.concurrency}`,
+        ...tests,
+      ],
+      {
+        cwd: root,
+        env: { ...env, GIT_OPTIONAL_LOCKS: "0" },
+        inherit: true,
+        reason: "local_node_checks_failed",
+      },
+    );
+  }
 }
 
 function runLivePushChecks(

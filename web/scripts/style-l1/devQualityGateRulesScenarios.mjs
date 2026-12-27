@@ -110,6 +110,13 @@ export function createDevQualityGateRulesScenarios({
             await rules.locator('[data-mermaid-node-id="TARGET"]').first().click()
             await rules.getByRole('region', { name: '门禁节点说明' }).getByText(/项目 SKILL\.md 另测控制台路线/u).waitFor()
           }
+          if (flow === QUALITY_GATE_FLOWS.push) {
+            const explanation = rules.getByRole('region', { name: '门禁节点说明' })
+            await rules.locator('[data-mermaid-node-id="HALT"]').first().click()
+            await explanation.getByText(/修复后从首批重新准备/u).waitFor()
+            await rules.locator('[data-mermaid-node-id="SHORT"]').first().click()
+            await explanation.getByText(/每批最多 50 个文件/u).waitFor()
+          }
           assert.equal(await rules.getByRole('heading', { name: '代码依据' }).count(), 0)
           const textSizes = await rules
             .locator('.erp-dev-quality-guide__diagram svg')

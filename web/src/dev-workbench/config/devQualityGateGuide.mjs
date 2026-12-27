@@ -289,7 +289,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       '默认 GitLab origin/main 使用短检查；其他目标、新远端 ref、多 ref 或显式 full 走对应保守合同。',
     default: 'SHORT',
     chart:
-      'flowchart LR\n ID["代码与远端"] --> ROUTE{"目标类型"}\n ROUTE -->|"标准 main"| SHORT["短检查"]\n ROUTE -->|"非标准 / 显式 full"| SAFE["保守验证"]\n SHORT --> RECEIPT["短期回执"]\n SAFE --> RECEIPT\n RECEIPT --> HOOK["真实输入复核"] --> VALID{"回执有效？"}\n VALID -->|"是"| LIVE["实时复查"] --> SEND["继续推送"]\n VALID -. "否" .-> STOP["停止并重准备"]\n class STOP diagramBranch',
+      'flowchart LR\n ID["代码与远端"] --> ROUTE{"目标类型"}\n ROUTE -->|"标准 main"| SHORT["短检查与串行分批"]\n ROUTE -->|"非标准 / 显式 full"| SAFE["保守验证"]\n SHORT -->|"全部通过"| RECEIPT["短期回执"]\n SHORT -. "任一批失败" .-> HALT(["不签发回执"])\n class HALT diagramBranchTerminal\n SAFE --> RECEIPT\n RECEIPT --> HOOK["真实输入复核"] --> VALID{"回执有效？"}\n VALID -->|"是"| LIVE["实时复查"] --> SEND["继续推送"]\n VALID -. "否" .-> STOP["停止并重准备"]\n class STOP diagramBranch',
     nodes: {
       ID: {
         label: '核对代码与远端',
@@ -322,10 +322,19 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
           '范围、DB guard、提交历史与密钥',
           '受影响的 fast Node 测试、改动或同名的 Web 测试、登记的拆分套件与专项夹具的关联测试',
           '命中条件时补动作对应、图形静态检查、DEV 和 CI 等固定合同',
+          '按清单顺序串行检查，每批最多 50 个文件，按清单总量给每批 120 至 300 秒。逐批核对执行摘要。',
         ],
-        result: '短检查通过后才签回执。',
+        result: '全部批次通过并复核代码、环境和远端后才签回执。',
         failure:
           '不执行真实数据库、浏览器、全量 Web 或构建；缺 summary、零执行、skip 或超时都失败。',
+        more: '',
+      },
+      HALT: {
+        label: '停止后续批次',
+        trigger: '任一批失败、超时、缺少摘要、零执行或存在跳过项。',
+        checks: ['按批次号查看第一处失败和对应的测试文件'],
+        result: '本次不签发回执，不能推送。',
+        failure: '修复后从首批重新准备，不复用已通过的部分批次。',
         more: '',
       },
       SAFE: {
@@ -393,7 +402,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       {
         label: '连接建立前：准备范围与回执',
         chart:
-          'flowchart LR\n ID["代码与远端"] --> ROUTE{"目标类型"}\n ROUTE -->|"标准 main"| SHORT["短检查"]\n ROUTE -->|"非标准 / full"| SAFE["保守验证"]\n SHORT --> RECEIPT["短期回执"]\n SAFE --> RECEIPT',
+          'flowchart LR\n ID["代码与远端"] --> ROUTE{"目标类型"}\n ROUTE -->|"标准 main"| SHORT["短检查与串行分批"]\n ROUTE -->|"非标准 / full"| SAFE["保守验证"]\n SHORT -->|"全部通过"| RECEIPT["短期回执"]\n SHORT -. "任一批失败" .-> HALT(["不签发回执"])\n class HALT diagramBranchTerminal\n SAFE --> RECEIPT',
       },
       {
         label: '↓ 发起实际 push 后：Hook 复核与放行',
@@ -949,7 +958,7 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
     purpose: '同一处维护推送准备、回执身份和实际 Hook 的复核规则。',
     input: 'prepare 或 verify-hook 模式及真实推送范围',
     steps: [
-      '准备时计算计划、执行必要检查并绑定身份',
+      '准备时计算计划，按批执行定向检查，全部通过后绑定身份',
       '复核时检查签名、有效期、范围与指纹',
       '真实推送仍执行实时历史与密钥检查',
     ],

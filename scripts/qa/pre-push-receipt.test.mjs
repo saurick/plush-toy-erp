@@ -659,8 +659,9 @@ test("canonical prepare runs real local tests once and signs their selection", (
     assert.match(prepared.stdout, /label=pre-push-local status=complete tests=1 pass=1 fail=0 skipped=0/u);
     const receipt = JSON.parse(readFileSync(resolveReceiptState(fixture.root).receiptPath, "utf8"));
     assert.deepEqual(receipt.gate.localNodeChecks, {
-      contract: "plush.pre-push-local-node-checks/v1",
+      contract: "plush.pre-push-local-node-checks/v2",
       tests: [LOCAL_TEST_PATH],
+      batchSize: 50,
       concurrency: 4,
       timeoutMs: 120_000,
     });
@@ -674,6 +675,41 @@ test("canonical prepare runs real local tests once and signs their selection", (
     const pushed = runHook(fixture, { env });
     assert.equal(pushed.status, 0, pushed.stderr || pushed.stdout);
     assert.deepEqual(readLines(gitStateFile(fixture.root, "local-node-runs.txt")), ["executed"]);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("a failing last batch prevents signing and the next preparation reruns every file exactly once", () => {
+  const fixture = createFixture({ canonical: true });
+  try {
+    const files = Array.from({ length: 51 }, (_, i) => `web/src/local-${String(i).padStart(2, "0")}.test.mjs`);
+    mkdirSync(path.join(fixture.root, "web/src"), { recursive: true });
+    for (const file of files) {
+      const source = LOCAL_TEST_SOURCE.replace("executed", file)
+        .replace("process.env.LOCAL_FAIL", file === files.at(-1) ? "process.env.LOCAL_FAIL" : "undefined");
+      writeFileSync(path.join(fixture.root, file), source);
+    }
+    fixture.localSha = commit(fixture.root, "batch boundary");
+    const state = resolveReceiptState(fixture.root);
+    const runs = gitStateFile(fixture.root, "local-node-runs.txt");
+    const env = cleanEnvironment({ DISPOSABLE_DATABASE_BASE_URL: "" });
+    const failed = runPrepare(fixture.root, [], { ...env, LOCAL_FAIL: "1" });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stderr, /reason=local_node_checks_failed/u);
+    assert.match(failed.stdout, /batch=1\/2 files=50[\s\S]*tests=50 pass=50[\s\S]*batch=2\/2 files=1\b/u);
+    assert.deepEqual(readLines(runs).sort(), files);
+    assert.equal(existsSync(state.receiptPath), false);
+
+    const passed = runPrepare(fixture.root, [], env);
+    assert.equal(passed.status, 0, passed.stderr || passed.stdout);
+    assert.deepEqual(readLines(runs).slice(files.length).sort(), files);
+    const receipt = JSON.parse(readFileSync(state.receiptPath, "utf8"));
+    assert.deepEqual(receipt.gate.localNodeChecks.tests, files);
+    assert.equal(receipt.gate.localNodeChecks.batchSize, 50);
+    const pushed = runHook(fixture, { env });
+    assert.equal(pushed.status, 0, pushed.stderr || pushed.stdout);
+    assert.equal(readLines(runs).length, 2 * files.length);
   } finally {
     fixture.cleanup();
   }
@@ -719,6 +755,8 @@ test("the hook refuses modified local coverage and the previous gate contract", 
     const validReceipt = readFileSync(state.receiptPath, "utf8");
     for (const [mutate, reason] of [
       [(receipt) => { receipt.gate.localNodeChecks.tests = []; }, "receipt_profile_mismatch"],
+      [(receipt) => { receipt.gate.localNodeChecks.batchSize = 51; }, "receipt_profile_mismatch"],
+      [(receipt) => { receipt.gate.localNodeChecks.contract = "plush.pre-push-local-node-checks/v1"; }, "receipt_profile_mismatch"],
       [(receipt) => { receipt.gate.localNodeChecks.timeoutMs = 0; }, "receipt_profile_mismatch"],
       [(receipt) => { delete receipt.gate.localNodeChecks; }, "receipt_profile_mismatch"],
       [(receipt) => { receipt.gate.contract = "plush.pre-push-gate-tree/v6"; }, "receipt_gate_contract_mismatch"],

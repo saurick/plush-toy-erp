@@ -345,7 +345,9 @@ pre-push hook 在连接后按真实 stdin 重算回执身份与检查清单，�
 
 定向检查由 affected 在同一计划中选择：普通推送短回执（`prepare-push`）包含受影响的 fast Node 测试、改动或同名的 `web/src/**` 及 `web/scripts/test/**` 测试、登记的拆分套件和专项夹具关联测试，并在前端源码或 Vite 配置变化时补 DEV 隔离静态边界测试（不跑完整 Web 构建）。开发期 `affected` 计划除上述检查外，还在 `web/package.json` 或 `web/pnpm-lock.yaml` 变更时于 `web-build` 前置执行 `pnpm-audit-retry.mjs` 生产依赖安全审计（即使混合改动升级为 `full` 也显式保留），并在 `web/package.json`、`web/pnpm-lock.yaml` 或 `web/vite.config.*` 变更时于构建后执行 `dev-workbench-production-boundary.mjs` 生产源码/产物边界检查（Vite 单独变更不执行依赖审计）。控制台的非测试 `.jsx` 或 `.mjs` 源码变更时，开发选测和推送前检查都校验静态 Mermaid 图。CI 指引变更还会列出门禁页面、规则和版本中心的浏览器复验场景。CI 实现、分组、门禁入口或 Runner 配置变化时补 GitLab / Job 说明合同。即使开发期计划升级为 full，短检查清单也保留。
 
-此入口不执行数据库、浏览器、发布或资源敏感分组，不扩大到全部 Web 测试、构建或业务浏览器。检查最多 4 个文件并发，macOS 仍由原生保护固定为单并发；整批截止时间按每个选中文件 2 秒计算，最短 120 秒、最长 300 秒。超时中止本次检查进程组并失败，不自动重试或放行。缺 summary、零执行、失败、skip 或前后源码 / 环境 / 远端范围漂移均不签发回执。清单、并发和截止时间绑定计划、签名与 gate-tree 合同，旧合同回执不能覆盖新增检查。
+此入口不执行数据库、浏览器、发布或资源敏感分组，不扩大到全部 Web 测试、构建或业务浏览器。定向 Node 检查按选测清单原顺序串行执行，每批最多 50 个文件。批内最多 4 个文件并发，macOS 由原生保护固定为单并发。每批沿用整份清单计算的时限，每个选中文件 2 秒，最短 120 秒、最长 300 秒。各批独立核对执行摘要。任一批超时、缺摘要、零执行、失败或跳过，立即停止，不自动重试，不签发回执。超时会中止当批进程组。
+
+全部批次通过且源码、环境、远端范围前后一致，才签发一份回执。检查清单、顺序、每批文件数上限、并发和时限均绑定计划、签名与 gate-tree 合同。旧合同回执不能复用。修复后重新准备时从首批开始。
 
 同一次 `prepare-push` 的远端 ref 读回每次尝试都受 20 秒硬超时约束，只对明确的超时、断连、拒绝连接、网络不可达和临时 DNS 失败做最多两次短间隔重试；权限、仓库、ref、响应合同及其他错误立即失败。三次尝试仍不可读时形成该次调用的终态失败，不补跑同一 SHA 的 affected/full，也不得绕过 pre-push hook。
 
@@ -1447,7 +1449,7 @@ STYLE_L1_SCENARIOS=mobile-workbench-tabs,mobile-workbench-material-return pnpm -
 - 只有选定 profile 的门禁成功，且前后 HEAD/tree、worktree、remote/ref、gate contract 和关键工具/依赖环境均未变化时，才在 `git rev-parse --git-common-dir` 下按 worktree 隔离签发 HMAC 回执；采用并发锁、私有权限、同目录临时文件和原子 rename。
 - 环境指纹只归一化 Git 启动 hook 时自动添加在 `PATH` 首部的 `git --exec-path`；其他 `PATH`、工具版本、依赖元数据、数据库 / 浏览器门禁参数或代理环境变化仍会使回执失效。
 - 并发 owner 仍存活、owner 信息不可读或 PID 状态不确定时锁保持 fail closed；只有带脚本 token 且 owner PID 已确认不存在的中断残留锁会被原子隔离并清理。
-- hook 必须读取真实 push stdin，重算 refs/aggregate range、签名内数据库守卫、live-check 合同及定向检查清单、并发和截止时间，复核 local SHA 等于 HEAD、clean 状态、回执签名/profile/version/environment/TTL，并实时执行 `git log --check` 和严格 secrets。
+- hook 必须读取真实 push stdin，重算 refs/aggregate range、签名内数据库守卫、live-check 合同及定向检查清单、批次边界、并发和截止时间，复核 local SHA 等于 HEAD、clean 状态、回执签名/profile/version/environment/TTL，并实时执行 `git log --check` 和严格 secrets。
 
   精确的首次同名镜像只把已验证 upstream..HEAD 用于提交空白检查，严格 secrets 仍扫描新 ref 暴露的完整历史；其他 ref 继续使用原 push range。纯删除/空 stdin 是 no-op，混合删除与更新 fail closed；调用者不能通过 `QA_BASE_RANGE`、`QA_DB_GUARD_RANGE` 或自定义 live range 覆盖准备合同。
 - 缺失、过期、远端漂移或任何代码/依赖/migration/测试/门禁/环境变化都会拒绝复用；hook 不回退到 full，因此不会在已经打开的 SSH 连接上长时间等待。`SKIP_PRE_PUSH`、`--no-verify`、调用者指定的 range、回执路径/token/TTL 都不是常规接口。
