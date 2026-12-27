@@ -188,7 +188,7 @@ PLUSH_DEV_WORKBENCH_ACCESS=private-network
 
 所有开发入口直接加载当前工作区的 React / CSS 源文件并支持热更新，重启后不会用历史固定制品覆盖登录页或业务页。在 `server/` 执行 `make workbench` 管理 `15202` 的独立控制台。
 
-ERP 的依赖预构建从电脑和手机共用的 `index.html` 扫描。独立控制台使用 `workbench.html`。
+ERP 开发服务器从电脑和手机共用的 `index.html` 与设计预览的 `erp-design-preview.html` 一起扫描依赖，避免首次打开预览时重新预构建并刷新其他页面。独立控制台扫描 `workbench.html` 和同一预览入口。ERP 生产构建只使用 `index.html`。
 
 在人工终端执行 `pnpm start:yoyoosun` 或 `pnpm start`，即使复用了已有进程，也会在当前标签页提示本次运行的近期异常并持续跟随。常规热更新和页面刷新不打印路径清单，也不写入日常日志。按 `Ctrl+C` 只退出查看。重新执行启动命令可以再次查看，也可用 [`pnpm logs`](scripts/README.md#local-site-inspection) 只读跟随。
 

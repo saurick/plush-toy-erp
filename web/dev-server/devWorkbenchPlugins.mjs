@@ -22,6 +22,7 @@ import {
 
 export { isDevWorkbenchRequest, normalizeDevHttpsOrigin } from './devServerSecurity.mjs'
 export { createERPDesignPreviewPagePlugin } from './erpDesignPreviewPage.mjs'
+export { ERP_DESIGN_PREVIEW_DOCUMENT } from '../src/dev-workbench/config/devERPDesignPreview.mjs'
 
 // 日常检查只读取已有记录。正式服务仍供本机受控执行器使用，不向网页签发这些操作的会话。
 export const EVIDENCE_READ_PLUGIN = 'plush-dev-evidence-reads'

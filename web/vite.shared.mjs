@@ -289,7 +289,10 @@ export function createERPViteConfig(appId) {
         },
       },
       optimizeDeps: {
-        entries: ['index.html'],
+        // 首次打开预览时再发现独有依赖，会让 Vite 重载同一服务上的其他页面。
+        entries: devWorkbenchModule
+          ? ['index.html', devWorkbenchModule.ERP_DESIGN_PREVIEW_DOCUMENT.slice(1)]
+          : ['index.html'],
         include: [
           'react',
           'react-dom',

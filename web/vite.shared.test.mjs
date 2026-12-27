@@ -26,7 +26,7 @@ const ports = Object.freeze({
   auxStart: 15200,
 })
 
-test('Vite CLI resolves the browser policy and the ERP dependency entry', async () => {
+test('开发服务器同时扫描 ERP 和设计预览入口，避免首次预览重载其他页面', async () => {
   const config = await resolveConfig({
     configFile: path.join(import.meta.dirname, 'vite.config.mjs'),
     root: import.meta.dirname,
@@ -34,7 +34,7 @@ test('Vite CLI resolves the browser policy and the ERP dependency entry', async 
   }, 'serve', 'development')
   assert(config.plugins.some((plugin) => plugin.name === 'plush-dev-browser-policy'))
   assert.equal(config.server.open, false)
-  assert.deepEqual(config.optimizeDeps.entries, ['index.html'])
+  assert.deepEqual(config.optimizeDeps.entries, ['index.html', 'erp-design-preview.html'])
 })
 
 test('Vite build resolves without the development browser launcher', () => {
@@ -59,6 +59,7 @@ test('Vite build resolves without the development browser launcher', () => {
       }, 'build', mode)
       assert.equal(config.server.open, false)
       assert.equal(config.preview.open, false)
+      assert.deepEqual(config.optimizeDeps.entries, ['index.html'])
       assert.equal(process.env.BROWSER, browser)
     }
   `], { cwd: import.meta.dirname, encoding: 'utf8' })
