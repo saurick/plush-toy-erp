@@ -82,7 +82,7 @@ function GateGuide({ params, update }) {
         <strong>CI 与原型门禁</strong>
         <span>按改动选择适用项，实际作业和结论以同一提交的流水线为准。</span>
       </Toolbar>
-      <section className="erp-review-sheet erp-model-stack erp-review-ci">
+      <section data-workbench-area="content" className="erp-review-sheet erp-model-stack erp-review-ci">
         <BpmnFlow
           label="同源契约、共享控件与隔离验证的核对顺序"
           model={guide}
@@ -155,8 +155,8 @@ function Sources({ params, update }) {
         <strong>真源与登记引用核对</strong>
         <span>按当前登记目录计算，引用命中与实际测试结果分别核对。</span>
       </Toolbar>
-      <div className="erp-model-stack erp-review-overview">
-        <section className="erp-review-sheet erp-model-stack">
+      <div data-workbench-area="content" className="erp-review-sheet erp-model-stack erp-review-overview">
+        <section className="erp-model-stack">
           <ModelChart graph={graph} kind="truth" active={key} select={select} />
           {key && (
             <div aria-live="polite" className="erp-model-row">
@@ -164,7 +164,7 @@ function Sources({ params, update }) {
             </div>
           )}
         </section>
-        <section className="erp-review-sheet erp-model-stack">
+        <section className="erp-model-stack">
           <h2>{inventory.total} 项登记对象构成</h2>
           <div className="erp-model-row" role="group" aria-label="建模目录登记位置">
             <strong>按登记位置</strong>

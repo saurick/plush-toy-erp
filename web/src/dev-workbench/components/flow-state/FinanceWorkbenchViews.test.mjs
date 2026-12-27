@@ -304,6 +304,8 @@ test('事实目录给出协同和入账边界，点选节点可查约束', async
     h(FactsView, { catalog })
   ))
   const chart = harness.container.querySelector('[data-chart="fact-boundary"]')
+  assert(chart.closest('.erp-business-data-table-card__header'))
+  assert.equal(harness.container.querySelectorAll('[data-workbench-area="content"], .erp-business-data-table-card').length, 1)
   assert.equal(chart.querySelectorAll('svg [data-graph-node]').length, 4)
   assert.match(chart.textContent, /数据供给/u)
   assert.doesNotMatch(chart.textContent, /主流程连接/u)

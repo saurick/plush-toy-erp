@@ -388,7 +388,7 @@ export default function TaskHandlingMatrix({ businessCatalog }) {
 export function TaskHandlingRules() {
   return (
     <div className="erp-dev-task-rules">
-      <WorkbenchSurface className="erp-workbench-stack">
+      <WorkbenchSurface className="erp-workbench-stack" data-workbench-reading="">
         <WorkbenchSection flat title="操作分组与显示条件">
           <p>第二步底部将通用任务协作与当前业务办理分开。业务办理使用原编辑器的保存、提交、审批或执行动作；当前对象、状态及权限决定具体按钮。附件作为资料入口保留，复制操作放在页头。</p>
           <dl className="erp-dev-task-rules__collaboration" aria-label="通用任务协作条件">

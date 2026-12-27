@@ -104,6 +104,7 @@ export function createProductChangeDraftScenario() {
       await expect(target).toBeVisible()
       assert(reads > 0, '进入即读取变更记录')
       const distribution = page.getByRole('region', { name: '变更模块与类型分布条' })
+      assert(await distribution.evaluate((node) => Boolean(node.closest('.erp-business-operation-panel'))))
       for (const name of [/^采购 2 · 100%/u, /^规则变更 2 · 100%/u]) {
         const bucket = distribution.getByRole('button', { name })
         await expect(bucket.locator('svg rect').last()).toHaveAttribute('width', '100%')

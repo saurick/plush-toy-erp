@@ -1,4 +1,5 @@
 import { expect } from 'playwright/test'
+import { getRoleDisplayName } from '../../src/erp/utils/roleKeys.mjs'
 import { assertButtonSpacing } from './buttonSpacingAssertions.mjs'
 
 export function createDevBusinessRelationsScenarios({ assert, assertNoHorizontalOverflow, outputDir, path }) {
@@ -101,7 +102,7 @@ export function createDevBusinessRelationsScenarios({ assert, assertNoHorizontal
         const label = await selector.innerText()
         const scope = page.getByRole('region', { name: '当前规则范围' })
         const remove = scope.getByRole('button', { name: '移除参与岗位筛选' })
-        await expect(remove).toHaveText(id === 'dev-flow-process-select' ? 'PMC' : '仓库')
+        await expect(remove).toHaveText(getRoleDisplayName(new URLSearchParams(context).get('flow_role')))
         await expect(scope.getByRole('button', { name: '移除状态对象筛选' })).toHaveText(id === 'dev-flow-process-select' ? '销售订单' : '采购入库')
         if (id === 'dev-flow-fact-select') await expect(scope.getByRole('button', { name: '移除办理权限筛选' })).toHaveText('确认采购或成品入库')
         await remove.click()

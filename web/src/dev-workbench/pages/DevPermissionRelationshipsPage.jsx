@@ -696,76 +696,64 @@ export default function DevPermissionRelationshipsPage() {
           </>
         ) : (
           <>
-            <WorkbenchToolbar
-              surface
-              role="group"
-              className="erp-permission-relationship__toolbar"
-              aria-label="选择查看对象"
-              actions={(
-                <>
-                  {tabKey === 'review' && (
+            <WorkbenchSurface kind="operations">
+              <WorkbenchToolbar
+                role="group"
+                className="erp-permission-relationship__toolbar"
+                aria-label="选择查看对象"
+                actions={(
+                  <>
+                    {tabKey === 'review' && (
+                      <ToolbarButton
+                        ref={responsibilityRef}
+                        disabled={!targetKey || missingTarget || !context.roles.length}
+                        onClick={() => updateSearch({ panel: 'responsibilities' })}
+                      >
+                        核对岗位配置
+                      </ToolbarButton>
+                    )}
                     <ToolbarButton
-                      ref={responsibilityRef}
-                      disabled={!targetKey || missingTarget || !context.roles.length}
-                      onClick={() => updateSearch({ panel: 'responsibilities' })}
+                      ref={evidenceRef}
+                      disabled={!targetKey || missingTarget}
+                      onClick={() => openEvidence()}
                     >
-                      核对岗位配置
+                      查看依据
                     </ToolbarButton>
-                  )}
-                  <ToolbarButton
-                    ref={evidenceRef}
-                    disabled={!targetKey || missingTarget}
-                    onClick={() => openEvidence()}
-                  >
-                    查看依据
-                  </ToolbarButton>
-                  <Text type="secondary">登记开发库 · 只读查询</Text>
-                </>
-              )}
-              view={(
-                <Segmented
-                  aria-label="选择按岗位或按员工查看"
-                  value={viewMode}
-                  options={[
-                    { label: '按岗位', value: ROLE },
-                    { label: '按员工', value: PERMISSION_RELATIONSHIP_VIEW_MODE.ACCOUNT },
-                  ]}
-                  onChange={(mode) => {
-                    const options = buildPermissionRelationshipTargetOptions({
-                      viewMode: mode,
-                      roles: snapshot.roles,
-                      accounts: snapshot.accounts,
-                    })
-                    changeTarget(mode, options[0]?.value ?? null)
-                  }}
+                    <Text type="secondary">登记开发库 · 只读查询</Text>
+                  </>
+                )}
+                view={(
+                  <Segmented
+                    aria-label="选择按岗位或按员工查看"
+                    value={viewMode}
+                    options={[
+                      { label: '按岗位', value: ROLE },
+                      { label: '按员工', value: PERMISSION_RELATIONSHIP_VIEW_MODE.ACCOUNT },
+                    ]}
+                    onChange={(mode) => {
+                      const options = buildPermissionRelationshipTargetOptions({
+                        viewMode: mode,
+                        roles: snapshot.roles,
+                        accounts: snapshot.accounts,
+                      })
+                      changeTarget(mode, options[0]?.value ?? null)
+                    }}
+                  />
+                )}
+              >
+                <Select
+                  showSearch
+                  aria-label={`选择要查看的${targetType}`}
+                  value={targetKey || undefined}
+                  options={missingTarget ? [
+                    { value: targetKey, label: `所选${targetType}（${targetKey}）`, disabled: true },
+                    ...targetOptions,
+                  ] : targetOptions}
+                  optionFilterProp="label"
+                  placeholder={viewMode === ROLE ? '选择岗位' : '选择员工'}
+                  onChange={(target) => changeTarget(viewMode, target || '')}
                 />
-              )}
-            >
-              <Select
-                showSearch
-                aria-label={`选择要查看的${targetType}`}
-                value={targetKey || undefined}
-                options={missingTarget ? [
-                  { value: targetKey, label: `所选${targetType}（${targetKey}）`, disabled: true },
-                  ...targetOptions,
-                ] : targetOptions}
-                optionFilterProp="label"
-                placeholder={viewMode === ROLE ? '选择岗位' : '选择员工'}
-                onChange={(target) => changeTarget(viewMode, target || '')}
-              />
-            </WorkbenchToolbar>
-            <WorkbenchSurface as="section" className="erp-permission-relationship">
-              {notice && readingTarget ? (
-                <Alert type="warning" showIcon message={notice} />
-          ) : null}
-              {navigationModel && (
-                <div className="erp-permission-relationship__summary" aria-label="当前对象授权汇总">
-                  {Object.entries(statusLabels).map(([key, label]) => <span key={key}>{label} <strong>{totals[key].size}</strong></span>)}
-                  <span>获准页面 <strong>{navigationModel.effectivePageCount}</strong></span>
-                  <span>侧栏入口 <strong>{navigationModel.totalItemCount}</strong></span>
-                  {context.roles.length === 1 && <span>仓库范围 <strong>{getRoleWarehouseScope(context.roles[0], snapshot.warehouse_options)}</strong></span>}
-                </div>
-              )}
+              </WorkbenchToolbar>
               <SlidingTabList
                 boxed
                 horizontalScroll
@@ -775,6 +763,38 @@ export default function DevPermissionRelationshipsPage() {
                 onChange={changeTab}
                 options={effectiveTabs}
               />
+              {tabKey === 'menu' && (
+                <WorkbenchToolbar aria-label="可见菜单设备">
+                  <Segmented
+                    aria-label="可见菜单设备"
+                    options={[{ value: 'desktop', label: '电脑' }, { value: 'mobile', label: '手机' }]}
+                    value={mobileDevice ? 'mobile' : 'desktop'}
+                    onChange={(device) => updateSearch({ tab: 'menu', device: device === 'mobile' ? device : '', panel: '' })}
+                  />
+                  {!mobileDevice && menu && (
+                    <FilterChip
+                      selected={searchParams.get('hidden') === '1'}
+                      count={menu.pages.filter((item) => !item.visible).length}
+                      onClick={() => updateSearch({ hidden: searchParams.get('hidden') === '1' ? '' : '1' })}
+                    >
+                      未开放页面
+                    </FilterChip>
+                  )}
+                </WorkbenchToolbar>
+              )}
+            </WorkbenchSurface>
+            <WorkbenchSurface as="section" className="erp-permission-relationship">
+              {notice && readingTarget ? (
+                <Alert type="warning" showIcon message={notice} />
+              ) : null}
+              {navigationModel && (
+                <div className="erp-permission-relationship__summary" aria-label="当前对象授权汇总">
+                  {Object.entries(statusLabels).map(([key, label]) => <span key={key}>{label} <strong>{totals[key].size}</strong></span>)}
+                  <span>获准页面 <strong>{navigationModel.effectivePageCount}</strong></span>
+                  <span>侧栏入口 <strong>{navigationModel.totalItemCount}</strong></span>
+                  {context.roles.length === 1 && <span>仓库范围 <strong>{getRoleWarehouseScope(context.roles[0], snapshot.warehouse_options)}</strong></span>}
+                </div>
+              )}
               <div
                 className="erp-permission-relationship__tab-panel"
                 role="tabpanel"
@@ -782,35 +802,16 @@ export default function DevPermissionRelationshipsPage() {
                 aria-labelledby={`permission-effective-tab-${tabKey}`}
               >
                 {tabKey === 'menu' && (
-                  <>
-                    <WorkbenchToolbar aria-label="可见菜单设备">
-                      <Segmented
-                        aria-label="可见菜单设备"
-                        options={[{ value: 'desktop', label: '电脑' }, { value: 'mobile', label: '手机' }]}
-                        value={mobileDevice ? 'mobile' : 'desktop'}
-                        onChange={(device) => updateSearch({ tab: 'menu', device: device === 'mobile' ? device : '', panel: '' })}
-                      />
-                      {!mobileDevice && menu && (
-                        <FilterChip
-                          selected={searchParams.get('hidden') === '1'}
-                          count={menu.pages.filter((item) => !item.visible).length}
-                          onClick={() => updateSearch({ hidden: searchParams.get('hidden') === '1' ? '' : '1' })}
-                        >
-                          未开放页面
-                        </FilterChip>
-                      )}
-                    </WorkbenchToolbar>
-                    {mobileDevice ? renderPanel(
-                      <DevPermissionMobileOverview entries={mobileEntries} rows={allRows} />,
-                      true,
-                    ) : renderPanel(navigationModel ? <DevPermissionNavigationOverview
-                      model={navigationModel}
-                      menu={menu}
-                      hidden={searchParams.get('hidden') === '1'}
-                      available={totals.available}
-                      onPage={(key) => updateSearch({ ...clearFilters, tab: 'access', pageKey: key })}
-                    /> : null)}
-                  </>
+                  mobileDevice ? renderPanel(
+                    <DevPermissionMobileOverview entries={mobileEntries} rows={allRows} />,
+                    true,
+                  ) : renderPanel(navigationModel ? <DevPermissionNavigationOverview
+                    model={navigationModel}
+                    menu={menu}
+                    hidden={searchParams.get('hidden') === '1'}
+                    available={totals.available}
+                    onPage={(key) => updateSearch({ ...clearFilters, tab: 'access', pageKey: key })}
+                  /> : null)
                 )}
                 {tabKey === 'access' && renderPanel(detailsView)}
                 {tabKey === 'review' && renderPanel(

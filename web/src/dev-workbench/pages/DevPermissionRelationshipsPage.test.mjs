@@ -85,6 +85,7 @@ test('有效权限四个页签分别关联当前面板，面板由选中页签�
   ))
   await ui.flush()
   const list = ui.container.querySelector('[role="tablist"][aria-label="有效权限内容"]')
+  assert(list.closest('[data-workbench-area="operations"]'))
   assert.equal(list.querySelectorAll('[role="tab"]').length, 4)
   for (const value of ['menu', 'access', 'review', 'graph']) {
     const tab = list.querySelector(`#permission-effective-tab-${value}`)

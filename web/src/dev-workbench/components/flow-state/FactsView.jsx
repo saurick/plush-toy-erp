@@ -80,7 +80,7 @@ function FactsView({
         <WorkbenchSection flat aria-label="业务事实目录">
           <WorkbenchRecordList
             filters={selector}
-            beforeTable={<PostingBoundary />}
+            tableHeader={<PostingBoundary />}
             onOpen={(row) => onSelectFact(row.factKey)}
             actionLabel="查看事实规则"
             aria-label="业务事实目录"

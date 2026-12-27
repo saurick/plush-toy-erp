@@ -810,35 +810,36 @@ export default function DevProductCoreChanges({ traceId }) {
               onClearFilters={() => changeFilters({ ...EMPTY_FILTERS, query: filters.query, status: filters.status })}
               actions={compact ? <>{tools}{create}</> : tools}
               primaryAction={!compact && create}
-            />
-            {Object.keys(drafts).length > 0 && (
-              <WorkbenchToolbar aria-label="继续填写草稿">
-                {Object.entries(drafts).map(([key, draft]) => {
-                  if (!Object.hasOwn(EDIT_TITLES, draft?.action)) return null
-                  const record = records?.find(({ id }) => id === draft.id)
-                  if (!record && draft.action !== 'create') return null
-                  const title = record?.title || draft.values?.title
-                  return (
-                    <ToolbarButton key={key} onClick={(event) => openEditor(draft.action, record, event)}>
-                      继续{EDIT_TITLES[draft.action]}{title ? ` · ${title}` : ''}
-                    </ToolbarButton>
-                  )
-                })}
-              </WorkbenchToolbar>
-            )}
-            {feedback && <WorkbenchNotice {...feedback} />}
-            {traceId && records && !records.some((row) => row.id === traceId) && <WorkbenchNotice tone="warning" title="未找到链接指定的需求，请核对控制台与记录编号。" />}
-            {loadIssue && (
-              <WorkbenchNotice
-                tone="error"
-                title="暂时无法读取变更记录"
-                description={loadIssue}
-                action={<Button onClick={load}>重试</Button>}
-              />
-            )}
-            {records !== null && (filtered.length > 0 || filters.area || filters.type) && (
-              <ChangeDistribution rows={filtered} filters={filters} onFilter={filter} />
-            )}
+            >
+              {Object.keys(drafts).length > 0 && (
+                <WorkbenchToolbar aria-label="继续填写草稿">
+                  {Object.entries(drafts).map(([key, draft]) => {
+                    if (!Object.hasOwn(EDIT_TITLES, draft?.action)) return null
+                    const record = records?.find(({ id }) => id === draft.id)
+                    if (!record && draft.action !== 'create') return null
+                    const title = record?.title || draft.values?.title
+                    return (
+                      <ToolbarButton key={key} onClick={(event) => openEditor(draft.action, record, event)}>
+                        继续{EDIT_TITLES[draft.action]}{title ? ` · ${title}` : ''}
+                      </ToolbarButton>
+                    )
+                  })}
+                </WorkbenchToolbar>
+              )}
+              {feedback && <WorkbenchNotice {...feedback} />}
+              {traceId && records && !records.some((row) => row.id === traceId) && <WorkbenchNotice tone="warning" title="未找到链接指定的需求，请核对控制台与记录编号。" />}
+              {loadIssue && (
+                <WorkbenchNotice
+                  tone="error"
+                  title="暂时无法读取变更记录"
+                  description={loadIssue}
+                  action={<Button onClick={load}>重试</Button>}
+                />
+              )}
+              {records !== null && (filtered.length > 0 || filters.area || filters.type) && (
+                <ChangeDistribution rows={filtered} filters={filters} onFilter={filter} />
+              )}
+            </BusinessOperationPanel>
             <WorkbenchSection flat aria-label="变更记录列表" className="erp-dev-product-changes-results">
               <RecordDetailLayout
                 layout={preview}

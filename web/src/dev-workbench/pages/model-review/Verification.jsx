@@ -158,7 +158,7 @@ function Rules({ mappings, params, update }) {
         )
   const choose = (row) => update({ item: row.key })
   return (
-    <section className="erp-model-stack erp-review-sheet">
+    <section data-workbench-area="content" className="erp-model-stack erp-review-sheet">
       {graphic && (
         <ModelChart
           kind="mapping"
@@ -198,7 +198,7 @@ function Gaps({ rows, mappings }) {
   const checks = new Map(rows.map((check) => [check.key, check]))
   const gaps = reviewGaps(rows, mappings, inventory).map((x, i) => ({ ...x, key: i }))
   return (
-    <section className="erp-model-side erp-review-gaps">
+    <section data-workbench-area="content" className="erp-model-side erp-review-gaps">
       <h2>缺口与漂移 · {gaps.length} 项</h2>
       {gaps.length ? (
         <ReviewTable

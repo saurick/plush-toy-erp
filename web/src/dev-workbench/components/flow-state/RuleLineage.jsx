@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { ModelChart } from '../../pages/modeling/ModelChart.jsx'
 import { FINANCE_RULES } from '../../config/devFinanceWorkbench.mjs'
-import { WorkbenchSurface } from '../WorkbenchPattern.jsx'
 import '../../pages/modeling/nodeArchive.css'
 
 const boundary = {
@@ -61,10 +60,10 @@ const boundary = {
 export function PostingBoundary() {
   const [active, select] = useState('workflow')
   return (
-    <WorkbenchSurface>
+    <>
       <ModelChart kind="fact-boundary" graph={boundary} active={active} select={select} />
       <p role="status">{boundary.nodes.find((node) => node.key === active).note}</p>
-    </WorkbenchSurface>
+    </>
   )
 }
 
