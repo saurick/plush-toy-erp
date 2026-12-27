@@ -32,7 +32,7 @@ func TestRepositoryCatalogAndGeneratedOutputsAreCurrent(t *testing.T) {
 
 	wantMetrics := schemaMetrics{
 		Tables:         83,
-		Columns:        1364,
+		Columns:        1365,
 		ForeignKeys:    166,
 		Indexes:        360,
 		PartialIndexes: 35,
