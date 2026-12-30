@@ -1,3 +1,9 @@
 # ERP 的协作入口由项目 Skill plush-chat-collaboration 提供。
 [plugins."codex-collaboration@collaboration-tools"]
 enabled = false
+
+# 只注册本地研发工具，保持独立的 plush-erp 快照及 GitLab 授权。
+[mcp_servers.plush-dev]
+command = "sh"
+args = ["-c", 'root=$(git --no-optional-locks rev-parse --show-toplevel) && exec node "$root/tools/plush-erp-mcp/dev-server.mjs"']
+env_vars = ["PLUSH_DEV_ERP_TOKEN"]

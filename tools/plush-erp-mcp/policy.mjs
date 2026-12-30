@@ -19,7 +19,9 @@ const privatePrefixes = [
   "server/configs", "server/deploy/gitlab", "server/deploy/workbench",
   "web/build", "web/build-workbench", "server/bin",
 ];
+// 历史快照和合并后的机器操作说明沿用同一披露边界。
 const machineDocs = new Set([
+  "部署约定.md", "日志链路追踪与审计.md", "自动化测试策略.md",
   "持续交付设计.md", "集中日志接入与运维.md", "主链验收计划与证据边界.md", "全页面试用验收数据.md",
 ]);
 const machineFiles = new Set([

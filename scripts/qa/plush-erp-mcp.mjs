@@ -63,6 +63,7 @@ function verify(viewer) {
     run("npm", ["ci", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund"], copy);
     if (read("node_modules/" + core + "/package.json").version !== version) throw new Error("公共核心版本不符。");
     symlinkSync(path.join(root, "scripts"), path.join(temp, "scripts"), "dir");
+    symlinkSync(path.join(root, "web"), path.join(temp, "web"), "dir");
     const tests = mcpTestFiles(process.platform, copy);
     if (!tests.length) throw new Error("未找到 MCP 测试。");
     if (process.platform === "darwin") {
@@ -74,7 +75,6 @@ function verify(viewer) {
     run(process.execPath, ["scripts/qa/run-test-gate.mjs", "--kind", "node", "--label", "mcp",
       "--", "node", "--test", "--test-reporter=tap", ...tests.map((name) => path.join(copy, name))], root);
     if (viewer) {
-      symlinkSync(path.join(root, "web"), path.join(temp, "web"), "dir");
       run(process.execPath, ["visualization/check-browser.mjs"], copy);
     }
   } finally {

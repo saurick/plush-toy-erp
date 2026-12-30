@@ -21,7 +21,7 @@ test("ERP uses an immutable shared MCP dependency with matching lock integrity",
 
 test("MCP validation discovers portable and native activation tests separately", () => {
   const portable = mcpTestFiles("linux");
-  for (const name of ["snapshot-reader.test.mjs", "gitlab.test.mjs", "acceptance-receipt.test.mjs", "macos/install-login-agent.test.mjs", "macos/tunnel-health.test.mjs"]) {
+  for (const name of ["dev-server.test.mjs", "snapshot-reader.test.mjs", "gitlab.test.mjs", "acceptance-receipt.test.mjs", "macos/install-login-agent.test.mjs", "macos/tunnel-health.test.mjs"]) {
     assert.ok(portable.includes(name), name);
   }
   assert.deepEqual(mcpTestFiles("darwin").filter((name) => !portable.includes(name)), ["history.test.mjs", "snapshot.test.mjs"]);
