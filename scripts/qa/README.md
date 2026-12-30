@@ -416,7 +416,7 @@ GitLab Runner 工具链读取 `.n-node-version`、`web/package.json#packageManag
 
 Web checks、Server test/build 和 Browser lane 还消费 Playwright ZIP。其他 Server/PostgreSQL 分片与 aggregate 不重复下载、解压无用缓存。
 
-Go 运行与包编译并发由 workflow 统一限制为 4；govulncheck 保留完整符号分析与独立堆预算。Browser lane 只读消费 `quality_web_build` 的同一 digest；动态 PostgreSQL 端口、job 唯一 Chromium sandbox、浏览器锁与输出目录都按 pipeline/job/lane 隔离。
+Go 运行与包编译并发由 workflow 统一限制为 4；govulncheck 保留完整符号分析与独立堆预算。Runner 的代理访问官方漏洞库时会中断 TLS 连接，只有安全分片在原有直连清单上追加 `vuln.go.dev`，其余作业和宿主网络配置不变。Browser lane 只读消费 `quality_web_build` 的同一 digest；动态 PostgreSQL 端口、job 唯一 Chromium sandbox、浏览器锁与输出目录都按 pipeline/job/lane 隔离。
 
 main 完整 CI 聚合后的 exact-SHA terminal 绑定 repository、40 位 SHA、source archive、policy / workflow / toolchain / migration / lock / 客户配置指纹、分类执行数和真实 `gitlab-ci` push / web provenance，`CI Gate` 再将 terminal、receipt 和 manifest 固化到 exact pipeline/job/SHA 的 Generic Package。
 

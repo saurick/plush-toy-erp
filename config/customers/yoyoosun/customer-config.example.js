@@ -34,11 +34,11 @@ window.__PLUSH_ERP_CUSTOMER_CONFIG__ = Object.freeze({
     ]),
     sections: Object.freeze([
       Object.freeze({
-        title: "看板中心",
+        title: "工作中心",
         items: Object.freeze([
-          "global-dashboard",
           "task-board",
           "business-dashboard",
+          "global-dashboard",
         ]),
       }),
       Object.freeze({

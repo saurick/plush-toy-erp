@@ -219,8 +219,8 @@ psql_version="$("$psql_bin" --version)"
   echo "[backup-restore-rehearsal] psql major 必须是 PostgreSQL 18" >&2
   exit 1
 }
-atlas_version="$(atlas version 2>&1)"
-grep -Eq "(^|[[:space:]])${atlas_required_version}([[:space:]]|$)" <<<"$atlas_version" || {
+atlas_version="$(atlas version 2>&1 | awk '$1 == "atlas" && $2 == "version" { print $3 }')"
+[[ "$atlas_version" == "$atlas_required_version" ]] || {
   echo "[backup-restore-rehearsal] Atlas 版本必须是 $atlas_required_version" >&2
   exit 1
 }

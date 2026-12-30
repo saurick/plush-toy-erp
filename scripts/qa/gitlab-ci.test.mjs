@@ -690,7 +690,9 @@ test("GitLab is the canonical CI with one fixed exact-SHA DAG and stable gate", 
   );
   assert.match(securityBlock, /variables:\n(?:    #[^\n]*\n)+    GOGC: "25"/u);
   assert.doesNotMatch(securityBlock, /GOMAXPROCS|GOFLAGS/u);
-  assert.match(securityBlock, /ci-quality-shard[.]mjs --shard security/u);
+  assert.ok(securityBlock.includes(
+    '    - NO_PROXY="${NO_PROXY:-${no_proxy:-}},vuln.go.dev" no_proxy="${no_proxy:-${NO_PROXY:-}},vuln.go.dev" node scripts/qa/ci-quality-shard.mjs --shard security',
+  ));
   assert.doesNotMatch(
     securityBlock,
     /SKIP_GOVULNCHECK|-scan (?:module|package)/u,
