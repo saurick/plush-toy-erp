@@ -18,7 +18,7 @@
 }
 
 .erp-dev-chain-audit__toolbar .erp-search-input {
-  flex: 0 1 172px;
+  flex: 0 0 min(100%, 280px);
   max-width: 100%;
 }
 

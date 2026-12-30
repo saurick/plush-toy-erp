@@ -264,9 +264,15 @@ export function createOrderEngineeringScenarios(deps) {
           .getByRole('dialog')
           .filter({ hasText: '审核工程用料' })
           .last()
-        await modal
-          .getByText('111.32', { exact: true })
-          .waitFor({ state: 'visible' })
+        const materials = modal.locator('.erp-material-sheet__table')
+        const row = materials.getByRole('row').filter({ hasText: '短绒' })
+        await row.waitFor()
+        const headers = await materials.getByRole('columnheader').allTextContents()
+        for (const label of ['材料耗量', '总用数量']) {
+          const index = headers.findIndex((title) => title.includes(label))
+          deps.assert.ok(index >= 0, label)
+          await row.getByRole('cell').nth(index).getByText('111.32', { exact: true }).waitFor()
+        }
         await assertDocumentHistory(page, modal, 'engineering_material_request', request.id, {
           prepared: preparedHistory, event: historyEvent,
         })

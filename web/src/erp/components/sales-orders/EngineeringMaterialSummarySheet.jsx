@@ -278,7 +278,7 @@ export default function EngineeringMaterialSummarySheet({
       align: 'left',
       title: '材料备注',
       key: 'material_note',
-      width: 265,
+      width: 210,
       render: (_, item) => notes(item),
     },
   ].map((column) => mobile || ['products', 'usage'].includes(column.key) ? column : {

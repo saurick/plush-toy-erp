@@ -249,10 +249,22 @@ test("sales order form fields are saved through the shared mapper", () => {
     'CustomerOrderNo:     getWorkflowStringPtr(pm, "customer_order_no")',
     "sales order JSON-RPC mapper",
   );
-  assertIncludes(
-    salesOrderRepo,
-    "update.ClearCustomerOrderNo()",
-    "sales order repo source no clear path",
+  const methods = salesOrderRepo.split(/^func /mu);
+  for (const method of ["UpdateSalesOrder", "SaveSalesOrderWithItems"]) {
+    const body = methods.find((part) =>
+      part.startsWith("(r *salesOrderRepo) " + method + "("),
+    );
+    assert.ok(body, method);
+    assertIncludes(
+      body,
+      "replaceOptional(in.CustomerOrderNo, update.SetCustomerOrderNo, update.ClearCustomerOrderNo)",
+      method,
+    );
+  }
+  assert.match(
+    read("server/internal/data/sql_value.go"),
+    /func replaceOptional[^\n]*\{\s*if value == nil \{\s*clear\(\)\s*return\s*\}\s*set\(\*value\)\s*\}/u,
+    "absent values must clear the field and explicit values must be written",
   );
   assertIncludes(orderView, "contact_snapshot:", "shared sales order mapper");
   assertIncludes(

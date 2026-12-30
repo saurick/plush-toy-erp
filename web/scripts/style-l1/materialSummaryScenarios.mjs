@@ -179,6 +179,8 @@ export function createMaterialSummaryScenarios({
             exact: true,
           })
           .click()
+        const tabs = mobile ? page.getByTestId('mobile-task-flow-steps') : page.locator('.erp-task-action-drawer')
+        await tabs.getByRole('tab', { name: '任务资料', exact: true }).click()
         if (mobile) {
           const detail = page.getByTestId('mobile-task-detail-screen')
           const trigger = detail.getByRole('button', { name: '查看材料汇总', exact: true })

@@ -107,20 +107,28 @@ deviceScaleFactor: mobile ? 1 : 2,
           calls.push([task.id, params.scope || 'task', cursor])
           const ids = task === other ? [12] : cursor ? [7] : [9, 8]
           const items = ids.map((number) => ({
-            id: number, task_id: task.id, task, event_type: 'status_changed',
-            task_version: number, created_at: task.created_at + number, from_status_key: 'ready',
-            to_status_key: 'blocked', reason: '核对记录第' + number + '条',
+            id: number,
+            task_id: task.id,
+            task,
+            event_type: 'status_changed',
+            task_version: number,
+            created_at: task.created_at + number,
+            from_status_key: 'ready',
+            to_status_key: 'blocked',
+            reason: `核对记录第${number}条`,
           }))
           return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: { items, truncated: ids.length === 2 } } } })
         })
       },
       verify: async (page) => {
-        if (mobile) await page.getByTestId('mobile-role-bottom-nav').getByRole('tab', { name: /^任务管理/u }).click()
+        if (mobile) await page.getByTestId('mobile-role-nav-tasks').click()
         const root = mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
         const trail = root.getByTestId('workflow-task-event-trail')
         const open = async (task, number) => {
-          await page.getByRole('button', { name: '查看' + task.task_name + '详情', exact: true }).click()
-          await trail.getByText('核对记录第' + number + '条', { exact: false }).waitFor({ timeout: 6000 })
+          await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
+          const tabs = mobile ? page.getByTestId('mobile-task-flow-steps') : root
+          await tabs.getByRole('tab', { name: '处理记录', exact: true }).click()
+          await trail.getByText(`核对记录第${number}条`, { exact: false }).waitFor({ timeout: 6000 })
         }
         const close = async () => {
           if (mobile) await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
@@ -140,6 +148,7 @@ deviceScaleFactor: mobile ? 1 : 2,
         const before = calls.length
         await open(first, 9)
         await trail.getByText('含关联任务', { exact: true }).click()
+        await trail.getByText('核对记录第8条', { exact: false }).waitFor({ timeout: 6000 })
         const visible = await trail.innerText()
         assert.match(visible, /核对记录第8条/u)
         assert.doesNotMatch(visible, /核对记录第(?:7|12)条/u)

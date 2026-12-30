@@ -14,6 +14,7 @@ import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { deferSplitMeasure } from '@/common/components/layout/splitMeasure.mjs'
 import { useSplitWidth, WorkspaceSplitter } from '@/common/components/layout/SplitDivider.jsx'
+import { continuationBoxes } from '@/common/components/diagram/wireRouting.mjs'
 import { CONNECTIONS } from '@/common/components/diagram/diagramConnections.mjs'
 import { ConnectionTarget, DiagramLegendLayout } from '@/common/components/diagram/DiagramConnections.jsx'
 import { useDiagramLegendVisibility } from '@/common/components/diagram/useDiagramLegend.mjs'
@@ -476,11 +477,13 @@ export default function BusinessChainDesignCanvas({
     const padding = mode === 'fit-width' ? 10 : wholeMapDetails ? 16 : 28
     const marker = lines.querySelector('[data-design-arrow]')
     const markerReach = Math.hypot(marker.markerWidth.baseVal.value, marker.markerHeight.baseVal.value)
-    // The parent box contains transformed pills and leaders. SVG markers need their own extent.
+    // 接续编号常显，隐藏旁注只参与对称留白，不能用整组边界计算中心。
+    for (const [x, y, right, bottom] of continuationBoxes(routes)) {
+      bounds.push({ x, y, width: right - x, height: bottom - y })
+    }
     for (const relation of lines.querySelectorAll('[data-design-edge]')) {
       const path = relation.querySelector('.erp-chain-design__edge')
       bounds.push(path.getBBox())
-      if (relation.hasAttribute('data-continuation')) bounds.push(relation.getBBox())
       const label = relation.querySelector('[data-readable-label]')
       if (label) {
         const box = relation.getBBox()
