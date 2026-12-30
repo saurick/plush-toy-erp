@@ -292,7 +292,7 @@ export default function QualityGateRulesView({
               <Space wrap>
                 <DevDocumentReferenceLink className="erp-dev-reading-link" path="docs/engineering/testing/自动化测试策略.md" headingId="验证层级-t0-t8" fromLabel="执行流程">自动化测试策略</DevDocumentReferenceLink>
                 <DevDocumentReferenceLink className="erp-dev-reading-link" path="scripts/qa/README.md" headingId="门禁选择与完整检查" fromLabel="执行流程">门禁选择与完整检查</DevDocumentReferenceLink>
-                <DevDocumentReferenceLink className="erp-dev-reading-link" path="docs/engineering/发布门禁.md" headingId="分层门禁" fromLabel="执行流程">发布门禁</DevDocumentReferenceLink>
+                <DevDocumentReferenceLink className="erp-dev-reading-link" path="docs/engineering/部署约定.md" headingId="分层门禁" fromLabel="执行流程">发布门禁</DevDocumentReferenceLink>
               </Space>
             </nav>
           </>

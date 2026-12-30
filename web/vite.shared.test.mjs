@@ -10,6 +10,7 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { createServer, resolveConfig } from 'vite'
 import WebSocket from 'ws'
+import { createDevDocsMetadataPlugin } from './vite.docs.mjs'
 import { findAvailableDevAuxPort } from '../scripts/dev-ports.mjs'
 
 import {
@@ -444,3 +445,25 @@ test(
     )
   }
 )
+
+test('模型投影只保留生成的入口和调用序列，完整合同按需独立加载', async (t) => {
+  const server = await createServer({
+    configFile: false,
+    root: import.meta.dirname,
+    plugins: [createDevDocsMetadataPlugin()],
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+    logLevel: 'silent',
+  })
+  t.after(() => server.close())
+  const id = '/src/dev-workbench/config/rpcInspection.generated.mjs'
+  const { RpcInspection: model } = await server.ssrLoadModule(`${id}?model-calls`)
+  const { RpcInspection: full } = await server.ssrLoadModule(id)
+  assert.deepEqual(Object.keys(model), Object.keys(full))
+  for (const [domain, methods] of Object.entries(full)) {
+    assert.deepEqual(Object.keys(model[domain]), Object.keys(methods))
+    for (const [method, { entry, sequence }] of Object.entries(methods)) {
+      assert.deepEqual(model[domain][method], { entry, sequence })
+    }
+  }
+})

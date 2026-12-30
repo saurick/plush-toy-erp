@@ -27,7 +27,7 @@ const WORKFLOW_INBOX_SOURCE_TYPES = new Set([
   'shipping-release',
 ])
 const ACTIVE_TASK_ENTRY_PATHS = new Set([
-  '/erp/business-dashboard',
+  BUSINESS_ROUTE_PATHS.businessDashboard,
   ...FORMAL_TASK_ENTRY_MODULES.map((moduleItem) => moduleItem.path),
   ...dashboardModules.map((moduleItem) => moduleItem.path),
 ])
@@ -75,7 +75,7 @@ const DIRECT_TASK_SOURCE_TARGETS = new Map([
   [
     'production_exception_decision',
     [
-      TASK_SOURCE_PATH_MAP.get('production-exceptions'),
+      BUSINESS_ROUTE_PATHS.productionProgress,
       'production_exception_id',
     ],
   ],
@@ -290,6 +290,7 @@ export function resolveWorkflowTaskSourceEntryPath(task = {}) {
     return ''
   }
   return routeWithQuery(path, {
+    ...(queryKey === 'production_exception_id' ? { display: 'exceptions' } : {}),
     [queryKey]: sourceID,
     link_source: 'task-dashboard',
   })

@@ -1,0 +1,170 @@
+.erp-document-topology {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 8px;
+  background: var(--erp-surface-bg);
+  color: var(--erp-text);
+}
+.erp-document-topology__view {
+  display: flex;
+  align-items: safe center;
+  justify-content: safe center;
+  height: clamp(310px, 62vh, 760px);
+  overflow: auto;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-control-radius);
+}
+.erp-document-topology__view[data-panning='true'] {
+  cursor: grabbing;
+  user-select: none;
+}
+.erp-document-topology__stage {
+  position: relative;
+  flex: none;
+  overflow: clip;
+}
+.erp-document-topology__sheet {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: max-content;
+  transform-origin: left top;
+  font-size: var(--erp-font-small);
+}
+.erp-document-topology__sheet > svg {
+  display: block;
+  max-width: none;
+  fill: var(--erp-text);
+}
+.erp-document-topology__detail {
+  padding: 10px 12px;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-control-radius);
+  overflow-wrap: anywhere;
+}
+
+.erp-document-topology__detail > div {
+  display: grid;
+  gap: 6px;
+}
+
+.erp-document-topology__detail p {
+  margin: 0;
+}
+.erp-document-topology:fullscreen {
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 12px;
+  overflow: auto;
+}
+.erp-document-topology:fullscreen .erp-connections {
+  height: 100%;
+  align-items: stretch;
+}
+.erp-document-topology:fullscreen .erp-document-topology__view {
+  height: 100%;
+}
+.erp-document-topology:fullscreen .erp-connections__legend,
+.erp-document-topology:fullscreen .erp-document-topology__detail {
+  overflow: auto;
+}
+.erp-document-topology:fullscreen .erp-connections[data-split-layout='stack'] .erp-connections__legend,
+.erp-document-topology:fullscreen .erp-document-topology__detail {
+  max-height: 26vh;
+}
+/* 宽屏同时查凭据和上下游，保持整幅图的可用高度。 */
+@media (min-width: 1440px) {
+  .erp-document-topology:fullscreen:has(> .erp-document-topology__detail) {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 19vw, 400px);
+  }
+  .erp-document-topology:fullscreen > :first-child {
+    grid-column: 1 / -1;
+  }
+  .erp-document-topology:fullscreen > .erp-document-topology__detail {
+    grid-column: 2;
+    grid-row: 2;
+    max-height: none;
+  }
+}
+.erp-document-topology__node {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  background: var(--erp-surface-bg);
+  color: var(--erp-text);
+  border: 1px solid var(--erp-border-strong);
+  border-radius: var(--erp-control-radius);
+  font: inherit;
+  line-height: 1.25;
+  text-align: start;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.erp-document-topology__node > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.erp-document-topology__node > strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  word-break: break-all;
+  white-space: normal;
+  line-height: 1.2;
+}
+.erp-document-topology__node[data-dim="true"]:not([data-connection-focus]) {
+  opacity: 0.48;
+}
+.erp-document-topology__node:is(:focus-visible, [aria-pressed="true"]) {
+  outline: 2px solid var(--erp-primary);
+  outline-offset: -2px;
+  background: var(--erp-primary-softer);
+}
+.erp-delivery-dumbbell {
+  display: inline-grid;
+  color: var(--erp-visual-info-text);
+  font-size: var(--erp-font-caption);
+}
+.erp-document-topology__node[data-tone="danger"],
+.erp-delivery-dumbbell[data-late="true"],
+.erp-delivery-health[data-state="overdue_blocked"],
+.erp-dwell[data-level="blocked"] {
+  color: var(--erp-visual-danger-text);
+}
+.erp-document-topology__node[data-tone="warning"],
+.erp-delivery-health[data-state="buffer_warning"],
+.erp-dwell[data-level="warning"] {
+  color: var(--erp-warning-text);
+}
+.erp-delivery-health[data-state="on_track"] {
+  color: var(--erp-visual-success-text);
+}
+.erp-delivery-health {
+  display: block;
+  font-size: var(--erp-font-caption);
+}
+.erp-flow-records {
+  max-height: 240px;
+  overflow: auto;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.erp-flow-records__item,
+.erp-flow-records__quantities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-flow-records__item {
+  padding: 6px 10px;
+  background: var(--erp-surface-bg-muted);
+  border-radius: var(--erp-control-radius);
+}
+
+.erp-flow-records__quantities {
+  flex-basis: 100%;
+}

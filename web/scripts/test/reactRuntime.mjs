@@ -13,7 +13,7 @@ function registerJSXTestLoader() {
 
 function installTestDOM() {
   const runtimeWindow = new Window({
-    url: 'http://127.0.0.1/erp/business-dashboard',
+    url: 'http://127.0.0.1/erp/dashboard',
   })
   const nativeGetComputedStyle = runtimeWindow.getComputedStyle.bind(runtimeWindow)
   runtimeWindow.getComputedStyle = (element, ...args) => {

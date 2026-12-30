@@ -135,9 +135,10 @@ test('moduleTableColumns: 业务字段显式保留正文语义对齐', () => {
     ['pages/PurchaseReceiptsPage.jsx', '明细行数', 'right'],
     [
       'components/operational-facts/operationalFactPageConfig.mjs',
-      '行数',
+      '数量',
       'right',
     ],
+    ['components/shipments/shipmentColumns.jsx', '总净重（克）', 'right'],
     ['components/sales-orders/SalesOrderExcelImport.jsx', '明细', 'right'],
     [
       'components/sales-orders/EngineeringMaterialSummarySheet.jsx',
@@ -310,6 +311,22 @@ test('column defaults: optional business fields remain available while field per
   assert.deepEqual(columns, snapshot)
 })
 
+test('列设置仅在本地开发版本默认全选可用列，不放开受限和仅导出字段', () => {
+  const columns = [
+    { dataIndex: 'code' },
+    { dataIndex: 'note', defaultHidden: true },
+    { dataIndex: 'price', hiddenByEffectiveFieldPolicy: true },
+    { dataIndex: 'exportOnly', hidden: true },
+  ]
+  const hidden = buildDefaultModuleHiddenColumns(columns, { DEV: true })
+  assert.deepEqual(hidden, [])
+  assert.deepEqual(applyModuleColumnVisibility(columns, hidden), columns.slice(0, 2))
+  assert.deepEqual(buildDefaultModuleHiddenColumns(columns, { DEV: false }), ['note'])
+  assert.deepEqual(buildDefaultModuleHiddenColumns(columns, {
+    DEV: true, VITE_RELEASE_VERSION: 'release-1', VITE_GIT_SHA: 'a'.repeat(40),
+  }), ['note'])
+})
+
 test('column defaults: show all and reset remain distinct after saving and reloading', () => {
   const columns = [{ dataIndex: 'code' }, { dataIndex: 'tax', defaultHidden: true }]
   const all = buildModuleColumnSettings([], [], columns)
@@ -461,7 +478,6 @@ test('moduleTableColumns: ERP 表格列禁止配置省略属性', () => {
 
 test('moduleTableColumns: 主业务列表页使用共享排序入口', () => {
   const mainBusinessTableFiles = [
-    'pages/WorkflowBusinessModulePage.jsx',
     'pages/PurchaseReceiptsPage.jsx',
     'components/bom/BOMVersionColumns.jsx',
     'components/shipments/shipmentColumns.jsx',
@@ -504,7 +520,9 @@ test('moduleTableColumns: 主业务列表页使用共享排序入口', () => {
   assert.match(masterDataPage, /buildMasterDataRecordColumns\(/u)
   assert.match(masterDataPage, /filterColumnsByEffectiveFieldPolicy\(/u)
   assert.match(masterDataColumns, /applyBusinessColumnSorters\(/u)
-  assert.match(salesOrdersPage, /buildSalesOrderColumns\(/u)
+  const salesOrderDetails = readFileSync(resolve(erpSourceRoot, 'components/sales-orders/salesOrderDetails.jsx'), 'utf8')
+  assert.match(salesOrdersPage, /buildSalesOrderDetailColumns\(adminProfile\)/u)
+  assert.match(salesOrderDetails, /buildSalesOrderColumns\(\)/u)
   assert.match(salesOrderColumns, /applyBusinessColumnSorters\(/u)
   assert.match(purchaseOrdersPage, /buildPurchaseOrderColumns\(/u)
   assert.match(purchaseOrderColumns, /applyBusinessColumnSorters\(/u)

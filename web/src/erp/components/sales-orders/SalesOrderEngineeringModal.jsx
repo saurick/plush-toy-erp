@@ -26,12 +26,11 @@ import BusinessCompactFieldTable, {
 } from '../business-list/BusinessCompactFieldTable.jsx'
 import {
   getSalesOrder,
-  listAllProducts,
-  listAllProductSKUs,
   listAllSalesOrderItems,
   saveSalesOrderEngineering,
 } from '../../api/masterDataOrderApi.mjs'
-import { listAllBOMVersions } from '../../api/bomApi.mjs'
+import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
+import { canReadReference, loadReferenceIDs, mergeReferenceRecords } from '../../utils/remoteReferences.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { message } from '@/common/utils/antdApp'
 import {
@@ -42,11 +41,11 @@ import BusinessForm from '../business-list/BusinessForm.jsx'
 
 const EngineeringSourceSelect = React.forwardRef(({ onChange, ...props }, ref) => {
   const editors = useBusinessEditorGroup()
-  return <Select {...props} ref={ref} onChange={async (...args) => { if (await editors.confirmLeave({ intent: 'object' })) onChange?.(...args) }} />
+  return <RemoteReferenceSelect {...props} ref={ref} onChange={async (...args) => { if (await editors.confirmLeave({ intent: 'object' })) onChange?.(...args) }} />
 })
 EngineeringSourceSelect.displayName = 'EngineeringSourceSelect'
 
-function EngineeringRow({ field, form, context, readOnly, referenceActions, onOpenEditor, busy }) {
+function EngineeringRow({ merge, field, form, context, readOnly, referenceActions, onOpenEditor, busy }) {
   const source = context?.items[field.name]
   const productID = Form.useWatch(['items', field.name, 'product_id'], form)
   const bomID = Form.useWatch(['items', field.name, 'bom_id'], form)
@@ -75,6 +74,8 @@ function EngineeringRow({ field, form, context, readOnly, referenceActions, onOp
           <Form.Item label="工程产品" name={[field.name, 'product_id']}>
             <ProductFieldControl
               as={EngineeringSourceSelect}
+              referenceType="products"
+              onRecords={(rows) => merge('products', rows)}
               thumbnail={productID ? <ProductThumbnail productId={productID} name={product?.name} code={product?.code} /> : null}
               allowClear
               showSearch
@@ -94,6 +95,9 @@ function EngineeringRow({ field, form, context, readOnly, referenceActions, onOp
         <div>
           <Form.Item label={`${PRODUCT_SKU_LABEL} · 选填`} name={[field.name, 'product_sku_id']}>
             <EngineeringSourceSelect
+              referenceType="product_skus"
+              params={{ product_id: productID }}
+              onRecords={(rows) => merge('skus', rows)}
               placeholder={productID ? '选择规格' : '请先选择工程产品'}
               allowClear
               disabled={readOnly || !productID}
@@ -109,6 +113,9 @@ function EngineeringRow({ field, form, context, readOnly, referenceActions, onOp
             <EngineeringSourceSelect
               allowClear
               disabled={readOnly || !productID}
+              referenceType="bom_versions"
+              params={{ product_id: productID, lifecycle_scope: 'current' }}
+              onRecords={(rows) => merge('boms', rows)}
               placeholder={productID ? '选择该产品的物料清单（BOM）' : '请先选择工程产品'}
               options={(context?.boms || [])
                 .filter(
@@ -188,9 +195,9 @@ function SalesOrderEngineeringWorkspace({
     return `${canWriteReference && update && hasActionPermission(profile, update) ? '编辑' : '查看'}${label}`
   }
   const referenceActions = {
-    product: referenceAction(currentProduct, PermissionCode.PRODUCT_READ, PermissionCode.PRODUCT_CREATE, PermissionCode.PRODUCT_UPDATE, '产品'),
-    sku: selectedValue.product_id ? referenceAction(currentSKU, PermissionCode.PRODUCT_SKU_READ, PermissionCode.PRODUCT_SKU_CREATE, PermissionCode.PRODUCT_SKU_UPDATE, '产品规格') : null,
-    bom: selectedValue.product_id ? referenceAction(currentBOM, PermissionCode.BOM_READ, PermissionCode.BOM_CREATE, currentBOM?.status === 'DRAFT' ? PermissionCode.BOM_UPDATE : '', ' BOM') : null,
+    product: selectedValue.product_id && !currentProduct ? null : referenceAction(currentProduct, PermissionCode.PRODUCT_READ, PermissionCode.PRODUCT_CREATE, PermissionCode.PRODUCT_UPDATE, '产品'),
+    sku: selectedValue.product_id && (!selectedValue.product_sku_id || currentSKU) ? referenceAction(currentSKU, PermissionCode.PRODUCT_SKU_READ, PermissionCode.PRODUCT_SKU_CREATE, PermissionCode.PRODUCT_SKU_UPDATE, '产品规格') : null,
+    bom: selectedValue.product_id && (!selectedValue.bom_id || currentBOM) ? referenceAction(currentBOM, PermissionCode.BOM_READ, PermissionCode.BOM_CREATE, currentBOM?.status === 'DRAFT' ? PermissionCode.BOM_UPDATE : '', ' BOM') : null,
   }
   const canOpenBOM = Boolean(referenceActions.bom)
   const activeView = view === 'bom' && !canOpenBOM ? 'engineering' : view
@@ -202,29 +209,30 @@ function SalesOrderEngineeringWorkspace({
     setContext(null)
     setLoadError('')
     const options = { signal: controller.signal }
-    Promise.all([
-      getSalesOrder({ id: orderID }, options).then(async (order) => ({
-        order,
-        detail: await listAllSalesOrderItems(
-          { sales_order_id: orderID, expected_version: order.version },
-          options
-        ),
-      })),
-      listAllProducts({ active_only: true }, options),
-      listAllProductSKUs({ active_only: true }, options),
-      listAllBOMVersions({}, options),
-    ])
-      .then(([{ order, detail }, products, skus, boms]) => {
+    getSalesOrder({ id: orderID }, options)
+      .then(async (order) => {
+        const detail = await listAllSalesOrderItems({ sales_order_id: orderID, expected_version: order.version }, options)
+        const items = detail.sales_order_items.filter((item) => item.line_status === SalesOrderItemStatus.OPEN)
+        const read = async (type, field) => {
+          if (!profile || !canReadReference(profile, type)) return []
+          try {
+            const data = await loadReferenceIDs(type, items.map((item) => item[field]), options)
+            return data[type]
+          } catch (error) {
+            if (!controller.signal.aborted) message.warning(getActionErrorMessage(error, '读取已关联工程资料'))
+            return []
+          }
+        }
+        const [products, skus, boms] = await Promise.all([
+          read('products', 'product_id'), read('product_skus', 'product_sku_id'), read('bom_versions', 'bom_id'),
+        ])
         if (controller.signal.aborted) return
-        const items = detail.sales_order_items.filter(
-          (item) => item.line_status === SalesOrderItemStatus.OPEN
-        )
         setContext({
           order,
           items,
-          products: products.products,
-          skus: skus.product_skus,
-          boms: boms.bom_versions,
+          products,
+          skus,
+          boms,
         })
         const formItems = engineeringFormItems(items)
         applyBusinessFormReadback(form, { items: formItems })
@@ -239,7 +247,10 @@ function SalesOrderEngineeringWorkspace({
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [orderID, reloadKey, form])
+  }, [orderID, reloadKey, form, profile])
+
+  const merge = (key, rows) => setContext((current) => current && current.order.id === orderID
+    ? { ...current, [key]: mergeReferenceRecords(current[key], rows) } : current)
 
   const readyToCommit = (exceptForm) => {
     const pending = editorGroup.pending(exceptForm)
@@ -254,6 +265,11 @@ function SalesOrderEngineeringWorkspace({
     try {
       values = await form.validateFields()
     } catch {
+      return false
+    }
+    if (values.items.some((line) => line.bom_id && !context.boms.some((bom) =>
+      bom.id === line.bom_id && bom.product_id === line.product_id && bom.status !== 'ARCHIVED' && bom.edit_version > 0))) {
+      message.warning('无法核对所选物料清单的产品与版本，请检查查看权限后重新读取')
       return false
     }
     setSaving(true)
@@ -352,7 +368,7 @@ function SalesOrderEngineeringWorkspace({
                     { label: '设计师', width: 168 },
                   ]}
                 >
-                  {fields.filter((field) => field.name === selectedIndex).map((field) => <EngineeringRow key={field.key} field={field} form={form} context={context} readOnly={!canMaintainEngineering} referenceActions={referenceActions} onOpenEditor={openEditor} busy={saving || editorGroup.busy} />)}
+                  {fields.filter((field) => field.name === selectedIndex).map((field) => <EngineeringRow merge={merge} key={field.key} field={field} form={form} context={context} readOnly={!canMaintainEngineering} referenceActions={referenceActions} onOpenEditor={openEditor} busy={saving || editorGroup.busy} />)}
                 </BusinessCompactFieldTable>
               )}
             </Form.List>
@@ -361,7 +377,7 @@ function SalesOrderEngineeringWorkspace({
       </BusinessEditorPane>
       {visited.has('product') ? (
         <BusinessEditorPane value="product" label={labels.product} active={activeView === 'product'}>
-          {selectedSource && (!taskReadOnly || currentProduct) ? <ProductRecordEditor
+          {selectedSource && referenceActions.product && (!taskReadOnly || currentProduct) ? <ProductRecordEditor
             key={`product:${selectedSource.id}:${selectedValue.product_id || 'new'}`}
             type="products"
             open={editorOpen}
@@ -381,7 +397,7 @@ function SalesOrderEngineeringWorkspace({
       ) : null}
       {visited.has('sku') ? (
         <BusinessEditorPane value="sku" label={labels.sku} active={activeView === 'sku'}>
-          {selectedSource && selectedValue.product_id && (!taskReadOnly || currentSKU) ? <ProductRecordEditor
+          {selectedSource && referenceActions.sku && selectedValue.product_id && (!taskReadOnly || currentSKU) ? <ProductRecordEditor
             key={`sku:${selectedSource.id}:${selectedValue.product_id}:${selectedValue.product_sku_id || 'new'}`}
             type="product_skus"
             open={editorOpen}

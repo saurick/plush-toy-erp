@@ -1,6 +1,9 @@
 import React from 'react'
 import { ProfileOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
+import WorkSectionHeading from '../WorkSectionHeading.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import SearchMatch, { matchesSearchText, SearchMatchContext } from '@/common/components/SearchMatch'
 import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import HorizontalScroll from '@/common/components/scroll/HorizontalScroll.jsx'
 import {
@@ -17,11 +20,13 @@ import './materialCheck.css'
 
 export default function MaterialCheck({
   request,
+  embedded = false,
   onChoose,
   task,
   profile,
   tools,
 }) {
+  const keyword = React.useContext(SearchMatchContext)
   const rows = React.useMemo(() => {
     const items = materialReviewRows(request)
     // 保持来源顺序，同时保证首屏能看到有差异或缺少基准的材料。
@@ -56,26 +61,19 @@ export default function MaterialCheck({
   const first = changed[0]
   return (
     <section
-      className="workflow-task-info-card workflow-material-check"
+      className={embedded ? 'workflow-material-check' : 'workflow-task-info-card workflow-material-check'}
       aria-label="用料核对"
     >
-      <div className="workflow-task-info-card__heading workflow-task-section-heading">
-        <h3>
-          <ProfileOutlined
-            className="workflow-task-section-heading__icon"
-            aria-hidden="true"
-          />
-          用料核对
-        </h3>
+      <WorkSectionHeading icon={ProfileOutlined} title="用料核对" flat={embedded}>
         <span className="workflow-material-check__meta">
           {version}
           {changed.length > 0 && <strong>{changed.length} 项差异</strong>}
           <span>{rows.length} 项</span>
         </span>
-      </div>
+      </WorkSectionHeading>
       {first && (
         <p className="workflow-material-check__note">
-          {first.material_name || first.material_code} {first.difference.sign}
+          <SearchMatch>{first.material_name || first.material_code}</SearchMatch> {first.difference.sign}
           {formatMaterialQuantity(first.difference.amount)} {first.unit_name}（
           {first.difference.percent}），差异含损耗和取整
         </p>
@@ -84,6 +82,7 @@ export default function MaterialCheck({
       {rows.length ? (
         <HorizontalScroll
           className="workflow-material-check__scroll"
+          data-card-bleed={embedded || undefined}
           tabIndex={0}
           role="region"
           aria-label="用量比较"
@@ -106,7 +105,10 @@ export default function MaterialCheck({
                   data-changed={item.difference?.sign ? 'true' : undefined}
                 >
                   <td>
-                    {item.material_name || item.material_code || '未记录名称'}
+                    <SearchMatch>{item.material_name || item.material_code || '未记录名称'}</SearchMatch>
+                    {item.material_name && matchesSearchText(item.material_code, keyword) && (
+                      <> <SearchMatch>{item.material_code}</SearchMatch></>
+                    )}
                     <span className="workflow-material-check__unit">
                       （{item.unit_name}）
                     </span>
@@ -164,12 +166,16 @@ export default function MaterialCheck({
           {ready && rows.length > 0 ? (
             <div role="group" aria-label="选择审批意见">
               <Button
+                className="erp-icon-action"
+                icon={recordActionIcons.reject}
                 danger
                 onClick={() => onChoose('reject', request.version)}
               >
                 退回
               </Button>
               <Button
+                className="erp-icon-action"
+                icon={recordActionIcons.confirm}
                 type="primary"
                 onClick={() => onChoose('approve', request.version)}
               >

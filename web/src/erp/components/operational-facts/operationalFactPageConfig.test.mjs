@@ -89,7 +89,8 @@ test('operational fact view config does not advertise a generic create form', ()
     /create(?:Production|Outsourcing|StockReservation|Finance)Fact/u
   )
   assert.match(source, /postFinanceFact/u)
-  assert.match(source, /businessSourceRouteFor/u)
+  assert.match(source, /React\.createElement\(BusinessSourceDocument, \{\s*type: 'SALES_ORDER',\s*id: record\.sales_order_id,\s*number: record\.sales_order_no,\s*showType: false/u)
+  assert.doesNotMatch(source, /key: '(?:source|sales-order)'/u)
   assert.match(source, /buildOperationalFactRelatedMenuItems/u)
 })
 

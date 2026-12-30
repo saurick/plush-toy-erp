@@ -1,6 +1,6 @@
 import { Space, Typography } from 'antd'
 import {
-  PRODUCT_CAPABILITY_LEDGER,
+  PRODUCT_CAPABILITY_EVIDENCE,
   productCapabilitiesForChain,
 } from '../config/devProductCoreRelations.mjs'
 import { devFlowExplorerChainURL } from '../config/devRoutes.mjs'
@@ -17,7 +17,7 @@ export function ChainCapabilityLinks({ chainKey, fromLabel = '流程探索', rep
       <WorkbenchToolbar
         tools={(
           <Space wrap role="group" aria-label="关联能力操作">
-            <DevDocumentReferenceLink buttonType="default" {...PRODUCT_CAPABILITY_LEDGER} fromLabel={fromLabel}>产品能力进度台账</DevDocumentReferenceLink>
+            <DevDocumentReferenceLink buttonType="default" {...PRODUCT_CAPABILITY_EVIDENCE} fromLabel={fromLabel}>产品能力核验依据</DevDocumentReferenceLink>
             {report ? <DevReadingLink buttonType="default" to={devFlowExplorerChainURL(chainKey)} fromLabel={fromLabel}>在流程探索中查看当前链路</DevReadingLink> : null}
           </Space>
         )}

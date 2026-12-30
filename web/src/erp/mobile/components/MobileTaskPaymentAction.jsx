@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
+import { recordActionIcons } from '../../components/business-list/recordActionIcons.jsx'
 import Select from '@/common/components/select/AppSelect'
 import { getSalesOrder, getPurchaseOrder, getOutsourcingOrder } from '../../api/masterDataOrderApi.mjs'
 import { getShipment } from '../../api/operationalFactApi.mjs'
@@ -75,10 +76,10 @@ loadReferences: noRefresh,
 sourceContext: context,
   })
   return (
-    <section className="erp-mobile-card mobile-detail-section" data-testid="mobile-task-payment-entry">
+    <section className="mobile-task-payment-entry" data-testid="mobile-task-payment-entry">
       <h2>登记本次实际收付</h2>
       {error ? (
-        <Alert type="warning" showIcon message={error} action={<Button onClick={() => setRetry((value) => value + 1)}>重新读取</Button>} />
+        <Alert type="warning" showIcon message={error} action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setRetry((value) => value + 1)}>重新读取</Button>} />
       ) : !context ? <Spin /> : (
         <>
           <p>关联单据：{context.record[spec.number]}</p>
@@ -98,7 +99,7 @@ sourceContext: context,
             </label>
           ) : null}
           {payment ? <p role="status">{payment.payment_no} 已登记，待审批及财务确认。</p> : null}
-          <Button type="primary" disabled={loading} onClick={creation.openPayment}>填写收付款</Button>
+          <Button className="erp-icon-action" icon={recordActionIcons.handle} type="primary" disabled={loading} onClick={creation.openPayment}>填写收付款</Button>
         </>
       )}
       <FinancePaymentEditor

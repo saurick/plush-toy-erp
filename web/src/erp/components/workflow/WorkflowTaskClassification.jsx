@@ -1,5 +1,6 @@
 import React from 'react'
 import { Button, Popover } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { taskClassificationPresentation } from '../../utils/workflowTaskDiscovery.mjs'
 import './workflowTaskClassification.css'
 
@@ -30,10 +31,11 @@ export default function WorkflowTaskClassification({ task }) {
             content={<div className="workflow-task-classification__path"><strong>完整分类路径</strong><p>{path}</p></div>}
           >
             <Button
+              icon={recordActionIcons.view}
               ref={trigger}
               type="text"
               size="small"
-              className="workflow-task-classification__trigger"
+              className="erp-icon-action workflow-task-classification__trigger"
               aria-label="查看分类详情"
               aria-expanded={open}
               onKeyDown={closeOnEscape}

@@ -1340,7 +1340,7 @@ func TestAdminManageUsecase_SetRoleSettingsPersistsBothMenuOrders(t *testing.T) 
 		RoleNavigationModeCustom,
 		[]string{
 			"/erp/finance/payables",
-			"/erp/finance/reconciliation",
+			"/erp/finance/payments",
 		},
 		[]string{
 			"/erp/finance/receivables",
@@ -1354,7 +1354,7 @@ func TestAdminManageUsecase_SetRoleSettingsPersistsBothMenuOrders(t *testing.T) 
 	if updated.NavigationMode != RoleNavigationModeCustom ||
 		!slices.Equal(updated.PrimaryMenuPaths, []string{
 			"/erp/finance/payables",
-			"/erp/finance/reconciliation",
+			"/erp/finance/payments",
 		}) ||
 		!slices.Equal(updated.SecondaryMenuPaths, []string{
 			"/erp/finance/receivables",

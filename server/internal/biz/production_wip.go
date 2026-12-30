@@ -274,6 +274,7 @@ type ProductionWIPCommand struct {
 }
 
 type ProductionWIPRepo interface {
+	ListProductionWIP(ctx context.Context, beforeID, limit int) ([]*ProductionWIPAggregate, error)
 	GetProductionWIP(ctx context.Context, productionOrderID int) (*ProductionWIPAggregate, error)
 	ApplyProductionWIPCommand(ctx context.Context, in *ProductionWIPCommand) (*ProductionWIPAggregate, error)
 }
@@ -440,6 +441,22 @@ func SelectProductionWIPFabricRequirements(itemID int, requirements []*Productio
 	}
 	sort.Slice(selected, func(i, j int) bool { return selected[i].ID < selected[j].ID })
 	return selected, nil
+}
+
+// 使用不可变的订单 ID 游标，翻批时更新工序不会改变相邻订单的顺序。
+func (uc *ProductionWIPUsecase) ListProductionWIP(ctx context.Context, beforeID int) ([]*ProductionWIPAggregate, bool, error) {
+	if uc == nil || uc.repo == nil || beforeID < 0 {
+		return nil, false, ErrBadParam
+	}
+	const batchSize = 50
+	orders, err := uc.repo.ListProductionWIP(ctx, beforeID, batchSize+1)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(orders) > batchSize {
+		return orders[:batchSize], true, nil
+	}
+	return orders, false, nil
 }
 
 func (uc *ProductionWIPUsecase) GetProductionWIP(ctx context.Context, productionOrderID int) (*ProductionWIPAggregate, error) {

@@ -154,14 +154,13 @@ test('roleHelpContent: 永绅岗位帮助只指导已开放且有权限的动作
 
   assert.match(financeCopy, /收付款核销/u)
   assert.doesNotMatch(financeCopy, /直接(?:办理)?结清|手工改成已结清/u)
-  assert.equal(financeGuide.recommendedPrimaryLimit, 4)
+  assert.equal(financeGuide.recommendedPrimaryLimit, 3)
   assert.deepEqual(
-    financeGuide.priorities.slice(0, 4).map((priority) => priority.path),
+    financeGuide.priorities.slice(0, 3).map((priority) => priority.path),
     [
       '/erp/finance/receivables',
       '/erp/finance/payables',
-      '/erp/finance/invoices',
-      '/erp/finance/reconciliation',
+      '/erp/finance/payments',
     ]
   )
   assert.doesNotMatch(pmcCopy, /发布生产订单/u)

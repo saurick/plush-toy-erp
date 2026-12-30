@@ -85,7 +85,7 @@ export default function BpmnLegend({ references = true, buttonProps }) {
         {references ? (
           <nav aria-label="建模依据">
             <a href="https://www.iso.org/standard/62652.html" target="_blank" rel="noopener noreferrer">国际标准 ISO/IEC 19510:2013</a>
-            <DevDocumentReferenceLink path="docs/architecture/各类流程建模边界评审.md" headingId="bpmn-scope">建模范围</DevDocumentReferenceLink>
+            <DevDocumentReferenceLink path="docs/architecture/业务节点驱动规范.md" headingId="bpmn-scope">建模范围</DevDocumentReferenceLink>
             <DevDocumentReferenceLink path="docs/design/可视化表达规范.md" headingId="bpmn-notation">画法规范</DevDocumentReferenceLink>
           </nav>
         ) : <span>ISO/IEC 19510:2013</span>}

@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Form } from 'antd'
+import useSuggestedNumber from '../../hooks/useSuggestedNumber.js'
 import { initialQualityChecks } from '../../utils/qualityInspectionEvidence.mjs'
-import { buildSequentialDraftCode } from '../../utils/masterDataOrderView.mjs'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
 import { message } from '@/common/utils/antdApp'
 import { isIncomingReceiptDecision } from './incomingReceiptDecision.mjs'
 
 export default function useQualityInspectionEditor({
-  rows,
   referenceDataState,
 }) {
   const [inspectionModal, setInspectionModal] = useState(null)
@@ -21,7 +20,6 @@ export default function useQualityInspectionEditor({
     if (inspectionModal?.mode !== 'create') return
     inspectionForm.resetFields()
     inspectionForm.setFieldsValue({
-      inspection_no: inspectionModal.inspectionNo,
       purchase_receipt_id: undefined,
       purchase_receipt_item_id: undefined,
       decision_note: '',
@@ -48,6 +46,7 @@ export default function useQualityInspectionEditor({
     }
   }, [decisionForm, inspectionModal])
 
+  useSuggestedNumber(inspectionForm, inspectionModal?.mode === 'create', 'quality_inspections', 'inspection_no')
   const openCreate = useCallback(() => {
     if (referenceDataState !== 'ready') {
       message.warning(
@@ -60,12 +59,8 @@ export default function useQualityInspectionEditor({
     inspectionAttachmentRef.current?.clearPendingAttachments()
     setInspectionModal({
       mode: 'create',
-      inspectionNo: buildSequentialDraftCode(rows, {
-        prefix: 'QI',
-        field: 'inspection_no',
-      }),
     })
-  }, [referenceDataState, rows])
+  }, [referenceDataState])
 
   const openDecision = useCallback((mode, inspection) => {
     inspectionAttachmentRef.current?.clearPendingAttachments()

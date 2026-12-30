@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Button, Space, Typography } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { getProcessSubmissionRoute } from '../../api/customerConfigApi.mjs'
 import { getWorkflowResponsibilityParts } from '../../utils/workflowTaskLabels.mjs'
 import { approvalConditionSummary } from '../../../common/utils/approvalCondition.mjs'
@@ -38,7 +39,7 @@ export default function ProcessSubmissionRoute({ processKey, customerKey, open =
     return (
       <Space size={8} wrap role="status">
         <Typography.Text type="danger">暂时无法确认审批去向</Typography.Text>
-        <Button size="small" onClick={() => setReload((value) => value + 1)}>重新读取</Button>
+        <Button className="erp-icon-action" icon={recordActionIcons.reload} size="small" onClick={() => setReload((value) => value + 1)}>重新读取</Button>
       </Space>
     )
   }

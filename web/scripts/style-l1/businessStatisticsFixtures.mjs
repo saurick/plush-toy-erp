@@ -261,6 +261,8 @@ export function statisticsFixtureData(
           shipped_quantity: ages ? null : String(row.shipped),
           ...(!restricted ? { amount: money(row.amount) } : {}),
           source_number: row.source || '',
+          source_type: ages && row.source ? 'SHIPMENT' : '',
+          source_id: ages && row.source ? row.id : 0,
         })),
     }
   }

@@ -303,6 +303,16 @@
   border-radius: 10px;
 }
 
+/* 三行候选需要独立空间，开合时保持下方检查项原位，避免按下后因行位移而漏掉点击。 */
+.erp-control-navigation-comparison .erp-control-filter-select-example {
+  min-block-size: 14rem;
+  align-content: start;
+}
+
+.erp-control-library-stage [data-part='task-receipt'] {
+  margin-block: 8px;
+}
+
 .erp-control-library-caption {
   display: flex;
   align-items: center;
@@ -626,10 +636,11 @@
   .erp-record-action-summary,
   .app-pagination,
   .ant-pagination,
-  [role='tabpanel'],
+  [role='tabpanel']:not([data-sample-part~='order-content'], [data-part='task-receipt'] + section),
   .ant-select-item-group,
   .ant-select-item-option,
   thead th,
+  tbody th[scope='row'],
   [role='columnheader'],
   [role='tab'],
   [role='tablist'],
@@ -695,6 +706,11 @@
   --erp-control-usage-color: currentColor;
 }
 
+/* 明细区的首行可能在吸顶表头下方，定位时为表头预留上沿。 */
+[data-sample-usage-highlight]:where(.erp-line-item-table__more) {
+  scroll-margin-block-start: 5em;
+}
+
 [data-sample-usage-highlight]:is(.ant-input-clear-icon, .ant-select-clear) {
   opacity: 1;
 }
@@ -708,8 +724,9 @@
     --erp-control-usage-offset: -3px;
   }
 
-  .erp-control-business-editor .erp-business-form-page__main:has(> .erp-mobile-back-top) .erp-business-form-page__body {
-    scroll-padding-block-end: 60px;
+  /* 标题、目录和操作栏在窄屏换行后，仍给最后一个字段和上方的回顶按钮留出可视高度。 */
+  .erp-control-business-editor {
+    min-block-size: 600px;
   }
 }
 

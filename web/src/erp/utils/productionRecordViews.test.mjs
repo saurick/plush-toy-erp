@@ -1,14 +1,28 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canReadProductionProcess, canReadProductionExceptionDecisions, productionFactSummary, productionExceptionSummary } from './productionRecordViews.mjs'
+import { resolveProductionRecordView, canReadProductionProcess, canReadProductionExceptionDecisions, productionFactSummary, productionExceptionSummary } from './productionRecordViews.mjs'
 
 const profile = (actions) => ({ permissions: actions, effective_session: { actions, pages: [] } })
-test('production execution requires both fact and WIP read permissions', () => {
-  assert.equal(canReadProductionProcess(profile(['production.fact.read', 'production.wip.read'])), true)
-  for (const actions of [[], ['production.fact.read'], ['production.wip.read']]) {
-    assert.equal(canReadProductionProcess(profile(actions)), false)
-  }
+test('工序、回货、生产记录和异常只选用当前可读视图', () => {
+  const resolve = (actions, search = '') => resolveProductionRecordView(new URLSearchParams(search), profile(actions))
+  const wip = ['production.wip.read']
+  const facts = ['production.fact.read']
+  const risk = ['pmc.risk.read']
+  assert.deepEqual(resolve([...wip, ...facts]).options.map(({ label }) => label),
+    ['生产执行', '生产记录', '工序回货', '异常处理'])
+  assert.equal(canReadProductionProcess(profile(wip)), true)
+  assert.equal(canReadProductionProcess(profile(facts)), false)
+  assert.deepEqual(resolve(wip).options.map(({ value }) => value), ['process', 'process-return'])
+  assert.equal(resolve(wip, 'display=list').activeKey, 'process')
+  assert.equal(resolve(wip, 'display=process-return').activeKey, 'process-return')
+  assert.deepEqual(resolve(facts).options.map(({ value }) => value), ['list', 'exceptions'])
+  assert.equal(resolve(facts, 'display=process').activeKey, 'list')
+  assert.equal(resolve(risk, 'display=list').activeKey, 'exceptions')
+  assert.equal(resolve([...facts, ...wip], 'production_exception_id=8').activeKey, 'exceptions')
+  assert.equal(resolve([...facts, ...wip], 'fact_id=7').activeKey, 'list')
+  assert.equal(resolve([], 'display=exceptions').activeKey, undefined)
 })
+
 test('exception disposition preserves the existing read, submit and approval capabilities', () => {
   for (const action of ['pmc.risk.read', 'production.fact.read', 'production.exception.submit', 'production.over_issue.submit', 'production.exception.approve']) {
     assert.equal(canReadProductionExceptionDecisions(profile([action])), true)

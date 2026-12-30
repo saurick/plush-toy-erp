@@ -157,12 +157,57 @@ test("只改采购跟进 Hook 也应选中分页刷新和恢复回归", () => {
   assert.ok(followUps.some(({ text }) => text.includes("purchase-followup-server-pagination")));
 });
 
+test("共享操作区组件或样式单独变化时同时选中 ERP 和控制台回归", () => {
+  for (const name of ["ToolbarGroups.jsx", "toolbarGroups.css"]) {
+    const plan = buildAffectedPlan([`web/src/common/components/layout/${name}`], { root: ROOT });
+    const checks = plan.followUps.map(({ text }) => text).join(" ");
+    for (const scenario of ["dev-workbench-action-placement-desktop-light", "business-list-surface-spacing-light", "dev-ui-toolbar-composition", "business-toolbar-composition-sales"]) {
+      assert.ok(checks.includes(scenario), scenario);
+    }
+    for (const testFile of ["web/src/common/components/layout/ToolbarGroups.test.mjs", "web/scripts/style-l1/businessTableAssertions.test.mjs"]) {
+      assert.equal(executionCount(plan, testFile), 1, testFile);
+    }
+  }
+});
+
+test("工具栏组件、样式及委外视图单改均触发静态约束和实页检查", () => {
+  for (const file of [
+    "web/src/common/components/layout/toolbarGroups.css",
+    "web/src/erp/components/business-list/BusinessListLayout.jsx",
+    "web/src/erp/styles/app/business-tables.css",
+    "web/src/erp/pages/OutsourcingOrdersPage.jsx",
+    "web/src/erp/components/outsourcing-orders/OutsourcingOrderSummaryPanel.jsx",
+  ]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    for (const suite of ["web/scripts/style-l1/pageLayout.test.mjs", "web/scripts/stylelint/styleBoundaries.test.mjs", "web/src/erp/components/business-list/BusinessToolbarWorkspace.test.mjs"]) {
+      assert.equal(executionCount(plan, suite), 1, file + " " + suite);
+    }
+    assert.ok(plan.followUps.some(({ text }) => text.includes("business-list-surface-spacing-light")), file);
+  }
+});
+
+test("主列表分区校验覆盖业务页面、控制台和共享组件", () => {
+  for (const file of ["web/src/erp/pages/BusinessDashboardPage.jsx", "web/src/dev-workbench/components/WorkbenchRecordList.jsx", "web/src/erp/components/business-list/BusinessListLayout.jsx"]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    assert.equal(executionCount(plan, "web/scripts/style-l1/pageLayout.test.mjs"), 1, file);
+    if (file.includes("/erp/")) assert.ok(plan.followUps.some(({ id }) => id === "table-surface-browser"), file);
+  }
+});
+
+test("仅修改 JSX 的搜索宽度与样式绑定也会触发 CSS 和行内约束", () => {
+  for (const file of ["web/src/dev-workbench/components/DevControlStandards.jsx", "web/src/erp/pages/BusinessDashboardPage.jsx", "web/src/common/components/SearchInput.jsx"]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    assert(ids(plan).includes("web-css"), file);
+    assert.equal(executionCount(plan, "web/scripts/stylelint/styleBoundaries.test.mjs"), 1, file);
+  }
+});
+
 test("composed business toolbars select shared tests and both-engine consumer regression", () => {
-  for (const file of ["web/src/erp/components/business-list/BusinessListLayout.jsx", "web/src/erp/components/business-list/useBusinessListStickyHeader.js", "web/src/erp/pages/WarehouseHandlingPage.jsx", "web/src/erp/pages/PurchaseOrdersPage.jsx", "web/src/erp/pages/HistoryRecordsPage.jsx", "web/scripts/style-l1/businessToolbarCompositionScenarios.mjs"]) {
+  for (const file of ["web/src/erp/components/business-list/BusinessListLayout.jsx", "web/src/erp/components/business-list/useBusinessListStickyHeader.js", "web/src/erp/pages/WarehouseHandlingPage.jsx", "web/src/erp/pages/PurchaseOrdersPage.jsx", "web/src/erp/pages/InventoryLedgerPage.jsx", "web/scripts/style-l1/businessToolbarCompositionScenarios.mjs"]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
     const followUp = plan.followUps.find(({ id }) => id === "business-toolbar-composition-browser");
     assert.ok(followUp, file);
-    for (const expected of ["business-toolbar-composition-purchase", "business-toolbar-composition-history", "business-toolbar-dynamic-options-growth", "warehouse-layout-dark-split", "WebKit", "Chromium"]) assert.ok(followUp.text.includes(expected), `${file}: ${expected}`);
+    for (const expected of ["business-toolbar-composition-purchase", "business-toolbar-composition-sales", "business-toolbar-dynamic-options-growth", "warehouse-layout-dark-split", "WebKit", "Chromium"]) assert.ok(followUp.text.includes(expected), `${file}: ${expected}`);
     assert.ok(plan.commands.some(({ args }) => args?.includes("web/src/erp/components/business-list/BusinessToolbarWorkspace.test.mjs")), file);
   }
 });
@@ -238,7 +283,7 @@ test("grouped select changes retain hierarchy and actual consumer browser checks
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
     const text = plan.followUps.find((item) => item.id === "browser-regression")?.text || "";
-    for (const scenario of ["shared-grouped-select-light-desktop", "shared-grouped-select-dark-desktop", "shared-grouped-select-light-mobile", "shared-grouped-select-dark-mobile", "grouped-select-business-rules", "history-records-source-switch"]) assert(text.includes(scenario), `${file}: ${scenario}`);
+    for (const scenario of ["shared-grouped-select-light-desktop", "shared-grouped-select-dark-desktop", "shared-grouped-select-light-mobile", "shared-grouped-select-dark-mobile", "grouped-select-business-rules", "workflow-assignment-selector-classification-readonly"]) assert(text.includes(scenario), `${file}: ${scenario}`);
     assert(!ids(plan).includes("full"), file);
   }
 });
@@ -259,6 +304,8 @@ test("material lifecycle references retain document, test and selection recovery
 test("业务状态演示的页面、样式和状态决定同时选中模型与浏览器检查", () => {
   for (const file of [
     "web/src/dev-workbench/components/DevUIStateExamples.jsx",
+    "web/src/dev-workbench/components/DevUIDirectoryExample.jsx",
+    "web/src/dev-workbench/components/DevSupplementalHelpExample.jsx",
     "web/src/dev-workbench/components/DevSimulationControls.jsx",
     "web/src/dev-workbench/config/devControlSimulation.mjs",
     "web/src/dev-workbench/styles/dev-control-simulation.css",
@@ -521,7 +568,7 @@ test("growth guidance and evidence changes select their real consumers and brows
   }
   const combined = buildAffectedPlan(files, { root: ROOT });
   assert.equal(combined.followUps.filter(({ id }) => id === "browser-regression").length, 1);
-  const unrelated = buildAffectedPlan(["docs/product/产品完成路线图.md"], { root: ROOT });
+  const unrelated = buildAffectedPlan(["docs/engineering/security/运维安全与勒索恢复.md"], { root: ROOT });
   assert(!unrelated.followUps.some(({ id }) => id === "browser-regression"));
 });
 
@@ -691,6 +738,18 @@ test("affected: short push checks select named web tests without reader expansio
   );
 });
 
+test("affected: 目录绑定与扫描来源选入图形引用检查", () => {
+  for (const file of [
+    "web/src/dev-workbench/config/devFigureUsage.mjs",
+    "web/src/dev-workbench/components/DevFigureLibrary.jsx",
+    "docs/design/可视化表达规范.md",
+    "web/scripts/style-l1/diagramGeometrySources.mjs",
+  ]) {
+    const plan = buildAffectedPlan([file], { root: ROOT });
+    assert.equal(executionCount(plan, "web/scripts/test/figureUsage.test.mjs"), 1, file);
+  }
+});
+
 test("affected: workbench diagram sources retain visualization checks through push", () => {
   const check = "scripts/qa/visualization.test.mjs";
   for (const file of [
@@ -804,7 +863,7 @@ test("文档探针的输入变动同时进入定向检查和推送选测", () =>
 });
 
 test("affected: short push checks retain document links and generated manuals", () => {
-  const docs = buildAffectedPlan(["docs/product/产品完成路线图.md"], { root: ROOT });
+  const docs = buildAffectedPlan(["docs/engineering/security/运维安全与勒索恢复.md"], { root: ROOT });
   assert(docs.prePushNodeTests.includes("scripts/qa/docs-inventory.test.mjs"));
   for (const file of ["web/src/dev-workbench/config/devBusinessChainStepContracts.mjs", "web/src/erp/config/businessUsabilityCatalog.mjs", "scripts/qa/lib/business-rule-catalog.mjs"]) {
     assert(buildAffectedPlan([file], { root: ROOT }).prePushNodeTests.includes("scripts/qa/docs-inventory.test.mjs"), file);
@@ -868,8 +927,14 @@ test("affected: shared coverage contract selects its publishing and API consumer
   assert(!ids(plan).includes("full"));
 });
 
+test("affected: security guidance with recovery diagrams includes diagram checks", () => {
+  const plan = buildAffectedPlan(["docs/engineering/security/运维安全与勒索恢复.md"], { root: ROOT });
+  assert(ids(plan).includes("node-tests:web/scripts/style-l1/diagramGeometry.test.mjs"));
+  assert.equal(plan.maxAffectedScope, "T5");
+});
+
 test("affected: documentation without executable consumers stays at T1", () => {
-  const plan = buildAffectedPlan(["docs/product/产品完成路线图.md"], {
+  const plan = buildAffectedPlan(["docs/engineering/security/个人信息委托处理协议模板.md"], {
     root: ROOT,
   });
 
@@ -963,7 +1028,7 @@ test("affected: selected Skill CLI rejects document drift and accepts unrelated 
 test("affected: phase-label gate scans only this change set", () => {
   const plan = buildAffectedPlan(
     [
-      "docs/design/ui-design/README.md",
+      "docs/design/ui-design/交互设计说明.md",
       "docs/engineering/testing/自动化测试策略.md",
       "web/src/App.jsx",
     ],
@@ -975,7 +1040,7 @@ test("affected: phase-label gate scans only this change set", () => {
 
   assert.deepEqual(phaseLabels?.args, [
     "scripts/qa/phase-label-boundaries.mjs",
-    "docs/design/ui-design/README.md",
+    "docs/design/ui-design/交互设计说明.md",
     "docs/engineering/testing/自动化测试策略.md",
     "web/src/App.jsx",
   ]);
@@ -1308,11 +1373,15 @@ test("affected: lint configurations select their own boundary tests and static c
     "web/scripts/stylelint/styleDeclarationOwnership.test.mjs",
   ];
   assert.deepEqual(selectedTests(styles), styleTests);
-  for (const name of ["styleBoundaries", "styleDeclarationOwnership"]) {
+  for (const name of ["styleBoundaries", "controlLayoutSyntax", "styleDeclarationOwnership"]) {
     const boundaryRule = buildAffectedPlan([`web/scripts/stylelint/${name}.mjs`], { root: ROOT });
     assert.equal(boundaryRule.localGate, "focused");
     assert(ids(boundaryRule).includes("web-css"));
-    assert.deepEqual(selectedTests(boundaryRule), styleTests);
+    assert.deepEqual(selectedTests(boundaryRule), name !== "styleDeclarationOwnership" ? [
+      "web/scripts/style-l1/pageLayout.test.mjs",
+      ...styleTests,
+      "web/src/erp/components/business-list/BusinessToolbarWorkspace.test.mjs",
+    ] : styleTests);
   }
   for (const plan of [eslint, styles]) {
     assert(!ids(plan).includes("web-test"));
@@ -2095,7 +2164,7 @@ test("affected: full subsumes focused commands but keeps browser follow-up visib
 });
 
 test("affected: focused plan selects an affected pre-push receipt", () => {
-  const plan = buildAffectedPlan(["docs/product/产品完成路线图.md"], {
+  const plan = buildAffectedPlan(["docs/engineering/security/个人信息委托处理协议模板.md"], {
     root: ROOT,
   });
   assert.deepEqual(selectPrePushProfile(plan), {
@@ -2134,7 +2203,7 @@ test("affected: unresolved follow-ups require explicit full pre-push", () => {
 });
 
 test("affected: explicit full can only escalate a focused plan", () => {
-  const plan = buildAffectedPlan(["docs/product/产品完成路线图.md"], {
+  const plan = buildAffectedPlan(["docs/engineering/security/运维安全与勒索恢复.md"], {
     root: ROOT,
   });
   const selection = selectPrePushProfile(plan, { forceFull: true });
@@ -2225,7 +2294,7 @@ test("audit summary and production route select their explicit boundary contract
   for (const [file, expected] of [
     ["web/src/erp/pages/AuditLogsPage.jsx", "scripts/qa/frontend-error-message-boundary.test.mjs"],
     ["web/src/erp/utils/auditLogChanges.mjs", "scripts/qa/frontend-error-message-boundary.test.mjs"],
-    ["docs/architecture/生产工艺路线与在制品边界评审.md", "scripts/qa/production-wip-contract.test.mjs"],
+    ["docs/architecture/生产订单源单边界评审.md", "scripts/qa/production-wip-contract.test.mjs"],
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
     assert(plan.commands.some(({ args }) => args.includes(expected)), file);
@@ -2273,6 +2342,7 @@ test("affected: 业务动作及其生成依据和具名测试触发相同的对�
   ]) {
     const plan = buildAffectedPlan([file], { root: ROOT });
     for (const suite of [
+      "scripts/qa/lib/business-test-symbols.test.mjs",
       "scripts/qa/business-map.test.mjs",
       "scripts/qa/business-rule-catalog.test.mjs",
       "web/src/dev-workbench/config/devBusinessScenes.test.mjs",

@@ -5,6 +5,7 @@ import { resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
 import { readDevWorkbenchPageSource } from '../../../scripts/test/pageSources.mjs'
 
 import {
+  releaseDocumentPresentation,
   DEV_DELIVERY_OPERATION_API_PREFIX,
   DEV_DELIVERY_SUMMARY_API_PATH,
   DEV_DELIVERY_TARGETS,
@@ -272,6 +273,7 @@ function summaryFixture() {
       },
     ],
     issues: [],
+    documentSync: { total: 4, blocked: 0, review: 0, broken: 0, unverified: 0, ready: true },
     boundaries: {
       provider: 'gitlab',
       releaseDispatchAllowed: true,
@@ -1325,4 +1327,16 @@ test('archived execution records stay read-only and reject a forged retry grant'
   )
   operation.retry.allowed = true
   assert.throws(() => validateDevDeliverySummary(summary))
+})
+
+test('发版文档只在计数完整且清零时通过，缺证、过期或混合错误均可辨认', () => {
+  const { documentSync } = summaryFixture()
+  assert.equal(releaseDocumentPresentation(documentSync).ready, true)
+  const issue = releaseDocumentPresentation({ ...documentSync, review: 2, blocked: 1, broken: 1 })
+  assert.equal(issue.ready, false)
+  assert.equal(issue.title, '文档待复核 2 篇，正式发版前请先核对清零')
+  assert.match(issue.detail, /需修正 1 篇，失效引用 1 处/u)
+  for (const invalid of [null, {}, { ...documentSync, review: -1 }, { ...documentSync, unverified: 1 }, { ...documentSync, ready: false }]) {
+    assert.equal(releaseDocumentPresentation(invalid).ready, false)
+  }
 })

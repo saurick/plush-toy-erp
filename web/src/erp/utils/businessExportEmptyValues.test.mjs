@@ -71,7 +71,7 @@ const cases = [
     () => modules.master.buildMasterDataRecordColumns({ type, productOptions: [], unitDisplay: (id) => referenceLabel([], id, '单位') }),
   ]),
   ...['lots', 'txns', 'balances'].map((view) => [`库存 ${view}`, () => inventoryColumns(view)]),
-  ...['production', 'outsourcing', 'shipments', 'reservations', 'finance'].map((view) => [
+  ...['production', 'outsourcing', 'reservations', 'finance'].map((view) => [
     `业务记录 ${view}`, () => modules.facts.buildOperationalFactColumns(view),
   ]),
 ]
@@ -243,4 +243,99 @@ test('生产与委外拆出单位，保持原位置键和数量精度', () => {
   for (const [type, title] of [['MATERIAL_ISSUE', '材料'], ['MATERIAL_RETURN', '材料'], ['FINISHED_GOODS_RECEIPT', '产品'], ['REWORK', '产品']]) {
     assert.equal(modules.facts.buildOperationalFactColumns('production', type)[3].exportTitle, title)
   }
+})
+
+test('业务事实状态按中文展示文字排序和导出，缺值留空', () => {
+  // 出货使用独立单据列，只有实际发货后才显示已出货。
+  assert.deepEqual(modules.facts.buildOperationalFactColumns('shipments'), [])
+  const shipments = modules.shipment.buildShipmentColumns({ salesOrdersByID: new Map() })
+  const shipmentStatus = shipments.find((item) => item.dataIndex === 'status')
+  assert.equal(shipmentStatus.align, 'center')
+  assert.equal(shipmentStatus.exportValue({}), '')
+  assert.equal(shipmentStatus.exportValue({ status: 'SHIPPED' }), '已出货')
+  assert.equal(shipmentStatus.sortValue({ status: 'DRAFT' }), '草稿')
+  assert.equal(columnValue(shipments, 'item_count', { items: [{}, {}] }), 2)
+  assert.equal(columnValue(shipments, 'item_count'), 0)
+  for (const view of ['finance', 'production', 'outsourcing', 'reservations']) {
+    const status = modules.facts.buildOperationalFactColumns(view).find((item) => item.dataIndex === 'status')
+    assert.equal(status.align, 'center')
+    assert.equal(status.exportValue({}), '')
+    assert.equal(status.exportValue({ status: 'POSTED' }), '已过账')
+    assert.equal(status.sortValue({ status: 'DRAFT' }), '草稿')
+  }
+  const reservations = modules.facts.buildOperationalFactColumns('reservations')
+  const product = reservations.find((item) => item.title === '产品与规格')
+  assert.equal(product.align, 'left')
+  assert.equal(resolveBusinessDetailCopyText(product, { product_code: 'P1', product_sku_code: 'SKU1' }), 'P1\nSKU1')
+})
+
+test('产品与来源先按展示身份排序，仅同名时用内部编号区分', () => {
+  const productOptions = ['Z', 'A', 'A'].map((label, i) => ({ value: i + 1, label }))
+  const salesOrdersByID = new Map([[1, { order_no: 'Z' }], [2, { customer_order_no: 'A' }], [3, { order_no: 'A' }]])
+  for (const [columns, field] of [
+    [modules.master.buildMasterDataRecordColumns({ type: 'product_skus', productOptions }), 'product_id'],
+    [modules.bom.buildBOMVersionColumns({ productOptions }), 'product_id'],
+    [modules.shipment.buildShipmentColumns({ salesOrdersByID }), 'sales_order_id'],
+  ]) {
+    const column = columns.find((item) => item.dataIndex === field)
+    const rows = [3, 1, 2].map((id) => ({ [field]: id }))
+    assert.deepEqual(rows.sort(column.sorter).map((row) => row[field]), [2, 3, 1])
+    assert.equal(column.align, 'left')
+  }
+})
+
+test('供应商付款周期 0 天有效，升降序缺值均排最后', () => {
+  const columns = modules.master.buildMasterDataRecordColumns({ type: 'suppliers' })
+  const column = columns.find((item) => item.dataIndex === 'default_payment_term_days')
+  for (const order of ['ascend', 'descend']) {
+    const rows = [undefined, 30, null, 0, ' ', '0'].map((value) => ({ default_payment_term_days: value }))
+    const sign = order === 'descend' ? -1 : 1
+    rows.sort((a, b) => sign * column.sorter(a, b, order))
+    assert.deepEqual(rows.map((row) => row.default_payment_term_days),
+      [...(sign === 1 ? [0, '0', 30] : [30, 0, '0']), undefined, null, ' '])
+  }
+})
+
+test('上游单号和关联菜单分层，空权限和无下游视图没有占位项', () => {
+  const menu = (activeKey, factType, allowed = true) => modules.facts.buildOperationalFactRelatedMenuItems({
+    activeKey, factType, canOpenInventory: allowed, canOpenPayments: allowed,
+  }).map((item) => item.key)
+  for (const key of ['production', 'outsourcing']) assert.deepEqual(menu(key), ['inventory'])
+  for (const type of ['RECEIVABLE', 'PAYABLE']) {
+    assert.deepEqual(menu('finance', type), ['payments'])
+    assert.deepEqual(menu('finance', type, false), [])
+  }
+  assert.deepEqual(menu('production', '', false), [])
+  assert.deepEqual(menu('finance', 'INVOICE'), [])
+  assert.deepEqual(menu('finance', 'RECONCILIATION'), [])
+  assert.deepEqual(menu('reservations'), [])
+  const order = modules.facts.buildOperationalFactColumns('reservations').find((column) => column.title === '销售订单')
+  const row = { sales_order_no: 'SO-71', sales_order_id: 71 }
+  assert.equal(order.render(null, row).props.id, 71)
+  assert.equal(order.exportValue(row), 'SO-71')
+  assert.equal(resolveBusinessDetailCopyText(order, row), 'SO-71')
+})
+
+test('退款、预收付和单笔核销按真实来源复制与导出，多笔核销不选第一笔', () => {
+  const columns = financeColumns()
+  const source = columns.find((item) => item.dataIndex === 'source_no')
+  const original = columns.find((item) => item.dataIndex === 'refund_of_payment_no')
+  const allocation = { finance_fact_id: 4, finance_fact_no: 'AR4', finance_fact_type: 'RECEIVABLE' }
+  const refund = { kind: 'REFUND', refund_of_payment_id: 6, refund_of_payment_no: 'PAY6' }
+  for (const [record, type, id, number] of [
+    [refund, 'FINANCE_PAYMENT', 6, 'PAY6'],
+    [{ kind: 'ADVANCE', source_type: 'sales_order', source_id: 7, source_no: 'SO7' }, 'sales_order', 7, 'SO7'],
+    [{ kind: 'SETTLEMENT', allocations: [allocation] }, 'FINANCE_FACT', 4, 'AR4'],
+  ]) {
+    const rendered = source.render(null, record)
+    assert.deepEqual([rendered.props.type, rendered.props.id], [type, id])
+    assert.equal(source.exportValue(record), number)
+    assert.equal(resolveBusinessDetailCopyText(source, record), number)
+  }
+  assert.equal(original.render('PAY6', refund).props.id, 6)
+  assert.equal(resolveBusinessDetailCopyText(original, refund), 'PAY6')
+  const many = { kind: 'SETTLEMENT', allocations: [allocation, allocation] }
+  assert.equal(source.render(null, many), '2 笔核销记录')
+  assert.equal(resolveBusinessDetailCopyText(source, many), '')
+  assert.equal(source.exportValue(many), '2 笔核销记录')
 })

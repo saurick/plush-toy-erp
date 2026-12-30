@@ -1,5 +1,6 @@
-import { RPC_CONTRACT_REVIEW_API } from '../../src/dev-workbench/config/devRPCContractReview.mjs'
 import { expect } from 'playwright/test'
+import { chooseWorkspaceTool } from './devWorkspaceNavigation.mjs'
+import { RPC_CONTRACT_REVIEW_API } from '../../src/dev-workbench/config/devRPCContractReview.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { openTestingGuide } from './devTestingOverviewAssertions.mjs'
 import {
@@ -14,34 +15,52 @@ const OPERATION_ID = '4b6c68e0-e060-4d4e-adb8-3b31c48d0a04'
 function review(range, { synchronized, executed, noChanges }) {
   const staged = range === 'staged'
   return {
-    kind: 'plush.rpc-contract-review', range, base: REPOSITORY.commit,
-    repository: REPOSITORY, current: true, readAt: '2026-10-19T10:00:00Z', methodCount: 1,
+    kind: 'plush.rpc-contract-review',
+    range,
+    base: REPOSITORY.commit,
+    repository: REPOSITORY,
+    current: true,
+    readAt: '2026-10-19T10:00:00Z',
+    methodCount: 1,
     changes: staged || noChanges ? [] : [{
-      key: METHOD, label: '查询库存批次', kind: 'changed',
+      key: METHOD,
+      label: '查询库存批次',
+      kind: 'changed',
       source: 'server/internal/service/jsonrpc_inventory.go',
       fields: [{ path: 'response.result.data.total.type', kind: 'changed', before: 'integer', after: 'string' }],
       consumers: [{ key: METHOD, path: 'web/src/erp/api/inventoryApi.mjs', line: 43 }],
     }],
     checks: [
       { key: 'catalog', status: 'passed', message: '后端与正式方法表一致' },
-      { key: 'generated', status: staged ? 'missing' : synchronized ? 'passed' : 'failed',
-        message: staged ? '暂存范围没有接口相关改动' : synchronized ? '检查通过' : '接口字段合同未同步' },
+      {
+        key: 'generated',
+        status: staged ? 'missing' : synchronized ? 'passed' : 'failed',
+        message: staged ? '暂存范围没有接口相关改动' : synchronized ? '检查通过' : '接口字段合同未同步',
+      },
       { key: 'staging', status: 'missing', message: '暂存范围没有接口改动' },
     ],
     files: [{ path: 'server/docs/api.md', worktreeChanged: true, staged: false }],
     execution: {
-      status: 'passed', current: executed && !staged, registered: [METHOD],
+      status: 'passed',
+      current: executed && !staged,
+      registered: [METHOD],
       methods: [{ key: METHOD, test: `TestRPCDocumentedExamples/${METHOD}`, status: 'passed', cases: [{ name: 'documented', status: 'passed' }] }],
-      receipt: 'output/dev-workbench/contracts/examples.json', finishedAt: '2026-10-19T10:00:00Z',
+      receipt: 'output/dev-workbench/contracts/examples.json',
+      finishedAt: '2026-10-19T10:00:00Z',
     },
   }
 }
 function operation(status) {
   return {
-    kind: 'plush.dev-qa-testing-operation-public', id: OPERATION_ID,
-    action: 'rpc-examples', status, outcome: status === 'completed' ? 'passed' : null,
-    repository: REPOSITORY, revision: status === 'completed' ? 2 : 1,
-    createdAt: '2026-10-19T10:00:00Z', updatedAt: '2026-10-19T10:00:01Z',
+    kind: 'plush.dev-qa-testing-operation-public',
+    id: OPERATION_ID,
+    action: 'rpc-examples',
+    status,
+    outcome: status === 'completed' ? 'passed' : null,
+    repository: REPOSITORY,
+    revision: status === 'completed' ? 2 : 1,
+    createdAt: '2026-10-19T10:00:00Z',
+    updatedAt: '2026-10-19T10:00:01Z',
     stage: status === 'completed' ? 'finished' : 'running',
     finishedAt: status === 'completed' ? '2026-10-19T10:00:01Z' : null,
     exitCode: status === 'completed' ? 0 : null,
@@ -71,8 +90,7 @@ export async function verifyRPCContractReviewTable(page, { assert }) {
     const previousSearch = await catalogSearch.inputValue()
     const catalogURL = page.url()
     await expect(page.getByRole('button', { name: '查看本轮变更' })).toHaveCount(0)
-    const quality = page.getByRole('link', { name: '改动核对', exact: true })
-    await quality.click()
+    await chooseWorkspaceTool(page, '改动核对')
     const openReport = page.getByRole('link', { name: '接口与数据 · 接口变更', exact: true })
     await expect(openReport).toHaveAttribute('href', '/__dev/integration?view=changes')
     const qualityURL = page.url()
@@ -194,12 +212,15 @@ export async function verifyRPCContractReviewWorkspace(page, { assert, assertNoH
     ? route.fulfill({ status: 500, json: { message: 'fixture read unavailable' } })
     : route.fulfill({ json: review(new URL(route.request().url()).searchParams.get('range'), state) })
   const testingRoute = (route) => route.fulfill({ json: {
-    kind: 'plush.dev-qa-testing-summary', busy: { active: false, kind: '', profile: '' },
+    kind: 'plush.dev-qa-testing-summary',
+    busy: { active: false, kind: '', profile: '' },
     operations: Object.fromEntries(DEV_TESTING_AVAILABLE_ACTIONS.map(
       (action) => [action.key, action.key === 'rpc-examples' ? lastOperation : null]
     )),
     hooks: {
-      expectedHooksPath: '.githooks', configuredHooksPath: '.githooks', status: 'ready',
+      expectedHooksPath: '.githooks',
+      configuredHooksPath: '.githooks',
+      status: 'ready',
       checks: DEV_TESTING_GIT_HOOK_CHECKS.map(({ key }) => ({ key, status: 'ready' })),
     },
   } })
@@ -256,8 +277,8 @@ export async function verifyRPCContractReviewWorkspace(page, { assert, assertNoH
     await examples.getByText('本次回执覆盖当前比较对象，结果仅适用于已登记的样例。', { exact: false }).waitFor()
     assert.equal(starts, 0, '追踪已有回执不创建任务或申请执行会话')
     assert.equal(await examples.locator('.erp-dev-rpc-review__section-head').getByText('通过', { exact: true }).count(), 1)
-    assert.equal(await workspace.getByText('已登记接口样例执行通过，回执已绑定本次源码身份', { exact: false }).count(), 0,
-      '旧执行消息不能覆盖当前回执结论')
+    assert.equal(await workspace.getByText('已登记接口样例执行通过，回执已绑定本次源码身份', { exact: false }).count(), 0, '旧执行消息不能覆盖当前回执结论')
+
     assert.equal(new URL(page.url()).pathname, '/__dev/integration', '直接在接口页核对，不跨页')
 
     await workspace.getByRole('button', { name: /^比较范围：/u }).click()
@@ -293,8 +314,7 @@ export async function verifyRPCContractReviewWorkspace(page, { assert, assertNoH
     await assertNoHorizontalOverflow(page, '窄窗口接口检查与暂存统计')
     await page.setViewportSize({ width: 1280, height: 900 })
 
-    const navigation = page.getByRole('navigation', { name: '开发页面导航', exact: true })
-    await navigation.getByRole('link', { name: '改动核对', exact: true }).click()
+    await chooseWorkspaceTool(page, '改动核对')
     await page.getByRole('heading', { name: '改动核对', exact: true }).waitFor()
     assert.equal(await page.getByRole('tab', { name: '接口合同', exact: true }).count(), 0)
     await page.getByRole('tab', { name: '本次验证', exact: true }).click()
@@ -305,7 +325,7 @@ export async function verifyRPCContractReviewWorkspace(page, { assert, assertNoH
       .getByRole('button', { name: '测试流程总览', exact: true }).waitFor()
     assert.equal(await verification.getByRole('button', { name: '运行样例核对', exact: true }).count(), 0)
     assert.equal(await verification.getByRole('link', { name: '查看并运行', exact: true }).count(), 0)
-    await navigation.getByRole('link', { name: '改动核对', exact: true }).click()
+    await chooseWorkspaceTool(page, '改动核对')
     await page.waitForURL((url) => url.pathname === '/__dev/quality')
     await verification.getByRole('group', { name: '验证路径', exact: true }).waitFor()
     await page.getByRole('link', { name: '接口与数据 · 接口变更', exact: true }).click()

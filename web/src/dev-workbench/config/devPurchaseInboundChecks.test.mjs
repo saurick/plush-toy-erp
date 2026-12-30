@@ -16,6 +16,8 @@ test('用例库复用跨模块用例，并可叠加层级与执行方式', () =>
   const inventory = filterPurchaseCaseLibrary({ module: 'inventory' })
   const [finance] = filterPurchaseCaseLibrary({ module: 'finance' })
   assert.equal(purchase.find(({ key }) => key === 'replay'), inventory.find(({ key }) => key === 'replay'))
+  assert.equal(purchase.find(({ key }) => key === 'acceptance')?.document,
+    '/__dev/testing?view=coverage&coverage=rules&rule=purchase-inbound')
   assert.equal(purchase.find(({ key }) => key === finance.key), finance)
   assert.equal(finance.test.name, 'TestPurchaseReceiptPendingLineCanPassAndPostAfterPartialInbound')
 

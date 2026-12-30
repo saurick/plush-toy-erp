@@ -1,6 +1,5 @@
-import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
+import WorkbenchRecordList from '@/dev-workbench/components/WorkbenchRecordList.jsx'
 import { useWorkbenchPagination } from '@/dev-workbench/config/devPagination.mjs'
-import { BusinessDataTable } from '@/erp/components/business-list/BusinessListLayout.jsx'
 
 export function MigrationHistoryPanel({
   activeView,
@@ -14,14 +13,13 @@ export function MigrationHistoryPanel({
     <section
       hidden={activeView !== 'history'}
       id="dev-migration-panel-history"
-      data-table-scroll-scope
       role="tabpanel"
       aria-labelledby="dev-migration-tab-history"
     >
-      <BusinessDataTable
+      <WorkbenchRecordList
         aria-label="数据库迁移操作记录"
-        onRow={(row) => initialLoading ? {} : recordRowAction(() => onOpen(row), { title: '查看回执' })}
-        rowKey="id"
+        onOpen={onOpen}
+        actionLabel="查看回执"
         columns={columns}
         dataSource={operations}
         loading={initialLoading}

@@ -51,6 +51,7 @@ export function buildOutsourcingOrderColumns({ resolveSupplierName }) {
     },
     {
       defaultPriority: 30,
+      align: 'center',
       title: '状态',
       exportTitle: '状态',
       dataIndex: 'lifecycle_status',
@@ -75,6 +76,7 @@ export function buildOutsourcingOrderColumns({ resolveSupplierName }) {
     },
     {
       defaultPriority: 50,
+      align: 'center',
       title: '下单日期',
       exportTitle: '下单日期',
       dataIndex: 'order_date',
@@ -85,6 +87,7 @@ export function buildOutsourcingOrderColumns({ resolveSupplierName }) {
     },
     {
       defaultPriority: 40,
+      align: 'center',
       title: '预计回货日期',
       exportTitle: '预计回货日期',
       dataIndex: 'expected_return_date',

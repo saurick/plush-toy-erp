@@ -1,6 +1,7 @@
 import React, { forwardRef, useRef } from 'react'
 import { PlusOutlined } from '@ant-design/icons'
 import { Button, Popover } from 'antd'
+import BusinessActionTooltip from './BusinessActionTooltip.jsx'
 import './businessFormSections.css'
 import { useTableStickyToolbar } from '@/common/components/table/TableStickyHeader.jsx'
 import { BusinessLineEditorActionHost, useBusinessLineEditor } from './BusinessLineEditor.jsx'
@@ -12,12 +13,13 @@ function classNames(...values) {
 export function BusinessLineItemsAddButton({
   addLabel = '添加明细',
   addDisabled = false,
+  disabledReason,
   addButtonProps,
   onAdd,
 }) {
   if (!onAdd) return null
 
-  return (
+  const button = (
     <Button
       {...addButtonProps}
       icon={<PlusOutlined aria-hidden="true" />}
@@ -29,6 +31,9 @@ export function BusinessLineItemsAddButton({
       {addLabel}
     </Button>
   )
+  return addDisabled && disabledReason ? (
+    <BusinessActionTooltip disabled disabledReason={disabledReason}>{button}</BusinessActionTooltip>
+  ) : button
 }
 
 export function BusinessLineItemsHeader({ title, description, notice, children, groupCount, groupActions, scrollControls = false }) {

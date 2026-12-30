@@ -17,6 +17,7 @@ import {
 import { NODE_TEST_GROUPS } from "./node-test-groups.mjs";
 import { MIGRATION_CONTRACT_TESTS } from "./migration-contracts.mjs";
 import { discoverWebUnitTests } from "../../web/scripts/runUnitTests.mjs";
+import { usesControlLayout } from "../../web/scripts/stylelint/controlLayoutSyntax.mjs";
 import { BUSINESS_RULES, businessRuleTests } from "./lib/business-rule-catalog.mjs";
 import { requiresRPCContractCheck } from "../lib/rpc-contract-review.mjs";
 import { RECEIPT_DOCUMENT_TESTS, isReceiptDocumentInput } from "../docs/workbench-documents.mjs";
@@ -445,6 +446,10 @@ function siblingTestCandidates(file) {
   if (!/\.(?:js|jsx|mjs)$/u.test(file) || file.endsWith(".test.mjs")) {
     return [];
   }
+  const designer = "web/src/dev-workbench/components/flow-state/BusinessChainDesigner";
+  if (file === `${designer}.jsx` || file === "web/scripts/test/businessChainDesignerRuntime.mjs") {
+    return [`${designer}.test.mjs`, `${designer}Routes.test.mjs`];
+  }
   const suites = SPLIT_ERP_TESTS.get(file);
   return [
     file.replace(/\.(?:js|jsx|mjs)$/u, ".test.mjs"),
@@ -683,6 +688,7 @@ function selectPrePushNodeTests(changedFiles, commands, directTests, fixtureTest
   if (changedFiles.some((file) => [
     "web/.stylelintrc",
     "web/scripts/stylelint/styleBoundaries.mjs",
+    "web/scripts/stylelint/controlLayoutSyntax.mjs",
     "web/scripts/style-l1/pageAssertions.mjs",
     "web/scripts/style-l1/viewportWidth.mjs",
     "web/src/dev-workbench/config/devCiStyleExamples.mjs",
@@ -866,6 +872,7 @@ function devBrowserScenarioNames(file) {
     [/DevDocumentFigure\.jsx$|DevDocsPage\.jsx$|DevReadingNavigation\.jsx$|devWorkbenchDirectoryScenarios\.mjs$/u, "dev-document-reading-roundtrip"],
     [/DevIntegration(?:Architecture|Diagram|Page)\.jsx$|devIntegration(?:ArchitectureSvg|ChainDiagrams|ChainEvidence)|dev-integration-architecture\.css$|DevPageHeader\.jsx$|DevReadingNavigation\.jsx$|DataPreparationReport\.jsx$|DevQualityGatesPage\.jsx$|QualityGateRulesView\.jsx$|devWorkbenchDirectoryScenarios\.mjs$/u, "dev-workbench-contextual-reading-desktop"],
     [/DevDocs(?:Page|Mindmap)|devDocs\.mjs|dev-docs\.css|useDevDocumentReading|devWorkbenchDirectoryScenarios/u, "dev-document-directory-structure"],
+    [/DevControlStandards|devControlUsageLocations|devSharedComponentScenarios|PageTabHierarchy/u, "dev-ui-erp-detail-tabs"],
     [/DevControlStandards|DevUIDirectoryExample|devControlUsageLocations|useDirectoryReading/u, "dev-ui-shared-component-catalog"],
     [/DevControlStandards|DevProductImagePreviewExample|devControlUsageLocations/u, "dev-ui-product-image-preview-example"],
     [/DevControlStandards|DevProductImagePreviewExample|devControlUsageLocations/u, "dev-ui-media-thumbnail-samples"],
@@ -973,7 +980,7 @@ function devBrowserScenarioNames(file) {
     [/QualityGateGovernanceViews|QualityGateEvidenceCharts|QualityGateRunView|DevQualityGatesPage/u, ["dev-quality-gates-layout-desktop-light", "dev-quality-gates-desktop-light", "dev-quality-gates-local-diagnostics-desktop-light", "dev-quality-gates-rules-desktop-light"]],
     [/devWorkspaceTools|DevWorkspaceSearch|devWorkbenchRecent|DeliveryWorkspace|DevWorkbenchRoutes|DevPageNav/u, ["dev-workbench-tool-views-desktop", "dev-page-product-engineering-desktop-light", "dev-page-product-core-desktop-light"]],
     [/DevProjectSkills|devProjectSkills|dev-project-skills/u, ["dev-project-skills-guidance-desktop-light"]],
-    [/DevVisualization|devVisualization|dev-visualization|DevInteractionExamples|devWorkspaceDocumentViews/u, ["dev-visualization-standards-desktop", "dev-visualization-interactions"]],
+    [/DevVisualization|devVisualization|dev-visualization|DevFigure|devFigureUsage|DevInteractionExamples|devWorkspaceDocumentViews/u, ["dev-visualization-standards-desktop", "dev-visualization-interactions"]],
     [/DataPreparationReport|devDataPreparation|data-preparation(?:\/|\.css)/u, ["dev-data-preparation-workflow-desktop", "dev-data-preparation-4k", "dev-data-preparation-recheck", "dev-quality-menu-navigation-desktop-light", "dev-workbench-contextual-reading-desktop"]],
     [/flow-state\/(?:FactsView|RuntimeView|StateRulesView)/u, ["dev-flow-state-details-desktop-light", "dev-flow-state-invalid-links", "dev-flow-rules-complete"]],
     [/devFlowActionRules|flow-state\/FlowRuleTables/u, ["dev-flow-rules-complete", "dev-flow-action-rules-desktop-light", "dev-material-lifecycle-bom-references-desktop", "dev-business-rules-selection-recovery-desktop"]],
@@ -1129,6 +1136,10 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
 
   for (const file of changedFiles) {
     if (isSourceProbeInput(file)) directTests.add("scripts/qa/source-probes.test.mjs");
+    if (file === "docs/design/可视化表达规范.md" ||
+        /^web\/(?:src\/dev-workbench\/(?:config\/dev(?:FigureUsage|Visualization|DocumentFigures)|components\/DevFigure(?:Library|Sample)|pages\/DevVisualizationPage)|scripts\/(?:style-l1\/diagramGeometrySources|componentUsage)|vite\.component-usage)\.(?:jsx|mjs)$/u.test(file)) {
+      directTests.add("web/scripts/test/figureUsage.test.mjs");
+    }
     if (/^web\/src\/(?:common|erp|dev-workbench)\/.*\.(?:jsx?|tsx?|mjs)$/u.test(file) && !/\.(?:test|spec|d)\./u.test(file)) {
       directTests.add("web/src/common/components/contentVisibility.test.mjs");
     }
@@ -1191,7 +1202,7 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
       addFollowUp(state, "warehouse-draft-form-pages-browser", "T5",
         "运行 STYLE_L1_SCENARIOS=purchase-receipt-return-rapid-add,purchase-receipt-adjustment-rapid-add,inventory-operation-create-recovery,exception-inventory-operation-dark-desktop,warehouse-draft-page-cycle_count,warehouse-draft-page-transfer,warehouse-draft-page-manual_adjustment,outsourcing-material-draft-form-page,outsourcing-return-draft-form-page pnpm --dir web style:l1，分别用 Chromium 与 WebKit 核对整页、明细增长、来源锁定、失败保留与重试、离开保护、列表恢复和草稿保存不代替过账。", file);
     }
-    if (/DevSimulationControls|Dev(?:UI(?:State|BusinessToolbar|Input|Feedback|Empty|PageState|Pagination|SingleControl|MobileListContinuation)|ProductImagePreview|AttachmentUpload)Example|devControlSimulation|dev-control-simulation|devControlUsageLocations|DevControlStandards|devSharedComponentScenarios/u.test(file)) {
+    if (/DevSimulationControls|Dev(?:UI(?:State|BusinessToolbar|Input|Feedback|Empty|PageState|Pagination|SingleControl|MobileListContinuation|Directory)|ProductImagePreview|AttachmentUpload|SupplementalHelp)Example|devControlSimulation|dev-control-simulation|devControlUsageLocations|DevControlStandards|devSharedComponentScenarios/u.test(file)) {
       addNodeTests(state, ["web/src/dev-workbench/config/devControlSimulation.test.mjs"], file, "T5");
       addFollowUp(state, "workbench-state-simulation", "T5",
         "运行 STYLE_L1_SCENARIOS=dev-ui-control-simulation,dev-ui-simulation-modes pnpm --dir web style:l1，核对统一模式入口、切换、播放、恢复、重置及零业务请求。", file);
@@ -1214,7 +1225,22 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
       addFollowUp(state, "browser-regression", "T5",
         "运行 STYLE_L1_SCENARIOS=delivery-board-pagination-and-recovery,erp-business-statistics-desktop,work-center-pagination-tasks pnpm --dir web style:l1，核对进度、经营统计和待办各自的页码、条数及恢复行为。", file);
     }
-    if (/DevUIBusinessToolbarExample|DevUIBusinessTabComparison|devToolbarExample|dev-ui-toolbar-example\.css|DevControlStandards\.jsx|dev-ui-controls\.css|business-list\/(?:BusinessListLayout|BusinessListToolbarActions|BusinessStatusFilter|ColumnOrderModal|BusinessDetailsModal)\.jsx|BusinessVisualizationFrame\.jsx|common\/components\/SearchInput\.jsx/u.test(file)) {
+    const sharedToolbar = /^web\/src\/common\/components\/layout\/(?:ToolbarGroups\.jsx|toolbarGroups\.css)$/u.test(file);
+    const toolbarLayout = sharedToolbar || /\/(?:BusinessListLayout\.jsx|OutsourcingOrdersPage\.jsx|OutsourcingOrderSummaryPanel\.jsx|business-tables\.css|styleBoundaries\.mjs|controlLayoutSyntax\.mjs)$/u.test(file);
+    if (/^web\/src\/(?:erp|dev-workbench)\/(?:pages|components)\/.*\.jsx$/u.test(file)) {
+      addNodeTests(state, ["web/scripts/style-l1/pageLayout.test.mjs"], file, "T5");
+    }
+    if (/\/(?:BusinessDashboardPage\.jsx|progress-board\.css|workCenterTableScenarios\.mjs|pageLayoutTables\.mjs|BusinessListLayout\.jsx)$/u.test(file)) {
+      addFollowUp(state, "table-surface-browser", "T5",
+        "运行 STYLE_L1_SCENARIOS=work-center-table-progress,page-layout-boundaries pnpm --dir web style:l1，检查主表从表头起排，选中、逐款与生产进度操作只在操作区。", file);
+    }
+    if (toolbarLayout) {
+      addNodeTests(state, ["web/scripts/style-l1/pageLayout.test.mjs", "web/scripts/stylelint/styleBoundaries.test.mjs", "web/src/erp/components/business-list/BusinessToolbarWorkspace.test.mjs"], file, "T5");
+    }
+    if (sharedToolbar) {
+      addNodeTests(state, ["web/src/common/components/layout/ToolbarGroups.test.mjs", "web/scripts/style-l1/businessTableAssertions.test.mjs"], file, "T5");
+    }
+    if (sharedToolbar || /DevUIBusinessToolbarExample|DevUIBusinessTabComparison|devToolbarExample|dev-ui-toolbar-example\.css|DevControlStandards\.jsx|dev-ui-controls\.css|business-list\/(?:BusinessListLayout|BusinessListToolbarActions|BusinessStatusFilter|ColumnOrderModal|BusinessDetailsModal)\.jsx|BusinessVisualizationFrame\.jsx|common\/components\/SearchInput\.jsx/u.test(file)) {
       addNodeTests(state, [
         "scripts/qa/dev-workbench-boundary.test.mjs",
         "web/src/dev-workbench/config/devToolbarExample.test.mjs",
@@ -1227,10 +1253,10 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
       addFollowUp(state, "purchase-followup-refresh", "T5",
         "运行 STYLE_L1_SCENARIOS=purchase-followup-server-pagination pnpm --dir web style:l1，核对跟进刷新保留查询、失败不误报和重试恢复。", file);
     }
-    if (/BusinessListLayout\.jsx|BusinessFormPage\.jsx|business-form-page\.css|BusinessToolbarWorkspace\.test\.mjs|useBusinessListStickyHeader\.js|BusinessVisualizationFrame\.jsx|(?:WarehouseHandling|PurchaseOrders|SalesOrders|HistoryRecords)Page\.jsx|businessToolbarCompositionScenarios\.mjs/u.test(file)) {
+    if (sharedToolbar || /BusinessListLayout\.jsx|BusinessFormPage\.jsx|business-form-page\.css|BusinessToolbarWorkspace\.test\.mjs|useBusinessListStickyHeader\.js|BusinessVisualizationFrame\.jsx|(?:WarehouseHandling|PurchaseOrders|SalesOrders|InventoryLedger)Page\.jsx|businessToolbarCompositionScenarios\.mjs/u.test(file)) {
       addNodeTests(state, ["web/src/erp/components/business-list/BusinessToolbarWorkspace.test.mjs", "web/src/erp/components/business-list/BusinessSelectionActionBar.test.mjs", "web/src/erp/utils/businessModuleGroups.test.mjs"], file, "T5");
       addFollowUp(state, "business-toolbar-composition-browser", "T5",
-        "运行 STYLE_L1_SCENARIOS=business-toolbar-composition-purchase,business-toolbar-composition-sales,business-toolbar-composition-history,business-toolbar-dynamic-options-growth,business-toolbar-form-entry,warehouse-layout-all-views,warehouse-layout-dark-split,warehouse-workbench-control-parity,warehouse-outbound-cold-entry-stability,inventory-visible-copy-desktop pnpm --dir web style:l1，并分别验证 WebKit 与 Chromium；核对职责分组、稳定挂载、查询恢复、动态名单增长、窄屏、工具菜单、分栏与表头吸顶，设计标注不得进入业务页面。", file);
+        "运行 STYLE_L1_SCENARIOS=business-toolbar-composition-purchase,business-toolbar-composition-sales,business-toolbar-dynamic-options-growth,business-toolbar-form-entry,warehouse-layout-all-views,warehouse-layout-dark-split,warehouse-workbench-control-parity,warehouse-outbound-cold-entry-stability,inventory-visible-copy-desktop pnpm --dir web style:l1，并分别验证 WebKit 与 Chromium；核对职责分组、稳定挂载、查询恢复、动态名单增长、窄屏、工具菜单、分栏与表头吸顶，设计标注不得进入业务页面。", file);
     }
     if (/BusinessDetails(?:Modal|Reading)\.jsx|BusinessFormBody\.jsx|BusinessAttachmentPanel(?:View)?\.jsx|components\/navigation\/Directory\.jsx|business-(?:modals|attachments)\.css|OutsourcingOrdersPage\.jsx|OutsourcingReturnProgress\.jsx|IncomingCheckItems\.jsx|QualityInspectionsPage\.jsx|OperationalFactsPage\.jsx|(?:businessDetails|outsourcingReturnProgress)Scenarios\.mjs/u.test(file)) {
       addNodeTests(state, ["web/src/erp/components/business-list/BusinessDetailsModal.behavior.test.mjs", "web/src/erp/components/business-list/BusinessFormBody.test.mjs"], file, "T5");
@@ -1241,13 +1267,16 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
       addFollowUp(state, "warehouse-details-browser", "T5",
         "运行 STYLE_L1_SCENARIOS=warehouse-finished-goods-receipt-desktop,warehouse-finished-goods-receipt-narrow,warehouse-production-return-and-packing-desktop,warehouse-draft-page-cycle_count,warehouse-draft-page-transfer,warehouse-draft-page-manual_adjustment pnpm --dir web style:l1，核对仓库进度弹窗的关闭与焦点恢复，以及库存作业明细和状态记录。", file);
     }
-    if (/BusinessListLayout\.jsx|BusinessSwitchContent\.jsx|businessSwitchContent\.css|BusinessVisualizationFrame\.jsx|business-(?:tables|visualizations)\.css|businessTableAssertions\.mjs|businessToolbarCompositionScenarios\.mjs/u.test(file)) {
+    if (toolbarLayout || /BusinessSwitchContent\.jsx|businessSwitchContent\.css|BusinessVisualizationFrame\.jsx|business-visualizations\.css|businessTableAssertions\.mjs|businessToolbarCompositionScenarios\.mjs/u.test(file)) {
       addFollowUp(state, "business-list-surface-spacing-browser", "T5",
         "运行 STYLE_L1_SCENARIOS=business-list-surface-spacing-light,business-list-surface-spacing-dark-narrow,business-list-surface-spacing-phone-width,business-list-surface-spacing-recovery,page-header-business-spacing-desktop,page-header-business-spacing-narrow-dark,business-toolbar-form-entry,warehouse-outbound-cold-entry-stability pnpm --dir web style:l1，分别使用 Chromium 与 WebKit；核对共享容器统一间距、委外和仓库全部分类、相邻采购与销售视图、选择／加载／空结果／恢复、整页编辑返回与吸顶，避免漏距和双倍留白。", file);
     }
     if (/(?:MasterData|OutsourcingOrders|OperationalFacts)Page\.jsx|OutsourcingOrderSummaryPanel\.jsx|business-tables\.css|pageHeaderScenarios\.mjs/u.test(file)) {
       addFollowUp(state, "business-tab-levels-browser", "T5",
         "运行 STYLE_L1_SCENARIOS=page-tabs-content-products,page-tabs-content-outsourcing,page-tabs-content-receivables,page-tabs-content-payables,page-tabs-independent-entries,page-header-business-spacing-desktop,page-header-business-spacing-narrow-dark pnpm --dir web style:l1，并分别使用 Chromium 与 WebKit；核对页内分类位于查询区、独立办理入口位于标题区、分类条持续挂载、查询恢复、统一上下间距和窄屏溢出。委外另跑 outsourcing-summary-desktop,outsourcing-summary-readonly-tablet 验证完整导出、权限与失败恢复。", file);
+    }
+    if (/(?:PageTabHierarchy|BusinessModuleTabs|BusinessVisualizationFrame|BusinessListLayout|BusinessSplitWorkspace|ERPLayout|OutsourcingOrdersPage|SlidingTabList)\.jsx$|(?:useOutsourcingOrderQuery|businessTableAssertions|styleL1)\.mjs$|\/erp\/pages\/.*\.jsx$/u.test(file)) {
+      addNodeTests(state, ["web/src/erp/components/tabHierarchyContract.test.mjs", "web/scripts/style-l1/businessTableAssertions.test.mjs"], file, "T5");
     }
     if (/BusinessModuleTabs\.jsx|businessModuleTabs\.css|common\/components\/navigation\/(?:SlidingTabList\.jsx|useSlidingIndicator\.js)|styles\/app\/control-affordance\.css|warehouseNavigationActions\.mjs/u.test(file)) {
       addFollowUp(state, "warehouse-navigation-browser", "T5",
@@ -1258,9 +1287,9 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
       addFollowUp(state, "business-column-width-browser", "T5",
         "运行 STYLE_L1_SCENARIOS=business-column-width-product-fit,business-column-width-empty-recovery,business-column-width-shipment-defaults,business-column-width-inventory-defaults pnpm --dir web style:l1，核对按用途分配、窄屏滚动、列设置、加载与空结果恢复、默认列与完整导出、详情和暗色。", file);
     }
-    if (/common\/components\/table\/(?:AppTable\.jsx|app-table\.css|tableColumns\.mjs)|PermissionAccessOverview\.jsx|HistoryRecordsPage\.jsx|masterDataColumns\.jsx|desktopListStickyScenarios\.mjs/u.test(file)) {
+    if (/common\/components\/table\/(?:AppTable\.jsx|app-table\.css|tableColumns\.mjs)|PermissionAccessOverview\.jsx|InventoryLedgerPage\.jsx|masterDataColumns\.jsx|desktopListStickyScenarios\.mjs/u.test(file)) {
       addFollowUp(state, "desktop-table-fit-browser", "T5",
-        "运行 STYLE_L1_SCENARIOS=desktop-list-sticky-customers,desktop-list-sticky-processes,desktop-list-sticky-history,desktop-list-sticky-permission-role-impact pnpm --dir web style:l1，并分别使用 Chromium 与 WebKit；核对宽屏余宽、短列、窄窗表内滚动和岗位影响重新展开。", file);
+        "运行 STYLE_L1_SCENARIOS=desktop-list-sticky-customers,desktop-list-sticky-processes,desktop-list-sticky-permission-role-impact pnpm --dir web style:l1，并分别使用 Chromium 与 WebKit；核对宽屏余宽、短列、窄窗表内滚动和岗位影响重新展开。", file);
     }
     if (/common\/components\/empty\/|DevUIEmptyExamples|devUIEmptyExamples|emptyFeedbackScenarios|RemoteReference(?:Picker|Select)\.jsx$/u.test(file)) {
       addFollowUp(
@@ -1298,7 +1327,7 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
         state,
         "browser-regression",
         "T5",
-        "运行 STYLE_L1_SCENARIOS=shared-grouped-select-light-desktop,shared-grouped-select-dark-desktop,shared-grouped-select-light-mobile,shared-grouped-select-dark-mobile,grouped-select-business-rules,grouped-select-workbench-catalogs,history-records-source-switch pnpm --dir web style:l1，核对分类标题、组内缩进、选中勾选、直接点选、清空、禁用与键盘、浅深主题以及普通选项隔离。",
+        "运行 STYLE_L1_SCENARIOS=shared-grouped-select-light-desktop,shared-grouped-select-dark-desktop,shared-grouped-select-light-mobile,shared-grouped-select-dark-mobile,grouped-select-business-rules,grouped-select-workbench-catalogs,workflow-assignment-selector-classification-readonly pnpm --dir web style:l1，核对分类标题、组内缩进、选中勾选、直接点选、清空、禁用与键盘、浅深主题以及普通选项隔离。",
         file,
       );
     }
@@ -1356,7 +1385,7 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
         "运行 STYLE_L1_SCENARIOS=dev-workbench-action-placement-desktop-light,dev-workbench-density-desktop-light,dev-workbench-all-page-menus,dev-version-center-tabs-pagination-desktop,dev-version-center-plan-lifecycle-desktop pnpm --dir web style:l1，核对全部注册入口的三种桌面宽度、一级页签往返、工具入口，以及版本视图状态和焦点恢复。",
         file);
     }
-    if ([
+    if (sharedToolbar || [
       "web/src/dev-workbench/components/WorkbenchPattern.jsx",
       "web/src/dev-workbench/components/WorkbenchRecordList.jsx",
       "web/src/dev-workbench/components/WorkbenchObject.jsx",
@@ -1554,7 +1583,7 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
       directTests.add(SCHEMA_DOCS_TEST);
       continue;
     }
-    if (file === "docs/architecture/生产工艺路线与在制品边界评审.md") {
+    if (file === "docs/architecture/生产订单源单边界评审.md") {
       directTests.add("scripts/qa/production-wip-contract.test.mjs");
     }
     if (WORKBENCH_DOCUMENT_SOURCES.has(file)) {
@@ -1734,7 +1763,7 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
     if (
       file === "web/eslint.config.js" ||
       file === "web/.stylelintrc" ||
-      /^web\/scripts\/stylelint\/(?:styleBoundaries|styleDeclarationOwnership)(?:\.test)?\.mjs$/u.test(file)
+      /^web\/scripts\/stylelint\/(?:styleBoundaries|styleDeclarationOwnership|controlLayoutSyntax)(?:\.test)?\.mjs$/u.test(file)
     ) {
       const eslint = file === "web/eslint.config.js";
       addFixed(state, eslint ? "webLint" : "webCss", file);
@@ -1814,7 +1843,13 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
       if (!file.endsWith(".test.mjs") && /\.(?:js|jsx|mjs)$/u.test(file)) {
         addFixed(state, "webLint", file);
       }
-      if (file.endsWith(".css")) {
+      // JSX 可将已有窄样式绑定到搜索框或页签，单独更改调用方也要检查关联样式。
+      const layoutCaller = file.endsWith(".jsx") && fs.existsSync(path.join(root, file)) &&
+        usesControlLayout(fs.readFileSync(path.join(root, file), "utf8"));
+      if (layoutCaller) {
+        addNodeTests(state, ["web/scripts/stylelint/styleBoundaries.test.mjs"], file, "T5");
+      }
+      if (file.endsWith(".css") || layoutCaller) {
         addFixed(state, "webCss", file);
       }
       if (
@@ -1944,6 +1979,12 @@ export function buildAffectedPlan(files, { root = DEFAULT_ROOT, base } = {}) {
     if (file === "scripts/qa/lib/source-probes.mjs" || file === "scripts/qa/check-source-probes.mjs") {
       addSyntaxCheck(state, file);
       directTests.add("scripts/qa/source-probes.test.mjs");
+      continue;
+    }
+    if (file.startsWith("scripts/qa/lib/") && isSceneMappingInput(file) &&
+        /\/(?:business-test-symbols\.go|model-(?:erp-parity|go-sources)\.mjs)$/u.test(file)) {
+      if (file.endsWith(".mjs")) addSyntaxCheck(state, file);
+      SCENE_MAPPING_TESTS.forEach((suite) => directTests.add(suite));
       continue;
     }
     if (file === "scripts/qa/lib/scene-mapping-gate.mjs") {

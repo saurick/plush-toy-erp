@@ -437,10 +437,3 @@
 .erp-material-task-action--mobile .erp-material-sheet__toolbar > .ant-btn {
   margin-left: auto;
 }
-
-.mobile-role-action-bar .erp-material-task-action__footer > .ant-btn {
-  width: 100%;
-  min-height: 48px;
-  height: auto;
-  white-space: normal;
-}

@@ -92,3 +92,11 @@ function buildMaterialPurchaseContractDraftFromPurchaseOrder(
 }
 
 export { buildMaterialPurchaseContractDraftFromPurchaseOrder }
+
+export function purchasePrintSourceLabel(order, index, supplierName) {
+  const number = String(order?.purchase_order_no || '').trim()
+  if (number) return number
+  const supplier = [order?.supplier_snapshot?.name, order?.supplier_snapshot?.short_name, supplierName, order?.supplier_name]
+    .map((value) => String(value || '').trim()).find(Boolean)
+  return `所选第 ${index + 1} 张（${supplier || '供应商名称未填写'}，缺少采购单号）`
+}

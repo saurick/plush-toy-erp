@@ -124,7 +124,7 @@ export function createTransactionFormRecoveryScenarios({
         })
       },
       verify: async (page) => {
-        await expectHeading(page, '库存查询')
+        await expectHeading(page, '库存台账')
         await page.locator('.ant-table-row').first().click()
         await page
           .locator('button:visible')

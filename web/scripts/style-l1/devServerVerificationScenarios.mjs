@@ -1,3 +1,4 @@
+import { chooseWorkspaceTool } from './devWorkspaceNavigation.mjs'
 import { openTestingDetails, closeTestingDetails } from './devTestingDetailsActions.mjs'
 import { installMissingCoverage } from './devTestingOverviewAssertions.mjs'
 import { installDeliverySummaryRoute } from './devVersionCenterScenarios.mjs'
@@ -171,7 +172,7 @@ export function createDevServerVerificationScenarios({
           assert.equal(await checklist.getByRole('rowheader', { name: '质量门禁' }).count(), 0)
           assert.equal(state.qualityReads, 0)
           const beforeSecurity = state.qualityReads
-          await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: '安全与恢复', exact: true }).click()
+          await chooseWorkspaceTool(page, '安全与恢复')
           await page.getByRole('heading', { name: '安全检查', exact: true }).waitFor()
           assert.equal(await region.count(), 0, '安全核验不重复渲染整套服务器证据')
           assert.equal(state.qualityReads, beforeSecurity)

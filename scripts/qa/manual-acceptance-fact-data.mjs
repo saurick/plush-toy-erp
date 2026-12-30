@@ -3643,7 +3643,7 @@ export async function ensureManualAcceptanceProductionExceptionApproval({
           action_key: "reject",
           reason: "追加领料依据待补齐",
           payload: {
-            surface_key: "workflow_business_module",
+            surface_key: "desktop_task_board",
           },
         },
       });
@@ -3693,8 +3693,8 @@ export async function ensureManualAcceptanceProductionExceptionApproval({
           action_key: "complete",
           reason: approvalReason,
           payload: {
-            entry_path: "/erp/production/exceptions",
-            surface_key: "workflow_business_module",
+            entry_path: "/erp/task-board",
+            surface_key: "desktop_task_board",
             process_decision: {
               reason: approvalReason,
               approved_quantity: "1",
@@ -5373,7 +5373,7 @@ async function applyLifecycleSpecimens({
         taskGroup: "production_scheduling",
         sourceType: "production-orders",
         sourceID: closed.id,
-        surfaceKey: "production-scheduling",
+        surfaceKey: "production_scheduling",
         idempotencyKey: `manual-acceptance:${plan.dataVersion}:production-scheduling:${closed.id}`,
         feedback: "已完成本批排产确认。",
       });

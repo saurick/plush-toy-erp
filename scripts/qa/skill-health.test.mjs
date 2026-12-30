@@ -65,16 +65,16 @@ test("skill health: retired cross-session scheduling entries remain absent", asy
     false,
   );
 
-  const [agents, skillsReadme, capabilityLedger, progress] = await Promise.all([
+  const [agents, skillsReadme, evidenceGuide, progress] = await Promise.all([
     readFile(path.join(ROOT, "AGENTS.md"), "utf8"),
     readFile(path.join(ROOT, ".agents", "skills", "README.md"), "utf8"),
     readFile(
-      path.join(ROOT, "docs/product/产品能力进度台账.md"),
+      path.join(ROOT, "docs/README.md"),
       "utf8",
     ),
     readFile(path.join(ROOT, "progress.md"), "utf8"),
   ]);
-  const activeGovernance = [agents, skillsReadme, capabilityLedger, progress].join(
+  const activeGovernance = [agents, skillsReadme, evidenceGuide, progress].join(
     "\n",
   );
 
@@ -325,14 +325,14 @@ test("skill health: CLI validates an explicit root from another working director
 });
 
 test("skill health: machine-consumed validation keys have one formal source", async () => {
-  const [strategy, testSkill, capabilityLedger] = await Promise.all([
+  const [strategy, testSkill, evidenceGuide] = await Promise.all([
     readFile(path.join(ROOT, "docs/engineering/testing/自动化测试策略.md"), "utf8"),
     readFile(
       path.join(ROOT, ".agents/skills/plush-test-governance/SKILL.md"),
       "utf8",
     ),
     readFile(
-      path.join(ROOT, "docs/product/产品能力进度台账.md"),
+      path.join(ROOT, "docs/README.md"),
       "utf8",
     ),
   ]);
@@ -357,5 +357,5 @@ test("skill health: machine-consumed validation keys have one formal source", as
     "T8",
   ]);
   assert.doesNotMatch(testSkill, /^\| T[0-8] /gmu);
-  assert.doesNotMatch(capabilityLedger, /^\| T[0-8] /gmu);
+  assert.doesNotMatch(evidenceGuide, /^\| T[0-8] /gmu);
 });

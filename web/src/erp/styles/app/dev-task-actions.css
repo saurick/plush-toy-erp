@@ -28,48 +28,12 @@
   font-size: var(--erp-font-emphasis);
 }
 
-.erp-task-action-drawer__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-}
-
-.erp-task-action-drawer__footer-return {
-  flex-shrink: 0;
-  margin-inline-end: auto;
-}
-
-.erp-task-action-drawer__footer-nav,
-.erp-task-action-drawer__footer-primary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.erp-task-action-drawer__footer-nav {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.erp-task-action-drawer__footer-primary {
-  flex: 0 0 auto;
-  align-self: flex-end;
-}
-
-.erp-task-action-drawer__footer-nav .ant-btn {
-  min-height: 32px;
-}
-
-.erp-task-action-drawer__footer-nav .erp-task-action-drawer__resources:empty {
+.erp-task-action-drawer__resources:empty {
   display: none;
 }
 
-.erp-task-action-drawer__footer-nav:empty,
-.erp-task-action-drawer__footer-primary:empty {
-  display: none;
+.erp-task-action-drawer__footer-primary {
+  margin-inline-start: auto;
 }
 
 @media (max-width: 1280px) {
@@ -115,10 +79,6 @@
     padding-block: 9px;
   }
 
-  .erp-task-action-drawer .app-panel-footer {
-    padding: 10px 12px;
-  }
-
   .erp-task-action-drawer__body {
     padding: 12px;
   }
@@ -127,18 +87,6 @@
   .erp-task-action-drawer__action-options,
   .erp-task-action-drawer .erp-task-timing--detail dl {
     grid-template-columns: 1fr;
-  }
-
-  .erp-task-action-drawer__footer {
-    align-items: stretch;
-    flex-direction: column-reverse;
-  }
-
-  .erp-task-action-drawer__footer-nav,
-  .erp-task-action-drawer__footer-primary,
-  .erp-task-action-drawer__footer-nav .ant-btn,
-  .erp-task-action-drawer__footer-primary .ant-btn {
-    width: 100%;
   }
 
   .erp-command-center-focus-item,

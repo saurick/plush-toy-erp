@@ -13,6 +13,7 @@ export function createDevVersionCenterOverviewScenarios({ assert, assertNoHorizo
       beforeNavigate: async (page) => {
         overviewRead = { summary: await installSummaryRoute(page), pending: Promise.withResolvers() }
         const demo = overviewRead.summary.targets.find(({ key }) => key === 'demo-133')
+        overviewRead.summary.documentSync = { ...overviewRead.summary.documentSync, review: 2, ready: false }
         Object.assign(demo.preflight.remote.capacity.system, { status: 'warning', availableBytes: 12 * 1024 ** 3 })
         await page.route('**/__dev/api/delivery/summary', async (route) => {
           await overviewRead.pending.promise
@@ -37,6 +38,8 @@ export function createDevVersionCenterOverviewScenarios({ assert, assertNoHorizo
         await expect(overview.getByRole('table')).toHaveCount(1)
         await expect(table.getByRole('rowgroup', { name: '发布状态' }).locator('tr[data-kind]')).toHaveCount(4)
         await expect(table.getByRole('rowgroup', { name: '准备条件' }).locator('tr[data-kind]')).toHaveCount(3)
+        await expect(overview.getByText('文档待复核 2 篇，正式发版前请先核对清零', { exact: true })).toBeVisible()
+        await expect(overview.getByRole('link', { name: '查看待复核文档' })).toHaveAttribute('href', '/__dev/docs?sync=review')
         const recoveryLink = overview.getByRole('link', { name: '查看恢复回执' })
         await assertInViewport(recoveryLink, '恢复回执入口', { initial: true })
         await expect(recoveryLink).toHaveAttribute('href', /target=production-133/u)

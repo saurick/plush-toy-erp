@@ -25,6 +25,9 @@ const source = {
   unit_id: 501,
   lot_id: 480,
   quantity: '10',
+  posted_rework_quantity: '3',
+  remaining_rework_quantity: '7',
+  can_rework: true,
   source_type: 'PRODUCTION_ORDER',
   source_id: 71,
   source_line_id: 7100,
@@ -51,6 +54,8 @@ const reworks = [
 
 test('production rework eligibility is limited to posted source-bound completions with remaining quantity', () => {
   assert.equal(isPostedProductionCompletion(source), true)
+  assert.equal(isProductionReworkEligible({ ...source, can_rework: undefined }), false)
+  assert.equal(productionReworkQuantitySummary(source, []).remaining, '7')
   assert.deepEqual(productionReworkQuantitySummary(source, reworks), {
     completed: '10',
     postedRework: '3',
@@ -66,7 +71,7 @@ test('production rework eligibility is limited to posted source-bound completion
     false
   )
   assert.equal(
-    isProductionReworkEligible(source, [{ ...reworks[0], quantity: '10' }]),
+    isProductionReworkEligible({ ...source, remaining_rework_quantity: '0', can_rework: false }),
     false
   )
 })
@@ -205,7 +210,7 @@ test('production rework result and unknown reread stay bound to the source compl
 })
 
 test('production rework quantities preserve numeric(20,6) boundaries exactly', () => {
-  const tinySource = { ...source, quantity: '0.000001' }
+  const tinySource = { ...source, quantity: '0.000001', posted_rework_quantity: '0', remaining_rework_quantity: '0.000001' }
   assert.deepEqual(productionReworkQuantitySummary(tinySource, []), {
     completed: '0.000001',
     postedRework: '0',
@@ -222,7 +227,7 @@ test('production rework quantities preserve numeric(20,6) boundaries exactly', (
   )
 
   const maximum = '99999999999999.999999'
-  const maximumSource = { ...source, quantity: maximum }
+  const maximumSource = { ...source, quantity: maximum, posted_rework_quantity: '0.000001', remaining_rework_quantity: '99999999999999.999998' }
   const posted = [
     {
       fact_type: 'REWORK',

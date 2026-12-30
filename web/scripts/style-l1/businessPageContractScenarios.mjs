@@ -13,9 +13,7 @@ export function createBusinessPageContractScenarios({
   gotoScenarioPath,
   clickERPThemeOption,
   assertERPThemeMode,
-  openControlledAntSelectDropdown,
   assert,
-  selectVirtualizedAntOption,
   expectButton,
   expectText,
   verifyBusinessModuleColumnOrderDialog,
@@ -274,156 +272,6 @@ export function createBusinessPageContractScenarios({
       },
     },
     {
-      name: 'history-source-selector-classification-readonly',
-      path: '/erp/history',
-      auth: 'admin',
-      effectiveSession: {
-        ...customerRuntimeEffectiveSession,
-        pages: [
-          ...new Set([
-            ...customerRuntimeEffectiveSession.pages,
-            'history-records',
-          ]),
-        ],
-      },
-      viewport: { width: 1440, height: 900 },
-      verify: async (page) => {
-        await expectHeading(page, '业务历史查询')
-        const historySelect = page.getByRole('combobox', {
-          name: '历史记录类型',
-        })
-        const historySelectRoot = historySelect.locator(
-          'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " ant-select ")][1]'
-        )
-        const historyDropdown = await openControlledAntSelectDropdown(
-          page,
-          historySelectRoot,
-          '历史记录类型'
-        )
-        assert.equal(await historySelect.isEditable(), false)
-        await historyDropdown
-          .locator('.ant-select-item-group')
-          .filter({ hasText: '业务单据与版本' })
-          .waitFor({ state: 'visible', timeout: 10_000 })
-        assert.deepEqual(
-          (
-            await historyDropdown
-              .locator('.ant-select-item-group')
-              .allTextContents()
-          ).map((label) => label.trim()),
-          ['基础资料', '业务单据与版本']
-        )
-        const expectedHistoryOptionLabels = [
-          '客户档案',
-          '供应商与加工厂',
-          '材料档案',
-          '产品档案',
-          '产品规格（SKU）',
-          '加工环节',
-          '销售订单（SO）',
-          '采购订单（PO）',
-          '委外订单',
-          '生产订单（MO）',
-          '物料清单（BOM）版本',
-        ]
-        const observedHistoryOptionLabels = []
-        const observedHistoryOptionLabelSet = new Set()
-        const collectVisibleHistoryOptions = async () => {
-          const labels = await historyDropdown
-            .locator('.ant-select-item-option')
-            .allTextContents()
-          for (const label of labels) {
-            const normalizedLabel = label.trim()
-            if (!observedHistoryOptionLabelSet.has(normalizedLabel)) {
-              observedHistoryOptionLabelSet.add(normalizedLabel)
-              observedHistoryOptionLabels.push(normalizedLabel)
-            }
-          }
-        }
-        const historyListHolder = historyDropdown.locator(
-          '.rc-virtual-list-holder'
-        )
-        const historyScrollMetrics = await historyListHolder.evaluate(
-          (node) => ({
-            clientHeight: node.clientHeight,
-            scrollHeight: node.scrollHeight,
-          })
-        )
-        const historyMaxScrollTop = Math.max(
-          0,
-          historyScrollMetrics.scrollHeight - historyScrollMetrics.clientHeight
-        )
-        const historyScrollStep = Math.max(
-          1,
-          Math.floor(historyScrollMetrics.clientHeight / 2)
-        )
-        for (
-          let scrollTop = 0;
-          scrollTop < historyMaxScrollTop;
-          scrollTop += historyScrollStep
-        ) {
-          await historyListHolder.evaluate((node, nextScrollTop) => {
-            node.scrollTop = nextScrollTop
-          }, scrollTop)
-          await page.waitForTimeout(50)
-          await collectVisibleHistoryOptions()
-        }
-        await historyListHolder.evaluate((node, nextScrollTop) => {
-          node.scrollTop = nextScrollTop
-        }, historyMaxScrollTop)
-        await page.waitForTimeout(50)
-        await collectVisibleHistoryOptions()
-        assert.deepEqual(
-          observedHistoryOptionLabels,
-          expectedHistoryOptionLabels,
-          '历史记录类型分组必须按正式顺序精确覆盖 11 个可读来源'
-        )
-        await historyListHolder.evaluate((node) => {
-          node.scrollTop = 0
-          node.dispatchEvent(new Event('scroll', { bubbles: true }))
-        })
-        await page.waitForTimeout(100)
-        await historySelect.press('Escape')
-        await historyDropdown.waitFor({ state: 'hidden', timeout: 10_000 })
-        await historySelectRoot.locator('.ant-select-selector').click()
-        await historyDropdown.waitFor({ state: 'visible', timeout: 10_000 })
-        await selectVirtualizedAntOption(page, historyDropdown, {
-          label: '历史记录类型',
-          optionLabel: '销售订单（SO）',
-        })
-        await page.waitForFunction(
-          () =>
-            new URLSearchParams(window.location.search).get('source') ===
-            'sales_orders'
-        )
-        await historySelectRoot
-          .locator('.ant-select-selection-item')
-          .filter({ hasText: /^销售订单（SO）$/u })
-          .waitFor({ state: 'visible', timeout: 10_000 })
-        assert.equal(
-          String(
-            await historySelectRoot
-              .locator('.ant-select-selection-item')
-              .textContent()
-          ).trim(),
-          '销售订单（SO）'
-        )
-        await historySelectRoot.locator('.ant-select-selector').click()
-        await historyDropdown.waitFor({ state: 'visible', timeout: 10_000 })
-        assert.equal(
-          String(
-            await historySelectRoot
-              .locator('.ant-select-selection-item')
-              .textContent()
-          ).trim(),
-          '销售订单（SO）',
-          '重新打开历史来源下拉后必须保留 URL 对应选项'
-        )
-        await historySelect.press('Escape')
-        await historyDropdown.waitFor({ state: 'hidden', timeout: 10_000 })
-      },
-    },
-    {
       name: 'workflow-assignment-selector-classification-readonly',
       path: '/erp/task-board',
       auth: 'admin',
@@ -471,7 +319,7 @@ export function createBusinessPageContractScenarios({
         const assignmentDrawer = page.locator('.erp-task-action-drawer')
         await assignmentDrawer.waitFor({ state: 'visible', timeout: 10_000 })
         await waitForFiniteAnimations(page)
-        await assignmentDrawer.locator('#erp-task-action-step-action-tab').click()
+        await assignmentDrawer.getByRole('tab', { name: '任务详情', selected: true }).waitFor()
         await assignmentDrawer.getByRole('button', { name: '转交任务', exact: true }).click()
         const transfer = page.getByRole('dialog', { name: '转交任务', exact: true })
         const assignmentSelect = transfer.getByRole('combobox', {
@@ -557,9 +405,8 @@ export function createBusinessPageContractScenarios({
           '采购管理',
           '委外管理',
           '生产管理',
-          '库存管理',
+          '仓储与发运',
           '质检管理',
-          '出货管理',
           '财务管理',
           '工具与查询',
           '系统管理',
@@ -567,23 +414,23 @@ export function createBusinessPageContractScenarios({
           await expectAdminMenuText(page, group)
         }
         for (const entry of [
-          '工作概览',
           '任务管理',
-          '进度看板',
+          '交付进度',
+          '业务汇总',
           '客户档案',
           '供应商与加工厂',
           '产品档案',
-          '销售订单（SO）',
+          '销售订单',
           '物料清单（BOM）',
-          '采购订单（PO）',
+          '采购订单',
           '质量检验',
-          '采购入库',
+          '收货入库',
           '库存台账',
-          '委外订单',
-          '生产订单（MO）',
-          '生产记录',
-          '出货放行',
-          '应收管理',
+          '委外加工单',
+          '生产订单',
+          '生产执行与异常',
+          '成品出货',
+          '应收与对账',
           '模板打印中心',
           '权限管理',
         ]) {
@@ -607,7 +454,7 @@ export function createBusinessPageContractScenarios({
         assert.equal(
           await menu.getByText('异常处理', { exact: true }).count(),
           0,
-          '侧栏不应再显示已并入工作概览和任务管理的“异常处理”入口'
+          '侧栏不应再显示已并入生产执行与异常和任务管理的“异常处理”入口'
         )
         assert.equal(
           await menu.getByText('客户/供应商', { exact: true }).count(),
@@ -690,7 +537,7 @@ export function createBusinessPageContractScenarios({
         await gotoScenarioPath(page, '/erp/purchase/processing-contracts', {
           waitUntil: 'domcontentloaded',
         })
-        await expectHeading(page, '委外订单')
+        await expectHeading(page, '委外加工单')
         await selectFirstBusinessRecord(page)
         const outsourcingOverflowOpen =
           await exposeSelectionActionOverflow(page)

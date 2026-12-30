@@ -13,6 +13,7 @@ import {
   useOutletContext,
   useSearchParams,
 } from 'react-router-dom'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { businessDocumentTypeOptions } from '../config/businessModules.mjs'
 import {
   TaskBoardSearch,
@@ -109,7 +110,7 @@ import {
 } from '../utils/workflowTaskBoard.mjs'
 import { normalizeWorkCenterPageSize, WORK_CENTER_PAGE_SIZE_OPTIONS } from '../utils/workCenterPagination.mjs'
 import { canOpenWorkflowTaskEntry } from '../utils/workflowTaskEntryAccess.mjs'
-import { workflowTaskEntryNavigation, readWorkflowTaskReturn } from '../utils/workflowTaskNavigation.mjs'
+import { workflowTaskEntryNavigation, readWorkflowTaskReturn, taskHistoryState, taskScrollContainer } from '../utils/workflowTaskNavigation.mjs'
 import { hasActionPermission } from '../utils/masterDataOrderView.mjs'
 import EngineeringMaterialTaskAction from '../components/sales-orders/EngineeringMaterialTaskAction.jsx'
 import EngineeringMaterialTaskSummaryEntry from '../components/sales-orders/EngineeringMaterialTaskSummaryEntry.jsx'
@@ -140,7 +141,7 @@ const TASK_BOARD_SCOPE_OPTIONS = Object.freeze([
 const TASK_BOARD_PAGE_SCROLL_GAP = 12
 
 function scrollTaskListToStart(lanesElement) {
-  const scrollContainer = lanesElement?.closest?.('.erp-admin-content')
+  const scrollContainer = taskScrollContainer(lanesElement)
   if (!scrollContainer) return
 
   const containerRect = scrollContainer.getBoundingClientRect()
@@ -199,8 +200,10 @@ export default function DashboardPage() {
   const [entryRead, setEntryRead] = useState(null)
   const [returnedBusinessTask, setReturnedBusinessTask] = useState(null)
   const pendingReturnPosition = useRef(null)
+  const pendingReturnFocus = useRef(null)
   const [materialSaving, setMaterialSaving] = useState(false)
   const materialLeaveGuardRef = useRef(null)
+  const taskLeaveGuardRef = useRef(null)
   const materialDraftRef = useRef(null)
   const trackingActionDraftRef = useRef(null)
   const [actionMode, setActionMode] = useState('')
@@ -226,6 +229,7 @@ export default function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const calendarState = useWorkflowTaskCalendarView()
   const outletContext = useOutletContext()
+  const taskHistory = outletContext?.taskHistory
   const adminProfile = useMemo(
     () => outletContext?.adminProfile || {},
     [outletContext?.adminProfile]
@@ -534,7 +538,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const returning = readWorkflowTaskReturn(location.state, adminProfile?.id)
-    const pending = readWorkflowTaskReturn(window.history.state?.usr, adminProfile?.id)
+    const pending = readWorkflowTaskReturn(taskHistoryState(taskHistory), adminProfile?.id)
     if (returning && (pending?.taskID === returning.taskID || returnedBusinessTask?.path === `${location.pathname}${location.search}`)) return
     if (
       !taskBoardResponse ||
@@ -566,6 +570,7 @@ export default function DashboardPage() {
     location,
     adminProfile?.id,
     returnedBusinessTask,
+    taskHistory,
     filters,
     searchParams,
     setSearchParams,
@@ -764,14 +769,16 @@ export default function DashboardPage() {
           task,
           entryPath,
           `${location.pathname}${location.search}`,
-          adminProfile?.id
+          adminProfile?.id,
+          null,
+          taskFocusScopeRef.current,
+          taskHistory
         )
       )
     }
   }
 
-  const openTaskDrawer = (task, mode = '') => {
-    if (actionSaving) return
+  const selectTask = (task, mode) => {
     const saved = trackingActionDraftRef.current
     const draft = trackingScope && saved?.id === task.id && saved.version === task.version ? saved : null
     const nextMode = TASK_ACTION_META[mode] ? mode : draft?.mode || ''
@@ -782,6 +789,14 @@ export default function DashboardPage() {
     setActionReceipt(null)
   }
 
+  const openTaskDrawer = async (task, mode = '') => {
+    if (actionSaving || materialSaving || (selectedTask && task?.id === selectedTask.id && task.version <= selectedTask.version && !mode)) return
+    if (selectedTask && taskLeaveGuardRef.current && !(await taskLeaveGuardRef.current())) return
+    const select = () => selectTask(task, mode)
+    if (materialLeaveGuardRef.current) materialLeaveGuardRef.current(select)
+    else select()
+  }
+
   useReturnedWorkflowTask(adminProfile?.id, (task, context) => {
     setReturnedBusinessTask({ task, context, path: `${location.pathname}${location.search}` })
     pendingReturnPosition.current = context?.returnPosition
@@ -790,14 +805,28 @@ export default function DashboardPage() {
   useLayoutEffect(() => {
     const position = pendingReturnPosition.current
     if (!position || loading || !(riskView ? riskResponse : taskBoardReady)) return
-    const container = document.querySelector('.erp-admin-content')
-    const row = container?.querySelector(`[data-task-id="${returnedBusinessTask?.task.id}"]`)
+    const scope = taskFocusScopeRef.current
+    const container = taskScrollContainer(scope)
+    const row = scope?.querySelector(`[data-task-id="${returnedBusinessTask?.task.id}"]`)
     if (!container) return
     container.scrollTop = !row || position.rowOffset === null
       ? position.scrollTop
       : container.scrollTop + row.getBoundingClientRect().top - container.getBoundingClientRect().top - position.rowOffset
+    pendingReturnFocus.current = returnedBusinessTask?.task.id
     pendingReturnPosition.current = null
   }, [loading, riskView, riskResponse, taskBoardReady, taskBoardModel, returnedBusinessTask])
+  useLayoutEffect(() => {
+    const taskID = pendingReturnFocus.current
+    if (!taskID) return
+    if (selectedTask?.id === taskID) return
+    pendingReturnFocus.current = null
+    const scope = taskFocusScopeRef.current
+    if (selectedTask || !scope || scope.closest('[hidden], [inert]')) return
+    const pane = scope.closest('[data-erp-split-pane]')
+    const active = scope.ownerDocument.activeElement?.closest('[data-erp-split-pane]')
+    if (active && active !== pane) return
+    scope.querySelector(`[data-task-id="${taskID}"] [data-task-entry]`)?.focus({ preventScroll: true })
+  }, [selectedTask, returnedBusinessTask, loading, riskView, riskResponse, taskBoardReady, taskBoardModel])
 
   const leaveSelectedTask = () => {
     setSelectedTask(null)
@@ -807,7 +836,7 @@ export default function DashboardPage() {
     setActionReceipt(null)
     if (linkedSource) setDocumentRefresh((key) => key + 1)
     if (fromProgress) {
-      const currentIndex = window.history.state?.idx
+      const currentIndex = taskHistory ? taskHistory.index : window.history.state?.idx
       const delta = Number.isSafeInteger(currentIndex) && Number.isSafeInteger(progressOrigin.index) && progressOrigin.index < currentIndex
         ? progressOrigin.index - currentIndex : -1
       navigate(delta)
@@ -1003,6 +1032,8 @@ export default function DashboardPage() {
   const queryActive = !linkedSource && !trackingActive && !riskView && (filters.mode === 'all' || independentTasks)
   const independentFilter = queryActive && canViewTracking ? (
     <Button
+      className="erp-icon-action"
+      icon={recordActionIcons.filter}
       type={independentTasks ? 'primary' : 'default'}
       aria-pressed={independentTasks}
       onClick={() => setSearchParams(toggleIndependentTasks(searchParams, !independentTasks))}
@@ -1036,8 +1067,10 @@ export default function DashboardPage() {
         viewSwitch={(
           <div className="erp-task-management-views">
             <SlidingTabList
+              fitLabels
               className="erp-task-board-scope-filter"
               aria-label="任务范围"
+              aria-description="角标统计个人全部待办"
               value={trackingActive ? trackingView : independentTasks ? 'all' : riskView ? 'risk' : filters.mode}
               options={TASK_BOARD_SCOPE_OPTIONS.filter((option) =>
                 (canViewApprovalInbox || option.value !== 'approval') && (canViewRisk || option.value !== 'risk') &&
@@ -1045,7 +1078,6 @@ export default function DashboardPage() {
               )}
               onChange={selectTaskView}
             />
-            <span className="erp-task-count-scope">角标统计个人全部待办</span>
           </div>
         )}
       />
@@ -1110,37 +1142,35 @@ export default function DashboardPage() {
                 }
               />
             </div>
-            <Card className="erp-business-data-table-card erp-work-center-results">
-              {riskError ? <Alert
-                type="error"
-                showIcon
-                message="风险任务加载失败"
-                description={riskError}
-                action={<Button onClick={reloadTaskData}>重新加载</Button>}
-              /> : null}
-              {(!riskError || riskResponse) && (
-                <>
-                  <TaskLane
-                    lane={{ key: 'risk', title: '风险任务', tasks: riskResponse?.items || [] }}
-                    sort={riskResponse ? riskResponseState.sort : ''}
-                    snapshotAt={riskResponse?.snapshot_at}
-                    keyword={filters.keyword}
-                    onOpenTask={openTaskDrawer}
-                    loading={riskLoading}
-                    onSort={(sort) => updateFilter('sort', sort || 'smart')}
-                    emptyText={filters.keyword || filters.riskAttention ? '当前筛选下暂无匹配的风险任务' : '当前暂无风险任务'}
-                  />
-                  <WorkflowTaskPagination
-                    total={riskResponse?.total || 0}
-                    current={riskResponse ? Math.floor(riskResponse.offset / riskResponse.limit) + 1 : filters.page}
-                    pageSize={riskResponse?.limit || filters.pageSize}
-                    loading={riskLoading}
-                    error={Boolean(riskError)}
-                    onChange={selectRiskPage}
-                  />
-                </>
-              )}
-            </Card>
+            {riskError ? <Alert
+              type="error"
+              showIcon
+              message="风险任务加载失败"
+              description={riskError}
+              action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={reloadTaskData}>重新加载</Button>}
+            /> : null}
+            {(!riskError || riskResponse) && (
+              <Card className="erp-business-data-table-card erp-work-center-results">
+                <TaskLane
+                  lane={{ key: 'risk', title: '风险任务', tasks: riskResponse?.items || [] }}
+                  sort={riskResponse ? riskResponseState.sort : ''}
+                  snapshotAt={riskResponse?.snapshot_at}
+                  keyword={filters.keyword}
+                  onOpenTask={openTaskDrawer}
+                  loading={riskLoading}
+                  onSort={(sort) => updateFilter('sort', sort || 'smart')}
+                  emptyText={filters.keyword || filters.riskAttention ? '当前筛选下暂无匹配的风险任务' : '当前暂无风险任务'}
+                />
+                <WorkflowTaskPagination
+                  total={riskResponse?.total || 0}
+                  current={riskResponse ? Math.floor(riskResponse.offset / riskResponse.limit) + 1 : filters.page}
+                  pageSize={riskResponse?.limit || filters.pageSize}
+                  loading={riskLoading}
+                  error={Boolean(riskError)}
+                  onChange={selectRiskPage}
+                />
+              </Card>
+            )}
           </div>
             ) : exceptionsView || trackingScope ? (
               <div className={`erp-dashboard-block${exceptionsView ? '' : ' erp-workflow-tracking-workspace'}`}>
@@ -1355,7 +1385,7 @@ export default function DashboardPage() {
                       message="任务管理加载失败"
                       description={taskBoardLoadError}
                       action={
-                        <Button onClick={reloadTaskData}>重新加载</Button>
+                        <Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={reloadTaskData}>重新加载</Button>
                       }
                     />
                   ) : (
@@ -1471,7 +1501,8 @@ export default function DashboardPage() {
         actionMode={actionMode}
         actionReason={actionReason}
         materialDraftRef={materialDraftRef}
-        canReviewMaterial={actionDrawerAccess.source === 'backend' && actionDrawerAccess.canHandle}
+        businessAccess={actionDrawerAccess}
+        leaveGuardRef={taskLeaveGuardRef}
         trackingDraft={trackingScope && trackingActionDraftRef.current?.id === selectedTask?.id && trackingActionDraftRef.current?.version === selectedTask?.version ? trackingActionDraftRef.current : null}
         onRememberTrackingDraft={trackingScope ? (quantity) => {
           trackingActionDraftRef.current = selectedTask && !actionReceipt && actionMode

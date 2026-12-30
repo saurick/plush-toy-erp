@@ -283,10 +283,8 @@ export default function VersionDiff({ definition, scopePicker, peers, scoped, ch
             </div>
           </div>
         ) : graph ? (
-          <>
-            <div ref={chart}>
-              <ModelChart graph={graph} active={current} select={selectNode} kind="comparison" />
-            </div>
+          <div ref={chart}>
+            <ModelChart graph={graph} active={current} select={selectNode} kind="comparison" />
             <AppPanel
               open={inspecting && Boolean(item)}
               title="交接差异详情"
@@ -303,7 +301,7 @@ export default function VersionDiff({ definition, scopePicker, peers, scoped, ch
                 </div>
               )}
             </AppPanel>
-          </>
+          </div>
         ) : (
           <p>
             {base ? '当前没有可单独绘制的交接分叉。' : '此流程没有其他同版变体。'}

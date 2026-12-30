@@ -77,6 +77,7 @@ function ProductPicture({ productID, name, code, read, preview }) {
       />
       {image.state === 'failed' && preview ? (
         <button
+          data-business-cell-interaction="preview"
           type="button"
           className="erp-product-identity__retry"
           aria-label={`重试${name || '产品'}图片`}

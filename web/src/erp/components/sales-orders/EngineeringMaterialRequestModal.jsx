@@ -1,4 +1,5 @@
 import React from 'react'
+import BusinessDetailsModal from '../business-list/BusinessDetailsModal.jsx'
 import BusinessFormModal from '../business-list/BusinessFormModal.jsx'
 import EngineeringMaterialRequestForm from './EngineeringMaterialRequestForm.jsx'
 import { engineeringMaterialStatusLabel } from '../../utils/engineeringMaterialTask.mjs'
@@ -9,15 +10,27 @@ export default function EngineeringMaterialRequestModal(props) {
   const { mobile = false, readOnly: sourceReadOnly = false, orderID, onCancel, onChanged, permissions: sourcePermissions, onBusyChange: sourceBusyChange } = props
   const taskBusiness = useBusinessPageContext()?.taskBusiness
   const readOnly = sourceReadOnly || taskBusiness?.readOnly === true
+  const details = readOnly && !mobile && !taskBusiness
   const reportResult = useWorkflowTaskBusinessResult()
   return (
     <EngineeringMaterialRequestForm
       {...props}
       readOnly={readOnly}
+      details={details}
       permissions={taskBusiness ? { ...sourcePermissions, boss: false, finance: false } : sourcePermissions}
       onBusyChange={taskBusiness?.onBusyChange || sourceBusyChange}
       onChanged={(record, result) => { reportResult(result.successMessage, record); onChanged?.(record, result) }}
-      render={({ content, footer, title, request, saving, discardThen, form }) => (
+      render={({ content, footer, title, request, saving, discardThen, form }) => details ? (
+        <BusinessDetailsModal
+          title={[title, request?.order_no, request && engineeringMaterialStatusLabel(request.status)].filter(Boolean).join(' · ')}
+          documentType="engineering_material_request"
+          documentID={request?.status === 'PREVIEW' ? undefined : request?.id}
+          open={Boolean(orderID)}
+          onClose={onCancel}
+        >
+          {content}
+        </BusinessDetailsModal>
+      ) : (
         <BusinessFormModal
           taskInline
           form={form}

@@ -37,7 +37,7 @@ function ResponsiveChart(props) {
 
   return (
     <div ref={surface}>
-      <MermaidRenderer {...props} ViewControls={ViewerControls} showSourceOnError={false} nativeSize={compact} preserveReadingZoom />
+      <MermaidRenderer {...props} ViewControls={ViewerControls} showSourceOnError={false} nativeSize={compact} />
       {compact ? <p>可放大或选「适配宽度」查看细节。</p> : null}
     </div>
   )

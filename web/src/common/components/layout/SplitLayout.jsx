@@ -1,4 +1,5 @@
 import React, { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import SplitDivider, { useSplitWidth } from './SplitDivider.jsx'
 import './splitLayout.css'
 
@@ -15,24 +16,33 @@ function useContentWidth(root, active) {
       // 切换查阅内容时，隐藏的容器会报零宽。保留原分栏，避免显示首帧误用窄栏布局重排画布。
       if (next > 0) setWidth(next)
     }
-    measure(node.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0))
+    const readWidth = () => measure(node.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0))
+    readWidth()
+    // 原生全屏改变容器宽度，画布取景前先确定分栏比例和是否堆叠。
+    const onFullscreen = (event) => {
+      if (event.target.contains(node)) flushSync(readWidth)
+    }
+    node.ownerDocument.addEventListener('fullscreenchange', onFullscreen, true)
     const observer = new ResizeObserver(([entry]) => measure(entry.contentRect.width))
     observer.observe(node)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      node.ownerDocument.removeEventListener('fullscreenchange', onFullscreen, true)
+    }
   }, [root, active])
   return width
 }
 
 const AdjustableLayout = forwardRef(({
   as: Root, className, style, children, label, controls, active = true, onCapacityChange,
-  storageKey, initial, initialRatio = 0.25, min = 160, max = Infinity, minOther = 360, stackAt = 600, resizeRight = false,
+  storageKey, initial, initialRatio = 0.25, min = 160, max = Infinity, maxRatio = 1, minOther = 360, stackAt = 600, resizeRight = false,
   ...props
 }, ref) => {
   const [left, right] = Array.isArray(children) ? children : [children]
   const root = useRef(null)
   useImperativeHandle(ref, () => root.current, [])
   const width = useContentWidth(root, (active || Boolean(onCapacityChange)) && Boolean(right))
-  const limit = Math.min(max, width - grip - minOther)
+  const limit = Math.min(max, Math.floor((width - grip) * maxRatio), width - grip - minOther)
   const size = useSplitWidth({
     storageKey,
     min,

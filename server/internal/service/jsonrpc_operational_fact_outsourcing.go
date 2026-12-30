@@ -112,6 +112,14 @@ func (d *jsonrpcDispatcher) handleOperationalFactOutsourcing(
 			return id, res, nil
 		}
 		filter, ok := operationalFactFilterFromParams(pm)
+		if _, exists := pm["id"]; exists && ok {
+			value, valid := getOptionalJSONRPCPositiveInt(pm, "id")
+			if !valid || value == nil {
+				return id, invalidParamResult(), nil
+			}
+			filter.ID = *value
+		}
+
 		if !ok {
 			return id, invalidParamResult(), nil
 		}

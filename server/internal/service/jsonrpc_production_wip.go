@@ -33,6 +33,8 @@ func (d *jsonrpcDispatcher) handleProductionWIP(ctx context.Context, method, id 
 			return id, productionWIPInternalResult(), nil
 		}
 		return id, d.prepareProductionOutsourcing(ctx, pm), nil
+	case "list_production_wip":
+		return id, d.listProductionWIP(ctx, pm), nil
 	case "get_production_wip":
 		return id, d.getProductionWIP(ctx, pm), nil
 	case "execute_production_wip_action":
@@ -42,28 +44,52 @@ func (d *jsonrpcDispatcher) handleProductionWIP(ctx context.Context, method, id 
 	}
 }
 
-func (d *jsonrpcDispatcher) getProductionWIP(ctx context.Context, pm map[string]any) *v1.JsonrpcResult {
+func (d *jsonrpcDispatcher) productionWIPReadContext(ctx context.Context) (context.Context, *v1.JsonrpcResult) {
 	if d.productionWIPUC == nil {
-		return productionWIPInternalResult()
-	}
-	if !jsonRPCParamsAllowed(pm, "production_order_id") {
-		return invalidParamResult()
+		return ctx, productionWIPInternalResult()
 	}
 	if res := d.RequireAdminPermission(ctx, biz.PermissionProductionWIPRead); res != nil {
-		return res
+		return ctx, res
 	}
 	if res := d.requireCustomerConfigModulesReadable(ctx, productionOrderModuleKey, "quality_inspections"); res != nil {
-		return res
-	}
-	orderID, ok := productionOrderRequiredPositiveInt(pm, "production_order_id")
-	if !ok {
-		return invalidParamResult()
+		return ctx, res
 	}
 	scope, result := d.currentWarehouseDataScope(ctx)
 	if result != nil {
-		return result
+		return ctx, result
 	}
-	ctx = biz.WithWarehouseDataScope(ctx, scope)
+	return biz.WithWarehouseDataScope(ctx, scope), nil
+}
+
+func (d *jsonrpcDispatcher) listProductionWIP(ctx context.Context, pm map[string]any) *v1.JsonrpcResult {
+	ctx, res := d.productionWIPReadContext(ctx)
+	if res != nil {
+		return res
+	}
+	beforeID, ok := productionOrderOptionalNonNegativeInt(pm, "before_id", 0)
+	if !ok || !jsonRPCParamsAllowed(pm, "before_id") {
+		return invalidParamResult()
+	}
+	orders, more, err := d.productionWIPUC.ListProductionWIP(ctx, beforeID)
+	if err != nil {
+		return d.mapProductionWIPError(ctx, err)
+	}
+	rows := make([]any, 0, len(orders))
+	for _, order := range orders {
+		rows = append(rows, productionWIPAggregateToMap(order))
+	}
+	return okData(map[string]any{"orders": rows, "has_more": more})
+}
+
+func (d *jsonrpcDispatcher) getProductionWIP(ctx context.Context, pm map[string]any) *v1.JsonrpcResult {
+	ctx, res := d.productionWIPReadContext(ctx)
+	if res != nil {
+		return res
+	}
+	orderID, ok := productionOrderRequiredPositiveInt(pm, "production_order_id")
+	if !ok || !jsonRPCParamsAllowed(pm, "production_order_id") {
+		return invalidParamResult()
+	}
 	aggregate, err := d.productionWIPUC.GetProductionWIP(ctx, orderID)
 	return d.productionWIPAggregateResult(ctx, aggregate, err)
 }
@@ -288,6 +314,10 @@ func (d *jsonrpcDispatcher) productionWIPAggregateResult(ctx context.Context, ag
 	if aggregate == nil || aggregate.ProductionOrder == nil || aggregate.ProductionOrder.ID <= 0 || aggregate.ProductionOrderID != aggregate.ProductionOrder.ID {
 		return productionWIPInternalResult()
 	}
+	return okData(productionWIPAggregateToMap(aggregate))
+}
+
+func productionWIPAggregateToMap(aggregate *biz.ProductionWIPAggregate) map[string]any {
 	items := make([]any, 0, len(aggregate.ProductionOrderItems))
 	for _, item := range aggregate.ProductionOrderItems {
 		items = append(items, productionOrderItemToMap(item))
@@ -317,7 +347,7 @@ func (d *jsonrpcDispatcher) productionWIPAggregateResult(ctx context.Context, ag
 	for _, receipt := range aggregate.FinishedGoodsReceipts {
 		receipts = append(receipts, map[string]any{"id": receipt.ID, "production_wip_batch_id": receipt.ProductionWIPBatchID, "fact_no": receipt.FactNo, "status": receipt.Status, "quantity": receipt.Quantity.String(), "reworked_quantity": receipt.ReworkedQuantity.String()})
 	}
-	return okData(map[string]any{
+	return map[string]any{
 		"finished_goods_receipts":     receipts,
 		"production_order":            productionOrderToMap(aggregate.ProductionOrder),
 		"production_order_items":      items,
@@ -327,7 +357,7 @@ func (d *jsonrpcDispatcher) productionWIPAggregateResult(ctx context.Context, ag
 		"outsourcing_allocations":     allocations,
 		"packaging_confirmations":     confirmations,
 		"quality_inspections":         inspections,
-	})
+	}
 }
 
 func productionWIPOperationToMap(value *biz.ProductionOrderOperation) map[string]any {

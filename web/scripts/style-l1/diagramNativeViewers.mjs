@@ -23,14 +23,15 @@ import '../../src/dev-workbench/styles/dev-project-relationships.css'
 import '../../src/dev-workbench/components/flow-state/businessChainDesigner.css'
 
 const library = buildBusinessChainDesignLibrary(catalog)
-function Chain({ chainKey, mode, layout, direction, layers, relationLayer }) {
+function Chain({ chainKey, mode, layout, direction, layers }) {
   const [camera] = useState(createBusinessChainViewport)
+  const fullscreenButtonRef = React.useRef(null)
   const [viewportSize, onViewportSizeChange] = useState({ width: 0, height: 0, fullWidth: 0, fullHeight: 0 })
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, chainKey)
   draft.presentation = { ...draft.presentation, layout, direction, mode }
   const map = businessChainMapState(draft, library)
-  const projected = relationLayer ? singleChainDrawing(draft, library, mode, relationLayer)
-    : projectBusinessChainMap(draft, library, mode, { automaticLayout: true })
+  const projected = mode === 'overview' ? projectBusinessChainMap(draft, library, mode, { automaticLayout: true })
+    : singleChainDrawing(draft, library, mode)
   const handoffView = businessChainHandoffView(catalog, library, map, mode, layers)
   return React.createElement(SplitLayout, {
     resizable: true,
@@ -50,7 +51,6 @@ function Chain({ chainKey, mode, layout, direction, layers, relationLayer }) {
     projected,
     handoffView,
     viewMode: mode,
-    relationLayer,
     layout,
     direction,
     layers,
@@ -61,7 +61,9 @@ function Chain({ chainKey, mode, layout, direction, layers, relationLayer }) {
     selectedRoles: [],
     setSelection() {},
     setNotice() {},
-    readingSingleChain: chainKey !== 'all',
+    readingSingleChain: chainKey !== 'all' && mode !== 'overview',
+    fullscreenControl: { active: false, pane: false, toggle() {}, exit() {}, error: '' },
+    fullscreenButtonRef,
     exportAction: { onClick() {} },
   }))
 }
@@ -153,7 +155,7 @@ export async function measureNativeBatch(batch) {
       }
       const project = batch[index].canvas.graph
       const paths = [...item.querySelectorAll(project ? 'path[data-graph-edge-kind]' : 'path.erp-chain-design__edge')]
-      if (batch[index].canvas.relationLayer) {
+      if (!project) {
         const surface = viewport.querySelector('.erp-chain-design__surface')
         const scale = new DOMMatrix(getComputedStyle(surface).transform).a
         const { svg } = createBusinessChainExport(surface, scale, { title: key, context: key, exportedAt: '几何核对' })

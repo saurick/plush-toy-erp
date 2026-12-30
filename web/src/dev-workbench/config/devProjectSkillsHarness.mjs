@@ -44,7 +44,7 @@ example: '来料检验拒收后回到错误环节，规则表校验失败。--ru
 domain: 'model',
 label: '视图唯一归属与反冗余',
     constraint: '完整状态机、审批泳道与决策总表只归唯一主入口，节点与拓扑侧栏仅保留本步差量切片。',
-    source: { path: 'docs/engineering/研发效能工作台设计.md', label: '研发效能工作台设计' },
+    source: { path: 'docs/engineering/模块实施治理.md', headingId: 'implementation-workbench-entrypoints', label: '控制台信息架构' },
     inspect: '核对重型视图唯一挂载与节点切片边界',
     commands: ['node scripts/qa/run-test-gate.mjs --kind node --label dev-view-ownership -- node --test web/src/dev-workbench/config/devViewOwnership.test.mjs'],
     gate: '视图归属 AST 与切片门禁',

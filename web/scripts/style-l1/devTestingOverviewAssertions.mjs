@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { chooseWorkspaceTool } from './devWorkspaceNavigation.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertFitCenter } from './diagramGeometryScenario.mjs'
 import { createQualityGateStyleSummary } from './devQualityGateScenarios.mjs'
@@ -19,7 +20,7 @@ export const testingGuideTab = (page, name) => page.getByRole('tablist', { name:
 export async function openTestingGuide(page) {
   const entry = page.locator('.erp-dev-workspace-page').getByRole('tab', { name: '测试指引', exact: true })
   if (!(await entry.isVisible())) {
-    await testingMenu(page).getByRole('link', { name: '用例与覆盖', exact: true }).click()
+    await chooseWorkspaceTool(page, '用例与覆盖')
   }
   await entry.click()
   await page.waitForURL((url) => url.pathname === '/__dev/testing' && url.searchParams.get('view') === 'guide')
@@ -60,9 +61,21 @@ function testingChainBatch(id, generatedAt, entries, freshness = 'historical') {
   const chains = entries.map(([key, status, limit]) => {
     const chain = DEV_FLOW_STATE_CATALOG.businessChains.find((item) => item.key === key)
     const steps = chain.steps.slice(0, limit).map((step, index) => ({
-      key: step.key, label: step.label, number: index + 1, status, statusLabel: status,
-      level: '浏览器回归夹具', responsibleRole: '浏览器回归岗位', fromLabel: '准备', toLabel: '读回',
-      observed: '本批执行与读回', preconditions: [], actions: [], results: [], facts: [], evidence: [],
+      key: step.key,
+      label: step.label,
+      number: index + 1,
+      status,
+      statusLabel: status,
+      level: '浏览器回归夹具',
+      responsibleRole: '浏览器回归岗位',
+      fromLabel: '准备',
+      toLabel: '读回',
+      observed: '本批执行与读回',
+      preconditions: [],
+      actions: [],
+      results: [],
+      facts: [],
+      evidence: [],
     }))
     return { key, label: chain.label, summary: chain.summary, steps, stepCount: steps.length, status, statusLabel: status, scenarios: [], evidence: [] }
   })
@@ -72,21 +85,39 @@ function testingChainBatch(id, generatedAt, entries, freshness = 'historical') {
   return {
     index: { id, title: id, status: 'ready', generatedAt, sourceCommit, chainKeys: chains.map(({ key }) => key) },
     data: {
-      batch: id, freshness, files: [],
+      batch: id,
+      freshness,
+      files: [],
       definitionComparison: {
         status: 'changed',
         chains: entries.map(([key, , limit]) => ({ key, status: limit ? 'changed' : 'unchanged', stepChanges: [], unrecordedSteps: [] })),
       },
       report: {
-        title: id, generatedAt, verdict: '浏览器回归夹具', chains,
+        title: id,
+        generatedAt,
+        verdict: '浏览器回归夹具',
+        chains,
         scope: {
-          sourceCommit, customer: 'demo', data: '模拟样例', mode: '模拟读回', terminal: '只读',
-          chainCount: chains.length, stepCount: chains.reduce((total, chain) => total + chain.stepCount, 0),
-          registeredScenarioCount: 0, notIncluded: [],
+          sourceCommit,
+          customer: 'demo',
+          data: '模拟样例',
+          mode: '模拟读回',
+          terminal: '只读',
+          chainCount: chains.length,
+          stepCount: chains.reduce((total, chain) => total + chain.stepCount, 0),
+          registeredScenarioCount: 0,
+          notIncluded: [],
         },
-        metrics: { stepStates }, coverageLimits: [], evidence: [], findings: [],
-        lineage: [], createEdit: [], mobileActions: [], pages: [],
-        printing: { templates: [] }, pdfValidation: { templates: [] },
+        metrics: { stepStates },
+        coverageLimits: [],
+        evidence: [],
+        findings: [],
+        lineage: [],
+        createEdit: [],
+        mobileActions: [],
+        pages: [],
+        printing: { templates: [] },
+        pdfValidation: { templates: [] },
       },
     },
   }

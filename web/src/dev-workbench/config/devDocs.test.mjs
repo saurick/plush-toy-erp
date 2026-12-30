@@ -8,7 +8,7 @@ import test from 'node:test'
 import { build, createServer } from 'vite'
 import { createDevDocsMetadataPlugin } from '../../../vite.docs.mjs'
 import { extractMarkdownHeadings } from '../../common/components/markdown/anchors.mjs'
-import { DOCUMENT_INVENTORY_PATH, listInventoryMarkdownPaths } from '../../../../scripts/docs/workbench-documents.mjs'
+import { DOCUMENT_INVENTORY_PATH, isBusinessWorkbenchDocumentPath, listInventoryMarkdownPaths } from '../../../../scripts/docs/workbench-documents.mjs'
 
 import {
   DEV_DOCS_HOME_PATH,
@@ -25,6 +25,8 @@ import {
   documentSyncSummary,
   filterDevDocsItems,
   matchesDocumentSync,
+  inDevDocsLibrary,
+  libraryForDevDoc,
   getDevDocsDisplayTitle,
   resolveDevDocsDirectory,
   getDefaultDevDocsPinnedPaths,
@@ -50,11 +52,11 @@ test('devDocs: 新访客先读任务入口，目录保留路径且完整标题�
   const docs = buildDevDocsItems({
     '../../../../README.md': '# 项目总览 / Project Overview',
     '../../../../docs/README.md': '# 文档入口与治理 / docs Guide',
-    '../../../../docs/engineering/README.md': '# 工程说明 / Engineering Guide',
+    '../../../../docs/engineering/模块实施治理.md': '# 工程说明 / Engineering Guide',
   })
   assert.equal(docs[0].path, DEV_DOCS_HOME_PATH)
   assert.equal(getDevDocsDisplayTitle(docs[0].title), '文档入口与治理')
-  assert.equal(filterDevDocsItems(docs, 'Engineering Guide', DEV_DOCS_SEARCH_SCOPE_TITLE)[0].path, 'docs/engineering/README.md')
+  assert.equal(filterDevDocsItems(docs, 'Engineering Guide', DEV_DOCS_SEARCH_SCOPE_TITLE)[0].path, 'docs/engineering/模块实施治理.md')
   assert.equal(getDevDocsDisplayTitle('产品 / SKU / BOM 边界'), '产品 / SKU / BOM 边界')
   assert.equal(getDevDocsDisplayTitle('API / RPC'), 'API / RPC')
   const folder = buildDevDocsTree(docs).find((node) => node.path === 'docs')
@@ -69,7 +71,7 @@ test('devDocs: 目录结构图沿同一真实树展开，保留全局和同级�
     'README.md': '# 仓库入口',
     'docs/README.md': '# 文档入口',
     'docs/architecture/README.md': '# 架构',
-    'docs/engineering/README.md': '# 工程',
+    'docs/engineering/模块实施治理.md': '# 工程',
     'docs/engineering/testing/README.md': '# 测试',
     'web/README.md': '# 前端',
   }))
@@ -84,13 +86,13 @@ test('devDocs: 目录结构图沿同一真实树展开，保留全局和同级�
   const branch = buildDevDocsDirectoryGraph(tree, 'docs/engineering')
   assert(branch.edges.some(({ from, to }) => from === 'dir:docs' && to === 'dir:docs/architecture'))
   assert(branch.edges.some(({ from, to }) => from === 'dir:docs/engineering' && to === 'dir:docs/engineering/testing'))
-  assert(branch.edges.some(({ from, to }) => from === 'dir:docs/engineering' && to === 'doc:docs/engineering/README.md'))
-  const filtered = buildDevDocsDirectoryGraph(tree, 'docs/engineering', new Set(['doc:docs/engineering/README.md']))
-  assert.deepEqual(filtered.nodes.filter(({ type }) => type === 'document').map(({ key }) => key), ['doc:docs/engineering/README.md'])
+  assert(branch.edges.some(({ from, to }) => from === 'dir:docs/engineering' && to === 'doc:docs/engineering/模块实施治理.md'))
+  const filtered = buildDevDocsDirectoryGraph(tree, 'docs/engineering', new Set(['doc:docs/engineering/模块实施治理.md']))
+  assert.deepEqual(filtered.nodes.filter(({ type }) => type === 'document').map(({ key }) => key), ['doc:docs/engineering/模块实施治理.md'])
   assert.deepEqual(filtered.nodes.filter(({ type }) => type === 'directory'), branch.nodes.filter(({ type }) => type === 'directory'))
   assert.deepEqual(resolveDevDocsDirectory(tree, ''), { path: '', unavailable: false })
   assert.deepEqual(resolveDevDocsDirectory(tree, 'docs/engineering/retired'), { path: 'docs/engineering', unavailable: true })
-  assert.deepEqual(resolveDevDocsDirectory(tree, 'docs/engineering/README.md'), { path: 'docs/engineering', unavailable: true })
+  assert.deepEqual(resolveDevDocsDirectory(tree, 'docs/engineering/模块实施治理.md'), { path: 'docs/engineering', unavailable: true })
 })
 
 test('devDocs: 同路径文档热更新后使用新正文，其他文档保留已加载的内容', () => {
@@ -361,8 +363,8 @@ test('devDocs: 当前工作区项目文档列表不恢复产品内文档 registr
     '../../../README.md': '# 前端 README',
     '../../../scripts/README.md': '# Web 脚本说明',
     '../../../../docs/当前真源与交接顺序.md': '# 当前真源与交接顺序',
-    '../../../../docs/product/产品完成路线图.md': '# 产品完成路线图',
-    '../../../../docs/business/README.md': '# 工厂业务规则',
+    '../../../../docs/README.md': '# 文档入口与治理',
+    '../../../../docs/business/页面来源生成入口规则.md': '# 工厂业务规则',
     '../../../../docs/customers/yoyoosun/README.md': '# 永绅客户资料边界',
     '../../../../config/customers/yoyoosun/README.md':
       '# 永绅 yoyoosun 客户配置',
@@ -375,8 +377,8 @@ test('devDocs: 当前工作区项目文档列表不恢复产品内文档 registr
 
   assert.equal(new Set(keys).size, keys.length)
   assert.equal(
-    docs.find((item) => item.path === 'docs/product/产品完成路线图.md')?.key,
-    'doc:docs/product/产品完成路线图.md'
+    docs.find((item) => item.path === 'docs/README.md')?.key,
+    'doc:docs/README.md'
   )
   assert(paths.includes('README.md'))
   assert(paths.includes('AGENTS.md'))
@@ -385,13 +387,13 @@ test('devDocs: 当前工作区项目文档列表不恢复产品内文档 registr
   assert(paths.includes('server/deploy/README.md'))
   assert(paths.includes('server/deploy/compose/prod/README.md'))
   assert(paths.includes('docs/当前真源与交接顺序.md'))
-  assert(paths.includes('docs/business/README.md'))
+  assert(paths.includes('docs/business/页面来源生成入口规则.md'))
   assert(paths.includes('docs/customers/yoyoosun/README.md'))
   assert(paths.includes('config/customers/yoyoosun/README.md'))
-  assert(paths.includes('docs/product/产品完成路线图.md'))
+  assert(paths.includes('docs/README.md'))
   assert(!paths.some((path) => path.startsWith('web/src/erp/docs/')))
   assert(!paths.some((path) => path.includes('docs.mjs')))
-  assert.equal(docs.find((item) => item.path === 'docs/business/README.md')?.group, '业务')
+  assert.equal(docs.find((item) => item.path === 'docs/business/页面来源生成入口规则.md')?.group, '业务')
   assert.equal(
     docs.find((item) => item.path === 'docs/customers/yoyoosun/README.md')
       ?.group,
@@ -402,8 +404,9 @@ test('devDocs: 当前工作区项目文档列表不恢复产品内文档 registr
       ?.group,
     '客户配置'
   )
-  assert.equal(docs[0]?.path, 'README.md')
-  assert.equal(docs[1]?.path, 'AGENTS.md')
+  assert.equal(docs[0]?.path, DEV_DOCS_HOME_PATH)
+  assert.equal(docs[1]?.path, 'README.md')
+  assert.equal(docs[2]?.path, 'AGENTS.md')
   assert.equal(
     docs.find((item) => item.path === 'README.md')?.defaultPinned,
     true
@@ -413,10 +416,10 @@ test('devDocs: 当前工作区项目文档列表不恢复产品内文档 registr
 test('devDocs: 交互设计资料进入同一目录和搜索', () => {
   const designPath = 'docs/design/ui-design'
   const spec = `${designPath}/交互设计说明.md`
-  const rationale = `${designPath}/设计依据.md`
+  const rationale = `${designPath}/示例依据.md`
   const docs = buildDevDocsItems({
     '../../../../docs/当前真源与交接顺序.md': '# 当前真源\n\n书签定位',
-    [`../../../../${designPath}/README.md`]: '# 交互设计入口',
+    [`../../../../${designPath}/示例入口.md`]: '# 交互设计入口',
     [`../../../../${spec}`]: '# 交互设计说明\n\n书签定位',
     [`../../../../${rationale}`]: '# 设计依据\n\n书签定位',
   })
@@ -425,7 +428,7 @@ test('devDocs: 交互设计资料进入同一目录和搜索', () => {
   assert.equal(designDirectory.label, 'ui-design/ · 交互设计')
   assert.deepEqual(
     designDirectory.children.map((item) => item.path).sort(),
-    [`${designPath}/README.md`, spec, rationale].sort()
+    [`${designPath}/示例入口.md`, spec, rationale].sort()
   )
   assert.deepEqual(
     filterDevDocsItems(docs, '书签定位', DEV_DOCS_SEARCH_SCOPE_ALL).map((item) => item.path).sort(),
@@ -436,22 +439,22 @@ test('devDocs: 交互设计资料进入同一目录和搜索', () => {
 test('devDocs: 按仓库路径生成目录树', () => {
   const docs = buildDevDocsItems({
     '../../../../README.md': '# 仓库 README',
-    '../../../../docs/product/产品完成路线图.md': '# 产品完成路线图',
+    '../../../../docs/manuals/业务使用手册.md': '# 业务使用手册',
     '../../../../docs/customers/yoyoosun/导入策略.md': '# yoyoosun 导入策略',
-    '../../../../docs/customers/yoyoosun/客户配置草案.md':
-      '# yoyoosun 客户配置',
-    '../../../../docs/business/README.md': '# 工厂业务规则',
+    '../../../../docs/customers/yoyoosun/README.md':
+      '# 永绅客户资料',
+    '../../../../docs/business/页面来源生成入口规则.md': '# 工厂业务规则',
   })
 
   const tree = buildDevDocsTree(docs)
   const docsDir = findDirectory(tree, 'docs')
-  const productDir = findDirectory(tree, 'docs/product')
+  const manualDir = findDirectory(tree, 'docs/manuals')
   const customerDir = findDirectory(tree, 'docs/customers/yoyoosun')
 
-  assert.equal(productDir?.label, 'product/ · 产品与路线')
+  assert.equal(manualDir?.label, 'manuals/ · 使用与实施手册')
   assert.equal(customerDir?.label, 'yoyoosun/')
   assert.equal(docsDir?.docCount, 4)
-  assert.equal(productDir?.docCount, 1)
+  assert.equal(manualDir?.docCount, 1)
   assert.equal(customerDir?.docCount, 2)
   assert(
     customerDir?.children.some(
@@ -472,7 +475,7 @@ test('devDocs: 支持在全部与仅标题范围之间筛选', () => {
     { title: '测试策略', path: 'docs/engineering/testing/自动化测试策略.md' },
     {
       title: '路线图',
-      path: 'docs/product/产品完成路线图.md',
+      path: 'docs/README.md',
       source: 'Phase V1',
     },
   ]
@@ -520,6 +523,9 @@ test('正式规范和普通说明区分来源身份，已绑定及异常状态�
 })
 
 test('devDocs: 浮层显示完整的搜索方式、目录范围与核对条件', () => {
+  assert.match(devDocsPageSource, /aria-label="目录范围快切"/u)
+  assert.match(devDocsPageSource, /className="erp-dev-docs-quick-filter"[\s\S]*?架构契约/u)
+  assert.match(devDocsPageSource, /className="erp-dev-docs-quick-filter"[\s\S]*?待复核/u)
   assert.match(devDocsPageSource, /label="搜索方式"\s+aria-label="项目文档搜索方式"/u)
   assert.match(devDocsPageSource, /label="目录范围"\s+aria-label="项目文档目录范围"/u)
   assert.match(devDocsPageSource, /label="核对状态与维护方式（全库）"\s+aria-label="文档核对范围"/u)
@@ -536,31 +542,32 @@ test('devDocs: 支持本地置顶路径归一化和排序', () => {
     '../../../../README.md': '# 仓库 README',
     '../../../../AGENTS.md': '# 协作约定',
     '../../../../docs/当前真源与交接顺序.md': '# 当前真源与交接顺序',
-    '../../../../docs/product/产品完成路线图.md': '# 产品完成路线图',
-    '../../../../docs/business/README.md': '# 工厂业务规则',
+    '../../../../docs/README.md': '# 文档入口与治理',
+    '../../../../docs/business/页面来源生成入口规则.md': '# 工厂业务规则',
   })
 
   assert.deepEqual(getDefaultDevDocsPinnedPaths(docs), [
+    'docs/README.md',
     'README.md',
     'AGENTS.md',
     'docs/当前真源与交接顺序.md',
-    'docs/product/产品完成路线图.md',
   ])
   assert.deepEqual(
     normalizeDevDocsPinnedPaths(
       [
-        'docs/product/产品完成路线图.md',
+        'docs/product/产品能力进度台账.md',
+        'docs/business/README.md',
         'missing.md',
-        'docs/product/产品完成路线图.md',
+        'docs/README.md',
         '../unsafe.txt',
       ],
       docs
     ),
-    ['docs/product/产品完成路线图.md']
+    ['docs/README.md', 'docs/business/页面来源生成入口规则.md']
   )
 
   const docsWithPinned = applyDevDocsPinnedState(docs, [
-    'docs/business/README.md',
+    'docs/business/页面来源生成入口规则.md',
     'docs/当前真源与交接顺序.md',
   ])
   const sortedPaths = sortDevDocsItemsByPinned(docsWithPinned).map(
@@ -568,7 +575,7 @@ test('devDocs: 支持本地置顶路径归一化和排序', () => {
   )
 
   assert.deepEqual(sortedPaths.slice(0, 2), [
-    'docs/business/README.md',
+    'docs/business/页面来源生成入口规则.md',
     'docs/当前真源与交接顺序.md',
   ])
 })
@@ -586,6 +593,10 @@ test('devDocs: 支持刷新后恢复当前文档路径', () => {
   )
   assert.equal(
     normalizeDevDocsSelectedPath('docs/engineering/testing/自动化测试策略.md', docs),
+    'docs/engineering/testing/自动化测试策略.md'
+  )
+  assert.equal(
+    normalizeDevDocsSelectedPath('docs/engineering/testing/主链验收计划与证据边界.md', docs),
     'docs/engineering/testing/自动化测试策略.md'
   )
   assert.equal(
@@ -611,14 +622,14 @@ test('devDocs: workbench name changes preserve bookmarked section anchors', () =
     ['交付运行总览-__devdelivery', '交付运维总览'],
   ]
   const sources = [
-    ['docs/engineering/研发效能工作台设计.md', workbenchBookmarks],
+    ['docs/engineering/模块实施治理.md', workbenchBookmarks],
     ['docs/architecture/业务链与运行轨迹边界.md', [
       ['业务链观察的页面合同', '业务链路的页面合同'],
     ]],
     ['web/src/dev-workbench/pages/delivery/README.md', [
       ['交付运行页面', '交付运维页面'],
     ]],
-    ['docs/design/移动端岗位任务页改版.md', [
+    ['docs/design/ui-design/交互设计说明.md', [
       ['ui-交互设计', '交互设计'],
     ]],
   ]
@@ -732,4 +743,37 @@ test('devDocs: 可视化图谱解析与阅读模式智能切换满足深链兼�
   assert.match(mindmapSource, /displayMode === 'graph' \?/u, '目录图画布与关系明细表必须单挂载互斥')
   assert.match(mindmapSource, /源码探针登记/u)
   assert.match(mindmapSource, /文档同步状态/u)
+})
+
+test('业务与交付和核心目录按正文分流，全库检索和跨目录定位不丢文档', () => {
+  const home = 'docs/README.md'
+  const business = 'docs/business/roles/角色权限矩阵.md'
+  const formula = 'docs/business/业务公式与计算口径.md'
+  const customer = 'docs/customers/yoyoosun/README.md'
+  const manual = 'docs/manuals/业务使用手册.md'
+  const design = 'docs/design/可视化表达规范.md'
+  const api = 'server/docs/api.md'
+  const bookmark = 'docs/business/旧入口.md'
+  const paths = [home, business, formula, customer, manual, design, api]
+  const items = buildDevDocsItems({
+    ...Object.fromEntries(paths.map((path) => [`../../../../${path}`, `# 查阅 ${path}`])),
+    [`../../../../${bookmark}`]: { title: '旧入口', bookmarks: { '': './roles/角色权限矩阵.md' } },
+  })
+  const scope = (name) => items.filter((doc) => inDevDocsLibrary(doc, name)).map((doc) => doc.path).sort()
+  assert.deepEqual(scope('business'), [home, business, formula, customer, manual].sort())
+  assert.deepEqual(scope('core'), [home, business, formula, design].sort())
+  assert.deepEqual(scope('all'), paths.sort())
+  for (const denied of ['docs/product/README.md', 'docs/product/产品能力进度台账.md', 'docs/customers/yoyoosun/客户交付矩阵.md', 'docs/customers/private/原件.md',
+    'docs/customers/yoyoosun/甲方反馈记录.md', 'docs/manuals/管理员与实施手册.md']) {
+    assert.equal(isBusinessWorkbenchDocumentPath(denied), false, denied)
+  }
+  const doc = (path) => items.find((item) => item.path === path)
+  assert.equal(libraryForDevDoc(), 'business')
+  assert.equal(libraryForDevDoc(doc(customer)), 'business')
+  assert.equal(libraryForDevDoc(doc(design)), 'core')
+  assert.equal(libraryForDevDoc(doc(api)), 'all')
+  assert.equal(libraryForDevDoc(doc(manual), 'core'), 'all')
+  assert.equal(libraryForDevDoc(doc(formula), 'core'), 'core')
+  assert.equal(libraryForDevDoc(doc(manual), 'all'), 'all')
+  assert.equal(filterDevDocsItems(items, api)[0].path, api)
 })

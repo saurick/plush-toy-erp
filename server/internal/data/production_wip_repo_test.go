@@ -902,3 +902,64 @@ func TestProductionWIPSplitTransferReworkPackagingAndCompletionGate(t *testing.T
 		t.Fatalf("completion overflow error = %v", err)
 	}
 }
+
+func TestProductionOrderPostgresWIPListAcrossBatches(t *testing.T) {
+	ctx := context.Background()
+	pg := openProductionOrderPGFixture(t)
+	f := productionOrderTestFixture{
+		uc: pg.uc, data: pg.data, client: pg.client, actorID: pg.actorID, unitID: pg.unitID,
+		materialID: pg.materialID, productID: pg.productID, skuID: pg.skuID,
+		salesItemID: pg.salesItemID, bomID: *pg.item.BOMHeaderID,
+	}
+	// 同一款拆成 51 张在产单，游标不能按款号合并或跨过边界那一单。
+	var orders [51]*biz.ProductionWIPAggregate
+	for i := range orders {
+		orders[i] = releaseProductionWIPRoute(t, ctx, f, fmt.Sprintf("MO-WIP-%s-%02d", pg.suffix, i), 1, false)
+	}
+	first, more, err := f.uc.ListProductionWIP(ctx, orders[50].ProductionOrderID+1)
+	if err != nil || len(first) != 50 || !more {
+		t.Fatalf("first page: rows=%d more=%v err=%v", len(first), more, err)
+	}
+	next, _, err := f.uc.ListProductionWIP(ctx, first[len(first)-1].ProductionOrderID)
+	if err != nil || len(next) == 0 {
+		t.Fatalf("continuation: rows=%d err=%v", len(next), err)
+	}
+	// 同一隔离库可能已有更早的工单，仅核本用例创建的连续区间。
+	for i, got := range append(first, next[0]) {
+		want := orders[len(orders)-1-i]
+		if got.ProductionOrderID != want.ProductionOrderID || len(got.Batches) != 1 || got.Batches[0].ID != want.Batches[0].ID ||
+			len(got.ProductionOrderItems) != 1 || got.ProductionOrderItems[0].ID != want.ProductionOrderItems[0].ID {
+			t.Fatalf("order, item or batch mismatch at offset %d, got order %d want %d", i, got.ProductionOrderID, want.ProductionOrderID)
+		}
+	}
+}
+
+func TestProductionWIPListSeparatesOrdersAndResumes(t *testing.T) {
+	ctx := context.Background()
+	f := openProductionOrderRepoTest(t, "production_wip_list")
+	createProductionWIPRouteProcesses(t, ctx, f.client)
+	first := releaseProductionWIPRoute(t, ctx, f, "MO-WIP-FIRST", 2, false)
+	second := releaseProductionWIPRoute(t, ctx, f, "MO-WIP-SECOND", 3, true)
+	_, err := f.uc.CreateDraft(ctx, &biz.ProductionOrderCreate{Draft: f.draft("MO-WIP-DRAFT", 1), ActorID: f.actorID, IdempotencyKey: "list-draft"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, more, err := f.uc.ListProductionWIP(ctx, 0)
+	if err != nil || more || len(rows) != 2 {
+		t.Fatalf("list: rows=%d more=%v err=%v", len(rows), more, err)
+	}
+	for i, want := range []*biz.ProductionWIPAggregate{second, first} {
+		got := rows[i]
+		if got.ProductionOrderID != want.ProductionOrderID || len(got.Batches) != 1 || got.Batches[0].ID != want.Batches[0].ID || len(got.Operations) != 4 || len(got.ProductionOrderItems) != 1 || got.ProductionOrderItems[0].ID != want.ProductionOrderItems[0].ID {
+			t.Fatal("mixed production orders")
+		}
+	}
+	rows, more, err = f.uc.ListProductionWIP(ctx, second.ProductionOrderID)
+	if err != nil || more || len(rows) != 1 || rows[0].ProductionOrderID != first.ProductionOrderID {
+		t.Fatal("incorrect continuation")
+	}
+	rows, more, err = f.uc.ListProductionWIP(ctx, first.ProductionOrderID)
+	if err != nil || more || len(rows) != 0 {
+		t.Fatal("incorrect empty page")
+	}
+}

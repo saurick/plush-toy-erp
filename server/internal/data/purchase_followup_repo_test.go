@@ -1,6 +1,7 @@
 package data
 
 import (
+	"fmt"
 	"io"
 	"testing"
 	"time"
@@ -37,6 +38,13 @@ func TestPurchaseFollowupsStageScopeAndPermissions(t *testing.T) {
 	}
 	check(2, "purchase_receipt")
 	q.Offset = 1
+	q.HideOrder = true
+	q.OrderID = 0
+	if row := check(2, "purchase_receipt").Rows[0]; row.OrderID != 0 || row.OrderNo != "" || row.PriceStatus != "" {
+		t.Fatal("receipt revealed hidden order")
+	}
+	q.HideOrder = false
+	q.OrderID = f.orderID
 	check(2, "purchase_receipt")
 	q.Offset = 0
 	f.decide(t, 4, true)
@@ -48,10 +56,16 @@ func TestPurchaseFollowupsStageScopeAndPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.dispose(t)
-	if board := check(1, "purchase_receipt"); board.Rows[0].Kind != "unsettled" || board.Counts["unscheduled"] != 1 {
+	check(0, "")
+	q.Kind = "unsettled"
+	if board := check(1, "purchase_receipt"); board.Rows[0].Kind != "unsettled" || board.Counts["unscheduled"] != 0 {
 		t.Fatal(board.Counts)
 	}
 	q.Access.Finance = false
+	if _, err := uc.ListPurchaseFollowups(t.Context(), q); err != biz.ErrForbidden {
+		t.Fatal("payable filter available without finance")
+	}
+	q.Kind = "pr_stage"
 	check(0, "")
 	q.Access.Quality = false
 	if _, err := uc.ListPurchaseFollowups(t.Context(), q); err != biz.ErrForbidden {
@@ -59,7 +73,7 @@ func TestPurchaseFollowupsStageScopeAndPermissions(t *testing.T) {
 	}
 	q.Access.Commercial = false
 	q.Kind = "po_stage"
-	if board := check(1, "purchase_order"); board.Rows[0].Kind != "unscheduled" || len(board.Counts) != 1 {
+	if board := check(1, "purchase_order"); board.Rows[0].Kind != "unscheduled" || board.Counts["po_stage"] != 1 {
 		t.Fatal(board.Counts)
 	}
 }
@@ -106,7 +120,12 @@ func TestPurchaseFollowupsUseReceiptQualityAndDispositionFacts(t *testing.T) {
 func assertPurchaseFollowupReceiptFacts(t *testing.T, f partialInboundFixture) {
 	t.Helper()
 	uc := biz.NewPurchaseOrderUsecase(NewPurchaseOrderRepo(f.data, log.NewStdLogger(io.Discard)))
-	query := func() biz.PurchaseFollowupQuery { q := followupQuery(); q.OrderID = f.orderID; return q }
+	query := func() biz.PurchaseFollowupQuery {
+		q := followupQuery()
+		q.OrderID = f.orderID
+		q.Kind = "pr_stage"
+		return q
+	}
 	list := func() *biz.PurchaseFollowupBoard {
 		t.Helper()
 		out, err := uc.ListPurchaseFollowups(t.Context(), query())
@@ -115,8 +134,12 @@ func assertPurchaseFollowupReceiptFacts(t *testing.T, f partialInboundFixture) {
 		}
 		return out
 	}
-	if out := list(); out.Counts["overdue"]+out.Counts["due_soon"]+out.Counts["scheduled"]+out.Counts["unscheduled"] != 0 {
-		t.Fatalf("registered arrivals must not be overdue: %+v", out)
+	// 同库还有其他采购单。已定价且已全部登记收货的本单应退出到货队列。
+	arrivals := followupQuery()
+	arrivals.OrderID = f.orderID
+	if out, err := uc.ListPurchaseFollowups(t.Context(), arrivals); err != nil || out.Total != 0 || len(out.Rows) != 0 ||
+		out.Counts["overdue"]+out.Counts["due_soon"]+out.Counts["scheduled"]+out.Counts["unscheduled"] != 0 {
+		t.Fatalf("registered arrivals must not be overdue: %+v %v", out, err)
 	}
 	if out := list(); out.Counts["pending_inspection"] != 2 {
 		t.Fatalf("pending inspection: %+v", out)
@@ -126,6 +149,15 @@ func assertPurchaseFollowupReceiptFacts(t *testing.T, f partialInboundFixture) {
 		q.WarehouseScope = scope
 		if out, err := uc.ListPurchaseFollowups(t.Context(), q); err != nil || out.Counts["pending_inspection"] != 0 {
 			t.Fatalf("hidden warehouse quality: %+v %v", out, err)
+		}
+	}
+	checkHidden := func(kind string) {
+		t.Helper()
+		q := query()
+		q.Kind = kind
+		q.WarehouseScope = biz.WarehouseDataScope{Mode: biz.DataScopeModeNone}
+		if out, err := uc.ListPurchaseFollowups(t.Context(), q); err != nil || out.Total != 0 || len(out.Rows) != 0 || out.Counts[kind] != 0 {
+			t.Fatalf("hidden %s: %+v %v", kind, out, err)
 		}
 	}
 	qVisible := query()
@@ -138,6 +170,7 @@ func assertPurchaseFollowupReceiptFacts(t *testing.T, f partialInboundFixture) {
 	if out := list(); out.Counts["ready_inbound"] != 1 || out.Counts["rejected"] != 1 || out.Counts["unsettled"] != 0 {
 		t.Fatalf("mixed quality: %+v", out)
 	}
+	checkHidden("rejected")
 	if _, err := f.inv.PostPurchaseReceipt(t.Context(), f.receipt.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +181,7 @@ func assertPurchaseFollowupReceiptFacts(t *testing.T, f partialInboundFixture) {
 	if out := list(); out.Counts["rejected"] != 0 || out.Counts["unsettled"] != 1 {
 		t.Fatalf("disposed source ready for finance review: %+v", out)
 	}
+	checkHidden("unsettled")
 	arrivalQuery := query()
 	arrivalQuery.Kind = "unscheduled"
 	if out, err := uc.ListPurchaseFollowups(t.Context(), arrivalQuery); err != nil || out.Total != 1 || out.Rows[0].Quantity != "6" {
@@ -162,11 +196,6 @@ func assertPurchaseFollowupReceiptFacts(t *testing.T, f partialInboundFixture) {
 	}
 	if out := list(); out.Counts["unsettled"] != 0 {
 		t.Fatalf("existing payable must leave queue: %+v", out)
-	}
-	q := followupQuery()
-	q.WarehouseScope = biz.WarehouseDataScope{Mode: biz.DataScopeModeNone}
-	if out, err := uc.ListPurchaseFollowups(t.Context(), q); err != nil || out.Counts["rejected"] != 0 || out.Counts["unsettled"] != 0 {
-		t.Fatalf("warehouse scope: %+v %v", out, err)
 	}
 }
 
@@ -192,21 +221,26 @@ func assertPurchaseFollowupDates(t *testing.T, data *Data, client *ent.Client, f
 	q.SupplierID = supplierID
 	q.Limit = 1
 	out, err := uc.ListPurchaseFollowups(t.Context(), q)
-	if err != nil || out.Total != 4 || out.Counts["overdue"] != 1 || out.Counts["missing_price"] != 2 || out.Counts["scheduled"] != 1 || out.Rows[0].LineID != first.ID || out.Rows[0].DueDate != "2026-10-24" || out.Rows[0].DateSource != "line" {
+	if err != nil || out.Total != 2 || out.Counts["po_stage"] != 2 || out.Rows[0].PriceStatus != "missing" || out.Rows[0].PurchasedQuantity != "10" || out.Counts["overdue"] != 1 || out.Counts["missing_price"] != 2 || out.Counts["scheduled"] != 1 || out.Rows[0].LineID != first.ID || out.Rows[0].DueDate != "2026-10-24" || out.Rows[0].DateSource != "line" {
 		t.Fatalf("line override and global counts: %+v %v", out, err)
 	}
 	for _, stage := range []string{"all", "po_stage"} {
 		q.Kind = stage
 		q.Offset = 1
 		out, err = uc.ListPurchaseFollowups(t.Context(), q)
-		if err != nil || len(out.Rows) != 1 || out.Rows[0].LineID != first.ID || out.Rows[0].Kind != "missing_price" || out.Total != 4 {
+		if err != nil || len(out.Rows) != 1 || out.Rows[0].LineID != second.ID || out.Rows[0].PriceStatus != "missing" || out.Rows[0].Kind != "scheduled" || out.Total != 2 {
 			t.Fatalf("page: %+v %v", out, err)
 		}
-		q.Offset = 3
+		q.Offset = 2
 		out, err = uc.ListPurchaseFollowups(t.Context(), q)
-		if err != nil || len(out.Rows) != 1 || out.Rows[0].LineID != second.ID || out.Rows[0].Kind != "scheduled" {
+		if err != nil || len(out.Rows) != 0 || out.Total != 2 {
 			t.Fatalf("arrival remains in unified pagination: %+v %v", out, err)
 		}
+	}
+	q.Kind = "missing_price"
+	q.Offset = 0
+	if board, err := uc.ListPurchaseFollowups(t.Context(), q); err != nil || board.Total != 2 || board.Rows[0].Kind != "overdue" || board.Rows[0].Key != fmt.Sprintf("purchase_order:%d:%d", first.PurchaseOrderID, first.ID) {
+		t.Fatalf("overlap identity %v %+v", err, board)
 	}
 	q.Kind = "overdue"
 	q.Offset = 0
@@ -238,7 +272,7 @@ func assertPurchaseFollowupDates(t *testing.T, data *Data, client *ent.Client, f
 		for _, kind := range []string{"all", "po_stage", "period", "date", "scheduled"} {
 			q.Kind = kind
 			board, err := uc.ListPurchaseFollowups(t.Context(), q)
-			if err != nil || board.Total != 1 || len(board.Rows) != 1 || board.Rows[0].SourceType != "purchase_order" || board.Rows[0].DateSource != tc.source || board.Counts["scheduled"] != 1 || len(board.Counts) != 1 || board.Days[q.SelectedDate] != 1 {
+			if err != nil || board.Total != 1 || len(board.Rows) != 1 || board.Rows[0].SourceType != "purchase_order" || board.Rows[0].DateSource != tc.source || board.Counts["scheduled"] != 1 || board.Counts["po_stage"] != 1 || board.Days[q.SelectedDate] != 1 {
 				t.Fatalf("%s/%s includes wrong task: %+v %v", tc.source, kind, board, err)
 			}
 		}
@@ -254,7 +288,7 @@ func assertPurchaseFollowupDates(t *testing.T, data *Data, client *ent.Client, f
 	q.Kind = "all"
 	q.Access = biz.PurchaseFollowupAccess{}
 	out, err = uc.ListPurchaseFollowups(t.Context(), q)
-	if err != nil || out.Counts["missing_price"] != 0 {
+	if err != nil || out.Counts["missing_price"] != 0 || out.Rows[0].PriceStatus != "" {
 		t.Fatalf("hidden price state: %+v %v", out, err)
 	}
 	client.PurchaseOrder.UpdateOneID(first.PurchaseOrderID).SetLifecycleStatus(biz.PurchaseOrderStatusDraft).SaveX(t.Context())
@@ -262,6 +296,11 @@ func assertPurchaseFollowupDates(t *testing.T, data *Data, client *ent.Client, f
 	out, err = uc.ListPurchaseFollowups(t.Context(), q)
 	if err != nil || out.Total != 0 {
 		t.Fatalf("draft and closed lines excluded: %+v %v", out, err)
+	}
+	q.Access.Commercial = true
+	out, err = uc.ListPurchaseFollowups(t.Context(), q)
+	if err != nil || out.Total != 1 || out.Rows[0].Kind != "not_due" || out.Rows[0].Quantity != "0" || out.Rows[0].PurchasedQuantity != "20" || len(out.Days) != 0 {
+		t.Fatalf("closed missing price %v %+v", err, out)
 	}
 }
 
@@ -283,6 +322,17 @@ func TestPurchaseFollowupsScopeByEngineeringOrder(t *testing.T) {
 	if err != nil || out.Total != 1 || out.Counts["missing_price"] != 1 || out.Rows[0].OrderID != linked.PurchaseOrderID {
 		t.Fatalf("scoped purchase followup=%+v err=%v", out, err)
 	}
+	q.SalesOrderID, q.Keyword, q.SearchSales = 0, sales.OrderNo, true
+	out, err = uc.ListPurchaseFollowups(ctx, q)
+	if err != nil || out.Total != 1 || out.Rows[0].OrderID != linked.PurchaseOrderID {
+		t.Fatalf("sales number scope %v %+v", err, out)
+	}
+	q.SearchSales = false
+	out, err = uc.ListPurchaseFollowups(ctx, q)
+	if err != nil || out.Total != 0 {
+		t.Fatalf("sales search must require access %v %+v", err, out)
+	}
+	q.Keyword = ""
 	q.SalesOrderID = sales.ID + 1
 	out, err = uc.ListPurchaseFollowups(ctx, q)
 	if err != nil || out.Total != 0 || len(out.Counts) != 0 || len(out.Days) != 0 {

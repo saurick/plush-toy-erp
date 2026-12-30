@@ -14,6 +14,7 @@ import FilterPopoverPanel from '@/common/components/overlay/FilterPopoverPanel.j
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import { useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import { MESSAGE_CONFIG } from '@/common/utils/feedbackConfig.mjs'
+import BusinessRowItemCards from '@/erp/components/business-list/BusinessRowItemCards.jsx'
 import BusinessCopyButton, { BusinessCopyField } from '@/erp/components/business-list/BusinessCopyButton.jsx'
 import { formatDeliverySnapshotCopy } from '@/erp/utils/sourcePartySnapshots.mjs'
 import DevControlUsageTable from './DevControlUsageTable.jsx'
@@ -260,6 +261,14 @@ function BusinessCopyTable() {
         />
       </div>
       <div><output aria-label="当前选中出货单">{DEMO_SHIPMENTS.find(({ id }) => selected.includes(id))?.shipmentNo ?? '未选中'}</output></div>
+      <BusinessRowItemCards
+        items={DEMO_SHIPMENTS.filter(({ id }) => selected.includes(id))}
+        getItemLabel={() => '选中出货单明细'}
+        getItemFields={(item) => [
+          { label: '出货单号', value: item.shipmentNo, copyable: true },
+          { label: '明细物流单号', value: item.tracking || '未填写', copyable: true, copyValue: item.tracking },
+        ]}
+      />
     </div>
   )
 }

@@ -63,6 +63,7 @@ type OutsourcingOrder struct {
 }
 
 type OutsourcingOrderItem struct {
+	Flow                    *OutsourcingFlow
 	ProductionOrderID       *int
 	ProductionWIPBatchID    *int
 	ProductionWIPStatus     *string
@@ -161,6 +162,7 @@ type OutsourcingOrderFilter struct {
 }
 
 type OutsourcingOrderItemFilter struct {
+	FlowAccess         OutsourcingFlowAccess
 	OutsourcingOrderID int
 	LineStatus         string
 	Limit              int

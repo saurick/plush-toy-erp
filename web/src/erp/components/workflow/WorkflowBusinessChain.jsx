@@ -1,7 +1,10 @@
 import React from 'react'
+import { ApartmentOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
+import WorkSectionHeading from '../WorkSectionHeading.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList'
+import { PageViewTabs } from '../PageTabHierarchy.jsx'
 import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect.jsx'
 import WorkflowTaskIcon from './WorkflowTaskIcon.jsx'
@@ -26,14 +29,10 @@ import './workflowBusinessChain.css'
 const TAB_NAMES = { pending: '待办', history: '已处理', blocked: '受阻' }
 function ProgressHeader({ children, action }) {
   return (
-    <div className="workflow-task-progress__row">
-      <div className="workflow-task-progress__title">
-        <h4 className="workflow-task-detail-flow__label">相关工作</h4>
-        <WorkflowTaskScopeHelp kind="progress" />
-      </div>
+    <WorkSectionHeading title="相关工作" icon={ApartmentOutlined} help={<WorkflowTaskScopeHelp kind="progress" />}>
       {children && <div className="workflow-task-progress__subtitle">{children}</div>}
       {action}
-    </div>
+    </WorkSectionHeading>
   )
 }
 
@@ -59,7 +58,7 @@ function ScopeStatus({ scope, label, mobile }) {
         {scope.truncated
           ? `后续${label}读取失败，已加载的任务保留。`
           : `${label}暂时读取失败。`}
-        <Button type="link" size="small" onClick={scope.next}>
+        <Button className="erp-icon-action" icon={recordActionIcons.reload} type="link" size="small" onClick={scope.next}>
           重试{label}
         </Button>
       </div>
@@ -74,7 +73,7 @@ function ScopeStatus({ scope, label, mobile }) {
   }
   if (scope.truncated) {
     return (
-      <Button size="small" onClick={scope.next}>
+      <Button className="erp-icon-action" icon={recordActionIcons.more} size="small" onClick={scope.next}>
         继续加载{label}
       </Button>
     )
@@ -207,7 +206,7 @@ function Progress({ task, identity, onUnavailable, mobile }) {
       {total > 0 ? (
         <>
           <div className="workflow-task-progress-tree__toolbar">
-            <SlidingTabList aria-label="相关工作分类" options={options} value={activeTab} onChange={setTab} />
+            <PageViewTabs aria-label="相关工作分类" options={options} value={activeTab} onChange={setTab} />
           </div>
           <div role="tabpanel" id={`${tabID}-panel`} aria-labelledby={`${tabID}-${activeTab}`}>
             {lists[activeTab].length ? (
@@ -223,7 +222,7 @@ function Progress({ task, identity, onUnavailable, mobile }) {
         <ScopeStatus scope={related} label="关联任务" mobile={mobile} />
         <ScopeStatus scope={order} label="单据任务" mobile={mobile} />
         {order.error && sourceChoice && !order.sources.length ? (
-          <Button size="small" onClick={() => chooseSource('')}>
+          <Button className="erp-icon-action" icon={recordActionIcons.view} size="small" onClick={() => chooseSource('')}>
             重新选择单据
           </Button>
         ) : null}
@@ -248,7 +247,7 @@ function ReadableProgress({ task, identity, mobile }) {
   }
   if (unavailable === 'missing') {
     return (
-      <WorkUnavailable action={<button type="button" className="workflow-task-progress__button" onClick={() => setUnavailable(null)}>重新读取相关工作</button>}>
+      <WorkUnavailable action={<button type="button" className="erp-icon-action workflow-task-progress__button" onClick={() => setUnavailable(null)}>{recordActionIcons.reload}重新读取相关工作</button>}>
         当前任务或所选单据暂不可查看
       </WorkUnavailable>
     )

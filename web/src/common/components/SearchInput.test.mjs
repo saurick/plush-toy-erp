@@ -31,6 +31,10 @@ test('shared search input owns prefix, accessibility and control rhythm', () => 
     componentSource,
     /className=\{joinClassNames\(\s*'erp-search-input'/u
   )
+  const tokens = readFileSync(resolve(srcRoot, 'erp/styles/app/design-tokens.css'), 'utf8')
+  const affordance = readFileSync(resolve(srcRoot, 'erp/styles/app/control-affordance.css'), 'utf8')
+  assert.match(tokens, /--erp-search-min-width:\s*248px;/u)
+  assert.match(affordance, /\.erp-search-input--submitted[^{}]*\{[^{}]*min-width:\s*min\(100%, var\(--erp-search-min-width\)\);/u)
   assert.match(componentSource, /allowClear = false/u)
   assert.match(
     componentSource,
@@ -219,6 +223,7 @@ test('search submits once and supports clear and cancel', async (t) => {
   assert.deepEqual(queries, [])
   await act(async () => Simulate.compositionEnd(input))
   assert.deepEqual(queries, [])
+  assert.ok(container.querySelector('.erp-search-input--submitted .erp-search-submit .anticon-search[aria-hidden="true"] svg'))
   await act(async () => container.querySelector('.erp-search-submit').click())
   assert.deepEqual(queries, ['草稿'])
   assert.equal(input.value, '草稿')
@@ -252,6 +257,7 @@ test('local filtering keeps typed spaces, waits for IME, and clears without a su
   await act(async () => root.render(createElement(SearchInput, { allowClear: true, value: '', onFilter })))
   const input = container.querySelector('[role="searchbox"]')
   const type = (value) => act(async () => { input.value = value; Simulate.change(input) })
+  assert.ok(input.closest('.erp-search-input--filter'))
   assert.equal(container.querySelector('.erp-search-submit'), null)
   await type('quality_browser ')
   assert.deepEqual(queries, ['quality_browser '])

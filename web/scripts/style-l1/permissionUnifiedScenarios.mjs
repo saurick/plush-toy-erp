@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
+import { PermissionCode, PermissionLabel } from '../../src/common/consts/permissions.generated.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { confirmRoleSettings } from './permissionAssertions.mjs'
 
@@ -266,7 +266,7 @@ export function createPermissionUnifiedScenarios({
         }
         const initial = await assertTwoRows()
         const selection = await readSelection(page)
-        const permission = page.getByRole('checkbox', { name: '查看进度看板', exact: true })
+        const permission = page.getByRole('checkbox', { name: PermissionLabel[PermissionCode.ERP_BUSINESS_DASHBOARD_READ], exact: true })
         const checked = await permission.isChecked()
         await permission.setChecked(!checked)
         await page.getByText('有未保存调整', { exact: true }).waitFor()
@@ -323,10 +323,10 @@ export function createPermissionUnifiedScenarios({
         const table = page.locator('.erp-role-policy')
         const search = page.getByRole('textbox', { name: '搜索功能或页面' })
         const enter = page.getByRole('button', {
-          name: '全屏编辑',
+          name: '专注编辑',
           exact: true,
         })
-        const exit = page.getByRole('button', { name: '退出全屏', exact: true })
+        const exit = page.getByRole('button', { name: '退出专注', exact: true })
         const save = page.getByRole('button', {
           name: '保存岗位设置',
           exact: true,
@@ -371,7 +371,7 @@ export function createPermissionUnifiedScenarios({
             backgroundInert: document.querySelector('.erp-role-center-sidebar')
               .inert,
             focusedExit:
-              document.activeElement.textContent.includes('退出全屏'),
+              document.activeElement.textContent.includes('退出专注'),
           }
         })
         assert.equal(geometry.box.x, 0, JSON.stringify(geometry))
@@ -473,7 +473,7 @@ export function createPermissionUnifiedScenarios({
         await page.keyboard.press('Escape')
         await fullscreen.waitFor({ state: 'hidden' })
         await page.waitForFunction(() =>
-          document.activeElement.textContent.includes('全屏编辑')
+          document.activeElement.textContent.includes('专注编辑')
         )
         assert.equal(await table.evaluate((node) => node.scrollTop), normal.top)
         assert.equal(
@@ -518,7 +518,7 @@ export function createPermissionUnifiedScenarios({
         await page.getByRole('switch', { name: '只看已选' }).click()
         await enter.click()
         await page
-          .getByRole('checkbox', { name: '查看进度看板', exact: true })
+          .getByRole('checkbox', { name: PermissionLabel[PermissionCode.ERP_BUSINESS_DASHBOARD_READ], exact: true })
           .uncheck()
         const changed = await readSelection(page)
         assert.equal(changed.length, initialSelection.length - 1)
@@ -568,7 +568,7 @@ export function createPermissionUnifiedScenarios({
         await page.getByRole('tab', { name: '岗位设置', exact: true }).click()
         await selectReadOnlyRole(page)
         await page
-          .getByRole('button', { name: '全屏查看', exact: true })
+          .getByRole('button', { name: '专注查看', exact: true })
           .click()
         assert.equal(await save.isDisabled(), true)
         assert.equal(
@@ -1209,7 +1209,7 @@ export function createPermissionUnifiedScenarios({
         await search.press('Enter')
         const cleared = before.filter((key) => !matchingKeys.includes(key))
         assert.deepEqual(await readSelection(page), cleared, '清空当前结果保留隐藏功能')
-        await page.getByRole('checkbox', { name: '查看进度看板', exact: true }).uncheck()
+        await page.getByRole('checkbox', { name: PermissionLabel[PermissionCode.ERP_BUSINESS_DASHBOARD_READ], exact: true }).uncheck()
         const expected = cleared.filter((key) => key !== 'erp.business_dashboard.read')
         assert.deepEqual(await readSelection(page), expected, '单项调整保留其余功能')
         assert.ok(await page.locator('.erp-permission-row:visible').count() > 0)

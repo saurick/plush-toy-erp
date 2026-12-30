@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { expect } from 'playwright/test'
 import { checkSiblingTabs } from './slidingMotionAssertions.mjs'
+import { cancelMobileListSearch, mobileListSearchToggle, mobileSearchPage, openMobileListSearch, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 
@@ -12,9 +13,12 @@ const methodNames = ['list_sales_order_summary', 'list_engineering_material_requ
 
 const orders = ['演示长尾小猫', '演示云朵小熊', '演示挂兔', '演示花园小猫', '演示短尾小猫', '演示白熊'].map((product, index) => ({
   id: index + 1,
+  sales_order_id: index + 101,
   order_no: `SO-WB-${index + 1}`,
   requested_product_name: product,
   customer_name: '演示客户',
+  customer_product_no: 'DEMO-C01',
+  pre_shipment_sample_quantity: '0',
   ordered_quantity: '120',
   unit_name: '个',
   lifecycle_status: 'active',
@@ -42,6 +46,7 @@ const request = {
   products: ['演示云朵小熊'],
   status: 'APPROVED',
 }
+const material = { material_id: 21, material_name: '短毛绒', material_code: 'MAT-21', required_quantity: '6', unit_id: 1, unit_name: '米' }
 const requests = [request, ...Array.from({ length: 22 }, (_, index) => ({
   ...request,
   id: request.id + index + 1,
@@ -137,21 +142,23 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
               failAppend = false
               return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 50000, message: '模拟续载失败' } } })
             }
-            const rows = orders.filter((row) => [row.order_no, row.requested_product_name].some((value) => value.includes(params.keyword ?? '')))
+            const rows = orders.filter((row) => [row.order_no, row.requested_product_name, row.customer_product_no]
+              .some((value) => value.toLowerCase().includes((params.keyword ?? '').toLowerCase())))
             data = stylePaginatedRpcData(rows, 'items', params)
           } else if (method === 'list_engineering_material_requests') {
             if (params.page === 2 && failMaterialAppend) {
               failMaterialAppend = false
               return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 50000, message: '模拟续载失败' } } })
             }
-            const rows = requests.filter(({ order_no }) => order_no.includes(params.keyword ?? ''))
+            const rows = requests.filter(({ order_no, products }) => [order_no, ...products, material.material_name, material.material_code]
+              .some((value) => value.includes(params.keyword ?? '')))
             data = stylePaginatedRpcData(rows, 'items', { ...params, offset: (params.page - 1) * params.limit })
           } else {
             if (failMaterial) {
               failMaterial = false
               return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 50000, message: '模拟读取失败' } } })
             }
-            data = { ...request, items: [], issues: [], sources: [], version: 1 }
+            data = { ...request, items: [material], issues: [], sources: [], version: 1 }
           }
           return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
         })
@@ -159,15 +166,27 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
           const { id, method, params } = route.request().postDataJSON()
           if (method !== 'list_finance_payments') return route.fallback()
           calls.push({ method, params })
+          if (params.include_totals && params.date_from === '2026-12-13' && params.date_to === params.date_from) {
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ totals: [], total: 0 }) } })
+          }
           const totals = [
             { currency: 'CNY', status: 'POSTED', direction: 'RECEIPT', amount: '125.00', count: 1 },
             { currency: 'USD', status: 'POSTED', direction: 'DISBURSEMENT', amount: '80.15', count: 1 },
           ]
+          if (!params.include_totals) {
+            const payments = totals.filter((row) => row.direction === params.direction && row.currency === params.currency)
+              .map((row) => ({ ...row, id: 1, payment_no: 'PAY-01', occurred_at: 1797098400, evidence_ref: '凭证摘要' }))
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ payments, total: payments.length }) } })
+          }
           return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ totals, total: 2 }) } })
         })
       },
       verify: async (page) => {
         const nav = page.locator('.mobile-task-workbench__navigation')
+        const toggle = mobileListSearchToggle(nav)
+        const searchPage = mobileSearchPage(page)
+        const search = searchPage.getByRole('searchbox')
+        const results = searchPage.getByRole('region', { name: '搜索结果' })
         const tabs = nav.getByRole('tablist', { name: '业务汇总视图' })
         const summaryTab = (label) => tabs.getByRole('tab', { name: label, exact: true })
         const summaryPanel = (label) => page.getByRole('tabpanel', { name: label, exact: true })
@@ -176,10 +195,21 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         const scroll = page.getByTestId('mobile-role-scroll')
         const scrollToTail = () => scroll.evaluate((node) => { node.scrollTop = node.scrollHeight })
         const capture = (state) => page.screenshot({ path: path.join(outputDir, `${name}-${state}.png`), animations: 'disabled' })
+        const checkTabDivider = async (tablist) => {
+          const line = await tablist.evaluate((list) => {
+            const header = list.parentElement
+            return {
+              gap: header.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom,
+              divider: getComputedStyle(header, '::after').borderTopWidth,
+            }
+          })
+          assert.deepEqual(line, { gap: 0, divider: '1px' }, '页签底边与顶栏的通宽分隔线重合')
+        }
         await expect(taskEntry).toHaveAttribute('aria-selected', 'true')
         await expect(page.locator('[data-mobile-task-id]')).toHaveCount(workflowTaskFixtures.length)
         assert.deepEqual(calls, [], '待办首屏无需请求任何汇总')
         await capture('todo')
+        await checkTabDivider(page.getByRole('tablist', { name: '任务状态' }))
         if (!rights.length) {
           await expect(summaryEntry).toHaveCount(0)
           await expect(tabs).toHaveCount(0)
@@ -190,6 +220,7 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
           : [rights === materialsAccess ? '材料核对' : '销售订单汇总']
         const checkTabs = await checkSiblingTabs(tabs, assert, labels)
         await checkTabs(labels[0])
+        await checkTabDivider(tabs)
         await expect(summaryTab('待办')).toHaveCount(0)
         await expect(page.locator('.mobile-task-workbench__counts, [data-mobile-task-id]:visible')).toHaveCount(0)
         for (const tab of await tabs.getByRole('tab').all()) {
@@ -205,6 +236,17 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
           await checkTabs('材料核对')
           await expect(task).toBeFocused()
           await expect(tabs.getByRole('tab')).toHaveCount(1)
+          await submitMobileListSearch(nav, search, 'SO-MATERIAL-WB')
+          await expect(results.locator('mark')).toHaveText('SO-MATERIAL-WB')
+          const linked = results.getByRole('button', { name: '查看当前任务' })
+          await search.fill('待提交的词')
+          await linked.tap()
+          await page.getByRole('button', { name: '返回搜索结果', exact: true }).tap()
+          await expect(search).toHaveValue('待提交的词')
+          await expect(results.locator('mark')).toHaveText('SO-MATERIAL-WB')
+          await expect(linked).toBeFocused()
+          await cancelMobileListSearch(page)
+          await expect(task).toBeVisible()
           return
         }
         await expect(page.getByText('SO-WB-1 · 演示客户', { exact: true })).toBeVisible()
@@ -218,17 +260,43 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         await expect(tabs.getByRole('tab')).toHaveCount(3)
         await expect(page.getByTestId('mobile-role-nav-progress')).toBeVisible()
         const sales = summaryPanel('销售订单汇总')
-        const search = sales.getByRole('textbox', { name: '搜索汇总' })
-        const searchPosition = await search.boundingBox()
+        await expect(sales.locator('input')).toHaveCount(0)
+        const searchPosition = await toggle.boundingBox()
         const strip = await tabs.boundingBox()
-        assert.ok(strip.y + strip.height <= searchPosition.y, '结果搜索紧跟页头切换区')
+        assert.ok(searchPosition.width >= 44 && searchPosition.height >= 44 && searchPosition.x > strip.width / 2 &&
+          searchPosition.y + searchPosition.height <= strip.y + 1, '放大镜位于标题右侧，汇总页签保留整行')
         await capture('sales')
 
         await page.setViewportSize({ width: 320, height: 540 })
         await assertNoHorizontalOverflow(page, name)
+        const orderCheck = sales.getByRole('button', { name: /演示长尾小猫/u }).first()
+        await orderCheck.tap()
+        await expect(orderCheck).toHaveAttribute('aria-expanded', 'true')
+        await expect(sales.getByText('DEMO-C01', { exact: true })).toBeVisible()
+        await expect(sales.getByText('0 个', { exact: true })).toBeVisible()
+        const attachment = sales.getByRole('button', { name: '查看订单附件' })
+        await attachment.scrollIntoViewIfNeeded()
+        await capture('attachment')
+        const spacing = await attachment.evaluate((button) => {
+          const card = button.closest('.erp-business-card')
+          const box = button.getBoundingClientRect()
+          const bounds = card.getBoundingClientRect()
+          const fields = card.querySelector('.mobile-task-workbench__fields').getBoundingClientRect()
+          return {
+            bottom: bounds.bottom - card.clientTop - box.bottom,
+            left: box.left - bounds.left - card.clientLeft,
+            gap: box.top - fields.bottom,
+            height: box.height,
+          }
+        })
+        assert.ok(spacing.bottom === 8 && spacing.left === 10 && spacing.gap === 8 && spacing.height >= 44, JSON.stringify(spacing))
+        await assertNoHorizontalOverflow(page, name)
+        await orderCheck.tap()
+        await expect(orderCheck).toHaveAttribute('aria-expanded', 'false')
         const narrowStrip = await tabs.boundingBox()
         const checkNarrow = await checkSiblingTabs(tabs, assert, labels)
         await checkNarrow('销售订单汇总')
+        await checkTabDivider(tabs)
         for (const tab of await tabs.getByRole('tab').all()) {
           const box = await tab.boundingBox()
           assert.ok(box.height >= 44 && box.x >= narrowStrip.x - 1 && box.x + box.width <= narrowStrip.x + narrowStrip.width + 1)
@@ -309,11 +377,47 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         assert.equal(await scroll.evaluate((node) => node.scrollTop), savedScroll, '切回同一汇总恢复滚动位置')
         await expect(salesCards).toHaveCount(44)
 
-        await search.fill('演示续载产品 17')
+        await openMobileListSearch(nav)
+        await expect(search).toBeFocused()
+        await expect(searchPage.getByText('范围：销售订单汇总')).toBeVisible()
+        await search.fill('续载产品 17')
+        await expect(results).toHaveCount(0)
         await search.press('Enter')
-        await expect(salesCards).toHaveCount(1)
+        await expect(results.locator('mark.erp-search-match')).toHaveText('续载产品 17')
+        await capture('search')
         await search.fill('待提交的词')
+        await expect(results.locator('mark')).toHaveText('续载产品 17')
+        await submitMobileListSearch(nav, search, 'c01')
+        await expect(results.locator('.mobile-task-workbench__card')).toHaveCount(20)
+        await results.getByRole('button', { name: '再显示更多' }).tap()
+        await expect(results.locator('.mobile-task-workbench__card')).toHaveCount(40)
+        const hit = results.locator('.mobile-task-workbench__card').last()
+        await expect(hit.locator('mark')).toHaveText('C01')
+        await hit.locator('.mobile-task-workbench__row').tap()
+        await expect(hit.locator('.mobile-task-workbench__detail mark')).toHaveText('C01')
+        await assertNoHorizontalOverflow(page, name)
+        await cancelMobileListSearch(page)
+        await expect(toggle).toBeFocused()
+        await expect(salesCards).toHaveCount(44)
+        assert.equal(await scroll.evaluate((node) => node.scrollTop), savedScroll)
+        await summaryTab('材料核对').tap()
+        await submitMobileListSearch(nav, search, 'MAT-21')
+        await expect(searchPage.getByText('范围：材料核对')).toBeVisible()
+        await expect(results.locator('td mark')).toHaveText('MAT-21')
+        const materialEdges = await results.getByRole('region', { name: '用量比较' }).evaluate((table) => {
+          const card = table.closest('.erp-business-card')
+          const outer = card.getBoundingClientRect()
+          const inner = table.getBoundingClientRect()
+          return [inner.left - outer.left - card.clientLeft, outer.right - inner.right - card.clientLeft, card.scrollWidth - card.clientWidth]
+        })
+        assert.deepEqual(materialEdges, [0, 0, 0], '材料表格占满卡片内宽，横向滚动留在表格内')
+        await submitMobileListSearch(nav, search, '小熊')
+        await expect(results.locator('strong mark')).toHaveCount(20)
+        await page.goBack()
+        await expect(toggle).toBeFocused()
+        await expect(materialCards).toHaveCount(23)
         await summaryTab('收付款汇总').tap()
+        await expect(toggle).toHaveCount(0)
         const payments = summaryPanel('收付款汇总')
         await expect(payments.getByText('2026-12-01 至 2026-12-13 已入账')).toBeVisible()
         await expect(payments.getByText('CNY 125.00', { exact: true })).toHaveCount(2)
@@ -323,15 +427,40 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         const paymentCall = calls.find(({ method }) => method === 'list_finance_payments')
         assert.equal(paymentCall.params.status, 'POSTED')
         assert.equal(paymentCall.params.include_totals, true)
+        await payments.getByRole('button', { name: /已入账付款.*USD/u }).tap()
+        await expect(payments.getByText('PAY-01')).toBeVisible()
+        await expect(payments.getByText('凭证摘要')).toBeVisible()
+        await assertNoHorizontalOverflow(page, name)
         await capture('payments-narrow')
+        const paymentRow = payments.getByRole('button', { name: /已入账付款.*CNY/u })
+        await paymentRow.tap()
+        const detailEmpty = payments.locator('[data-empty-variant="inline"][data-empty-state="empty"]')
+        await expect(detailEmpty).toHaveText('没有符合条件的已入账记录')
+        await expect(detailEmpty).toBeVisible()
+        const copyBox = await detailEmpty.locator('.erp-empty__copy').boundingBox()
+        assert.equal(copyBox.x, (await paymentRow.locator('span').first().boundingBox()).x, '行内空提示与收付款方向左对齐')
+        await payments.getByRole('button', { name: '今天', exact: true }).tap()
+        const summaryEmpty = payments.locator('[data-empty-variant="default"][data-empty-state="empty"]')
+        await expect(summaryEmpty.locator('.ant-empty-description')).toHaveText('所选期间没有已入账的收付款')
+        await expect(summaryEmpty).toHaveCSS('text-align', 'center')
+        await expect(summaryEmpty.locator('.ant-empty-image')).toBeVisible()
+        await expect(detailEmpty).toHaveCount(0)
+        await assertNoHorizontalOverflow(page, name)
+        await capture('payments-empty')
+        await payments.getByRole('button', { name: '全部历史', exact: true }).tap()
+        await expect(payments.getByText('PAY-01')).toHaveCount(0)
+        await expect(payments.getByText('USD -80.15', { exact: true })).toBeVisible()
+        await expect(summaryEmpty).toHaveCount(0)
+        assert.equal(Object.hasOwn(calls.at(-1).params, 'date_from'), false)
         await summaryTab('销售订单汇总').tap()
-        await expect(search).toHaveValue('待提交的词')
-        await expect(sales.getByText('演示续载产品 17', { exact: true })).toBeVisible()
-        await search.fill('无此单号')
-        await search.press('Enter')
-        await expect(sales.getByText('暂无符合条件的记录')).toBeVisible()
-        await sales.getByRole('button', { name: '清除搜索', exact: true }).tap()
-        await expect(salesCards).toHaveCount(20)
+        await openMobileListSearch(nav)
+        await expect(search).toHaveValue('')
+        await submitMobileListSearch(nav, search, '无此单号')
+        await expect(results.getByText('没有找到符合条件的记录')).toBeVisible()
+        await searchPage.getByRole('button', { name: '清除搜索', exact: true }).tap()
+        await expect(searchPage.getByText('输入关键词后搜索')).toBeVisible()
+        await cancelMobileListSearch(page)
+        await expect(salesCards).toHaveCount(44)
 
         await taskEntry.tap()
         await page.setViewportSize({ width: 320, height: 460 })
@@ -347,7 +476,8 @@ export function createMobileWorkbenchScenarios({ assert, assertNoHorizontalOverf
         assert.ok(Math.abs(await scroll.evaluate((node) => node.scrollTop) - taskScroll) <= 1)
         await summaryEntry.tap()
         await expect(summaryTab('销售订单汇总')).toHaveAttribute('aria-selected', 'true')
-        await expect(search).toHaveValue('')
+        await expect(toggle).toBeVisible()
+        await expect(searchPage).toHaveCount(0)
         await assertNoHorizontalOverflow(page, name)
       },
     }

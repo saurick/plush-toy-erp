@@ -97,7 +97,8 @@ const SearchInput = forwardRef(
             ) : null}
             {onFilter ? null : (
               <Button
-                className="erp-search-submit"
+                icon={SEARCH_ICON}
+                className="erp-icon-action erp-search-submit"
                 type="primary"
                 disabled={restProps.disabled || emptyKeyword}
                 onMouseDown={(event) => event.preventDefault()}
@@ -120,7 +121,7 @@ const SearchInput = forwardRef(
         allowClear={false}
         className={joinClassNames(
           'erp-search-input',
-          !onFilter && 'erp-search-input--submitted',
+          onFilter ? 'erp-search-input--filter' : 'erp-search-input--submitted',
           className
         )}
         prefix={

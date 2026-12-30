@@ -70,26 +70,24 @@ test('devCustomerConfig: 汇总已接前端运行时的 yoyoosun 菜单配置', 
   assert.equal(summary.brand.brandMark, '永')
   assert.equal(summary.sourceLabel, '客户菜单配置')
   assert.equal(summary.runtimeStatus, 'runtime_frontend_only')
-  assert.equal(summary.sectionCount, 13)
-  assert.equal(summary.itemCount, 29)
-  assert.equal(summary.routeOnlyItemCount, 2)
-  assert.equal(summary.formalPageCount, 31)
+  assert.equal(summary.sectionCount, 12)
+  assert.equal(summary.itemCount, 25)
+  assert.equal(summary.routeOnlyItemCount, 0)
+  assert.equal(summary.formalPageCount, 25)
   assert.deepEqual(
     summary.sections.find(({ title }) => title === '工作中心')?.items,
     ['task-board', 'business-dashboard', 'global-dashboard']
   )
   assert.deepEqual(
     summary.sections.find(({ title }) => title === '生产管理')?.items,
-    ['production-orders', 'production-progress', 'production-monthly-cost']
+    ['production-orders', 'production-progress']
   )
   assert.deepEqual(
     summary.sections.find(({ title }) => title === '财务管理')?.items,
-    ['receivables', 'payables', 'finance-payments', 'reconciliation', 'invoices', 'finance-month-end-check']
+    ['receivables', 'payables', 'finance-payments']
   )
-  assert.deepEqual(summary.routeOnlyItemKeys, [
-    'production-scheduling',
-    'production-exceptions',
-  ])
+  assert.deepEqual(summary.routeOnlyItemKeys, [])
+  assert.deepEqual(summary.displayDeclarations.desktopMenu.hiddenItemKeys, ['production-monthly-cost', 'invoices'])
   assert.deepEqual(
     summary.sections.map((section) => section.title),
     [
@@ -100,16 +98,15 @@ test('devCustomerConfig: 汇总已接前端运行时的 yoyoosun 菜单配置', 
       '采购管理',
       '委外管理',
       '生产管理',
-      '仓储管理',
+      '仓储与发运',
       '质检管理',
-      '出货管理',
       '财务管理',
       '运营工具',
       '系统管理',
     ]
   )
   assert(summary.sections.some((section) => section.title === '系统管理'))
-  assert(summary.sections.some((section) => section.title === '仓储管理'))
+  assert(summary.sections.some((section) => section.title === '仓储与发运'))
   assert(
     summary.sections.some(
       (section) =>
@@ -119,14 +116,21 @@ test('devCustomerConfig: 汇总已接前端运行时的 yoyoosun 菜单配置', 
   assert(
     summary.sections.some(
       (section) =>
-        section.title === '产品工程' && section.items.includes('processes')
+        section.title === '基础资料' && section.items.at(-1) === 'processes'
     )
   )
   assert.deepEqual(
-    summary.sections.find((section) => section.title === '出货管理')?.items,
-    ['shipments']
+    summary.sections.find((section) => section.title === '仓储与发运')?.items,
+    ['inventory', 'inbound', 'outbound', 'shipments']
   )
-  assert(summary.sections.find((section) => section.title === '仓储管理')?.items.includes('outbound'))
+  assert.deepEqual(
+    summary.sections.find((section) => section.title === '采购管理')?.items,
+    ['accessories-purchase']
+  )
+  assert.deepEqual(
+    summary.sections.find((section) => section.title === '委外管理')?.items,
+    ['processing-contracts']
+  )
   assert(
     summary.sections.some(
       (section) =>

@@ -13,10 +13,6 @@
   padding: 7px 10px;
 }
 
-.erp-integration-diagram__section > .erp-workbench-section__heading > .erp-workbench-section__tools {
-  flex: 1 1 auto;
-}
-
 .erp-integration-diagram__section .erp-workbench-section__description {
   padding: 5px 12px;
   font-size: var(--erp-font-small);

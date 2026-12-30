@@ -7,7 +7,6 @@ import {
   buildPermissionRelationshipNavigationModel,
 } from './devPermissionNavigation.mjs'
 import { yoyoosunMenuConfig } from '../../../../config/customers/yoyoosun/menuConfig.mjs'
-import { getUtilityNavigationSections } from '../../erp/config/seedData.mjs'
 import { getMobileRolePermissionKey } from '../../erp/utils/mobileRolePermissions.mjs'
 
 test('mobile entry reports only the formal role key and current decision', () => {
@@ -69,14 +68,14 @@ const navigationSections = [
       },
       {
         key: 'shipments',
-        label: '出货单',
+        label: '成品出货',
         path: '/erp/warehouse/shipments',
       },
     ],
   },
   {
     key: 'warehouse',
-    title: '仓储管理',
+    title: '仓储与发运',
     items: [
       {
         key: 'inventory',
@@ -91,13 +90,13 @@ const navigationSections = [
     items: [
       {
         key: 'receivables',
-        label: '应收管理',
+        label: '应收与对账',
         path: '/erp/finance/receivables',
       },
       {
-        key: 'reconciliation',
-        label: '财务对账',
-        path: '/erp/finance/reconciliation',
+        key: 'payables',
+        label: '应付与对账',
+        path: '/erp/finance/payables',
       },
     ],
   },
@@ -118,7 +117,7 @@ const roles = [
     disabled: false,
     navigation_mode: 'custom',
     primary_menu_paths: ['/erp/finance/receivables'],
-    secondary_menu_paths: ['/erp/finance/reconciliation'],
+    secondary_menu_paths: ['/erp/finance/payables'],
   },
 ]
 
@@ -141,33 +140,26 @@ const accessByRoleKey = {
     pages: [
       { path: '/erp/dashboard', effective: true },
       { path: '/erp/finance/receivables', effective: true },
-      { path: '/erp/finance/reconciliation', effective: true },
+      { path: '/erp/finance/payables', effective: true },
       { path: '/erp/warehouse/shipments', effective: true },
     ],
   },
 }
 
-test('权限地图菜单与实际历史入口保持一致，只消费最终有效能力', () => {
-  const access = {
-    ...accessByRoleKey.sales,
-    permissions: [
-      { permission_key: 'customer.read', effective: true },
-      { permission_key: 'customer.update', rbac_granted: true, effective: false },
-    ],
-  }
-  const model = () => buildPermissionRelationshipNavigationModel({
+test('权限地图在同一仓储入口中只展示有权查看的页面', () => {
+  const access = { ...accessByRoleKey.sales, pages: accessByRoleKey.sales.pages.map((page) => ({ ...page })) }
+  const paths = () => buildPermissionRelationshipNavigationModel({
     targetKey: 'sales',
     roles,
     accessByRoleKey: { ...accessByRoleKey, sales: access },
-    navigationSections: [...navigationSections, ...getUtilityNavigationSections().filter((section) => section.key === 'history')],
-    customerMenuConfig: guidedMenuConfig,
-  })
-  const hasHistory = () => model().sections.some((section) => section.items.some((item) => item.path === '/erp/history'))
-  assert.equal(hasHistory(), false)
-  access.permissions[1].effective = true
-  assert.equal(hasHistory(), true)
-  access.permissions[0].effective = false
-  assert.equal(hasHistory(), false)
+    navigationSections,
+    customerMenuConfig: null,
+  }).sections.flatMap(({ items }) => items).find(({ label }) => label === '仓储与发运')?.pages.map(({ path }) => path)
+  assert.deepEqual(paths(), ['/erp/warehouse/shipments', '/erp/warehouse/inventory'])
+  access.pages.find(({ path }) => path === '/erp/warehouse/shipments').effective = false
+  assert.deepEqual(paths(), ['/erp/warehouse/inventory'])
+  access.pages.find(({ path }) => path === '/erp/warehouse/inventory').effective = false
+  assert.equal(paths(), undefined)
 })
 
 test('explicit role-guided presentation shows complete recommended navigation', () => {
@@ -190,18 +182,16 @@ test('explicit role-guided presentation shows complete recommended navigation', 
   )
   assert.deepEqual(
     groupItems(model, 'primary').map((item) => item.label),
-    ['基础资料', '销售管理', '出货管理']
+    ['基础资料', '销售管理', '仓储与发运']
   )
   assert.deepEqual(
     otherSections(model).map((section) => [
       section.title,
       section.items.map((item) => item.label),
     ]),
-    [
-      ['业务模块', ['仓储管理']],
-    ]
+    []
   )
-  assert.equal(model.totalItemCount, 5)
+  assert.equal(model.totalItemCount, 4)
 })
 
 test('role menu projection preserves a saved custom layout and appends remaining effective pages', () => {
@@ -229,13 +219,13 @@ test('role menu projection preserves a saved custom layout and appends remaining
   assert.equal(model.modeLabel, '自定义布局')
   assert.deepEqual(
     groupItems(model, 'primary').map((item) => item.label),
-    ['仓储管理', '销售管理']
+    ['仓储与发运', '销售管理']
   )
   assert.deepEqual(
     otherSections(model).flatMap((section) =>
       section.items.map((item) => item.label)
     ),
-    ['基础资料', '出货管理']
+    ['基础资料']
   )
 })
 
@@ -268,10 +258,10 @@ test('employee menu projection merges multiple active roles once', () => {
   assert.equal(model.effectivePageCount, 7)
   assert.deepEqual(
     groupItems(model, 'primary').map((item) => item.label),
-    ['基础资料', '财务管理', '销售管理', '出货管理', '仓储管理']
+    ['基础资料', '财务管理', '销售管理', '仓储与发运']
   )
   assert.equal(
-    groupItems(model, 'primary').filter((item) => item.label === '出货管理')
+    groupItems(model, 'primary').filter((item) => item.label === '仓储与发运')
       .length,
     1
   )
@@ -402,11 +392,11 @@ test('default sectioned presentation ignores saved role layout and uses current 
     ]),
     [
       ['工作中心', ['业务汇总']],
-      ['业务模块', ['基础资料', '销售管理', '出货管理', '仓储管理']],
+      ['业务模块', ['基础资料', '销售管理', '仓储与发运']],
     ]
   )
   assert.equal(model.effectivePageCount, 5)
-  assert.equal(model.totalItemCount, 5)
+  assert.equal(model.totalItemCount, 4)
   for (const section of model.sections) {
     assert.deepEqual(
       section.items.map((item) => item.order),
@@ -431,14 +421,14 @@ test('sectioned employee projection merges authorized modules without restoring 
   assert.equal(model.mode, 'sectioned')
   assert.deepEqual(
     groupItems(model, 'business').map((item) => item.label),
-    ['基础资料', '销售管理', '出货管理', '仓储管理', '财务管理']
+    ['基础资料', '销售管理', '仓储与发运', '财务管理']
   )
   assert.equal(
     model.sections.some((section) => section.title === '常用工作'),
     false
   )
   assert.equal(model.effectivePageCount, 7)
-  assert.equal(model.totalItemCount, 6)
+  assert.equal(model.totalItemCount, 5)
 })
 
 test('route-only pages remain in access counts but never create sidebar entries or default targets', () => {
@@ -447,14 +437,14 @@ test('route-only pages remain in access counts but never create sidebar entries 
       title: '生产管理',
       items: [
         {
-          key: 'production-exceptions',
-          label: '异常处理',
-          path: '/erp/production/exceptions',
+          key: 'production-orders',
+          label: '生产订单',
+          path: '/erp/production/orders',
           sidebarVisible: false,
         },
         {
           key: 'production-progress',
-          label: '生产记录',
+          label: '生产执行与异常',
           path: '/erp/production/progress',
         },
       ],
@@ -471,7 +461,7 @@ test('route-only pages remain in access counts but never create sidebar entries 
           role_key: 'sales',
           is_final: true,
           pages: [
-            { path: '/erp/production/exceptions', effective: true },
+            { path: '/erp/production/orders', effective: true },
             { path: '/erp/production/progress', effective: true },
           ],
         },
@@ -510,7 +500,7 @@ test('current customer configuration projects four sidebar areas and keeps page 
     '/erp/production/quality-inspections',
     '/erp/warehouse/inventory',
     '/erp/production/orders',
-    '/erp/production/exceptions',
+    '/erp/production/progress',
     '/erp/warehouse/shipments',
     '/erp/print-center',
   ]
@@ -536,13 +526,13 @@ test('current customer configuration projects four sidebar areas and keeps page 
   )
   assert.deepEqual(
     groupItems(model, 'business').map((item) => item.label),
-    ['基础资料', '销售管理', '生产管理', '仓储管理', '质检管理', '出货管理']
+    ['基础资料', '销售管理', '生产管理', '仓储与发运', '质检管理']
   )
   assert.equal(model.effectivePageCount, 12)
-  assert.equal(model.totalItemCount, 10)
+  assert.equal(model.totalItemCount, 8)
   assert.deepEqual(
     groupItems(model, 'tools').map((item) => item.label),
-    ['模板打印中心', '业务历史查询']
+    ['模板打印中心']
   )
 
   const hiddenSales = buildPermissionRelationshipNavigationModel({
@@ -562,7 +552,7 @@ test('current customer configuration projects four sidebar areas and keeps page 
     false
   )
   assert.equal(hiddenSales.effectivePageCount, 12)
-  assert.equal(hiddenSales.totalItemCount, 9)
+  assert.equal(hiddenSales.totalItemCount, 7)
 })
 
 test('有效权限预览按实际授权展示工作中心三个正式入口', () => {

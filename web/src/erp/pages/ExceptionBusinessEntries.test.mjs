@@ -22,6 +22,7 @@ const financeRecords = read('../components/finance/useFinancePaymentRecords.mjs'
 const financeAllocation = read('../components/finance/useFinancePaymentAllocation.mjs')
 const financeAllocationEditor = read('../components/finance/FinanceAllocationEditor.jsx')
 const financeAdjustments = read('../components/finance/useFinancePaymentAdjustments.mjs')
+const financeCreditEditor = read('../components/finance/FinanceCreditEditor.jsx')
 const financeCreditActions = read('../components/finance/useFinanceCreditActions.mjs')
 const financeCreation = read('../components/finance/useFinancePaymentCreation.mjs')
 const financeDetails = read('../components/finance/FinancePaymentDetails.jsx')
@@ -68,7 +69,12 @@ test('first incoming rejection: keeps draft, post and cancellation distinct from
 
 test('finance payments: lists real payments, allocates multiple facts and preserves reversal audit', () => {
   assert.match(financeRecords, /listFinancePayments/u)
-  assert.match(financeRecords, /listAllFinanceFacts/u)
+  assert.doesNotMatch(financeRecords, /listAllFinanceFacts/u)
+  assert.match(financeRecords, /await listFinanceFacts\(\{\s*id,\s*credit_eligible: true,[\s\S]*?limit: 1,\s*offset: 0,/u)
+  assert.match(financeCreditEditor, /<RemoteReferenceSelect\s+referenceType="finance_facts"/u)
+  assert.match(financeCreditEditor, /status: 'POSTED',\s*credit_eligible: true,\s*fact_type: factType,\s*counterparty_id: filter\.party,\s*currency: filter\.currency/u)
+  assert.match(read('../utils/remoteReferences.mjs'), /finance_facts: \{\s*list: listFinanceFacts,/u)
+  assert.match(read('../components/RemoteReferenceSelectControl.jsx'), /keyword,\s*offset,\s*limit: PRODUCTION_ORDER_REFERENCE_PAGE_SIZE,/u)
   assert.match(financeRecords, /Promise\.allSettled/u)
   assert.match(financePaymentsPage, /BusinessOperationPanel/u)
   assert.match(financePaymentsPage, /BusinessDataTable/u)
@@ -122,7 +128,7 @@ test('finance payments: lists real payments, allocates multiple facts and preser
     financeAllocationEditor,
     financeDetails,
     read('../components/finance/FinancePaymentEditor.jsx'),
-    read('../components/finance/FinanceCreditEditor.jsx'),
+    financeCreditEditor,
   ]) {
     assert.doesNotMatch(source, /客户ID|供应商ID|财务记录ID/u)
   }

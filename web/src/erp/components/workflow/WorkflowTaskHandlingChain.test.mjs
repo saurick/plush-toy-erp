@@ -235,8 +235,8 @@ test('shared chain handles read errors, retry, source switching and permission w
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
-  const render = (task = taskFor(), user = profile, showData = false) =>
-    act(async () => root.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Chain, { task, profile: user, showData }))))
+  const render = (task = taskFor(), user = profile, reading = 'related') =>
+    act(async () => root.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Chain, { task, profile: user, reading }))))
   t.after(async () => {
     await act(async () => root.unmount())
     container.remove()
@@ -274,13 +274,13 @@ test('shared chain handles read errors, retry, source switching and permission w
   assert.equal(calls.length, count)
   const independent = { id: 30, task_name: '核对账单', task_status_key: 'ready' }
   await render(independent)
-  assert.equal(container.querySelector('.workflow-task-progress').hidden, false)
-  assert.match(container.querySelector('[aria-label="本次流程"]').textContent, /独立任务，无跨岗位流程/u)
-  assert.match(progress().textContent, /此类任务无相关工作/u)
-  await render(independent, profile, true)
-  assert.equal(container.querySelector('.workflow-task-progress').hidden, true)
-  assert.match(container.querySelector('.workflow-task-information__availability').textContent, /独立任务，无跨岗位流程/u)
-  assert.equal(container.querySelectorAll('.workflow-task-information__availability').length, 1)
+  assert.equal(container.querySelector('.workflow-task-progress'), null)
+  assert.equal(progress(), null)
+  assert.match(container.textContent, /当前为独立事项，无关联单据流程/u)
+  for (const reading of ['context', 'history']) {
+    await render(independent, profile, reading)
+    assert.equal(container.textContent, '')
+  }
   assert.equal(calls.length, count)
   assert.equal(container.querySelector('button[aria-label="查看流程详情"]'), null)
 })
@@ -643,6 +643,8 @@ test('同一任务的进度结构、当前责任和相关工作不随查看岗�
       await ui.render(createElement(Chain, { task, profile, variant, processContext: context, processContextState: 'ready' }))
       const card = document.querySelector('.workflow-task-progress')
       assert.deepEqual([...card.querySelectorAll('h3,h4')].map((title) => title.textContent.trim()), ['任务进度', '本次流程', '相关工作'], role)
+      assert.deepEqual([...card.querySelectorAll('.workflow-task-section-heading h3')].map((title) => title.textContent), ['任务进度', '相关工作'], role)
+      assert.equal(card.querySelector('[aria-label="本次流程"]').contains(card.querySelector('[aria-label="相关工作"]')), false)
       assert.match(card.textContent, /当前责任岗位：老板.*待办 1/u, role)
       assert.match(card.textContent, /当前账号可见/u, role)
       assert.equal(card.querySelector('li[aria-current="step"] strong').textContent, '订单审批')

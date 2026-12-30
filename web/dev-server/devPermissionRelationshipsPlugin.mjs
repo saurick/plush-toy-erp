@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { constants } from 'node:fs'
-import { lstat, open } from 'node:fs/promises'
+import { lstat, open, readdir, realpath } from 'node:fs/promises'
+import { readThroughCache } from './devReadCache.mjs'
 import { readLocalRuntimeEnvironment } from '../../scripts/local-runtime-bundle.mjs'
 import {
   configuredDatabaseURL,
@@ -69,6 +70,36 @@ async function resolveLocalAuditDSN(projectRoot) {
   return roles.audit
 }
 
+// 只在本地开发选择编译路径。已部署控制台仍须校验专用凭据并使用固定制品。
+async function localReader(projectRoot) {
+  const binary = path.resolve(projectRoot, 'toolchain/bin/dev-permission-relationships')
+  const server = path.resolve(projectRoot, 'server')
+  try {
+    const stat = await lstat(binary)
+    const mode = stat.mode % 0o1000
+    if (!stat.isFile() || ![0o500, 0o550, 0o555, 0o700, 0o750, 0o755].includes(mode) ||
+        ![0, process.getuid()].includes(stat.uid) || await realpath(binary) !== binary) return null
+    const sources = ['go.mod', 'go.sum']
+    for (const dir of ['cmd/dev-permission-relationships', 'internal', 'pkg']) {
+      const entries = await readdir(path.join(server, dir), { recursive: true, withFileTypes: true })
+      sources.push(dir)
+      for (const entry of entries) {
+        if (entry.isSymbolicLink()) return null
+        if (entry.isDirectory() || entry.name.endsWith('.go') && !entry.name.endsWith('_test.go')) {
+          sources.push(path.relative(server, path.join(entry.parentPath, entry.name)))
+        }
+      }
+    }
+    for (let i = 0; i < sources.length; i += 32) {
+      const stats = await Promise.all(sources.slice(i, i + 32).map((file) => lstat(path.join(server, file))))
+      if (stats.some((item) => item.isSymbolicLink() || item.mtimeMs > stat.mtimeMs)) return null
+    }
+    return binary
+  } catch {
+    return null
+  }
+}
+
 export async function readLocalPermissionRelationships(
   projectRoot,
   {
@@ -88,9 +119,10 @@ export async function readLocalPermissionRelationships(
   }
   // Resolve the same local configuration as the development lifecycle. Secrets
   // remain in the server process; neither requests nor responses carry a DSN.
+  const binary = await localReader(projectRoot)
   const result = await run(
-    'go',
-    ['run', './cmd/dev-permission-relationships'],
+    binary || 'go',
+    binary ? [] : ['run', './cmd/dev-permission-relationships'],
     {
       ...options,
       env: {
@@ -106,12 +138,30 @@ export async function readLocalPermissionRelationships(
 export function createDevPermissionRelationshipsPlugin({
   projectRoot,
   readSnapshot = () => readLocalPermissionRelationships(projectRoot),
+  cacheTtlMs = 2500,
   onDiagnostic = () => {},
 } = {}) {
   return {
     name: 'plush-dev-permission-relationships',
     apply: 'serve',
     configureServer(server) {
+      const snapshots = new Map()
+      const load = async () => validatePermissionRelationshipSnapshot(await readSnapshot())
+      let watchInputs
+      if (server.watcher && projectRoot) {
+        const root = path.resolve(projectRoot)
+        const invalidate = (_event, file) => {
+          if (/^(?:server\/|toolchain\/bin\/dev-permission-relationships$|config\/customers\/)/u.test(path.relative(root, file))) snapshots.clear()
+        }
+        const inputs = ['server/internal', 'server/cmd/dev-permission-relationships', 'server/pkg', 'server/go.mod', 'server/go.sum',
+          'toolchain/bin/dev-permission-relationships']
+        watchInputs = () => {
+          server.watcher.add(inputs.map((name) => path.join(root, name)))
+          watchInputs = undefined
+        }
+        server.watcher.on('all', invalidate)
+        server.httpServer?.once('close', () => server.watcher.off('all', invalidate))
+      }
       server.middlewares.use(async (request, response, next) => {
         const url = new URL(request.url || '/', 'http://localhost')
         if (url.pathname !== DEV_PERMISSION_RELATIONSHIPS_API) return next()
@@ -149,10 +199,11 @@ export function createDevPermissionRelationshipsPlugin({
           return
         }
         try {
-          reply(
-            200,
-            validatePermissionRelationshipSnapshot(await readSnapshot())
-          )
+          watchInputs?.()
+          const value = cacheTtlMs > 0
+            ? await readThroughCache(snapshots, projectRoot, cacheTtlMs, load)
+            : await load()
+          reply(200, value)
         } catch {
           onDiagnostic({ event: 'permission_relationships', outcome: 'unavailable', requestId: response.getHeader?.('x-request-id') || null })
           reply(503, {

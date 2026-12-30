@@ -188,6 +188,7 @@ export const RpcMethod = Object.freeze({
     SET_PRODUCT_ACTIVE: 'set_product_active',
     SET_PRODUCT_SKU_ACTIVE: 'set_product_sku_active',
     SET_SUPPLIER_ACTIVE: 'set_supplier_active',
+    SUGGEST_BUSINESS_NUMBER: 'suggest_business_number',
     UPDATE_CONTACT: 'update_contact',
     UPDATE_CUSTOMER: 'update_customer',
     UPDATE_MATERIAL: 'update_material',
@@ -305,6 +306,7 @@ export const RpcMethod = Object.freeze({
   production_wip: Object.freeze({
     EXECUTE_PRODUCTION_WIP_ACTION: 'execute_production_wip_action',
     GET_PRODUCTION_WIP: 'get_production_wip',
+    LIST_PRODUCTION_WIP: 'list_production_wip',
     LIST_WAREHOUSE_PRODUCTION_WORK: 'list_warehouse_production_work',
     PREPARE_PRODUCTION_OUTSOURCING_ORDER: 'prepare_production_outsourcing_order',
   }),

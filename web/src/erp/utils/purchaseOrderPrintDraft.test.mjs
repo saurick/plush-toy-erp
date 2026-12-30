@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildMaterialPurchaseContractDraftFromPurchaseOrder } from './purchaseOrderPrintDraft.mjs'
+import { buildMaterialPurchaseContractDraftFromPurchaseOrder, purchasePrintSourceLabel } from './purchaseOrderPrintDraft.mjs'
 import {
   buildMaterialPurchaseContractBusinessDraft,
   buildBlankMaterialPurchaseContractDraft,
@@ -75,4 +75,12 @@ test('business data consistency: contract currency and source snapshots survive 
     createBlankProcessingContractDraft({ currency: 'USD' }).currency,
     ''
   )
+})
+
+test('批量打印缺号使用原选中位置和供应商快照，不回显内部主键', () => {
+  const source = { id: 937121, purchase_order_no: ' ', supplier_snapshot: { name: '甲厂' } }
+  const label = purchasePrintSourceLabel(source, 4, '乙厂')
+  assert.equal(label, '所选第 5 张（甲厂，缺少采购单号）')
+  assert.doesNotMatch(label, /937121/u)
+  assert.equal(purchasePrintSourceLabel({ ...source, purchase_order_no: 'PO-7' }, 4), 'PO-7')
 })

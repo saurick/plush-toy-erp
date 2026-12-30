@@ -1432,7 +1432,7 @@ function createReadinessFetch(runtimeOptions = {}) {
   return { fetchImpl, calls };
 }
 
-test("all 50 formal targets are owned by shared generator stages", () => {
+test("all 51 formal targets are owned by shared generator stages", () => {
   const contract = buildManualAcceptancePageDataContract();
   const plan = buildManualAcceptanceReadinessPlan();
   const ownershipByID = new Map(
@@ -1445,7 +1445,7 @@ test("all 50 formal targets are owned by shared generator stages", () => {
     ]),
   );
 
-  assert.equal(contract.targets.length, 50);
+  assert.equal(contract.targets.length, 51);
   assert.deepEqual(
     Object.keys(contract.generatorStages).sort(),
     [...MANUAL_ACCEPTANCE_GENERATOR_STAGE_KEYS].sort(),
@@ -1502,7 +1502,15 @@ test("all 50 formal targets are owned by shared generator stages", () => {
   assert.deepEqual(
     plan.targets.find((target) => target.id === "desktopPages:finance-payments")
       .probeIds,
-    ["finance-payments", "finance-credit-notes"],
+    ["finance-payments"],
+  );
+  assert.deepEqual(
+    plan.targets.find((target) => target.id === "desktopPages:customer-checks").probeIds,
+    ["finance-reconciliation", "finance-invoices"],
+  );
+  assert.deepEqual(
+    plan.targets.find((target) => target.id === "desktopPages:payables").probeIds,
+    ["finance-payables", "finance-credit-notes"],
   );
   assert.deepEqual(
     plan.targets.find((target) => target.id === "desktopPages:print-center")
@@ -1517,7 +1525,7 @@ test("page data ownership fails closed for missing pages, unknown probes, and pa
   missingPage.targets.pop();
   assert.throws(
     () => assertManualAcceptancePageDataContract(missingPage),
-    /必须恰好覆盖 50 个正式目标/u,
+    /必须恰好覆盖 51 个正式目标/u,
   );
 
   const unknownProbe = structuredClone(contract);
@@ -1544,7 +1552,7 @@ test("page data ownership fails closed for missing pages, unknown probes, and pa
   );
 });
 
-test("default plan covers all 50 targets and never connects to a backend", async () => {
+test("default plan covers all 51 targets and never connects to a backend", async () => {
   let fetchCalls = 0;
   const result = await runManualAcceptanceReadinessCli([], {
     fetchImpl: async () => {
@@ -1564,7 +1572,7 @@ test("default plan covers all 50 targets and never connects to a backend", async
       /^demo_/u.test(item.username),
     ),
   );
-  assert.equal(result.plan.targets.length, 50);
+  assert.equal(result.plan.targets.length, 51);
   assert.equal(
     result.plan.targets.filter(
       (item) => item.catalogGroup === "mobileRolePages",
@@ -1578,7 +1586,7 @@ test("default plan covers all 50 targets and never connects to a backend", async
   );
   assert.deepEqual(
     result.plan.targets.find(
-      (item) => item.id === "desktopPages:production-scheduling",
+      (item) => item.id === "desktopPages:scheduling-tasks",
     ).probeIds,
     ["workflow-tasks:production_scheduling"],
   );
@@ -1597,7 +1605,7 @@ test("default plan covers all 50 targets and never connects to a backend", async
   );
   assert.deepEqual(
     result.plan.targets.find(
-      (item) => item.id === "desktopPages:production-exceptions",
+      (item) => item.id === "desktopPages:exception-decisions",
     ).probeIds,
     [
       "production-exceptions",
@@ -1635,7 +1643,7 @@ test("default plan covers all 50 targets and never connects to a backend", async
   assert.ok(businessDashboard.probeIds.includes("sales-orders"));
   assert.ok(businessDashboard.probeIds.includes("business-progress"));
   assert.equal(businessDashboard.probeIds.includes("product-skus"), false);
-  assert.equal(result.plan.expected.targets, 50);
+  assert.equal(result.plan.expected.targets, 51);
   assert.equal(result.plan.expected.mobileTaskTotal, 810);
   const probesByID = new Map(
     result.plan.probes.map((probe) => [probe.id, probe]),
@@ -2344,10 +2352,10 @@ test("explicit verification reports page data, nine role totals, and honest manu
     }),
   );
 
-  assert.equal(report.summary.totalTargets, 50);
+  assert.equal(report.summary.totalTargets, 51);
   assert.equal(
     report.summary.passedTargetData,
-    40,
+    41,
     JSON.stringify(
       report.targets
         .filter((item) => item.dataStatus !== "pass")
@@ -2400,7 +2408,7 @@ test("explicit verification reports page data, nine role totals, and honest manu
     new Set(Object.values(report.summary.mobileActualByRole)),
     new Set([90]),
   );
-  assert.equal(report.targets.length, 50);
+  assert.equal(report.targets.length, 51);
   assert.equal(report.runtimePreflight.environment, "local");
   assert.equal(report.runtimePreflight.customerKey, "yoyoosun");
   assert.equal(
@@ -2412,7 +2420,7 @@ test("explicit verification reports page data, nine role totals, and honest manu
     15,
   );
   assert.equal(
-    report.targets.find((item) => item.id === "desktopPages:reconciliation")
+    report.targets.find((item) => item.id === "desktopPages:supplier-checks")
       .supporting[0].statusCounts.POSTED > 0,
     true,
   );
@@ -3128,7 +3136,7 @@ test("customer-facing report uses ordinary business wording", async () => {
   assert.match(markdown, /九个岗位任务合计：810 \/ 810/u);
   assert.match(markdown, /尚未证明/u);
   assert.match(markdown, /人工验收：未完成/u);
-  assert.match(markdown, /页面操作已完成：0 \/ 50/u);
+  assert.match(markdown, /页面操作已完成：0 \/ 51/u);
   assert.doesNotMatch(
     markdown,
     /Workflow|Fact|JSON-RPC|RBAC|schema|raw\s*id|甲方/iu,

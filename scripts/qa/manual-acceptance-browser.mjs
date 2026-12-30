@@ -69,7 +69,7 @@ import {
   getManualAcceptanceTaskProfileContract,
   manualAcceptanceTaskBatchIdentity,
 } from "./manual-acceptance-task-data.mjs";
-import { TASK_BOARD_LANE_DEFINITIONS } from "../../web/src/erp/utils/workflowTaskBoard.mjs";
+import { TASK_BOARD_QUICK_OPTIONS } from "../../web/src/erp/utils/workflowTaskBoard.mjs";
 import {
   LOCAL_DEMO_ACCOUNT_SET,
   MANUAL_ACCEPTANCE_BUSINESS_ROLE_KEYS,
@@ -312,9 +312,6 @@ function accountForTarget(target, formalAccounts) {
   return account;
 }
 
-const BUSINESS_DASHBOARD_PAGE_KEY_BY_SOURCE = Object.freeze({
-  outbound: "shipments",
-});
 const BUSINESS_DASHBOARD_PROJECTION_PROBE_ID = "business-progress";
 const BUSINESS_DASHBOARD_PROJECTION_BATCH_EVIDENCE = new Set([
   "fresh_dataset_projection",
@@ -325,7 +322,7 @@ function businessDashboardRequirements(catalog) {
   const sales = catalog.technicalManifest.desktopPages.find(
     (item) => item.key === "sales-orders",
   );
-  if (!sales) throw new BrowserAcceptanceError("进度看板缺少销售订单数据合同");
+  if (!sales) throw new BrowserAcceptanceError("交付进度缺少销售订单数据合同");
   return [
     {
       key: "orders",
@@ -918,7 +915,7 @@ async function loginFormalAccountAttempt(
     });
     const landingPath = new URL(page.url()).pathname;
     if (entryTarget === "desktop") {
-      // 登录后的默认工作概览会并发读取多块业务数据；验收账号建态只需入口页，
+      // 登录后的默认业务汇总会读取业务数据；验收账号建态只需入口页，
       // 立即转到轻量只读入口，避免连续十个账号把本地 BBR 保护器压满。
       await page.goto(new URL("/entry", `${baseURL}/`).toString(), {
         waitUntil: "domcontentloaded",
@@ -1640,9 +1637,9 @@ async function readDashboardEvidence(page, target, datasetBinding) {
     const probe = currentBatch.probes.find((item) => item.id === "sales-orders");
     const prefix = probe?.batchPrefix;
     if (!prefix || probe.batchEvidence !== "prefix_filtered" || probe.queryKeyword !== prefix) {
-      throw new BrowserAcceptanceError("工作概览汇总缺少已核对的本批销售订单前缀");
+      throw new BrowserAcceptanceError("业务汇总缺少已核对的本批销售订单前缀");
     }
-    const summary = page.getByRole("region", { name: "工作概览汇总" });
+    const summary = page.getByRole("region", { name: "业务汇总明细", exact: true });
     const search = summary.getByPlaceholder("订单号、产品或款号");
     await search.fill(prefix);
     await search.press("Enter");
@@ -1677,12 +1674,11 @@ async function readDashboardEvidence(page, target, datasetBinding) {
     await page.getByRole("tab", { name: "订单交付", exact: true }).click();
     await page.getByRole("button", { name: /^筛选进度/u }).click();
     const filters = page.getByRole("dialog", { name: "筛选进度", exact: true });
+    const clear = filters.getByRole("button", { name: "清空筛选", exact: true });
+    if (await clear.isEnabled()) await clear.click();
     await filters
-      .getByRole("button", { name: "重置筛选", exact: true })
-      .click();
-    await filters
-      .getByLabel("记录范围", { exact: true })
-      .getByText("全部记录", { exact: true })
+      .getByRole("group", { name: "记录范围", exact: true })
+      .getByRole("button", { name: "全部记录", exact: true })
       .click();
     await filters.getByRole("button", { name: "收起", exact: true }).click();
     const search = page.getByRole("textbox", {
@@ -1705,12 +1701,12 @@ async function readDashboardEvidence(page, target, datasetBinding) {
       (probe) => probe.id === BUSINESS_DASHBOARD_PROJECTION_PROBE_ID,
     )?.progressCounts?.total;
     await pagination
-      .filter({ hasText: new RegExp(`共 ${expectedTotal} 单$`, "u") })
+      .filter({ hasText: new RegExp(`共 ${expectedTotal} 条$`, "u") })
       .waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
     const totals = await pagination.allTextContents();
     const scopedTotal = readScopedPageTotal(totals);
     if (!scopedTotal.consistent)
-      throw new BrowserAcceptanceError("进度看板缺少明确的全部订单分页总数");
+      throw new BrowserAcceptanceError("交付进度缺少明确的全部订单分页总数");
     const metrics = {
       total: scopedTotal.total,
       ids: await page
@@ -1727,20 +1723,16 @@ async function readDashboardEvidence(page, target, datasetBinding) {
       currentBatch,
       baselineProven: browserProjectionBaselineProven(datasetBinding),
     });
-    await page
-      .locator("tr.erp-progress-row .erp-progress-row-open")
-      .first()
-      .click();
+    await page.locator("tr.erp-progress-row").first().getByRole("radio").check();
+    await page.getByRole("button", { name: "查看交付详情", exact: true }).click();
     const drawer = page.getByRole("dialog");
-    await drawer.getByRole("tab", { name: "产品明细", exact: true }).waitFor();
-    const expectedPath = "/erp/sales/project-orders/sales-orders";
-    await Promise.all([
-      page.waitForURL((url) => url.pathname === expectedPath, {
-        timeout: PAGE_TIMEOUT_MS,
-      }),
-      drawer.getByRole("button", { name: "打开原单", exact: true }).click(),
-    ]);
-    await waitForReadablePage(page);
+    await drawer.getByRole("tabpanel", { name: "业务追溯", exact: true }).waitFor();
+    const expectedPath = "/erp/business-dashboard";
+    const selected = "orders:" + metrics.ids[0];
+    await page.waitForURL((url) =>
+      url.pathname === expectedPath && url.searchParams.get("selected") === selected,
+      { timeout: PAGE_TIMEOUT_MS },
+    );
     return {
       ...evidence,
       quantityScope: {
@@ -1758,6 +1750,7 @@ async function readDashboardEvidence(page, target, datasetBinding) {
       navigationProof: {
         expectedPath,
         actualPath: new URL(page.url()).pathname,
+        selected,
         passed: new URL(page.url()).pathname === expectedPath,
       },
     };
@@ -2025,9 +2018,7 @@ export function resolveCurrentBatchListFilter(
   ).trim();
   if (factIdentifier) {
     return {
-      mode: ["production-exceptions", "finance-payments"].includes(target.key)
-        ? "visible_exact_business_number"
-        : "exact_business_number",
+      mode: "exact_business_number",
       identifier: factIdentifier,
     };
   }
@@ -2037,33 +2028,31 @@ export function resolveCurrentBatchListFilter(
 }
 
 async function filterVisibleListToCurrentBatch(page, target, filter) {
-  if (filter.mode !== "visible_exact_business_number") {
-    let search = null;
-    if (target.key === "task-board") {
-      search = page.getByPlaceholder("订单 / 产品 / 物料 / 款号", {
-        exact: true,
-      });
-      await search.waitFor({
-        state: "visible",
-        timeout: PAGE_TIMEOUT_MS,
-      });
-    } else {
-      search = page
-        .locator(
-          'input[aria-label^="可搜索："],input[placeholder*="搜"],input[placeholder^="操作人"]',
-        )
-        .filter({ visible: true })
-        .first();
-      await search.waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
-    }
-    if (!search) {
-      throw new BrowserAcceptanceError(
-        `${target.title} 没有可用于当前批次核对的搜索框`,
-      );
-    }
-    await search.fill(filter.identifier);
-    await page.keyboard.press("Enter");
+  let search = null;
+  if (["task-board", "scheduling-tasks"].includes(target.key)) {
+    search = page.getByPlaceholder("搜单号、产品、物料", {
+      exact: true,
+    });
+    await search.waitFor({
+      state: "visible",
+      timeout: PAGE_TIMEOUT_MS,
+    });
+  } else {
+    search = page
+      .locator(
+        'input[aria-label^="可搜索："],input[placeholder*="搜"],input[placeholder^="操作人"]',
+      )
+      .filter({ visible: true })
+      .first();
+    await search.waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
   }
+  if (!search) {
+    throw new BrowserAcceptanceError(
+      `${target.title} 没有可用于当前批次核对的搜索框`,
+    );
+  }
+  await search.fill(filter.identifier);
+  await page.keyboard.press("Enter");
   const itemSelector = [
     ".ant-table-tbody > tr:not(.ant-table-placeholder)",
     ".erp-task-table-row",
@@ -2087,7 +2076,7 @@ async function filterVisibleListToCurrentBatch(page, target, filter) {
     { selector: itemSelector, identifier: filter.identifier },
     { timeout: PAGE_TIMEOUT_MS },
   );
-  if (target.key === "task-board") {
+  if (["task-board", "scheduling-tasks"].includes(target.key)) {
     await page.waitForURL(
       (url) => url.searchParams.get("q") === filter.identifier,
       { timeout: PAGE_TIMEOUT_MS },
@@ -2354,12 +2343,12 @@ const FINANCE_BROWSER_PAGE_CONTRACT = Object.freeze({
     requiredHeaders: Object.freeze(["账期", "到期日期", "取消记录"]),
     forbiddenHeaders: Object.freeze(["收款分类", "发票类别"]),
   }),
-  invoices: Object.freeze({
-    factType: "INVOICE",
-    requiredHeaders: Object.freeze(["发票类别", "取消记录"]),
-    forbiddenHeaders: Object.freeze(["收款分类", "账期", "到期日期"]),
+  "customer-checks": Object.freeze({
+    factType: "RECONCILIATION",
+    requiredHeaders: Object.freeze(["取消记录"]),
+    forbiddenHeaders: Object.freeze(["收款分类", "账期", "到期日期", "发票类别"]),
   }),
-  reconciliation: Object.freeze({
+  "supplier-checks": Object.freeze({
     factType: "RECONCILIATION",
     requiredHeaders: Object.freeze(["取消记录"]),
     forbiddenHeaders: Object.freeze([
@@ -2387,6 +2376,7 @@ export function evaluateFinanceFieldBrowserEvidence({
     normalizedHeaders.includes(header),
   );
   const representative =
+    representatives[targetKey] ||
     representatives?.[contract.factType]?.active ||
     representatives?.[contract.factType]?.value;
   const factNo = String(representative?.factNo || "").trim();
@@ -2425,19 +2415,6 @@ export function evaluateFinanceFieldBrowserEvidence({
       valueMismatches.push(
         `${contract.factType === "RECEIVABLE" ? "应收" : "应付"}到期日期未显示为 ${expectedDueAt}`,
       );
-    }
-  }
-  if (row && contract.factType === "INVOICE") {
-    const categoryLabels = {
-      NONE: "不开票",
-      EXPORT_GENERAL: "出口普票",
-      VAT_GENERAL_1: "1% 普票",
-      VAT_SPECIAL_3: "3% 专票",
-      VAT_SPECIAL_13: "13% 专票",
-    };
-    const expectedCategory = categoryLabels[representative.invoiceCategory];
-    if (!expectedCategory || cellAt("发票类别") !== expectedCategory) {
-      valueMismatches.push("发票类别未按合同显示");
     }
   }
   const passed =
@@ -2630,16 +2607,17 @@ export function buildCurrentBatchDOMRecords({
       "inspection_no",
       "inspectionNo",
     ]),
-    outbound: entries(refs.stockReservations, [
+    outbound: entries((refs.productionFacts || []).filter(isProductionIssue), ["fact_no", "factNo"]),
+    "inventory-reservations": entries(refs.stockReservations, [
       "reservation_no",
       "reservationNo",
     ]),
     shipments: entries([...(refs.shipments || []), ...formShipmentRecords(facts)], ["shipment_no", "shipmentNo"]),
-    "production-exceptions": entries(refs.productionExceptions, [
+    "exception-decisions": entries(refs.productionExceptions, [
       "decision_no",
       "decisionNo",
     ]),
-    "production-scheduling": (refs.productionOrders || [])
+    "scheduling-tasks": (refs.productionOrders || [])
       .filter((row) =>
         ["RELEASED", "CLOSED"].includes(String(row.status).toUpperCase()),
       )
@@ -2649,8 +2627,8 @@ export function buildCurrentBatchDOMRecords({
       })),
     receivables: finance("RECEIVABLE"),
     payables: finance("PAYABLE"),
-    reconciliation: finance("RECONCILIATION"),
-    invoices: finance("INVOICE"),
+    "customer-checks": entries(accountChecksFor(refs.financeFacts, "CUSTOMER"), ["fact_no", "factNo"]),
+    "supplier-checks": entries(accountChecksFor(refs.financeFacts, "SUPPLIER"), ["fact_no", "factNo"]),
     "finance-payments": entries(refs.financePayments, [
       "payment_no",
       "paymentNo",
@@ -2665,28 +2643,30 @@ export function buildCurrentBatchDOMRecords({
 }
 
 export async function prepareListQuantityScope(page, target) {
-  const hasLifecycle = [
+  const quickScope = [
     "customers",
     "suppliers",
     "products",
     "materials",
     "processes",
+  ].includes(target.key);
+  const panelScope = [
     "sales-orders",
     "material-bom",
     "accessories-purchase",
     "processing-contracts",
     "production-orders",
   ].includes(target.key);
-  const trigger = page
-    .getByRole("button", { name: /^筛选(?:\s|·|$)/u })
-    .filter({ visible: true })
-    .first();
-  if (hasLifecycle || target.key === "system-audit-logs") {
+  if (panelScope || ["suppliers", "materials", "system-audit-logs"].includes(target.key)) {
+    const trigger = page
+      .getByRole("button", { name: /^筛选(?:，已应用 \d+ 项)?$/u })
+      .filter({ visible: true })
+      .first();
     await trigger.click();
     const panel = page.getByRole("dialog", { name: "筛选条件", exact: true });
     const clear = panel.getByRole("button", { name: "清空筛选", exact: true });
     if ((await clear.count()) && (await clear.isEnabled())) await clear.click();
-    if (hasLifecycle)
+    if (panelScope)
       await panel
         .getByRole("group", { name: "记录范围", exact: true })
         .getByRole("button", { name: "不限", exact: true })
@@ -2701,11 +2681,16 @@ export async function prepareListQuantityScope(page, target) {
         { timeout: PAGE_TIMEOUT_MS },
       );
     await panel.getByRole("button", { name: "收起", exact: true }).click();
-    if (hasLifecycle)
-      await page.waitForURL((url) => url.searchParams.get("scope") === "all", {
-        timeout: PAGE_TIMEOUT_MS,
-      });
   }
+  if (quickScope)
+    await page
+      .getByRole("group", { name: "记录范围", exact: true })
+      .getByRole("button", { name: "全部", exact: true })
+      .click();
+  if (quickScope || panelScope)
+    await page.waitForURL((url) => url.searchParams.get("scope") === "all", {
+      timeout: PAGE_TIMEOUT_MS,
+    });
   const search = page
     .locator(
       'input[aria-label^="可搜索："],input[placeholder*="搜"],input[placeholder^="操作人"]',
@@ -2746,7 +2731,7 @@ export async function prepareListQuantityScope(page, target) {
   if (hasButtonStatus && (await status.getAttribute("aria-pressed")) !== "true")
     await status.click();
   return {
-    lifecycle: hasLifecycle ? "all" : "not_applicable",
+    lifecycle: quickScope || panelScope ? "all" : "not_applicable",
     status:
       hasCompactStatus || hasButtonStatus ? "unrestricted" : "page_default",
     search: "",
@@ -2961,21 +2946,23 @@ async function readTaskBoardQuantity(
 ) {
   if (!Array.isArray(records) || records.length < target.minimumRecords)
     throw new BrowserAcceptanceError("任务页面缺少当前正式任务码集合");
-  await page.getByRole("tab", { name: "全部任务", exact: true }).click();
+  await page.getByRole("tab", { name: "任务查询", exact: true }).click();
   const list = page.getByLabel("待办显示方式", { exact: true });
   if (await list.count()) await list.getByText("列表", { exact: true }).click();
   await filterVisibleListToCurrentBatch(page, target, filter);
   const groups = [];
   const matched = new Set();
-  for (const { title, key } of TASK_BOARD_LANE_DEFINITIONS) {
-    const button = page
-      .getByRole("navigation", { name: "任务分类", exact: true })
-      .locator(`button[data-lane="${key}"]`);
+  const rail = page.getByRole("group", { name: "任务分类", exact: true });
+  const all = rail.locator('button[data-lane="all"]');
+  const totalCount = Number((await all.getAttribute("aria-label")).match(/，共\s*(\d+) 项$/u)?.[1]);
+  if (!Number.isSafeInteger(totalCount)) throw new BrowserAcceptanceError("任务总数尚不可用");
+  for (const { label: title, value: key } of TASK_BOARD_QUICK_OPTIONS.all.filter(({ value }) => value !== "all")) {
+    const button = rail.locator(`button[data-lane="${key}"]`);
     await button
       .filter({ hasText: /\d/u })
       .waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
     const count = Number(
-      (await button.getAttribute("aria-label")).match(/，\s*(\d+) 项$/u)?.[1],
+      (await button.getAttribute("aria-label")).match(/，共\s*(\d+) 项$/u)?.[1],
     );
     if (!Number.isSafeInteger(count))
       throw new BrowserAcceptanceError("任务分类数量尚不可用");
@@ -2984,29 +2971,10 @@ async function readTaskBoardQuantity(
       continue;
     }
     if ((await button.getAttribute("aria-pressed")) !== "true") {
-      const previous = await page
-        .locator(".erp-task-table-row[data-task-code]")
-        .evaluateAll((rows) =>
-          rows.map((row) => row.getAttribute("data-task-code")).join("|"),
-        );
       await button.click();
-      await page.waitForFunction(
-        (previous) => {
-          const loading = [
-            ...document.querySelectorAll(
-              '.erp-task-pagination [role="status"]',
-            ),
-          ].some((node) => (node.textContent || "").includes("正在加载"));
-          const codes = [
-            ...document.querySelectorAll(".erp-task-table-row[data-task-code]"),
-          ]
-            .filter((row) => row.getBoundingClientRect().height > 0)
-            .map((row) => row.getAttribute("data-task-code"));
-          return !loading && codes.length > 0 && codes.join("|") !== previous;
-        },
-        previous,
-        { timeout: PAGE_TIMEOUT_MS },
-      );
+      await page.waitForURL((url) => key === "finished"
+        ? url.searchParams.get("lane") === "finished"
+        : url.searchParams.get("range") === "open", { timeout: PAGE_TIMEOUT_MS });
     }
     const navigation = page.getByRole("navigation", {
       name: "任务分页",
@@ -3014,7 +2982,7 @@ async function readTaskBoardQuantity(
     });
     await navigation
       .getByRole("status")
-      .filter({ hasText: new RegExp(`共 ${count} 项$`, "u") })
+      .filter({ hasText: new RegExp(`共 ${count} 条$`, "u") })
       .waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
     const laneCodes = new Set();
     const pages = [];
@@ -3066,7 +3034,9 @@ async function readTaskBoardQuantity(
     laneCodes.forEach((code) => matched.add(code));
     groups.push({ lane: key, total: count, pages });
   }
-  await page.getByRole("button", { name: "任务概览", exact: true }).click();
+  if (matched.size !== totalCount)
+    throw new BrowserAcceptanceError("任务查询的进行中与已结束数量和全部可见任务不一致");
+  await all.click();
   const snapshot = await readStableListSnapshot(page);
   return {
     mode: "canonical_records",
@@ -3083,7 +3053,7 @@ async function readTaskBoardQuantity(
       mode: "all",
       search: filter.identifier,
       categories: groups,
-      restoredTo: "overview",
+      restoredTo: "all",
     },
     snapshot,
   };
@@ -3200,6 +3170,19 @@ export async function readManualAcceptanceShipmentEvidence(page, expected) {
 }
 
 async function readListEvidence(page, target, datasetBinding) {
+  const scopedTab = {
+    "scheduling-tasks": "任务查询",
+    outbound: "生产领料",
+    "production-progress": "生产记录",
+    "exception-decisions": "异常处理",
+    "inventory-reservations": "库存预留",
+    "customer-checks": "单笔核对",
+    "supplier-checks": "单笔核对",
+  }[target.key];
+  if (scopedTab) {
+    await page.getByRole("tab", { name: scopedTab, exact: true })
+      .and(page.locator('[aria-selected="true"]')).waitFor({ state: "visible", timeout: PAGE_TIMEOUT_MS });
+  }
   if (target.key === "quality-inspections") {
     await page.getByRole("combobox", { name: "记录范围", exact: true }).click();
     await page.getByRole("option", { name: "含已替代记录", exact: true }).click();
@@ -3235,7 +3218,9 @@ async function readListEvidence(page, target, datasetBinding) {
       return readDailyTaskPageEvidence(page, target, currentBatch, daily);
     }
   }
-  const scope = target.key === "shipments" ? null : await prepareListQuantityScope(page, target);
+  const scope = target.key === "shipments" ? null
+    : target.key === "scheduling-tasks" ? { search: new URL(page.url()).searchParams.get("q") }
+    : await prepareListQuantityScope(page, target);
   let quantityScope;
   const filter = target.key === "shipments" ? null : resolveCurrentBatchListFilter(
     target,
@@ -3336,7 +3321,11 @@ async function readListEvidence(page, target, datasetBinding) {
       targetKey: target.key,
       headers: metrics.tableHeaders,
       rows: metrics.tableRowCells,
-      representatives: datasetBinding?.readiness?.financeRepresentatives,
+      representatives: {
+        ...datasetBinding?.readiness?.financeRepresentatives,
+        ...(["customer-checks", "supplier-checks"].includes(target.key)
+          ? { [target.key]: { factNo: filter.identifier } } : {}),
+      },
     });
     if (!specializedEvidence.passed) {
       throw new BrowserAcceptanceError(
@@ -4208,6 +4197,26 @@ function firstCurrentBatchBusinessNo(records, fields, predicate = () => true) {
   return null;
 }
 
+function isProductionIssue(row) {
+  return (row.fact_type || row.factType) === "MATERIAL_ISSUE";
+}
+
+function accountChecksFor(records = [], party) {
+  const sourceTypes = new Map(records.map((row) => [Number(row.id), row.fact_type || row.factType]));
+  return records.filter((row) => {
+    if ((row.fact_type || row.factType) !== "RECONCILIATION") return false;
+    const source = sourceTypes.get(Number(row.source_id ?? row.sourceID ?? row.sourceId));
+    return party === "CUSTOMER" ? ["RECEIVABLE", "INVOICE"].includes(source) : source === "PAYABLE";
+  });
+}
+
+function activeCheckNo(records, party) {
+  return firstCurrentBatchBusinessNo(
+    accountChecksFor(records, party), ["fact_no", "factNo"],
+    (row) => ["POSTED", "SETTLED"].includes(row.status),
+  );
+}
+
 export function currentBatchFactIdentifiers(factReport) {
   const records = factReport?.referenceRecords || {};
   const sourceTaskCode = (prefix, items, predicate) => {
@@ -4258,7 +4267,7 @@ export function currentBatchFactIdentifiers(factReport) {
       records.productionFacts,
       ["fact_no", "factNo"],
     ),
-    "production-scheduling": sourceTaskCode(
+    "scheduling-tasks": sourceTaskCode(
       "source-production-scheduling",
       records.productionOrders,
       (item) =>
@@ -4266,7 +4275,7 @@ export function currentBatchFactIdentifiers(factReport) {
           String(item?.status || "").toUpperCase(),
         ),
     ),
-    "production-exceptions": (() => {
+    "exception-decisions": (() => {
       const decision = (records.productionExceptions || []).find(
         (item) =>
           String(
@@ -4279,7 +4288,8 @@ export function currentBatchFactIdentifiers(factReport) {
       );
       return String(decision?.decision_no || decision?.decisionNo || "");
     })(),
-    outbound: firstCurrentBatchBusinessNo(records.stockReservations, [
+    outbound: firstCurrentBatchBusinessNo(records.productionFacts, ["fact_no", "factNo"], isProductionIssue),
+    "inventory-reservations": firstCurrentBatchBusinessNo(records.stockReservations, [
       "reservation_no",
       "reservationNo",
     ]),
@@ -4287,10 +4297,10 @@ export function currentBatchFactIdentifiers(factReport) {
       "shipment_no",
       "shipmentNo",
     ]),
-    reconciliation: financeNo("RECONCILIATION"),
+    "customer-checks": activeCheckNo(records.financeFacts, "CUSTOMER"),
+    "supplier-checks": activeCheckNo(records.financeFacts, "SUPPLIER"),
     payables: financeNo("PAYABLE"),
     receivables: financeNo("RECEIVABLE"),
-    invoices: financeNo("INVOICE"),
     "finance-payments": firstCurrentBatchBusinessNo(records.financePayments, [
       "payment_no",
       "paymentNo",

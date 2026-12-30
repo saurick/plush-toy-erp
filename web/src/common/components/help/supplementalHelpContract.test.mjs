@@ -6,22 +6,19 @@ import test from 'node:test'
 
 const sourceRoot = fileURLToPath(new URL('../../../', import.meta.url))
 const questionIcon = /QuestionCircle(?:Outlined|Filled|TwoTone)|QuestionOutlined|HelpCircle|CircleHelp|QuestionMarkCircle/u
-// ERP 页面和字段共用信息图标。控制台的完整读图指南和运行说明保留独立入口。
+// ERP 字段说明使用信息图标。控制台的完整读图指南和运行说明保留独立入口。
 const fullHelpEntries = new Map([
   ['dev-workbench/components/flow-state/BusinessFlowProposal.jsx', /onClick=\{\(\) => setVisible\(true\)\}[\s\S]+<AppPanel\s+title="如何读懂业务地图"\s+open=\{visible\}/u],
   ['dev-workbench/components/quality-gates/QualityGateRunView.jsx', /onClick=\{\(event\) => \{ helpFocus\.remember\(event\.currentTarget\); setHelpOpen\(true\) \}\}[\s\S]+<AppPanel\s+title="诊断说明"/u],
 ])
 
-test('页头直接打开完整指南，字段说明保留公共补充气泡', async () => {
+test('撤掉页头指南，字段说明保留公共补充气泡', async () => {
   const source = await readFile(path.join(sourceRoot, 'erp/components/help/BusinessContextHelp.jsx'), 'utf8')
   assert.doesNotMatch(source, questionIcon)
-  const pageTrigger = source.slice(source.indexOf('export function BusinessPageHelpTrigger'), source.indexOf('export function BusinessHelpLabel'))
-  assert.doesNotMatch(pageTrigger, /<BusinessHelpLabel\b|<SupplementalHelp\b|这页怎么用/u)
-  assert.match(pageTrigger, /aria-haspopup="dialog"/u)
-  assert.match(pageTrigger, /onClick=\{\(\) => \{\s*leaving\.current = false\s*setOpen\(true\)/u)
-  assert.match(pageTrigger, /afterClose=.*focus/u)
-  assert.match(pageTrigger, /entry\.task/u)
-  assert.match(pageTrigger, /<PageGuideContent\b/u)
+  assert.doesNotMatch(source, /BusinessPageHelpTrigger|BusinessModal|PageGuideContent/u)
+  const lineage = await readFile(path.join(sourceRoot, 'erp/components/help/BusinessLineage.jsx'), 'utf8')
+  assert.match(lineage, /<ToolbarButton[\s\S]*?aria-expanded=[\s\S]*?数据来源/u)
+  assert.doesNotMatch(lineage, /<BusinessModal|<SupplementalHelp/u)
   assert.match(source.slice(source.indexOf('export function BusinessHelpLabel')), /<SupplementalHelp\b/u)
 })
 

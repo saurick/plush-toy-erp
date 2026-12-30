@@ -164,6 +164,30 @@ export function businessChainStepStates(catalog, step) {
   }
 }
 
+// 同名状态可能属于不同对象。接续只认本链登记的输出与输入对象，不等同于自动推进。
+export function businessChainActionFacts(catalog, chain, step) {
+  const states = businessChainStepStates(catalog, step)
+  const grouped = (items) => [...Map.groupBy(items, (state) => state.machineKey).values()]
+    .map((group) => `${group[0].object} · ${uniqueStrings(group.map(({ label }) => label)).join('、')}`)
+  const name = (port) => chain.nodes.find((node) => node.key === port.objectKey).label
+  const before = grouped(states.input)
+  const after = grouped(states.output)
+  const input = name(step.ports.input)
+  const output = name(step.ports.output)
+  const responsibility = describeDevBusinessChainResponsibility(step.responsibility)
+  const successors = chain.steps.filter((next) => next.key !== step.key && next.fromNodeKey === step.toNodeKey)
+  return {
+    step,
+responsibility,
+input,
+output,
+before,
+after,
+successors,
+    keywords: [step.label, responsibility, input, output, step.condition, ...before, ...after, ...successors.map((next) => next.label)],
+  }
+}
+
 export function describeDevBusinessChainStep(catalog, step) {
   const states = businessChainStepStates(catalog, step)
   const text = ({ object, label }) => `${object}为“${label}”`

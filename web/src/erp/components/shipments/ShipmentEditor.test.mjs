@@ -9,8 +9,9 @@ const source = readFileSync(
 
 test('shipment sales-order import is separately permission gated', () => {
   assert.match(source, /canImportSalesOrderSource = false/u)
-  assert.match(source, /disabled=\{!canImportSalesOrderSource\}/u)
-  assert.match(source, /onClick=\{onOpenSalesOrderImport\}/u)
+  assert.match(source, /\{!canImportSalesOrderSource \? \(\s*<Text[^>]+>当前账号无权导入销售订单/u)
+  assert.match(source, /\{canImportSalesOrderSource && <SourceImportPickerModal/u)
+  assert.match(source, /\{canImportSalesOrderSource && \(\s*<Button[^>]*?ref=\{sourceImportButtonRef\}[\s\S]*?disabled=\{saving \|\| sourceLoading \|\| !canSave\}\s+onClick=\{onOpenSalesOrderImport\}/u)
 })
 
 test('shipment source references can only be established by candidate import', () => {
@@ -28,7 +29,7 @@ test('shipment source references can only be established by candidate import', (
     /sourceSelectionDisabled=\{\s*Boolean\(\s*selectedSalesOrder\s*\)\s*\}/u
   )
   assert.match(source, /disabled=\{sourceSelectionDisabled\}/u)
-  assert.match(source, /addDisabled=\{Boolean\(selectedSalesOrder\)\}/u)
+  assert.match(source, /addDisabled=\{Boolean\(boundSalesOrderID \|\| selectedSalesOrder\)\}/u)
 })
 
 test('shipment create and edit share one writable field tree while view is immutable', () => {

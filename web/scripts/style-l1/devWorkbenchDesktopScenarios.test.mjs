@@ -13,7 +13,7 @@ import {
   DEV_VERSION_CENTER_ROUTE,
   DEV_WORKSPACE_NAV_ITEMS,
 } from '../../src/dev-workbench/config/devRoutes.mjs'
-import { getDevWorkspaceAreaTools } from '../../src/dev-workbench/config/devWorkspaceTools.mjs'
+import { DEV_WORKSPACE_DOMAINS } from '../../src/dev-workbench/config/devWorkspaceDomains.mjs'
 import { createDevWorkbenchDesktopScenarios } from './devWorkbenchDesktopScenarios.mjs'
 
 const SPECIALIZED_ROUTES = new Set([
@@ -143,17 +143,16 @@ test('ordinary DEV desktop smokes honor route-specific landing contracts', async
   }
 })
 
-test('旧分组地址进入登记专题并保留完整侧栏', async () => {
+test('旧分组地址进入登记专题，侧栏展开五个工作域全部工具', async () => {
   const scenarios = createDevWorkbenchDesktopScenarios({
     assert,
     assertNoHorizontalOverflow: async () => {},
     expectHeading: async (page, heading) => assert.equal(heading, page.heading),
   })
-  for (const [route, heading, target, group] of [
-    [DEV_PRODUCT_ENGINEERING_ROUTE, '建模工作台', '/__dev/flow-explorer?workspace=handoffs', 0],
-    [DEV_DEVELOPMENT_RESOURCES_ROUTE, '接口与数据', '/__dev/integration?view=architecture&architectureTab=relationships', 1],
+  for (const [route, heading, target] of [
+    [DEV_PRODUCT_ENGINEERING_ROUTE, '建模工作台', '/__dev/flow-explorer?workspace=handoffs'],
+    [DEV_DEVELOPMENT_RESOURCES_ROUTE, '接口与数据', '/__dev/integration?view=architecture&architectureTab=relationships'],
   ]) {
-    const tools = getDevWorkspaceAreaTools(DEV_WORKSPACE_NAV_ITEMS.find((area) => area.route === route).key)
     const browserMotion = new Error('real graph follows landing')
     const verification = scenarios.find(({ path }) => path === route).verify({
       heading,
@@ -162,15 +161,16 @@ test('旧分组地址进入登记专题并保留完整侧栏', async () => {
       locator: (selector) => ({
         count: async () => 1,
         waitFor: async () => {},
-        nth: (index) => {
+        getByRole: () => { throw browserMotion },
+        evaluateAll: async (read) => {
           assert.equal(selector, '.erp-dev-workspace-nav__secondary')
-          assert.equal(index, group)
-          return { locator: () => ({ evaluateAll: async (read) => read(tools.map((entry) => ({
-            getAttribute: (name) => {
-              assert.equal(name, 'href')
-              return entry.route + entry.search
-            },
-          }))) }) }
+          return read(DEV_WORKSPACE_DOMAINS.map(({ tools, label }) => ({
+            getAttribute: () => `${label}工作入口`,
+            querySelectorAll: () => tools.map((tool) => ({
+              textContent: tool.label,
+              getAttribute: (name) => name === 'href' ? tool.route + tool.search : tool.label === heading ? 'page' : null,
+            })),
+          })))
         },
       }),
     })

@@ -323,12 +323,13 @@ export function createAccountAppearanceScenarios({
             }, expected)
           }
           const initial = { theme_mode: 'system', accent: 'blue', density: 'compact', tableLines: 'grid' }
-          const chosen = { theme_mode: 'light', accent: 'teal', density: 'standard', tableLines: 'simple', formDisplay: 'all' }
+          const chosen = { theme_mode: 'light', accent: 'teal', density: 'standard', tableLines: 'simple', formDisplay: 'all', listOperationLayout: 'top' }
           await page.getByRole('heading', { name: '建模工作台', exact: true }).waitFor()
           await expectAppearance(initial)
           const accountBefore = await page.evaluate(() => localStorage.getItem('admin_erp_preferences'))
           await openERPAppearance(page)
           const dialog = page.getByRole('dialog', { name: '外观与密度' })
+          await waitForFiniteAnimations(page)
           await assertButtonSpacing(dialog, `workbench-${standalone ? 'standalone' : 'local'}-initial`)
           assert.equal(await dialog.locator('[aria-label="单据分区导航"]').count(), 0, '控制台不显示 ERP 编辑页偏好')
           await dialog.getByRole('button', { name: '青绿', exact: true }).click()
@@ -344,8 +345,8 @@ export function createAccountAppearanceScenarios({
           await page.reload()
           await expectAppearance(chosen)
           const nav = page.getByRole('navigation', { name: '开发页面导航' })
-          await nav.getByRole('link', { name: '验证总览', exact: true }).click()
-          await page.getByRole('heading', { name: '验证总览', exact: true }).waitFor()
+          await nav.getByRole('link', { name: '改动核对', exact: true }).click()
+          await page.getByRole('heading', { name: '改动核对', exact: true }).waitFor()
           await expectAppearance(chosen)
           await page.goBack()
           await page.getByRole('heading', { name: '建模工作台', exact: true }).waitFor()
@@ -381,7 +382,8 @@ export function createAccountAppearanceScenarios({
           }))
           assert.equal(geometry.width, 206)
           assert(geometry.overflow <= 1, '独立偏好不得引入页面横向溢出')
-          assert.equal(geometry.expandedGroups, 4, '保持四个侧栏分组展开')
+          assert.equal(geometry.expandedGroups, 5, '桌面侧栏始终展开五组工具')
+          assert.equal(await nav.locator('.erp-dev-workspace-nav__routes a').count(), 17)
         },
       }
     }),

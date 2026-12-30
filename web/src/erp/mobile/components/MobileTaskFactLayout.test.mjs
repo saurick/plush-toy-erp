@@ -52,7 +52,7 @@ source_id: 91,
       onOpenTask: () => {},
       onBack: () => {},
     }
-    return createElement(Panels, { scopeKey: `${profile.id}:${selected.id}`, version: selected.version, activeStep: 'action' }, createElement(router.Outlet, { context: { taskFactHandling } }))
+    return createElement(Panels, { scopeKey: `${profile.id}:${selected.id}`, version: selected.version, activeStep: 'detail' }, createElement(router.Outlet, { context: { taskFactHandling } }))
   }
   function Source() {
     const context = router.useOutletContext()

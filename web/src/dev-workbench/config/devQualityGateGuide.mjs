@@ -68,7 +68,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         trigger: 'Git 建立连接后，读取真实推送输入。',
         checks: [
           '重验回执签名、有效期和实际范围',
-          '实时重查历史与密钥',
+          '核对历史与密钥扫描证明',
           '有效回执已覆盖的短测试不重复执行',
         ],
         result: '复核通过才继续实际推送。',
@@ -210,7 +210,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       SNAP: {
         label: '导出暂存快照',
         trigger: '暂存清单非空，diff 检查通过。',
-        checks: ['checkout-index 导出一次性快照', '所有后续检查读取此快照'],
+        checks: ['checkout-index 并行导出一次性快照', '所有后续检查读取此快照'],
         result: '检查对象与实际提交一致。',
         failure: '工作区修复未暂存时，旧快照仍会失败。',
         more: '',
@@ -220,7 +220,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         trigger: '每次非空暂存提交。',
         checks: [
           'required 文件与可执行位',
-          'Ent / migration 与错误码同步',
+          '按暂存路径判断数据库扫描范围，核对 Ent、迁移与错误码同步',
           '命中 RPC 路径时检查公共契约及消费者',
           '文档链接、已登记来源和业务手册，涉及字典时核对生成内容',
           '严格扫描暂存密钥',
@@ -291,7 +291,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       '默认 GitLab origin/main 使用短检查；其他目标、新远端 ref、多 ref 或显式 full 走对应保守合同。',
     default: 'SHORT',
     chart:
-      'flowchart LR\n ID["代码与远端"] --> ROUTE{"目标类型"}\n ROUTE -->|"标准 main"| SHORT["短检查与串行分批"]\n ROUTE -->|"非标准 / 显式 full"| SAFE["保守验证"]\n SHORT -->|"全部通过"| RECEIPT["短期回执"]\n SHORT -. "任一批失败" .-> HALT(["不签发回执"])\n class HALT diagramBranchTerminal\n SAFE --> RECEIPT\n RECEIPT --> HOOK["真实输入复核"] --> VALID{"回执有效？"}\n VALID -->|"是"| LIVE["实时复查"] --> SEND["继续推送"]\n VALID -. "否" .-> STOP["停止并重准备"]\n class STOP diagramBranch',
+      'flowchart LR\n ID["代码与远端"] --> ROUTE{"目标类型"}\n ROUTE -->|"标准 main"| SHORT["短检查与串行分批"]\n ROUTE -->|"非标准 / 显式 full"| SAFE["保守验证"]\n SHORT -->|"全部通过"| RECEIPT["短期回执"]\n SHORT -. "任一批失败" .-> HALT(["不签发回执"])\n class HALT diagramBranchTerminal\n SAFE --> RECEIPT\n RECEIPT --> HOOK["真实输入复核"] --> VALID{"回执有效？"}\n VALID -->|"是"| LIVE["核对扫描证明或实跑"] --> SEND["继续推送"]\n VALID -. "否" .-> STOP["停止并重准备"]\n class STOP diagramBranch',
     nodes: {
       ID: {
         label: '核对代码与远端',
@@ -376,16 +376,16 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
         more: '',
       },
       LIVE: {
-        label: '实时历史与密钥检查',
+        label: '历史与密钥检查',
         trigger: '每次真实 push 的实际范围。',
-        checks: ['git-log', '严格 secrets'],
-        result: '实时检查通过后允许传输。',
-        failure: '不能只凭先前回执跳过这些实时检查。',
+        checks: ['标准 main 签名内两项均通过且扫描输入未变时复用', '其他有效回执实跑 git-log 和严格 secrets'],
+        result: '两项检查都有对应范围的通过证据后允许传输。',
+        failure: '缺失有效回执或重新检查失败时阻断推送。',
         more: '',
       },
       SEND: {
         label: '放行本次推送',
-        trigger: '回执与实时检查都通过。',
+        trigger: '回执、扫描证明与最终身份均通过。',
         checks: ['Git 完成实际推送', '之后核对同 SHA 的服务器 CI'],
         result: '推送与 CI 是不同结果。',
         failure: '推送回执不授予发布资格。',
@@ -409,7 +409,7 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       {
         label: '↓ 发起实际 push 后：Hook 复核与放行',
         chart:
-          'flowchart LR\n HOOK["真实输入复核"] --> VALID{"回执有效？"}\n VALID -->|"是"| LIVE["实时复查"] --> SEND["继续推送"]\n VALID invalid@-.->|"否"| STOP(["停止并重准备"])\n class STOP diagramBranchTerminal\n class invalid diagramWarningWire',
+          'flowchart LR\n HOOK["真实输入复核"] --> VALID{"回执有效？"}\n VALID -->|"是"| LIVE["核对扫描证明或实跑"] --> SEND["继续推送"]\n VALID invalid@-.->|"否"| STOP(["停止并重准备"])\n class STOP diagramBranchTerminal\n class invalid diagramWarningWire',
       },
     ],
     label: '推送准备与复核',
@@ -719,10 +719,10 @@ export const QUALITY_GATE_FLOWS = Object.freeze({
       },
       BROWSER: {
         label: '浏览器并行检查',
-        trigger: '同一提交的 Web 构建就绪，数据库和资源作业完成清理。',
+        trigger: '同一提交的 Web 构建就绪，三个数据库作业完成清理。',
         checks: [
           '生产边界检查后，冷启动首次打开设计预览，另一页的在途请求必须正常完成。',
-          '布局巡检按计划选入，图形检查独立运行，其余场景按目录串行。三组各自计时。',
+          '布局按计划选入，控制台暗色巡检和图形检查各自独立，其余场景按目录串行。最多四组各自计时。',
           '按同版菜单逐项核对明暗两种主题，检查分组时间是否重叠，记录 CPU 和内存采样峰值。',
         ],
         result: '全部场景各通过一次，清理成功后汇总为一份浏览器回执。',
@@ -843,7 +843,7 @@ export const QUALITY_GATE_HOOK_GROUPS = Object.freeze([
     when: 'Git 建立推送连接后',
     input: '实际 remote 参数与 push stdin',
     files: ['.githooks/pre-push', 'scripts/git-hooks/pre-push.sh'],
-    purpose: '按实际推送范围验证回执，再做必须实时执行的检查。',
+    purpose: '按实际推送范围验证回执，核对签名内扫描证明或实跑。',
     action: '进入推送复核',
   },
 ])
@@ -974,7 +974,7 @@ export const QUALITY_GATE_HOOK_FILES = Object.freeze({
     steps: [
       '准备时计算计划，按批执行定向检查，全部通过后绑定身份',
       '复核时检查签名、有效期、范围与指纹',
-      '真实推送仍执行实时历史与密钥检查',
+      '真实推送按签名证明与扫描输入决定是否重跑历史与密钥检查',
     ],
     failure: '过期、身份漂移、检查不完整均不能放行。',
     flow: 'push',

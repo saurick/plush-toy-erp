@@ -1,9 +1,11 @@
-import React, { useMemo } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { Alert, Button, Space } from 'antd'
 import { isReadAccessDenied } from '@/common/consts/errorCodes'
 import { getPageLoadErrorMessage } from '@/common/utils/errorMessage'
 
 import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
+
+const EMPTY_ROWS = []
 
 export function useOrderQueryScope(profile, id, sourceOnly, params, pagination, keyword, search, sort) {
   const identity = useMemo(() => adminAccessRequestIdentity(profile), [profile])
@@ -30,6 +32,32 @@ export function failedOrderQuery(previous, scope, error, action) {
   }
 }
 
+// 只有同一权限和来源下的上次结果可以留在屏幕上，失败或换条件时不参与办理。
+export function useBusinessQuerySnapshot(profile, source, params, pagination, loading) {
+  const scope = useOrderQueryScope(profile, source, false, params, pagination)
+  const [result, setResult] = useState(null)
+  const commit = useCallback(({ records, total }) => {
+    setResult({ scope, records, total, failure: null })
+  }, [scope])
+  const fail = useCallback((error, action) => {
+    setResult((previous) => {
+      const failure = failedOrderQuery(previous?.scope, scope, error, action)
+      return failure.previous ? { ...previous, failure } : { failedSource: scope.source, failure }
+    })
+  }, [scope])
+  const page = result?.scope?.source === scope.source ? result : null
+  const queryFailure = result?.failedSource === scope.source ? result.failure : page?.failure
+  return {
+    commit,
+    fail,
+    records: page?.records ?? EMPTY_ROWS,
+    total: page?.total ?? 0,
+    displayedPagination: page?.scope.pagination ?? pagination,
+    queryFailure,
+    blocked: loading || Boolean(queryFailure) || page?.scope.key !== scope.key,
+  }
+}
+
 export default function OrderQueryFeedback({ failure, loading, onRetry, onRestore }) {
   if (!failure) return null
   const { previous, changed } = failure
@@ -45,7 +73,7 @@ export default function OrderQueryFeedback({ failure, loading, onRetry, onRestor
       action={
         <Space wrap>
           <Button loading={loading} onClick={onRetry}>重新查询</Button>
-          {changed && <Button disabled={loading} onClick={() => onRestore(previous)}>恢复上次条件</Button>}
+          {changed && onRestore && <Button disabled={loading} onClick={() => onRestore(previous)}>恢复上次条件</Button>}
         </Space>
       }
     />

@@ -91,7 +91,7 @@ test('dev navigation shows the latest route intent while a lazy route is pending
   )
   assert.match(devPageNavSource, /aria-busy=\{routePending \|\| undefined\}/u)
   assert.match(devPageNavSource, /onClick=\{\(event\) => selectTool\(event, \{ route: item\.route, search \}/u)
-  assert.match(devPageNavSource, /<div className="erp-dev-workspace-nav__area">\{areaTitle\}<\/div>/u)
+  assert.match(devPageNavSource, /aria-current=\{active \? 'page' : undefined\}/u)
   assert.match(
     devPageNavSource,
     /if \(isPlainRouteClick\(event\) && sameRoute && onViewChange\?\.\(view, active\)\) \{[\s\S]*?return[\s\S]*?workspace\.selectTool\(event,/u
@@ -182,4 +182,17 @@ test('pending route hides stale content behind a target-specific loading surface
     devNavigationStyles,
     /\.erp-dev-route-transition \{[\s\S]*position: fixed;[\s\S]*z-index: 20;/u
   )
+})
+
+test('路由外壳按需加载模型导航、文档布局和查阅面板', () => {
+  for (const name of ['BusinessMapViewSwitch', 'DevWorkspaceDocuments', 'DevReadingPanel']) {
+    const folder = name === 'BusinessMapViewSwitch' ? 'flow-state/' : ''
+    assert.ok(devRoutesSource.includes(`import('./components/${folder}${name}.jsx')`))
+  }
+  assert.doesNotMatch(devRoutesSource, /^import .*from .*?(?:BusinessMapViewSwitch|DevWorkspaceDocuments|DevReadingNavigation|DevReadingPanel)/mu)
+  for (const page of ['DevIntegrationPage.jsx', 'model-review/useReviewEvidence.mjs']) {
+    const source = readFileSync(new URL(`../pages/${page}`, import.meta.url), 'utf8')
+    assert.doesNotMatch(source, /api\.md\?raw|rpcInspection\.generated/u)
+    assert.match(source, /devIntegrationSource\.mjs/u)
+  }
 })

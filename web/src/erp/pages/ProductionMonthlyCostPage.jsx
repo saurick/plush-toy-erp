@@ -10,7 +10,7 @@ import ReviewMonthPicker from '../components/finance/ReviewMonthPicker.jsx'
 import MonthlyCostMargins from '../components/finance/MonthlyCostMargins.jsx'
 import MonthlyCostOrderPicker from '../components/finance/MonthlyCostOrderPicker.jsx'
 import { CostHistory } from '../components/finance/ProductionCostPanel.jsx'
-import { canReviewCosts, updateCostTrial } from '../utils/productionCost.mjs'
+import { canReviewCosts, costTrialReviewState, updateCostTrial } from '../utils/productionCost.mjs'
 import MonthlyMaterialReview from '../components/finance/MonthlyMaterialReview.jsx'
 import MonthlyCostDetailsModal from '../components/finance/MonthlyCostDetailsModal.jsx'
 import BusinessFormPage from '../components/business-list/BusinessFormPage.jsx'
@@ -56,7 +56,7 @@ function MonthlyTrialWorkspace({ trialState }) {
   const [details, setDetails] = useState(null)
   const mayReadSaved = canReviewCosts(adminProfile) && !trialState.restricted
   const rows = useMemo(() => trials.map((trial) => {
-    const newer = trial.latestRevision > (trial.costReceipt?.revision ?? 0)
+    const { newer } = costTrialReviewState(trial)
     const result = trial.savedResult ?? calculateMonthlyCost(trial)
     return {
       ...trial,
@@ -96,7 +96,10 @@ function MonthlyTrialWorkspace({ trialState }) {
     if (confirming.current) return false
     confirming.current = true
     return new Promise((resolve) => {
+      let settled = false
       const finish = (confirmed) => {
+        if (settled) return
+        settled = true
         confirming.current = false
         resolve(confirmed)
       }
@@ -110,6 +113,7 @@ function MonthlyTrialWorkspace({ trialState }) {
         autoFocusButton: 'cancel',
         onOk: () => finish(true),
         onCancel: () => finish(false),
+        afterClose: () => finish(false),
       })
     })
   }, [modal])
@@ -192,11 +196,13 @@ function MonthlyTrialWorkspace({ trialState }) {
     {
       title: '工单与产品',
       key: 'order',
+      copyable: { dataIndex: 'orderNo', label: '工单号' },
       width: 212,
       widthGrow: 2,
       render: (_, row) => (
         <Space size={0} direction="vertical">
           <Button
+            data-business-cell-interaction="identity"
             type="link"
             size="small"
             aria-label={`查看 ${row.orderNo} 成本明细`}
@@ -283,6 +289,28 @@ function MonthlyTrialWorkspace({ trialState }) {
             <ToolbarButton onClick={() => setHistoryOpen(true)}>成本核对记录</ToolbarButton>
           </>
         )}
+        summary={(
+          <>
+            {trialState.restricted && (
+              <Alert
+                type="warning"
+                message="当前账号无权读取完整成本，请核对成本读取权限和全部仓库范围。"
+                description={trialState.error || '可继续手工试算。权限调整后请重新读取。'}
+                action={<Button loading={trialState.loading} onClick={trialState.retry}>重新读取</Button>}
+              />
+            )}
+            {trialState.error && !trialState.restricted && (
+              <Alert type="warning" message={trialState.error} action={<Button onClick={trialState.retry}>重新读取</Button>} />
+            )}
+            <Space wrap size={[12, 4]}>
+              <Typography.Text strong>本月试算合计</Typography.Text>
+              <Typography.Text type="secondary">{summary.count} 张工单 · {summary.pending} 张待核 · CNY 元</Typography.Text>
+              {totalsColumns.map(({ key, title }) => (
+                <span key={key}>{title} <strong>{formatTrialAmount(summary[key])}</strong></span>
+              ))}
+            </Space>
+          </>
+        )}
         primaryAction={<ToolbarButton type="primary" icon={<PlusOutlined />} onClick={() => setPicking(true)}>添加工单</ToolbarButton>}
       >
         <SelectionActionBar embedded selectedCount={currentRow ? 1 : 0} selectedLabel={currentRow?.orderNo}>
@@ -302,17 +330,6 @@ function MonthlyTrialWorkspace({ trialState }) {
           </BusinessActionTooltip>
         </SelectionActionBar>
       </BusinessOperationPanel>
-      {trialState.restricted && (
-        <Alert
-          type="warning"
-          message="当前账号无权读取完整成本，请核对成本读取权限和全部仓库范围。"
-          description={trialState.error || '可继续手工试算。权限调整后请重新读取。'}
-          action={<Button loading={trialState.loading} onClick={trialState.retry}>重新读取</Button>}
-        />
-      )}
-      {trialState.error && !trialState.restricted && (
-        <Alert type="warning" message={trialState.error} action={<Button onClick={trialState.retry}>重新读取</Button>} />
-      )}
       <BusinessDataTable
         loading={trialState.loading}
         rowSelection={{
@@ -321,15 +338,6 @@ function MonthlyTrialWorkspace({ trialState }) {
           onChange: ([id]) => setSelection({ month, id }),
         }}
         onOpenRecord={openRow}
-        tableHeader={(
-          <Space wrap size={[12, 4]}>
-            <Typography.Text strong>本月试算合计</Typography.Text>
-            <Typography.Text type="secondary">{summary.count} 张工单 · {summary.pending} 张待核 · CNY 元</Typography.Text>
-            {totalsColumns.map(({ key, title }) => (
-              <span key={key}>{title} <strong>{formatTrialAmount(summary[key])}</strong></span>
-            ))}
-          </Space>
-        )}
         rowKey="id"
         columns={columns}
         dataSource={visibleRows}
@@ -435,14 +443,18 @@ function MonthlyTrialWorkspace({ trialState }) {
         sourceVisible={visibleMenuPaths.includes('/erp/production/orders')}
         onClose={() => setDetails(null)}
         onApply={async (trial) => {
-          if (trial !== displayDetails) {
+          const changed = trial !== displayDetails
+          if (changed) {
             if (!await canReplace(trial.id)) return
             clearDraft(trial.id)
           }
-          if (trial !== displayDetails || !trial.costReceipt) {
-            applyTrial(month, updateCostTrial(displayDetails, trial))
-          }
+          const applied = changed || !trial.costReceipt
+          const { hint } = costTrialReviewState(displayDetails)
+          if (applied) applyTrial(month, updateCostTrial(displayDetails, trial))
           setDetails(null)
+          if (hint) message.info(`${applied ? '已更新本地试算' : '试算内容未变化'}。${hint}`)
+          else if (applied) message.success('已应用到本月试算')
+          else message.info('试算内容未变化')
         }}
       />}
     </BusinessPageLayout>

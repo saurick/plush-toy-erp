@@ -1,5 +1,6 @@
-import { chooseWorkbenchFilter } from './workbenchFilter.mjs'
 import { expect } from 'playwright/test'
+import { chooseWorkspaceTool } from './devWorkspaceNavigation.mjs'
+import { chooseWorkbenchFilter } from './workbenchFilter.mjs'
 import { DELIVERY_RELEASE_ASSETS } from '../../../scripts/deploy/delivery-provider.mjs'
 import { DEV_DELIVERY_TARGETS, deliveryOperationRetryPolicy, filterDevOperationHistory, validateDevDeliverySummary } from '../../src/dev-workbench/config/devDelivery.mjs'
 import { CI_WORKFLOW_SECTIONS } from '../../src/dev-workbench/config/devCiWorkflow.mjs'
@@ -310,6 +311,7 @@ export function createVersionCenterSummary() {
     })),
     operations: [openOperation, ...historyOperations, ...scopedHistory],
     issues: [],
+    documentSync: { total: 8, review: 0, blocked: 0, broken: 0, unverified: 0, ready: true },
     boundaries: {
       provider: 'gitlab',
       releaseDispatchAllowed: true,
@@ -975,10 +977,10 @@ export function createDevVersionCenterScenarios({
         await page.getByRole('link', { name: 'GitLab 流水线', exact: true }).waitFor()
         assert.equal(await page.getByRole('tab', { name: '发布与部署耗时' }).count(), 0)
         assert.equal(summaryRequests, initialSummaryRequests, '切换记录复用版本快照')
-        await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: '交付核对', exact: true }).click()
+        await chooseWorkspaceTool(page, '交付核对')
         await page.locator('[data-station="candidate"]').click()
         assert.equal(await page.getByRole('link', { name: '制品核验', exact: true }).count(), 0)
-        await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: '版本与发布', exact: true }).click()
+        await chooseWorkspaceTool(page, '版本与发布')
         await page.getByRole('tab', { name: '版本与部署', exact: true }).click()
         await waitForView(page, 'versions')
         await assertEnvironment(testTarget)

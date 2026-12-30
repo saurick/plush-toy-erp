@@ -1,3 +1,5 @@
+import { mergedDocumentTargets } from '../../../../scripts/docs/workbench-documents.mjs'
+
 const DEV_DOCS_ORIGIN = 'https://dev-docs.local'
 
 export function buildDevDocsChapterOutline(headings, titleHeadingId, { deepChapterId, deepSectionLevel } = {}) {
@@ -165,8 +167,27 @@ export function resolveDevDocsReaderHref(href, currentPath) {
   return `${location.pathname}${location.search}${location.hash}`
 }
 
+export function getMergedDocumentFallback(path = '') {
+  if (!Object.hasOwn(mergedDocumentTargets, path)) return null
+  const [destination, headingId = ''] = mergedDocumentTargets[path].split('#')
+  return { path: destination, headingId }
+}
+
 export function resolveDevDocsBookmark(documents, path, headingId = '') {
   const document = documents.find((item) => item.path === path)
+  if ((!document || document.bookmarks) && Object.hasOwn(mergedDocumentTargets, path)) {
+    const [destination, section = ''] = mergedDocumentTargets[path].split('#')
+    if (section === '精确合同索引--canonical-contract-index' &&
+        ['收付款核销与红冲', '采购应付从草稿到结清--purchase-payable-example', '采购应付从草稿到结清--purchase-payable-lifecycle'].includes(headingId)) {
+      const finance = 'docs/business/finance/财务业务与核销.md'
+      return documents.some((item) => item.path === finance && !item.bookmarks) ? { path: finance, headingId } : null
+    }
+    if (!documents.some((item) => item.path === destination && !item.bookmarks)) return null
+    // 设计依据与设计说明原有同名章节，合并后使用独立的定位标识。
+    if (section === 'design-rationale' && headingId === 'composite-cell-layout') headingId = 'composite-cell-rationale'
+    if (section === 'design-rationale' && headingId === '全端任务与成品入库--task-fulfillment') headingId = 'task-fulfillment-rationale'
+    return { path: destination, headingId: headingId || section }
+  }
   if (!document?.bookmarks || !Object.hasOwn(document.bookmarks, headingId)) return null
   const target = resolveDevDocsMarkdownHref(document.bookmarks[headingId], path)
   return target && documents.some((item) => item.path === target.path && !item.bookmarks) ? target : null

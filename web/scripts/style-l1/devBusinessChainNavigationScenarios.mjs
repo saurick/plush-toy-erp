@@ -1,5 +1,7 @@
 import { chooseWorkbenchFilter } from './workbenchFilter.mjs'
 import { expect } from 'playwright/test'
+import { assertReadableOnBackground } from './colorAssertions.mjs'
+import { verifyArchiveLinks } from './modelWorkspaceMenu.mjs'
 
 async function verifyNodeLookup(page, { assertNoHorizontalOverflow }) {
   const visit = (suffix) => page.goto(new URL('/__dev/flow-explorer?library=all' + suffix, page.url()).href)
@@ -12,7 +14,30 @@ async function verifyNodeLookup(page, { assertNoHorizontalOverflow }) {
   await page.reload()
   await expect(archive).toContainText(purchase)
   await expect(archive.locator('[data-chart="carrier"]')).toBeVisible()
-  await expect(archive.locator('a, [role="link"]')).toHaveCount(0)
+  await verifyArchiveLinks(archive)
+  const locate = archive.getByRole('link', { name: '在节点拓扑定位', exact: true })
+  await expect(locate).toBeInViewport()
+  await expect(archive.locator('[data-canvas-target]')).toContainText('节点明细可见')
+  await locate.click()
+  await expect(page.locator('[data-design-node="node:generated_purchase_order"][data-selected]')).toBeVisible()
+  await expect(page.locator('[aria-label="图形显示"] input[value="all"]')).toBeChecked()
+  await page.goBack()
+  await expect(archive).toHaveAttribute('data-selected-node', 'node:generated_purchase_order')
+  const producer = 'step:material_request:creates_source:generated_purchase_order'
+  await archive.locator(`.erp-archive-note [data-node-target="${producer}"]`).click()
+  await expect(archive).toHaveAttribute('data-selected-node', producer)
+  const references = archive.getByRole('region', { name: '场景与履约引用' })
+  await expect(references.getByRole('link')).toHaveCount(2)
+  await references.locator('a[href*="scene="]').click()
+  await expect(page.locator('[data-stage="source-material_request"][aria-pressed="true"]')).toBeVisible()
+  await expect(page.locator('.erp-scene__list [aria-pressed="true"]')).toContainText('生成厂商采购单')
+  await page.goBack()
+  await references.locator('a[href*="workspace=atlas"]').click()
+  const stage = page.locator('[data-stage-normal="sales_order"]')
+  await expect(stage.locator('[data-selected-substep="purchase"]')).toBeVisible()
+  await expect(stage.locator('[data-relation-action]')).toHaveAttribute('data-relation-action', `sales_order/purchase/sales_to_production/${producer.slice(5)}`)
+  await page.goBack()
+  await expect(archive).toHaveAttribute('data-selected-node', producer)
   await page.goto(new URL('/__dev/flow-explorer?focus=node%3Agenerated_purchase_order', page.url()).href)
   const inspect = async (panel, label) => {
     const path = panel.getByRole('region', { name: '输入、办理与结果', exact: true })
@@ -41,8 +66,14 @@ async function verifyNodeLookup(page, { assertNoHorizontalOverflow }) {
   await archive.locator('[data-graph-node="input"]').click()
   await expect(archive.locator('[data-contract-detail="input"]')).toContainText('财务批准采购')
   await expect(archive).toContainText('批准数量冻结')
-  await expect(archive.locator('a, [role="link"]')).toHaveCount(0)
+  await verifyArchiveLinks(archive)
   await expect(page).toHaveURL(({ searchParams }) => searchParams.get('library') === 'all' && searchParams.get('q') === '生成厂商采购单')
+  await archive.locator('[data-graph-node="output"]').click()
+  await archive.locator('[data-contract-detail="output"] [data-node-target="node:generated_purchase_order"]').click()
+  await expect(page.locator('tr[aria-selected="true"]')).toHaveAttribute('data-archive-id', 'node:generated_purchase_order')
+  await expect(page).toHaveURL(({ searchParams }) => !searchParams.has('q') && searchParams.has('page'))
+  await page.goBack()
+  await expect(search).toHaveValue('生成厂商采购单')
   await assertNoHorizontalOverflow(page)
 }
 
@@ -64,6 +95,22 @@ export function createDevBusinessChainNavigationScenarios({ assert, assertNoHori
       }), { message: '1440px 总图的末环节标题完整同排' }).toBe(1)
       const headings = page.locator('[data-chain-phase] .erp-dev-chain__phase-heading h3')
       await expect(headings).toHaveText(['接单与备料', '加工生产', '入库与交付'])
+      const bands = await headings.evaluateAll((nodes) => nodes.map((node) => {
+        const style = getComputedStyle(node.closest('[data-chain-phase]'))
+        return {
+          label: node.textContent,
+          ink: getComputedStyle(node).color,
+          fill: style.backgroundColor,
+          border: style.borderTopColor,
+          width: style.borderTopWidth,
+        }
+      }))
+      assert.equal(new Set(bands.map(({ fill }) => fill)).size, 3, '履约阶段底色应彼此可辨')
+      for (const band of bands) {
+        assert.equal(band.width, '1px', band.label)
+        assert.notEqual(band.border, band.fill, band.label)
+        assertReadableOnBackground(band.ink, band.fill, band.label)
+      }
       await expect.poll(() => headings.evaluateAll((nodes) => nodes.filter((node) => {
         const phase = node.closest('[data-chain-phase]').getBoundingClientRect()
         const range = document.createRange()
@@ -71,6 +118,25 @@ export function createDevBusinessChainNavigationScenarios({ assert, assertNoHori
         const box = range.getBoundingClientRect()
         return range.getClientRects().length !== 1 || box.left < phase.left - 1 || box.right > phase.right + 1
       }).map((node) => node.textContent)), { message: '阶段标题单行且不越过阶段边界' }).toEqual([])
+      await page.getByRole('button', { name: '切换订单履约总图为纵向布局' }).click()
+      const vertical = page.locator('[data-orientation="vertical"] [data-chain-phase]')
+      await expect(vertical).toHaveCount(3)
+      const verticalBands = await vertical.evaluateAll((nodes) => nodes.map((node) => {
+        const count = node.querySelector('.erp-dev-chain__phase-heading > span:last-child')
+        const range = document.createRange()
+        range.selectNodeContents(count)
+        const box = range.getBoundingClientRect()
+        const phase = node.getBoundingClientRect()
+        const firstCard = node.querySelector('[data-chain-stage]').getBoundingClientRect()
+        const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)))
+        return {
+          fill: getComputedStyle(node).backgroundColor,
+          countFits: lines.size === 1 && box.top >= phase.top && box.bottom <= firstCard.top &&
+            box.left >= phase.left && box.right <= phase.right,
+        }
+      }))
+      assert.deepEqual(verticalBands, bands.map(({ fill }) => ({ fill, countFits: true })), '纵排保留阶段底色，环节数量在带内单行显示')
+      await page.getByRole('button', { name: '切换订单履约总图为横向布局' }).click()
       const roleSelect = page.getByRole('button', { name: /^参与岗位：/u })
       const exceptionSelect = page.getByRole('button', { name: /^异常类型：/u })
       await roleSelect.click()

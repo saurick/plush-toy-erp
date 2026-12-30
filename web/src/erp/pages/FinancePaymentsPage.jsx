@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { Alert, Button, Space } from 'antd'
+import { Alert, Button, Result, Space, Tag } from 'antd'
 import { CalculatorOutlined } from '@ant-design/icons'
+import RemoteReferenceSelect from '../components/RemoteReferenceSelect.jsx'
+import { listAllCustomers, listAllSuppliers } from '../api/masterDataOrderApi.mjs'
 import TemplateDraftImport from '../components/business-list/TemplateDraftImport.jsx'
 import { isEffectiveFieldVisible } from '../utils/adminProfileSync.mjs'
 import { paymentDraft, paymentHeaders } from '../utils/draftWorkbooks.mjs'
@@ -17,6 +19,9 @@ import {
   BUSINESS_CURRENCY_OPTIONS,
   hasActionPermission,
 } from '../utils/masterDataOrderView.mjs'
+import { BusinessPageStateScopeProvider } from '../hooks/useBusinessPageState.js'
+import { searchParamPositiveInt } from '../utils/routeQuery.mjs'
+import { clearLinkedDocumentParams } from '../utils/relatedDocumentNavigation.mjs'
 import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
 
 import WorkflowSourceProgressButton from '../components/workflow/WorkflowSourceProgressButton.jsx'
@@ -88,25 +93,44 @@ import { FinancePaymentDetails } from '../components/finance/FinancePaymentDetai
 const PAYMENT_SORT_FIELDS = { payment_no: 'payment_no', amount: 'amount', occurred_at: 'occurred_at' }
 
 export default function FinancePaymentsPage() {
+  const [searchParams, setSearchParams] = useBusinessSearchParams()
+  const linkedFinancePaymentID = searchParamPositiveInt(searchParams, 'finance_payment_id')
+  const linkedFinanceFactID = searchParamPositiveInt(searchParams, 'finance_fact_id')
+  const invalidLink = (searchParams.has('finance_payment_id') && !linkedFinancePaymentID) ||
+    (searchParams.has('finance_fact_id') && !linkedFinanceFactID) ||
+    Boolean(linkedFinanceFactID && linkedFinancePaymentID)
+  const clearLocation = () => {
+    const next = clearLinkedDocumentParams(searchParams)
+    next.delete('finance_payment_id')
+    next.delete('finance_fact_id')
+    setSearchParams(next, { replace: true })
+  }
+  const scope = linkedFinanceFactID ? `payment-fact-${linkedFinanceFactID}` : ''
   return (
     <FinanceWorkspace moduleKey="finance-payments">
-      <FinancePaymentRecords />
+      {invalidLink ? (
+        <Result status="warning" title="收付款定位条件无效" extra={<Button onClick={clearLocation}>清除定位</Button>} />
+      ) : (
+        <BusinessPageStateScopeProvider key={scope} value={scope}>
+          <FinancePaymentRecords
+            linkedFinancePaymentID={linkedFinancePaymentID}
+            linkedFinanceFactID={linkedFinanceFactID}
+            clearLocation={clearLocation}
+          />
+        </BusinessPageStateScopeProvider>
+      )}
     </FinanceWorkspace>
   )
 }
 
-function FinancePaymentRecords() {
-  const [searchParams] = useBusinessSearchParams()
+function FinancePaymentRecords({ linkedFinancePaymentID, linkedFinanceFactID, clearLocation }) {
   const outletContext = useBusinessPageContext()
   const adminProfile = outletContext?.adminProfile || {}
   const customerKey = adminProfile?.effective_session?.customer?.key || ''
   const adminID = Number(adminProfile?.id || 0)
-  const storageKey = adminID
+  const storageKey = adminID && !linkedFinanceFactID
     ? `${PAYMENT_STORAGE_PREFIX}${adminID}:${customerKey || 'default'}`
     : ''
-  const linkedFinancePaymentID = Number(
-    searchParams.get('finance_payment_id') || 0
-  )
   const [loading, setLoading] = useState(false)
 
   const [paymentDetail, setPaymentDetail] = useState(null)
@@ -141,7 +165,8 @@ function FinancePaymentRecords() {
     recordSort,
     displayedSort,
     changeRecordSort,
-    currentPayment,
+    currentPayment: selection,
+    listFailed,
     paymentRecovery,
     payments,
     setFinanceFacts,
@@ -171,8 +196,13 @@ function FinancePaymentRecords() {
     outletContext,
     storageKey,
     linkedFinancePaymentID,
+    linkedFinanceFactID,
     beginLatestRequest,
   })
+
+  const exactPayment = linkedFinancePaymentID > 0 && selection?.id === linkedFinancePaymentID
+  const blocked = !exactPayment && (tableLoading.payments || listFailed || !payments.some((row) => row.id === selection?.id))
+  const currentPayment = blocked ? null : selection
 
   const {
     paymentOpen,
@@ -218,6 +248,7 @@ function FinancePaymentRecords() {
   })
 
   const {
+    checking,
     unallocateOpen,
     setUnallocateOpen,
     unallocateForm,
@@ -232,6 +263,7 @@ function FinancePaymentRecords() {
     cancelPayment,
     reversePayment,
   } = useFinancePaymentAdjustments({
+    blocked: blocked || tableLoading.payments,
     customerKey,
     currentPayment,
     setLoading,
@@ -266,6 +298,8 @@ function FinancePaymentRecords() {
     if (action === 'sort') changeRecordSort(readBusinessServerTableSort(sorter, PAYMENT_SORT_FIELDS))
   }
   const { exportingTab, exportPaymentRows, loadPaymentRows } = useFinancePaymentExports({
+    adminProfile,
+    linkedFinanceFactID,
     recordSort,
     paymentKeyword,
     paymentFilters,
@@ -279,15 +313,23 @@ function FinancePaymentRecords() {
     setPaymentFilters((current) => ({ ...current, ...patch }))
     setPaymentPagination((current) => ({ ...current, current: 1 }))
   }
+  const [partyType, partyID] = (paymentFilters.party || '').split(':')
   const partyFilters = [
     { value: '', label: '全部往来方' },
     ...customers.map((item) => ({ value: `CUSTOMER:${item.id}`, label: `客户 · ${item.name}` })),
     ...suppliers.map((item) => ({ value: `SUPPLIER:${item.id}`, label: `供应商 · ${item.name}` })),
   ]
+  React.useLayoutEffect(() => {
+    if (refundSource && (refundSource.id !== currentPayment?.id || refundSource.version !== currentPayment?.version)) {
+      setPaymentOpen(false)
+    }
+  }, [currentPayment, refundSource, setPaymentOpen])
+
+  const busy = loading || checking || tableLoading.payments
   const balanceReason = !currentPayment ? '请选择一条收付款记录'
     : currentPayment.status !== FinancePaymentStatus.POSTED ? '请选择已入账的收付款'
       : currentPayment.kind === FinancePaymentKind.REFUND ? '退款记录不能再次退款或撤销抵扣'
-        : loading ? '请等待当前操作完成' : ''
+        : busy ? '请等待当前操作完成' : ''
   const refundReason = balanceReason || (!isPositiveNumeric20Scale6Units(numeric20Scale6Units(currentPayment?.available_amount)) ? '没有可退余额' : '')
   const unallocateReason = balanceReason || (!isPositiveNumeric20Scale6Units(numeric20Scale6Units(currentPayment?.allocated_amount)) ? '没有可撤销的抵扣金额' : '')
   const cashOnly = currentPayment?.status === FinancePaymentStatus.APPROVED &&
@@ -300,26 +342,26 @@ function FinancePaymentRecords() {
       pendingAllocation: Boolean(
         attemptsRef.current.peek(`finance-allocation:${currentPayment?.id}`)
       ),
-      busy: loading,
+      busy,
       referenceLoading: referenceLoading || allocationLoading,
     }),
     approval: resolveFinancePaymentActionAvailability({
       action: 'approval',
       authorized: canCreatePayment,
       payment: currentPayment,
-      busy: loading,
+      busy,
     }),
     cancel: resolveFinancePaymentActionAvailability({
       action: 'cancel',
       authorized: canCancelPayment,
       payment: currentPayment,
-      busy: loading,
+      busy,
     }),
     reverse: resolveFinancePaymentActionAvailability({
       action: 'reverse',
       authorized: canReversePayment,
       payment: currentPayment,
-      busy: loading,
+      busy,
     }),
   }
 
@@ -334,19 +376,27 @@ function FinancePaymentRecords() {
   return (
     <BusinessPageLayout className="erp-finance-payments-page" inWorkspace>
       <BusinessOperationPanel
+        lineage={{ pageKey: 'finance-payments' }}
         inWorkspace
         compact
         activeFilterCount={
+          Number(!outletContext?.taskBusiness && Boolean(linkedFinanceFactID || linkedFinancePaymentID)) +
           Number(Boolean(paymentDirectionFilter)) +
           Object.values(paymentFilters).filter(Boolean).length
         }
         onClearFilters={() => {
+          if (!outletContext?.taskBusiness && (linkedFinanceFactID || linkedFinancePaymentID)) clearLocation()
           setPaymentDirectionFilter('')
           setPaymentFilters({})
           setPaymentPagination((current) => ({ ...current, current: 1 }))
         }}
         filters={
           <>
+            {!outletContext?.taskBusiness && (linkedFinanceFactID || linkedFinancePaymentID) ? (
+              <Tag closable onClose={clearLocation}>
+                {linkedFinanceFactID ? '已按关联账款筛选' : '已定位收付款单'}
+              </Tag>
+            ) : null}
             <BusinessSearchInput
               {...BUSINESS_SEARCH_SCOPES.payment}
               value={paymentKeyword}
@@ -389,13 +439,24 @@ function FinancePaymentRecords() {
               onChange={(value) => changePaymentFilter({ kind: value })}
             />
             <SelectFilter
-              aria-label="收付款往来方"
-              showSearch
-              optionFilterProp="label"
-              value={paymentFilters.party || ''}
-              options={partyFilters}
-              onChange={(value) => changePaymentFilter({ party: value })}
+              aria-label="往来方类别"
+              value={partyType}
+              options={[
+                { value: '', label: '全部往来方' },
+                ...(hasActionPermission(adminProfile, PermissionCode.CUSTOMER_READ) ? [{ value: 'CUSTOMER', label: '客户' }] : []),
+                ...(hasActionPermission(adminProfile, PermissionCode.SUPPLIER_READ) ? [{ value: 'SUPPLIER', label: '供应商' }] : []),
+              ]}
+              onChange={(value) => changePaymentFilter({ party: value || '' })}
             />
+            {partyType && <RemoteReferenceSelect
+              component={SelectFilter}
+              referenceType={partyType === 'CUSTOMER' ? 'customers' : 'suppliers'}
+              params={{ lifecycle_scope: 'all', active_only: false }}
+              aria-label="收付款往来方"
+              value={Number(partyID) || undefined}
+              placeholder="搜索往来方"
+              onChange={(value) => changePaymentFilter({ party: value ? `${partyType}:${value}` : partyType })}
+            />}
             <DateRangeFilter
               options={[{ value: 'occurred', label: '收付日期' }]}
               value="occurred"
@@ -428,10 +489,10 @@ function FinancePaymentRecords() {
               guide="每份文件一笔普通结算。方向填收款或付款，往来方分别填写客户或供应商编号。"
               action="带入收付款表单"
               disabled={referenceLoading || paymentOpen}
-              prepare={(rows) => paymentDraft(
+              prepare={async (rows, signal) => paymentDraft(
                 rows,
-                hasActionPermission(adminProfile, PermissionCode.CUSTOMER_READ) && isEffectiveFieldVisible(adminProfile, 'customers.default', 'customer_code') ? customers : [],
-                hasActionPermission(adminProfile, PermissionCode.SUPPLIER_READ) && isEffectiveFieldVisible(adminProfile, 'suppliers.default', 'supplier_code') ? suppliers : []
+                hasActionPermission(adminProfile, PermissionCode.CUSTOMER_READ) && isEffectiveFieldVisible(adminProfile, 'customers.default', 'customer_code') ? (await listAllCustomers({}, { signal })).customers : [],
+                hasActionPermission(adminProfile, PermissionCode.SUPPLIER_READ) && isEffectiveFieldVisible(adminProfile, 'suppliers.default', 'supplier_code') ? (await listAllSuppliers({}, { signal })).suppliers : []
               )}
               apply={(draft) => {
                 openPayment()
@@ -464,17 +525,7 @@ function FinancePaymentRecords() {
               paymentTotal === 0 ||
               Boolean(exportingTab)
             }
-              exportDisabledReason={
-              exportingTab
-                ? '正在准备导出，请稍候'
-                : tableLoading.payments
-                  ? '收付款记录加载完成后可导出'
-                  : referenceLoading
-                    ? '往来方资料加载完成后可导出'
-                    : paymentTotal === 0
-                      ? '当前筛选没有可导出的收付款记录'
-                      : ''
-            }
+              exportState={{ exporting: exportingTab, loading: tableLoading.payments || referenceLoading, failed: listFailed }}
               onOpenColumnOrder={openPaymentColumnOrder}
             />
           </Space>
@@ -530,7 +581,7 @@ function FinancePaymentRecords() {
             sourceType="finance_payment"
             sourceID={currentPayment?.id}
             profile={adminProfile}
-            disabled={loading}
+            disabled={busy}
           />
           {canPostPayment ? (
             <BusinessActionTooltip
@@ -636,7 +687,7 @@ function FinancePaymentRecords() {
           {canRecoverProcess ? (
             <ExceptionProcessRecoveryButton
               canRecover={canRecoverProcess}
-              disabled={!currentPayment || loading}
+              disabled={!currentPayment || busy}
               disabledReason={currentPayment ? '当前操作完成后可核对异常流程' : '请先选择一条收付款记录'}
               loadProcess={() =>
                 getFinancePaymentApprovalProcess({
@@ -651,9 +702,9 @@ function FinancePaymentRecords() {
             />
           ) : null}
           <BusinessActionTooltip
-            disabled={!currentPayment || loading}
+            disabled={!currentPayment || busy}
             disabledReason={
-              loading ? '当前操作完成后可重新读取' : '请先选择一条收付款记录'
+              busy ? '当前操作完成后可重新读取' : '请先选择一条收付款记录'
             }
           >
             <Button
@@ -661,7 +712,7 @@ function FinancePaymentRecords() {
               data-business-action-key="payment-reload"
               data-business-action-role="recovery"
               data-business-action-group="query"
-              disabled={!currentPayment || loading}
+              disabled={!currentPayment || busy}
               onClick={() => recoverPayment(currentPayment?.id)}
             >
               重新读取
@@ -677,19 +728,20 @@ function FinancePaymentRecords() {
           message="尚未核对收付款最新结果"
           description={paymentRecovery.message}
           action={
-            <Button loading={loading} onClick={retryPaymentRecovery}>
+            <Button loading={busy} onClick={retryPaymentRecovery}>
               重新读取
             </Button>
           }
         />
       ) : null}
       <BusinessDataTable
+        interactionBlocked={tableLoading.payments || loading}
         rowKey="id"
         loading={tableLoading.payments}
         columns={sortedPaymentColumns}
         taskDetailColumns={taskDetailColumns}
         onChange={handleTableChange}
-        dataSource={payments}
+        dataSource={outletContext?.taskBusiness && linkedFinancePaymentID > 0 ? (exactPayment ? [currentPayment] : []) : payments}
         pagination={createBusinessTablePagination({
           pagination: paymentPagination,
           total: paymentTotal,
@@ -717,6 +769,7 @@ function FinancePaymentRecords() {
           totals={paymentTotals}
           total={paymentTotal}
           filterLabels={[
+            linkedFinanceFactID > 0 && '关联账款',
             paymentKeyword.trim(),
             paymentFilters.currency,
             paymentDirectionFilter && PAYMENT_DIRECTION_OPTIONS.find((option) => option.value === paymentDirectionFilter)?.label,

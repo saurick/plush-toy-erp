@@ -3,6 +3,75 @@ import test from 'node:test'
 import { Simulate } from 'react-dom/test-utils'
 import { setup } from '../../../scripts/test/devFlowExplorerRuntime.mjs'
 import { WorkflowTaskDiscoveryCatalog } from '../../common/consts/workflowTaskDiscovery.generated.mjs'
+import { composition, scenes } from '../config/devModelIndex.mjs'
+import { modelLibrary } from '../config/devModelLibrary.mjs'
+import { DEV_FLOW_STATE_CATALOG as catalog } from '../config/devFlowStateCatalog.mjs'
+import { resolveBusinessScene } from '../config/devBusinessScenes.mjs'
+import { directoryUseURL } from '../config/devModelWorkspace.mjs'
+import { buildFulfillmentRelations } from '../config/devFulfillmentRelations.mjs'
+import { archiveDetail } from '../config/devNodeArchive.mjs'
+import { buildDecisionCatalog } from '../config/devDecisionCatalog.mjs'
+import { resolveDevFlowExplorerEntry } from './devFlowExplorerNavigation.mjs'
+import { approvalDefinitionURL, canonicalizeDevFlowStateSearchParams, decisionRuleURL, stateRuleURL } from './devFlowStateQuery.mjs'
+
+test('L2 每个场景和履约引用都能解析到原登记位置，包括重入和无子流程环节', () => {
+  const relations = buildFulfillmentRelations(catalog)
+  const kinds = new Set()
+  for (const { node, uses } of composition.values()) {
+    for (const use of uses) {
+      const { pathname, searchParams: params } = new URL(directoryUseURL(use), 'http://localhost')
+      assert.equal(pathname, '/__dev/flow-explorer')
+      const route = resolveDevFlowExplorerEntry(params, catalog, modelLibrary)
+      assert.equal(route.error, undefined, node.id)
+      if (use.scene) {
+        kinds.add('scene')
+        assert.equal(route.scene, true)
+        const { scene, section, row } = resolveBusinessScene(scenes, params)
+        assert.deepEqual([scene.key, section.key, row.id], [use.scene, use.stage, use.at])
+        const source = modelLibrary.byId.get(row.nodeID || `step:${row.stepKey}`)
+        assert.equal(source.representedBy || source.id, node.representedBy || node.id)
+      } else {
+        kinds.add(use.substep ? 'substep' : 'stage')
+        assert.equal(route.workspace, 'atlas')
+        assert.equal(params.get('flow_stage'), use.fulfillment)
+        const relation = relations.find((item) => item.stage.stage === use.fulfillment)
+        const action = relation.actions.find((item) => item.key === use.action)
+        assert.equal(params.get('flow_substep'), action.substepKey || null)
+        assert.equal(params.get('flow_action'), action.substepKey ? action.key : null)
+      }
+    }
+  }
+  assert.deepEqual([...kinds].sort(), ['scene', 'stage', 'substep'])
+})
+
+test('规则与事实保留 L2 的精确状态、转换、审批节点和决策选择', () => {
+  const decisions = buildDecisionCatalog(catalog)
+  const check = (href, query) => {
+    const url = new URL(href, 'http://localhost')
+    assert.equal(url.pathname, '/__dev/business-rules')
+    const { changed, searchParams } = canonicalizeDevFlowStateSearchParams(url.searchParams)
+    assert.equal(changed, false)
+    assert.deepEqual(Object.fromEntries(searchParams), query)
+  }
+  for (const entry of composition.values()) {
+    const { changes, tables, approvals, model } = archiveDetail(catalog, modelLibrary, composition, entry)
+    for (const { value: { flow, key } } of changes) {
+      check(stateRuleURL(flow.key, { transition: key }), { view: 'states', flow: flow.key, transition: key })
+      assert.ok(flow.transitions.some((item) => item.key === key))
+    }
+    for (const { machineKey, stateKey } of [...model.states.before, ...model.states.after]) {
+      check(stateRuleURL(machineKey, { state: stateKey }), { view: 'states', flow: machineKey, state: stateKey })
+    }
+    for (const { flow, step } of approvals) {
+      check(approvalDefinitionURL(flow, step.key), { view: 'processes', process: flow.key, process_node: step.key })
+      assert.ok(flow.nodes.includes(step))
+    }
+    for (const { value } of tables) {
+      check(decisionRuleURL(value.key), { view: 'decisions', decision: value.key })
+      assert.equal(decisions.find((item) => item.value === value.key)?.label, value.label)
+    }
+  }
+})
 
 test('物料齐套继续在流程图内查看主步骤和调整回接', async (t) => {
   const app = await setup(t)
@@ -23,11 +92,10 @@ test('物料齐套继续在流程图内查看主步骤和调整回接', async (t
   await app.ui.act(async () => { steps.click() })
   await app.ui.flush()
   assert.equal(container.querySelector('button[data-picker="relations"]'), null)
-  const layers = container.querySelector('[aria-label="关系图层"]')
-  assert.equal(layers.querySelector('[aria-pressed="true"]').textContent.trim(), '全部关系')
-  await app.click('主线推进', layers)
+  assert.equal(container.querySelector('[aria-label="关系图层"]'), null)
   assert.equal(container.querySelector('[aria-label="查看连线：调整数量或换料 → 复查物料齐套"]'), null)
-  await app.click('+异常支线', layers)
+  await app.ui.act(() => container.querySelector('input[value="exception"]').click())
+  await app.ui.flush()
   const recheck = container.querySelector('[aria-label="查看连线：调整数量或换料 → 复查物料齐套"]')
   assert.ok(recheck)
   assert.equal(recheck.getAttribute('data-wire-kind'), 'main')
@@ -131,7 +199,9 @@ test('阶段路线与节点拓扑用方向键连续切换后焦点跟随当前�
   }
   selected('建模内容').focus()
   await move('建模内容', 'ArrowRight', '节点拓扑')
-  assert.equal(app.ui.container.querySelector('[data-map-scope]').dataset.relationLayer, 'mainline')
+  assert.equal(app.ui.container.querySelector('[data-map-scope]').dataset.viewMode, 'mainline')
+  await move('建模内容', 'ArrowLeft', '阶段路线')
+  await move('建模内容', 'ArrowRight', '节点拓扑')
   await move('建模内容', 'ArrowLeft', '阶段路线')
 })
 
@@ -140,6 +210,8 @@ test('订单履约总图直接点选所有环节，约定分支与主线共用�
   await import('./modeling/FlowTools.jsx')
   await app.render('/__dev/flow-explorer?workspace=atlas')
   const root = app.ui.container
+  assert.equal(root.querySelectorAll('h1').length, 1)
+  assert.equal(root.querySelector('.erp-dev-workspace-page > main > .erp-model-page > .erp-dev-page-header h1')?.textContent, '建模工作台')
   const chart = root.querySelector('[data-fulfillment-chain]')
   const flow = WorkflowTaskDiscoveryCatalog.fulfillment_flow
   assert.ok(chart)
@@ -279,7 +351,8 @@ test('动作对应表在批次缺失时保留登记，查看具名用例后按�
   const table = document.querySelector('[aria-label="场景动作对应关系"]')
   assert.ok(table)
   assert.match(table.querySelector('tr[data-active="true"]').textContent, /GetProductionOrderPreparation/u)
-  const receipts = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.textContent.includes('过账成品入库'))
+  assert.match(table.textContent, /前置状态.*结果状态.*相同对象的接续动作/su)
+  const receipts = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.cells[0].textContent.includes('过账成品入库'))
   assert.equal(receipts.length, 2)
   assert.match(receipts[1].textContent, /返工与复检/u)
   await app.click('显示用例名')

@@ -244,6 +244,14 @@ func (d *jsonrpcDispatcher) handleOperationalFactProduction(
 			return id, res, nil
 		}
 		filter, ok := operationalFactFilterFromParams(pm)
+		if _, exists := pm["id"]; exists && ok {
+			value, valid := getOptionalJSONRPCPositiveInt(pm, "id")
+			if !valid || value == nil {
+				return id, invalidParamResult(), nil
+			}
+			filter.ID = *value
+		}
+
 		if !ok {
 			return id, invalidParamResult(), nil
 		}
@@ -475,5 +483,5 @@ func productionFactToAny(item *biz.ProductionFact) map[string]any {
 	if item == nil {
 		return map[string]any{}
 	}
-	return map[string]any{"id": item.ID, "fact_no": item.FactNo, "handover_by": optionalIntToAny(item.HandoverBy), "handover_at": optionalTimeUnix(item.HandoverAt), "fact_type": item.FactType, "status": item.Status, "version": item.Version, "subject_type": item.SubjectType, "subject_id": item.SubjectID, "subject_name": item.SubjectName, "subject_code": item.SubjectCode, "sku_code_snapshot": item.SKUCodeSnapshot, "warehouse_name": item.WarehouseName, "warehouse_code": item.WarehouseCode, "unit_name": item.UnitName, "lot_no": item.LotNo, "product_sku_id": optionalIntToAny(item.ProductSkuID), "warehouse_id": item.WarehouseID, "unit_id": item.UnitID, "lot_id": optionalIntToAny(item.LotID), "quantity": item.Quantity.String(), "source_type": optionalStringToAny(item.SourceType), "source_id": optionalIntToAny(item.SourceID), "source_no": optionalStringToAny(item.SourceNo), "source_line_id": optionalIntToAny(item.SourceLineID), "production_wip_batch_id": optionalIntToAny(item.ProductionWIPBatchID), "production_order_id": optionalIntToAny(item.ProductionOrderID), "production_order_item_id": optionalIntToAny(item.ProductionOrderItemID), "idempotency_key": item.IdempotencyKey, "occurred_at": item.OccurredAt.Unix(), "posted_at": optionalTimeUnix(item.PostedAt), "posted_by": optionalIntToAny(item.PostedBy), "posted_by_name": optionalStringToAny(item.PostedByName), "cancelled_at": optionalTimeUnix(item.CancelledAt), "cancelled_by": optionalIntToAny(item.CancelledBy), "cancelled_by_name": optionalStringToAny(item.CancelledByName), "cancel_reason": optionalStringToAny(item.CancelReason), "note": optionalStringToAny(item.Note), "created_at": item.CreatedAt.Unix(), "updated_at": item.UpdatedAt.Unix()}
+	return map[string]any{"id": item.ID, "fact_no": item.FactNo, "posted_rework_quantity": item.PostedReworkQuantity.String(), "remaining_rework_quantity": item.RemainingReworkQuantity.String(), "can_rework": item.CanRework, "handover_by": optionalIntToAny(item.HandoverBy), "handover_at": optionalTimeUnix(item.HandoverAt), "fact_type": item.FactType, "status": item.Status, "version": item.Version, "subject_type": item.SubjectType, "subject_id": item.SubjectID, "subject_name": item.SubjectName, "subject_code": item.SubjectCode, "sku_code_snapshot": item.SKUCodeSnapshot, "warehouse_name": item.WarehouseName, "warehouse_code": item.WarehouseCode, "unit_name": item.UnitName, "lot_no": item.LotNo, "product_sku_id": optionalIntToAny(item.ProductSkuID), "warehouse_id": item.WarehouseID, "unit_id": item.UnitID, "lot_id": optionalIntToAny(item.LotID), "quantity": item.Quantity.String(), "source_type": optionalStringToAny(item.SourceType), "source_id": optionalIntToAny(item.SourceID), "source_no": optionalStringToAny(item.SourceNo), "source_line_id": optionalIntToAny(item.SourceLineID), "production_wip_batch_id": optionalIntToAny(item.ProductionWIPBatchID), "production_order_id": optionalIntToAny(item.ProductionOrderID), "production_order_item_id": optionalIntToAny(item.ProductionOrderItemID), "idempotency_key": item.IdempotencyKey, "occurred_at": item.OccurredAt.Unix(), "posted_at": optionalTimeUnix(item.PostedAt), "posted_by": optionalIntToAny(item.PostedBy), "posted_by_name": optionalStringToAny(item.PostedByName), "cancelled_at": optionalTimeUnix(item.CancelledAt), "cancelled_by": optionalIntToAny(item.CancelledBy), "cancelled_by_name": optionalStringToAny(item.CancelledByName), "cancel_reason": optionalStringToAny(item.CancelReason), "note": optionalStringToAny(item.Note), "created_at": item.CreatedAt.Unix(), "updated_at": item.UpdatedAt.Unix()}
 }

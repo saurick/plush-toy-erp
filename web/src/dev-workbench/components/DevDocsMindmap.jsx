@@ -273,7 +273,6 @@ export default function DevDocsMindmap({
               label="项目文档目录关系"
               showSourceOnError={false}
               nativeSize
-              preserveReadingZoom
               initialReadingViewport={initialViewport}
               readingViewportRef={viewportRef}
               interactiveNodes={graph.nodes}

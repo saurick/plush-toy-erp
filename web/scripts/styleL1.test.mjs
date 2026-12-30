@@ -4,6 +4,7 @@ import test from 'node:test'
 import { browserSample, parseMacProcess, startBrowserSampling } from './style-l1/browserResources.mjs'
 import {
   getStyleL1ContextOptions,
+  headlessWindowArgs,
   getScenarios,
   installScenarioRpcMocks,
   resolveStyleL1BrowserName,
@@ -45,6 +46,25 @@ test('完整 CI 将布局和图形独立调度，业务场景按序执行，报�
   assert.deepEqual(writes, [[diagram], ['entry', diagram], [layout, 'entry', diagram], names])
   assert.deepEqual(rows.map(({ gestureDriver }) => gestureDriver), names)
   assert(rows.every(({ status, recordedAt }) => status === 'passed' && Number.isFinite(Date.parse(recordedAt))))
+})
+
+test('控制台明暗两组与图形、业务同时启动，暗色失败会阻断', async () => {
+  const names = [layout, 'page-layout-workbench-dark', diagram, 'entry']
+  const started = []
+  const ready = Promise.withResolvers()
+  const result = runStyleL1Groups(scenarios(names), {
+    parallel: true,
+    async execute({ name }) {
+      started.push(name)
+      await ready.promise
+      if (name === names[1]) throw new Error('dark probe')
+      return {}
+    },
+    save: () => Promise.resolve(),
+  })
+  assert.deepEqual(started, names)
+  ready.resolve()
+  await assert.rejects(result, /dark probe/u)
 })
 
 test('任一组失败立即停止派发，等待在途场景清理并保留首个错误', async () => {
@@ -111,6 +131,14 @@ test('普通选测默认串行，只有显式收集失败时才继续', async ()
   })
   assert.deepEqual(events, [diagram, 'passed', layout, 'failed', 'print', 'passed'])
   assert.equal(result[1].status, 'failed')
+})
+
+test('无头全屏窗口覆盖所选场景的最大宽高，未指定视口时保留浏览器默认值', () => {
+  const desktop = { viewport: { width: 1920, height: 873 }, deviceScaleFactor: 2 }
+  const portrait = { viewport: { width: 768, height: 1024 } }
+  assert.deepEqual(headlessWindowArgs([{}, desktop, portrait]), ['--window-size=1920,1024'])
+  assert.deepEqual(headlessWindowArgs([{}]), [])
+  assert.deepEqual(getStyleL1ContextOptions(desktop).viewport, { width: 1920, height: 873 })
 })
 
 test('Style L1 rejects an unknown engine instead of producing Chromium evidence', () => {

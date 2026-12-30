@@ -864,3 +864,9 @@ test('workflowTaskBoard: 所有服务端 approval capability 都使用审批权�
     'workflow.task.approve'
   )
 })
+
+test('侧栏合组后委外与出货任务仍保留服务端来源分类', () => {
+  for (const sourceSection of ['outsourcing', 'shipment', 'purchase', 'warehouse']) {
+    assert.equal(buildWorkflowTaskBoardRequest({ sourceSection }).source_section, sourceSection)
+  }
+})

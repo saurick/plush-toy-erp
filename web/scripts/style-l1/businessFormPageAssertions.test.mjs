@@ -22,6 +22,35 @@ test('标题和表格之间的额外容器间距会使回归失败', async () =>
   await assert.rejects(() => assertSharedLineTableSurface(editor), /标题与明细表直接贴合/u)
 })
 
+test('录入表头按实际密度核对上下留白，拒绝旧值、串用密度和横向覆盖', async () => {
+  const check = (density, padding) => assertSharedLineTableSurface({ evaluate: async () => ({
+    tables: [{
+      shared: true,
+      density,
+      label: '材料明细',
+      headerGap: 0,
+      frame: { border: '1px', radius: '6px' },
+      headers: [{
+        text: '序号',
+        height: 40,
+        border: '1px',
+        padding,
+        background: 'rgb(247, 249, 248)',
+        expectedBackground: '#f7f9f8',
+        fontSize: '12px',
+        expectedFontSize: '12px',
+      }],
+    }],
+  }) })
+  for (const [density, expected, wrong] of [['standard', 9, 4], ['compact', 4, 9]]) {
+    await check(density, `${expected}px 6px`)
+    for (const padding of ['8px 6px', `${wrong}px 6px`, `${expected}px 11px`]) {
+      await assert.rejects(check(density, padding), /密度内边距/u)
+    }
+  }
+  await assert.rejects(check(undefined, '9px 6px'), /缺少有效密度/u)
+})
+
 test('同名移除按钮未接入共享组件时行操作回归失败', async () => {
   const editor = { evaluate: async () => [{ label: '移除行', outlined: true, danger: true, height: 34, touch: false }] }
   await assert.rejects(() => assertSharedLineActions(editor), /行操作复用共享按钮/u)

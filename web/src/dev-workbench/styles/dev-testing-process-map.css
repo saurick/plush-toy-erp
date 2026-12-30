@@ -12,8 +12,12 @@
 }
 
 .erp-dev-testing-process-map__graph[data-layout='wide'] {
+  --map-branch-limit: min(460px, 64vh);
+
+  /* 每一层都有自己的位置。切换分类时，异步读取和短分支都不改变上级节点的坐标。 */
   display: grid;
   grid-template-areas: 'root group process step';
+  grid-template-rows: minmax(var(--map-branch-limit), auto);
   grid-template-columns: minmax(112px, 0.68fr) minmax(140px, 1fr) minmax(145px, 1.2fr) minmax(145px, 1.58fr);
   align-items: center;
   gap: var(--map-gap);
@@ -72,7 +76,7 @@
 
 .erp-dev-testing-process-map__graph[data-layout='wide'] .erp-dev-testing-process-map__branches[data-map-branch]:not([data-map-branch='group']) {
   align-content: start;
-  max-block-size: min(460px, 64vh);
+  max-block-size: var(--map-branch-limit);
   overflow-y: auto;
   overscroll-behavior-block: contain;
   scrollbar-gutter: stable;
@@ -136,14 +140,19 @@
   padding-inline: 3px;
 }
 
-.erp-dev-testing-process-map__graph[data-layout='wide']:where(:has([data-map-branch='process'])):not(:has([data-map-branch='step'])) {
-  grid-template-areas: 'root group process';
-  grid-template-columns: minmax(112px, 0.68fr) minmax(140px, 1fr) minmax(145px, 1.2fr);
+.erp-dev-testing-process-map__hint {
+  grid-area: step;
+  margin-inline: 3px;
+  padding: 16px;
+  border: 1px dashed var(--erp-border-strong);
+  border-radius: 6px;
+  background: var(--erp-surface-bg);
+  color: var(--erp-text-muted);
+  text-align: center;
 }
 
-.erp-dev-testing-process-map__graph[data-layout='wide']:not(:has([data-map-branch='process'])) {
-  grid-template-areas: 'root group';
-  grid-template-columns: minmax(112px, 0.68fr) minmax(140px, 1fr);
+.erp-dev-testing-process-map__hint[data-map-hint='process'] {
+  grid-column: process-start / step-end;
 }
 
 :where(.erp-dev-testing-process-map__graph[data-layout='narrow']) .erp-dev-testing-process-map__node > .ant-btn {
@@ -312,7 +321,7 @@
 }
 
 .erp-dev-testing-map-tools .erp-search-input {
-  width: min(100%, 164px);
+  width: min(100%, var(--erp-search-min-width));
 }
 
 .erp-dev-test-route__topic {

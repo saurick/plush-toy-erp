@@ -236,6 +236,27 @@ func (d *jsonrpcDispatcher) handleOperationalFactFinance(
 			return id, res, nil
 		}
 		filter, ok := operationalFactFilterFromParams(pm)
+		if _, exists := pm["id"]; exists && ok {
+			value, valid := getOptionalJSONRPCPositiveInt(pm, "id")
+			if !valid || value == nil {
+				return id, invalidParamResult(), nil
+			}
+			filter.ID = *value
+		}
+		if ok {
+			filter.DueFilter, ok = productionOrderOptionalExactString(pm, "due_filter")
+		}
+		if ok {
+			filter.Currency, ok = productionOrderOptionalExactString(pm, "currency")
+		}
+		if ok {
+			filter.CreditEligible, ok = productionOrderOptionalBool(pm, "credit_eligible", false)
+		}
+		var counts biz.FinanceDueCounts
+		if filter.DueFilter != "" {
+			filter.DueCounts = &counts
+		}
+
 		if !ok {
 			return id, invalidParamResult(), nil
 		}
@@ -253,7 +274,7 @@ func (d *jsonrpcDispatcher) handleOperationalFactFinance(
 			return id, d.mapOperationalFactError(ctx, err), nil
 		}
 
-		return id, okData(withBusinessStatusCounts(map[string]any{"finance_facts": financeFactsToAny(items), "total": total, "limit": normalizedBusinessListLimit(pm), "offset": normalizedOffset(pm)}, statusCounts)), nil
+		return id, okData(withBusinessStatusCounts(map[string]any{"finance_facts": financeFactsToAny(items), "due_counts": map[string]any{"total": counts.Total, "overdue": counts.Overdue, "dueSoon": counts.DueSoon, "unscheduled": counts.Unscheduled, "unknown": counts.Unknown, "settled": counts.Settled}, "total": total, "limit": normalizedBusinessListLimit(pm), "offset": normalizedOffset(pm)}, statusCounts)), nil
 	default:
 		return id, unknownOperationalFactResult(method), nil
 	}

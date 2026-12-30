@@ -269,6 +269,14 @@ func (q *auditQuery) compose() (string, []any) {
 		value := q.bind(strings.ToLower(f.ActorKey))
 		where = append(where, "("+value+" IN (LOWER(a.username),LOWER(a.display_name),LOWER("+actorName+"),LOWER("+actorUser+"),CAST(e.actor_id AS TEXT)))")
 	}
+	requestID := q.field("x.payload", "request_id")
+	traceID := q.field("x.payload", "trace_id")
+	if f.RequestID != "" {
+		where = append(where, "LOWER("+requestID+")="+q.bind(strings.ToLower(f.RequestID)))
+	}
+	if f.TraceID != "" {
+		where = append(where, "LOWER("+traceID+")="+q.bind(strings.ToLower(f.TraceID)))
+	}
 	if f.Keyword != "" {
 		pattern := "%" + strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(strings.ToLower(f.Keyword)) + "%"
 		value := q.bind(pattern)
@@ -329,8 +337,10 @@ func (r *adminManageRepo) listAuditWithDocuments(ctx context.Context, client *en
 		}
 		actor := map[string]any{}
 		var stored struct {
-			Actor map[string]any `json:"actor"`
-			Lines []int          `json:"line_ids"`
+			Actor     map[string]any `json:"actor"`
+			Lines     []int          `json:"line_ids"`
+			RequestID string         `json:"request_id"`
+			TraceID   string         `json:"trace_id"`
 		}
 		if origin.String == "transition" {
 			if err := json.Unmarshal([]byte(raw.String), &stored); err != nil {
@@ -348,7 +358,7 @@ func (r *adminManageRepo) listAuditWithDocuments(ctx context.Context, client *en
 			"actor": actor, "target": map[string]any{"type": kind.String, "id": documentID.Int64, "key": no.String, "name": label + " · " + no.String},
 			"line_ids": stored.Lines, "origin": origin.String, "document_label": label, "from_status": before.String, "to_status": after.String, "reason": reason.String,
 		}
-		out.Events = append(out.Events, biz.RuntimeAuditEvent{ID: int(id.Int64), Source: biz.BusinessAuditSource, EventType: kind.String, EventKey: action.String, CreatedAt: when, Payload: payload})
+		out.Events = append(out.Events, biz.RuntimeAuditEvent{ID: int(id.Int64), Source: biz.BusinessAuditSource, EventType: kind.String, EventKey: action.String, CreatedAt: when, Payload: payload, RequestID: stored.RequestID, TraceID: stored.TraceID})
 	}
 	if err := rows.Err(); err != nil {
 		return out, err

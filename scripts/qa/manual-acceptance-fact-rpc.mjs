@@ -94,10 +94,7 @@ export function manualAcceptanceFactRole(domain, method, params = {}) {
     ) {
       return "finance";
     }
-    if (
-      surfaceKey.includes("production_scheduling") ||
-      surfaceKey.includes("production-scheduling")
-    ) {
+    if (surfaceKey.includes("production_scheduling")) {
       return "pmc";
     }
     if (

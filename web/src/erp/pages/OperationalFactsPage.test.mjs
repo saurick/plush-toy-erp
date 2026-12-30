@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 
+import { readFileSync as readRawSource } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { operationalFactActionPresentation } from '../utils/businessFactActionPresentation.mjs'
@@ -45,7 +46,7 @@ test('production facts load the exact draft before opening the shared editor', (
   assert.match(source, /production-fact-edit-draft/u)
   assert.match(
     productionActions,
-    /listAllProductionFacts\(\{[\s\S]*keyword: String\(record\.id\)/u
+    /await readProductionFact\(record\.id\)/u
   )
   assert.match(productionActions, /fresh\.status !== 'DRAFT'/u)
   assert.match(
@@ -120,16 +121,13 @@ test('production and outsourcing historical drafts fail closed without source co
   )
 })
 
-test('shipment drafts can be voided without claiming an inventory reversal', () => {
-  assert.match(source, /确认作废出货草稿？草稿尚未出库，不会变更库存/u)
-  assert.match(
-    source,
-    /\['DRAFT', 'SHIPPED'\]\.includes\(activeSelectedRow\.status\)/u
-  )
-  assert.match(
-    source,
-    /activeSelectedRow\?\.status === 'DRAFT'[\s\S]{0,100}'作废出货草稿'/u
-  )
+test('出货草稿和已发货撤销只由成品出货办理', () => {
+  const shipments = readFileSync(new URL('./ShipmentsPage.jsx', import.meta.url), 'utf8')
+  assert.match(shipments, /草稿作废不会扣减或恢复库存/u)
+  assert.match(shipments, /确认撤销已出货并恢复相应库存/u)
+  assert.match(shipments, /'shipment-cancel' : 'shipment-reverse'/u)
+  assert.match(shipments, /data-business-action-key="shipment-ship"/u)
+  assert.doesNotMatch(source, /currentActiveKey === 'shipments'/u)
 })
 
 test('finance page derives projection, permission and settlement from the filtered fact type', () => {
@@ -212,7 +210,7 @@ test('posted production completions expose an exact-permission rework action', (
   )
   assert.match(
     source,
-    /isProductionReworkEligible\(activeSelectedRow, activeRows\)/u
+    /isProductionReworkEligible\(activeSelectedRow\)/u
   )
   assert.match(source, />\s*发起返工\s*</u)
   assert.doesNotMatch(source, /canCreateProductionRework\s*=\s*canPostActive/u)
@@ -225,7 +223,7 @@ test('posted production completions expose an exact-permission rework action', (
 test('production rework uses a source-bound retry-safe command and rereads unknown results', () => {
   assert.match(
     productionActions,
-    /buildProductionReworkPayload\(values, source, facts\)/u
+    /buildProductionReworkPayload\(values, source\)/u
   )
   assert.match(
     productionActions,
@@ -277,11 +275,9 @@ test('operational fact core actions stay stable and contextual views remain expl
     'finance-fact-cancel',
     'outsourcing-contract-print',
     'outsourcing-payable',
-    'shipment-post',
     'reservation-release',
     'finance-reconciliation-settle',
     'operational-fact-cancel',
-    'shipment-cancel',
   ]) {
     assert.match(
       source,
@@ -308,10 +304,11 @@ test('operational fact core actions stay stable and contextual views remain expl
   assert.doesNotMatch(source, /selectedIsOutsourcingPayableCandidate/u)
 })
 
-test('related-record menu keeps permission-scoped slots and disables unavailable record links', () => {
-  assert.match(source, /const availableRelatedMenuItems = useMemo/u)
-  assert.match(source, /const relatedMenuItems = useMemo/u)
-  assert.match(source, /disabled: !available/u)
+test('按权限从应收应付定位收付款，选中操作栏不重复来源', () => {
+  assert.match(source, /canOpenDocument\(BUSINESS_ROUTE_PATHS\.financePayments, 'finance\.payment\.read'\)/u)
+  assert.match(source, /canOpenDocument\(BUSINESS_ROUTE_PATHS\.inventory, 'warehouse\.inventory\.read'\)/u)
+  assert.match(source, /routeWithQuery\(BUSINESS_ROUTE_PATHS\.financePayments, \{ finance_fact_id: activeSelectedRow\.id \}\)/u)
+  assert.doesNotMatch(source, /businessSourceRouteFor|'sales-order': relatedDocumentRoute/u)
   assert.match(
     source,
     /const hasRelatedCapability = relatedMenuItems\.length > 0/u
@@ -319,4 +316,18 @@ test('related-record menu keeps permission-scoped slots and disables unavailable
   assert.match(source, /\{relatedActionAvailability\.visible \? \(/u)
   assert.match(source, /productionReworkProgressAvailability\.visible/u)
   assert.match(source, /outsourcingPayableViewAvailability\.visible/u)
+})
+
+test('生产订单筛选使用本域枚举，定位按页面类型命名，退仓回执只在获准点击时跳转', () => {
+  const raw = readRawSource(new URL('./OperationalFactsPage.jsx', import.meta.url), 'utf8')
+  const wip = readRawSource(new URL('../api/productionWipApi.mjs', import.meta.url), 'utf8')
+  assert.match(wip, /status !== ProductionOrderStatus\.RELEASED/u)
+  assert.match(raw, /selectedProcessOrderID\s*\? \[await getProductionWip\(selectedProcessOrderID, \{ signal \}\)\]\s*: await listReleasedProductionWip\(\{ signal \}\)/u)
+  assert.doesNotMatch(raw, /listProductionOrders\(|lastPreferredProcessOrderID/u)
+  assert.doesNotMatch(raw, /StockReservationStatus\.RELEASED/u)
+  assert.match(raw, /已定位.*factTypeLabel\(activeFinanceFactType/u)
+  assert.match(raw, /canOpenRelatedPath\(BUSINESS_ROUTE_PATHS\.productionProgress\) && \(\s*<Button onClick=.*returnReceipt\.id/u)
+  const success = raw.slice(raw.indexOf('setReturnReceipt(fact)'), raw.indexOf('/>', raw.indexOf('setReturnReceipt(fact)')))
+  assert.match(success, /loadRows\(\)/u)
+  assert.doesNotMatch(success, /navigate\(/u)
 })

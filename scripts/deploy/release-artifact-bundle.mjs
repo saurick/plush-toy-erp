@@ -36,7 +36,7 @@ const SENSITIVE_ENV_KEY_PATTERN =
 const CREDENTIAL_URL_PATTERN = /[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/iu;
 const DEFAULT_CUSTOMER = "yoyoosun";
 const IMAGE_ARCHIVE_COMPRESSION = "zstd";
-const IMAGE_ARCHIVE_COMPRESSION_LEVEL = 3;
+const IMAGE_ARCHIVE_COMPRESSION_LEVEL = 1;
 const MAX_CHILD_DIAGNOSTIC_BYTES = 8 * 1024;
 const MAX_CHILD_DIAGNOSTIC_MESSAGE_LENGTH = 2 * 1024;
 
@@ -190,7 +190,8 @@ export async function streamImageArchive({
       "zstd",
       [
         "--quiet",
-        `-${String(IMAGE_ARCHIVE_COMPRESSION_LEVEL)}`,
+        "-" + String(IMAGE_ARCHIVE_COMPRESSION_LEVEL),
+        "-T0",
         "--force",
         "-o",
         tarPath,
@@ -939,8 +940,7 @@ export function assertReleaseArtifactManifest(manifest) {
           image?.archive?.compressionDurationMs === undefined &&
           image?.archive?.uncompressedSizeBytes === undefined
         : compression === IMAGE_ARCHIVE_COMPRESSION &&
-          image?.archive?.compressionLevel ===
-            IMAGE_ARCHIVE_COMPRESSION_LEVEL &&
+          [IMAGE_ARCHIVE_COMPRESSION_LEVEL, 3].includes(image?.archive?.compressionLevel) &&
           Number.isSafeInteger(image?.archive?.compressionDurationMs) &&
           image.archive.compressionDurationMs >= 0 &&
           Number.isSafeInteger(image?.archive?.uncompressedSizeBytes) &&
@@ -982,6 +982,9 @@ export async function buildReleaseArtifact(options = {}, runtime = {}) {
   if (!CUSTOMER_KEY_PATTERN.test(customer)) {
     throw new ReleaseArtifactError("customer key is invalid");
   }
+  // 仅构建新制品时需要完整检出。历史 manifest 读取不加载工作区文档。
+  const { readReleaseDocuments, requireReleaseDocuments } = await import("./release-documents.mjs");
+  requireReleaseDocuments(await (runtime.readDocuments || readReleaseDocuments)(repoRoot, { verify: true }));
   const sourceReport = await (
     runtime.runSourceArchiveReleaseCheck || runSourceArchiveReleaseCheck
   )(
@@ -1262,7 +1265,7 @@ Usage:
 
 The command requires a clean current HEAD. It builds linux/amd64 images only from
 the committed git archive, embeds the human release version plus exact 40-character SHA, records image content
-IDs, saves zstd level-3 loadable image archives, writes a CycloneDX dependency SBOM,
+IDs, saves multithreaded zstd level-1 loadable image archives, writes a CycloneDX dependency SBOM,
 migration sequence and customer-config source fingerprints, and fails on populated
 sensitive image metadata. It does not push images, contact 133, deploy, migrate a
 target, or prove remote CI/UAT. Existing output directories are never overwritten.`;

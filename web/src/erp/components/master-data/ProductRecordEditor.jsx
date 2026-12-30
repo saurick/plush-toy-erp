@@ -1,5 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Form } from 'antd'
+import { canReadReference } from '../../utils/remoteReferences.mjs'
+import useSuggestedNumber from '../../hooks/useSuggestedNumber.js'
 import { applyBusinessFormReadback } from '../../utils/businessFormReadback.mjs'
 import BusinessFormPage from '../business-list/BusinessFormPage.jsx'
 import { BusinessEditorPaneContext } from '../business-list/BusinessFormPageContext.js'
@@ -11,7 +13,7 @@ import { MASTER_DATA_PAGE_CONFIG } from './masterDataPageConfig.mjs'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { listAllUnits } from '../../api/masterDataOrderApi.mjs'
 import { buildProductParams, buildProductSKUParams } from '../../utils/masterDataParams.mjs'
-import { buildSequentialDraftCode, buildUnitSelectOptions, hasActionPermission, inferProductDefaultUnitID } from '../../utils/masterDataOrderView.mjs'
+import { buildUnitSelectOptions, hasActionPermission, inferProductDefaultUnitID } from '../../utils/masterDataOrderView.mjs'
 import { productOption, uniqueReferenceOptions } from '../../utils/referenceSelectOptions.mjs'
 import { businessFormSnapshot } from '../../utils/businessFormSnapshot.mjs'
 import { message } from '@/common/utils/antdApp'
@@ -46,6 +48,7 @@ export default function ProductRecordEditor({ type = 'products', open, record, f
   const source = useRef({ records, record })
   source.current = { records, record }
   const recordID = record?.id
+  const canReadUnits = canReadReference(profile, 'units')
   const readScope = `${profile.id}:${type}:${recordID || ''}:${retry}`
   const loading = reading || Boolean(open && readyScope !== readScope)
   const canRead = hasActionPermission(profile, config.permissions.read)
@@ -66,24 +69,26 @@ export default function ProductRecordEditor({ type = 'products', open, record, f
     if (!providedForm && initialized.current !== identity) {
       attachment.current?.clearPendingAttachments()
       form.setFieldsValue(source.current.record || {
-        [config.draftCodeField || 'code']: buildSequentialDraftCode(source.current.records, { prefix: config.draftCodePrefix, field: config.draftCodeField || 'code' }),
         ...initial.current,
       })
       initialized.current = identity
     }
     setLoading(true)
-    listAllUnits({}, { signal: controller.signal }).then((data) => {
+    const readUnits = canReadUnits ? listAllUnits({}, { signal: controller.signal }) : Promise.resolve({ units: [] })
+    readUnits.then((data) => {
       if (controller.signal.aborted) return
       const rows = data.units || []
       setUnits(rows)
       if (!providedForm && !form.getFieldValue('default_unit_id') && !form.isFieldTouched('default_unit_id')) {
-        form.setFieldValue('default_unit_id', inferProductDefaultUnitID(source.current.records, buildUnitSelectOptions(rows)))
+        const unitID = inferProductDefaultUnitID(source.current.records, buildUnitSelectOptions(rows))
+        if (unitID) applyBusinessFormReadback(form, { default_unit_id: unitID })
       }
       setReferencesReady(true)
       setReadyScope(readScope)
     }).catch((err) => { if (!controller.signal.aborted) { setError(getActionErrorMessage(err, '读取产品计量资料')); setReadyScope(readScope) } }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => { active.current = false; controller.abort() }
-  }, [open, type, recordID, profile.id, config, form, providedForm, readScope])
+  }, [open, type, recordID, profile.id, config, form, providedForm, readScope, canReadUnits])
+  useSuggestedNumber(form, !providedForm && open && !recordID && writable && !persisted.current, config.recordKey, config.draftCodeField || 'code')
   const save = async () => {
     if (!writable || loading || !referencesReady || busy.current) return false
     const values = await form.validateFields()

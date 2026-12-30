@@ -15,6 +15,7 @@ export function ProgressHint({ label, content, children, className = '' }) {
       content={content}
     >
       <button
+        data-business-cell-interaction="metric-hint"
         type="button"
         className={className}
         aria-label={label}

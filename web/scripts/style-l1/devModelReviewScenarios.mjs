@@ -1,5 +1,6 @@
-import { chooseWorkbenchFilter } from './workbenchFilter.mjs'
 import { expect } from 'playwright/test'
+import { chooseWorkspaceTool } from './devWorkspaceNavigation.mjs'
+import { chooseWorkbenchFilter } from './workbenchFilter.mjs'
 import { modelReviewURL } from '../../src/dev-workbench/config/devWorkspaceTools.mjs'
 
 async function checkTableWheel(page, table) {
@@ -66,8 +67,6 @@ export function createModelReviewScenarios({ assert, assertNoHorizontalOverflow,
     assert.deepEqual(writes.get(page), [])
   }
   const tab = (page, name) => page.getByRole('tab', { name, exact: true }).click()
-  const menu = (page, name) =>
-    page.locator('.erp-dev-workspace-nav__secondary').getByRole('link', { name, exact: true }).click()
   return [
     {
       ...settings,
@@ -306,7 +305,7 @@ export function createModelReviewScenarios({ assert, assertNoHorizontalOverflow,
         await expect(mapping).toBeVisible()
         await caseIndex.getByText('按规则', { exact: true }).click()
         await expect(page).toHaveURL(/coverage=rules/u)
-        await menu(page, '客户配置')
+        await chooseWorkspaceTool(page, '客户配置')
         await expect(page.getByRole('tab', { name: '配置差异与影响', selected: true })).toBeVisible()
       },
     },
@@ -418,7 +417,7 @@ export function createModelReviewScenarios({ assert, assertNoHorizontalOverflow,
         await assertNoHorizontalOverflow(page, '本包扩展登记')
         await page.getByRole('button', { name: '接入合同', exact: true }).click()
         await expect(page.getByRole('table', { name: '扩展与 SDK 边界' })).toContainText('未联调')
-        await menu(page, '质量门禁')
+        await chooseWorkspaceTool(page, '质量门禁')
         await expect(page.getByRole('tab', { name: '门禁规则', selected: true })).toBeVisible()
       },
     },
@@ -463,7 +462,7 @@ export function createModelReviewScenarios({ assert, assertNoHorizontalOverflow,
         await expect(page).toHaveURL(current)
         await actions.click()
         await expect(actions).toHaveAttribute('aria-pressed', 'false')
-        await menu(page, '用例与覆盖')
+        await chooseWorkspaceTool(page, '用例与覆盖')
         await expect(page.getByRole('tab', { name: '六类验证矩阵', selected: true })).toBeVisible()
       },
     },

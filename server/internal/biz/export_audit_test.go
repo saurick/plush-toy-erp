@@ -16,7 +16,7 @@ func TestListExportAuthorization(t *testing.T) {
 			t.Fatalf("risk mismatch %s", action)
 		}
 	}
-	if len(listExports) != 26 || len(historyExportSources) != 11 {
+	if len(listExports) != 28 || len(historyExportSources) != 11 {
 		t.Fatal("check list and history coverage")
 	}
 	check := func(key, scope string, permissions []string, want error) {
@@ -38,7 +38,10 @@ func TestListExportAuthorization(t *testing.T) {
 	}
 	check("inventory-export:txns", "", []string{PermissionSalesOrderRead}, ErrForbidden)
 	check("sales-summary", "", []string{PermissionSalesOrderRead, PermissionSalesOrderItemRead}, ErrForbidden)
-	check("purchase-followups-export", "", []string{PermissionPurchaseOrderRead}, ErrForbidden)
+	check("purchase-followups-export", "", []string{PermissionPurchaseOrderRead}, nil)
+	check("receipt-lines-export", "", []string{PermissionPurchaseReceiptRead}, ErrForbidden)
+	check("receipt-lines-export", "", []string{PermissionWarehouseInboundRead, PermissionQualityInspectionRead}, nil)
+	check("receipt-payable-review-export", "", []string{PermissionPurchaseReceiptRead, PermissionQualityInspectionRead, PermissionFinancePayableRead}, ErrForbidden)
 	check("purchase-followups-export", "", []string{PermissionWarehouseInboundRead}, ErrForbidden)
 	check("purchase-followups-export", "", []string{PermissionPurchaseOrderRead, PermissionWarehouseInboundRead}, nil)
 	check("quality-inspections-export", "", []string{PermissionQualityInspectionRead}, ErrForbidden)

@@ -157,7 +157,7 @@ export const CI_JOB_CATALOG = Object.freeze([
   {
     name: "quality_web_checks",
     label: "Web 自动化测试",
-    summary: "运行前端自动化测试，生成测试报告和行覆盖率。",
+    summary: "运行前端自动化测试，包含真实 Chromium 检查，生成测试报告和行覆盖率。",
     checks: [
       check("Web 自动化测试", "核对执行数和测试结果", "执行数非零，无跳过", "0 个用例执行", { step: "web_test" }),
     ],
@@ -201,7 +201,7 @@ export const CI_JOB_CATALOG = Object.freeze([
   {
     name: "quality_server_test_build",
     label: "服务端测试与构建",
-    summary: "等待三个数据库检查清理完成后运行 Go 测试与构建，覆盖 Chromium PDF 集成。浏览器还需等待资源检查结束。",
+    summary: "等待三个数据库检查清理完成后运行 Go 测试与构建，覆盖 Chromium PDF 集成。测试与构建独占自己的资源锁。",
     checks: [
       check("Go 测试", "核对执行与结果", "用例通过", "断言失败", { step: "server" }),
       check("PDF Chromium 集成", "核对浏览器集成用例", "生成与读取通过", "渲染失败"),
@@ -223,7 +223,7 @@ export const CI_JOB_CATALOG = Object.freeze([
   {
     name: "quality_browser 1/2",
     label: "浏览器主路径检查",
-    summary: "等待数据库和资源作业清理后复用同一 SHA 的 Web 构建。布局、图形和其余业务场景最多三组并行，每个场景使用独立浏览器上下文。",
+    summary: "等待数据库作业清理后复用同一 SHA 的 Web 构建。布局、控制台暗色巡检、图形和其余业务场景最多四组并行，每个场景使用独立浏览器上下文。",
     checks: [
       check("桌面与移动入口", "分别核对可见页面", "两端均可进入", "某一端无法进入", { step: "browser" }),
       check("打印中心预览", "核对预览内容", "预览可读", "预览未加载"),

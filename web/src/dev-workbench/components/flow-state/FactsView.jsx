@@ -3,7 +3,7 @@ import { ReadingSwitch } from '../WorkbenchReadingViews.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import WorkbenchRecordList from '../WorkbenchRecordList.jsx'
-import { WorkbenchSurface, WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar } from '../WorkbenchPattern.jsx'
 import { buildFactDefinitionSelectOptions } from '../../pages/devFlowDefinitionSelectOptions.mjs'
 import { buildFactRuleGraph } from '../../config/devBusinessRuleGraphs.mjs'
 import BusinessFlowDiagram from './BusinessFlowDiagram.jsx'
@@ -47,7 +47,7 @@ function FactsView({
         />
       }
       className="erp-dev-flow-definition-selector"
-      tools={<span role="status">共 {definitions.length} 项</span>}
+      tools={<><span role="status">共 {definitions.length} 项</span><span data-table-scroll-toolbar /></>}
     >
       <DefinitionSelect
         id="dev-flow-fact-select"
@@ -64,26 +64,26 @@ function FactsView({
     </WorkbenchToolbar>
   )
   return (
-    <WorkbenchSection flat aria-label="业务事实目录">
-      <WorkbenchRecordList
-        filters={selector}
-        chart={view === 'boundary' && <WorkbenchSurface><PostingBoundary /></WorkbenchSurface>}
-        selectedKey={fact?.factKey}
-        onOpen={(row) => onSelectFact(row.factKey)}
-        actionLabel="查看事实规则"
-        aria-label="业务事实目录"
-        rowKey="factKey"
-        dataSource={definitions}
-        pagination={false}
-        tableLayout="fixed"
-        scroll={{ x: '100%' }}
-        columns={[
-          { title: '事实', dataIndex: 'label', width: '21%' },
-          { title: '何时成立', dataIndex: 'occurrenceCondition' },
-          { title: '影响', dataIndex: 'businessImpact' },
-          { title: '幂等与纠正', key: 'correction', render: (_, item) => <>{item.idempotencyRule}<br />{item.correction}</> },
-        ]}
-      />
+    <WorkbenchSection flat data-table-scroll-scope controls={selector} aria-label="业务事实目录">
+      {view === 'boundary' ? <PostingBoundary /> : (
+        <WorkbenchRecordList
+          selectedKey={fact?.factKey}
+          onOpen={(row) => onSelectFact(row.factKey)}
+          actionLabel="查看事实规则"
+          aria-label="业务事实目录"
+          rowKey="factKey"
+          dataSource={definitions}
+          pagination={false}
+          tableLayout="fixed"
+          scroll={{ x: '100%' }}
+          columns={[
+            { title: '事实', dataIndex: 'label', width: '21%' },
+            { title: '何时成立', dataIndex: 'occurrenceCondition' },
+            { title: '影响', dataIndex: 'businessImpact' },
+            { title: '幂等与纠正', key: 'correction', render: (_, item) => <>{item.idempotencyRule}<br />{item.correction}</> },
+          ]}
+        />
+      )}
       {fact && (
         <AppPanel
           key={fact.factKey}

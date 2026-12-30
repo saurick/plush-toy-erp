@@ -7,7 +7,7 @@ import { buildWorkflowTaskCalendarMock, matchesWorkflowTaskMockListFilters } fro
 import { shiftCalendarMonth } from '../../src/erp/utils/workflowTaskCalendar.mjs'
 import { WORKFLOW_TASKS_CHANGED } from '../../src/erp/utils/workflowTaskChanges.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
-import { assertContentTabAffordance } from './controlAffordanceAssertions.mjs'
+import { assertBoxedTabAffordance } from './controlAffordanceAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { withDeadline } from './boundedWait.mjs'
 
@@ -256,7 +256,7 @@ deviceScaleFactor,
             const selected = tabs.getByRole('tab', { name: layout === 'calendar' ? '日历' : '列表', selected: true, exact: true })
             await selected.waitFor()
             assert.equal(await selected.getAttribute('tabindex'), '0')
-            await assertContentTabAffordance(tabs)
+            await assertBoxedTabAffordance(tabs)
           }
           assert.equal(await page.locator('html').getAttribute('data-erp-theme'), themeMode, '场景使用指定的浅色或深色主题')
           assert.equal(await page.getByRole('region', { name: '待办日历', exact: true }).count(), layout === 'calendar' ? 1 : 0)
@@ -561,9 +561,9 @@ deviceScaleFactor,
         await calendar.locator('.erp-business-card__open').click()
         if (mobile) {
           await page.getByTestId('mobile-task-action-screen').waitFor()
-          await page.getByRole('button', { name: '返回任务详情', exact: true }).click()
           await page.getByTestId('mobile-task-detail-screen').waitFor()
-          await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
+          await page.locator('.mobile-task-flow-header').getByRole('tab', { name: '任务详情', selected: true }).waitFor()
+          await page.locator('.mobile-task-flow-header').getByRole('button', { name: '返回任务列表', exact: true }).click()
         } else {
           await page.locator('.erp-task-action-drawer:visible').waitFor()
           await page.getByRole('button', { name: '返回列表', exact: true }).click()

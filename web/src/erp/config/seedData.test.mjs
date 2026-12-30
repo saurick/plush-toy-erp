@@ -6,7 +6,6 @@ import {
   isCustomerBusinessDataPageKey,
 } from './businessModules.mjs'
 import {
-  getUtilityNavigationSections,
   getNavigationSections,
   getProductCoreNavigationSections,
   getRoleWorkbench,
@@ -44,9 +43,8 @@ test('seedData: 权限菜单不混入前端文档、开发验收或通用帮助�
       '采购管理',
       '委外管理',
       '生产管理',
-      '仓储管理',
+      '仓储与发运',
       '质检管理',
-      '出货管理',
       '财务管理',
       '运营工具',
       '系统管理',
@@ -61,6 +59,10 @@ test('seedData: 权限菜单不混入前端文档、开发验收或通用帮助�
       '/erp/business-dashboard',
       '/erp/dashboard',
     ]
+  )
+  assert.deepEqual(
+    navigationSections[0].items.map(({ key, label }) => [key, label]),
+    [['task-board', '任务管理'], ['business-dashboard', '交付进度'], ['global-dashboard', '业务汇总']]
   )
   assert.equal(
     navigationSections.find((section) => section.title === '事实闭环'),
@@ -84,27 +86,6 @@ test('seedData: 权限菜单不混入前端文档、开发验收或通用帮助�
   assert(!navPaths.some((path) => path.startsWith('/erp/qa/')))
 })
 
-test('seedData: 工具区仅登记按可读来源开放的历史查询', () => {
-  const utilitySections = getUtilityNavigationSections()
-  assert.deepEqual(utilitySections, [
-    {
-      key: 'history',
-      title: '历史查询',
-      items: [
-        {
-          key: 'history-records',
-          sidebarArea: 'tools',
-          label: '业务历史查询',
-          path: '/erp/history',
-          shortLabel: '历史',
-          description: '只读查询有权查看的已关闭、已取消、已归档和已停用记录。',
-          access: 'history',
-        },
-      ],
-    },
-  ])
-})
-
 test('businessModules: 业务页菜单按毛绒业务收口且不依赖前端文档链接', () => {
   const businessSections = getBusinessNavigationSections()
   const navLabels = businessSections.flatMap((section) =>
@@ -116,7 +97,7 @@ test('businessModules: 业务页菜单按毛绒业务收口且不依赖前端文
   const financeItems =
     businessSections.find((section) => section.key === 'finance')?.items || []
 
-  assert.equal(businessSections.length, 10)
+  assert.equal(businessSections.length, 9)
   assert(navLabels.includes('客户档案'))
   assert(navLabels.includes('供应商与加工厂'))
   assert(navLabels.includes('产品档案'))
@@ -125,32 +106,28 @@ test('businessModules: 业务页菜单按毛绒业务收口且不依赖前端文
   assert(navLabels.includes('物料清单（BOM）'))
   assert(navLabels.includes('加工环节'))
   assert(navLabels.includes('采购订单'))
-  assert(navLabels.includes('入库办理'))
+  assert(navLabels.includes('收货入库'))
   assert(navLabels.includes('质量检验记录'))
-  assert(navLabels.includes('库存查询'))
-  assert(navLabels.includes('委外订单'))
+  assert(navLabels.includes('库存台账'))
+  assert(navLabels.includes('委外加工单'))
   assert(navLabels.includes('生产订单'))
-  assert(navLabels.includes('排产确认'))
-  assert(navLabels.includes('生产记录'))
-  assert(navLabels.includes('异常处理'))
+  assert(navLabels.includes('生产执行与异常'))
   assert(navLabels.includes('月度成本'))
   assert(!navLabels.includes('出货放行'))
-  assert(navLabels.includes('出库办理'))
-  assert(navLabels.includes('出货单'))
-  assert(navLabels.includes('对账管理'))
-  assert(navLabels.includes('应付管理'))
-  assert(navLabels.includes('应收管理'))
+  assert(navLabels.includes('发料领用'))
+  assert(navLabels.includes('成品出货'))
+  assert(navLabels.includes('应付与对账'))
+  assert(navLabels.includes('应收与对账'))
   assert(navLabels.includes('收付款单'))
   assert(navLabels.includes('发票管理'))
   assert.deepEqual(
     financeItems.map((item) => [item.key, item.label]),
     [
-      ['receivables', '应收管理'],
-      ['payables', '应付管理'],
+      ['receivables', '应收与对账'],
+      ['payables', '应付与对账'],
       ['finance-payments', '收付款单'],
-      ['reconciliation', '对账管理'],
       ['invoices', '发票管理'],
-      ['finance-month-end-check', '月末检查'],
+      ['production-monthly-cost', '月度成本'],
     ]
   )
   assert.equal(
@@ -178,13 +155,12 @@ test('businessModules: 业务页菜单按毛绒业务收口且不依赖前端文
 })
 
 test('businessModules: 功能预览态阻断客户业务数据页', () => {
-  assert.equal(isCustomerBusinessDataPageKey('business-dashboard'), true)
   assert.equal(isCustomerBusinessDataPageKey('processing-contracts'), true)
   assert.equal(isCustomerBusinessDataPageKey('shipments'), true)
   assert.equal(isCustomerBusinessDataPageKey('customers'), true)
-  assert.equal(isCustomerBusinessDataPageKey('history-records'), true)
   assert.equal(isCustomerBusinessDataPageKey('exception-flow'), false)
 
+  assert.equal(isCustomerBusinessDataPageKey('business-dashboard'), true)
   assert.equal(isCustomerBusinessDataPageKey('global-dashboard'), false)
   assert.equal(isCustomerBusinessDataPageKey('print-center'), false)
   assert.equal(isCustomerBusinessDataPageKey('permission-center'), false)
@@ -263,29 +239,12 @@ test('customerMenuConfig: runtime config keeps task board and hides advanced ent
   const customerMenuConfig = {
     customerKey: 'demo-customer',
     desktopMenu: {
-      hiddenItemKeys: [
-        'business-dashboard',
-        'production-scheduling',
-        'production-exceptions',
-        'shipping-release',
-      ],
+      hiddenItemKeys: ['invoices', 'production-monthly-cost'],
       sections: [
-        {
-          title: '工作中心',
-          items: ['global-dashboard', 'task-board', 'business-dashboard'],
-        },
-        {
-          title: '生产管理',
-          items: [
-            'production-scheduling',
-            'production-progress',
-            'production-exceptions',
-          ],
-        },
-        {
-          title: '出货管理',
-          items: ['shipping-release', 'outbound', 'shipments'],
-        },
+        { title: '工作中心', items: ['task-board', 'global-dashboard'] },
+        { title: '生产管理', items: ['production-orders', 'production-progress'] },
+        { title: '仓储与发运', items: ['outbound', 'shipments'] },
+        { title: '财务管理', items: ['receivables', 'invoices', 'production-monthly-cost'] },
       ],
     },
   }
@@ -300,16 +259,14 @@ test('customerMenuConfig: runtime config keeps task board and hides advanced ent
 
   assert(navPaths.includes('/erp/task-board'))
   assert(navPaths.includes('/erp/dashboard'))
+  assert(!navPaths.includes('/erp/business-dashboard'))
+  assert(productCoreReviewPaths.includes('/erp/business-dashboard'))
   assert(navPaths.includes('/erp/production/progress'))
   assert(navPaths.includes('/erp/warehouse/outbound'))
   assert(navPaths.includes('/erp/warehouse/shipments'))
-  assert(!navPaths.includes('/erp/business-dashboard'))
-  assert(!navPaths.includes('/erp/production/scheduling'))
-  assert(!navPaths.includes('/erp/production/exceptions'))
-  assert(!navPaths.includes('/erp/warehouse/shipping-release'))
-  assert(productCoreReviewPaths.includes('/erp/business-dashboard'))
-  assert(productCoreReviewPaths.includes('/erp/production/scheduling'))
-  assert(productCoreReviewPaths.includes('/erp/production/exceptions'))
-  assert(!productCoreReviewPaths.includes('/erp/warehouse/shipping-release'))
+  for (const path of ['/erp/finance/invoices', '/erp/production/monthly-cost']) {
+    assert(!navPaths.includes(path))
+    assert(productCoreReviewPaths.includes(path))
+  }
   assert(productCoreReviewPaths.includes('/erp/system/audit-logs'))
 })

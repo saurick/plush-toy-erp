@@ -82,49 +82,43 @@ test("customer-package-lint: page contracts may declare an any-capability gate",
   );
 });
 
-test("customer-package-lint: production progress requires the fact read used by its initial list", () => {
+test("customer-package-lint: production execution accepts only WIP, fact and exception capabilities", () => {
   validateCatalog(customerPackageCatalog);
-  const productionProgress = customerPackageCatalog.pages.find(
-    (page) => page.key === "production-progress",
-  );
-  assert.deepEqual(productionProgress.requiredCapabilityKeys, [
-    "production.fact.read",
-  ]);
-  assert.deepEqual(productionProgress.requiredAnyCapabilityKeys || [], []);
-});
-
-test("customer-package-lint: workflow-only scheduling requires its real task list read", () => {
-  validateCatalog(customerPackageCatalog);
-  const productionScheduling = customerPackageCatalog.pages.find(
-    (page) => page.key === "production-scheduling",
-  );
-  assert.deepEqual(productionScheduling.requiredCapabilityKeys, [
-    "pmc.plan.read",
-    "workflow.task.read",
-  ]);
-  assert.deepEqual(productionScheduling.requiredAnyCapabilityKeys || [], []);
-});
-
-test("customer-package-lint: production exception page and decision reads stay least-privilege aligned", () => {
-  validateCatalog(customerPackageCatalog);
-  const productionExceptions = customerPackageCatalog.pages.find(
-    (page) => page.key === "production-exceptions",
-  );
-  assert.deepEqual(productionExceptions.requiredCapabilityKeys, []);
-  assert.deepEqual(productionExceptions.requiredAnyCapabilityKeys, [
-    "workflow.task.read",
+  const page = customerPackageCatalog.pages.find((item) => item.key === "production-progress");
+  assert.deepEqual(page.requiredCapabilityKeys || [], []);
+  assert.deepEqual(page.requiredAnyCapabilityKeys, [
+    "production.wip.read",
     "pmc.risk.read",
     "production.fact.read",
     "production.exception.submit",
     "production.over_issue.submit",
     "production.exception.approve",
   ]);
-  assert.equal(
-    productionExceptions.requiredAnyCapabilityKeys.includes(
-      "quality.inspection.read",
-    ),
-    false,
-  );
+  assert(!page.requiredAnyCapabilityKeys.includes("quality.inspection.read"));
+  assert(!page.requiredAnyCapabilityKeys.includes("workflow.task.read"));
+});
+
+test("customer-package-lint: task and dashboard gates follow their own views", () => {
+  const pages = new Map(customerPackageCatalog.pages.map((page) => [page.key, page]));
+  assert.deepEqual(pages.get("task-board").requiredCapabilityKeys, ["workflow.task.read"]);
+  assert.deepEqual(pages.get("global-dashboard").requiredAnyCapabilityKeys, [
+    "erp.workbench.read", "erp.business_dashboard.read",
+  ]);
+  assert.deepEqual(pages.get("business-dashboard").requiredAnyCapabilityKeys, [
+    "sales_order.read", "erp.business_dashboard.read",
+  ]);
+});
+
+test("customer-package-lint: warehouse pages follow inventory, receipt, issue and shipment responsibilities", () => {
+  const pages = new Map(customerPackageCatalog.pages.map((page) => [page.key, page]));
+  assert.deepEqual(pages.get("inventory").requiredAnyCapabilityKeys, [
+    "warehouse.inventory.read", "warehouse.adjustment.create", "warehouse.adjustment.approve", "warehouse.outbound.read",
+  ]);
+  assert.deepEqual(pages.get("inbound").requiredAnyCapabilityKeys, [
+    "purchase.receipt.read", "warehouse.inbound.read", "production.fact.read", "outsourcing.fact.read",
+  ]);
+  assert.deepEqual(pages.get("outbound").requiredAnyCapabilityKeys, ["production.fact.read", "outsourcing.fact.read"]);
+  assert(pages.get("shipments").requiredCapabilityKeys.includes("shipment.read"));
 });
 
 test("customer-package-lint: demo package proves customer package validation is not yoyoosun-only", () => {

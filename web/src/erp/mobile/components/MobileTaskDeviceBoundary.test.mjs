@@ -23,7 +23,8 @@ test('没有来源表单时手机复杂编制展示电脑办理提示，已办�
   await render()
   assert.equal(mounted, 0)
   assert.equal(Boolean(ui.container.querySelector('form')), false)
-  assert.match(ui.container.textContent, /请在电脑办理/)
+  assert.match(ui.container.textContent, /电脑办理 · 手机可看资料/)
+  assert.match(ui.container.querySelector('[data-testid="workflow-task-processing-section"]').textContent, /此任务需在电脑端编辑单据明细/u)
   assert.ok(ui.container.querySelector('main').textContent.includes(task.complete_condition))
   assert.equal(ui.container.querySelector('[data-step-key="process"]'), null)
   for (const task_status_key of ['done', 'rejected', 'withdrawn']) {
@@ -31,7 +32,7 @@ test('没有来源表单时手机复杂编制展示电脑办理提示，已办�
     assert.equal(ui.container.querySelector('[data-step-key="result"]'), null)
     assert.equal(ui.container.querySelector('[data-step-key="detail"]').getAttribute('aria-selected'), 'true')
     await ui.act(() => [...ui.container.querySelectorAll('button')].find((button) => button.textContent === '查看结果回执').click())
-    assert.doesNotMatch(ui.container.textContent, /请在电脑办理/)
+    assert.doesNotMatch(ui.container.textContent, /电脑办理 · 手机可看资料/)
     assert.equal(ui.container.textContent.includes(task.complete_condition), false)
   }
   assert.equal(back, 0)
@@ -47,8 +48,9 @@ test('手机复杂编制保留共享来源表单的只读资料和结果入口',
   const ui = await createReactTestHarness(t)
   t.mock.method(globalThis, 'fetch', async (_url, options) => {
     const request = JSON.parse(options.body)
-    assert.equal(request.method, 'list_attachments')
-    return new Response(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { code: 0, data: { attachments: [] } } }), { headers: { 'Content-Type': 'application/json' } })
+    assert.ok(['list_attachments', 'list_task_events'].includes(request.method))
+    const data = request.method === 'list_attachments' ? { attachments: [] } : { items: [], truncated: false }
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { code: 0, data } }), { headers: { 'Content-Type': 'application/json' } })
   })
   const { default: Screen } = await import('./MobileTaskActionScreen.jsx')
   const task = {
@@ -63,22 +65,20 @@ test('手机复杂编制保留共享来源表单的只读资料和结果入口',
     task,
     selectedAction: 'done',
     canManageAttachments: true,
-    renderSourceAction: (layout) => layout({
-      content: h('section', { 'aria-label': '工程资料' }, '订单产品与 BOM 明细'),
-      taskForm: true,
-      readOnly: true,
+    detailProps: {
+      sourcePreview: h('section', { 'aria-label': '工程资料' }, '订单产品与 BOM 明细'),
       businessResult: { message: '本次资料已保存', recordNo: 'BM-001' },
-    }),
+    },
+    renderSourceAction: () => assert.fail('手机查看电脑任务不能调用编辑器'),
   })))
   assert.match(ui.container.querySelector('[aria-label="工程资料"]').textContent, /订单产品与 BOM 明细/u)
   assert.ok(ui.container.querySelector('main').textContent.includes(task.complete_condition))
   assert.equal(Boolean(ui.container.querySelector('form, input, textarea, select')), false)
-  const footer = ui.container.querySelector('.mobile-task-action-footer')
-  const notice = footer.querySelector('[role="note"][aria-label="编辑方式"]')
-  assert.equal(notice?.textContent, 'BOM 仅供查看，请在电脑端编辑。')
-  assert.equal(footer.firstElementChild === notice, true, '设备限制先于附件与任务操作显示')
-  assert.equal(notice.querySelector('strong')?.textContent, '请在电脑端编辑。')
-  assert.equal(Boolean(footer.querySelector('[data-testid="mobile-task-attachment-action"]')), true)
+  assert.equal(ui.container.querySelector('.mobile-task-action-footer'), null)
+  const processing = ui.container.querySelector('[data-testid="workflow-task-processing-section"]')
+  assert.equal(ui.container.querySelector('[aria-label="业务资料"] .workflow-task-section-heading .workflow-task-section-summary__status').textContent, '电脑办理 · 手机可看资料')
+  assert.ok(processing.querySelector('[data-testid="workflow-task-action-receipt"]'))
+  assert.equal(Boolean(ui.container.querySelector('.workflow-task-info-card__attachments [data-testid="mobile-task-attachment-action"] .anticon svg')), true)
   assert.doesNotMatch(ui.container.textContent, /电脑编制/u)
   assert.equal(ui.container.querySelector('[data-step-key="result"]'), null)
   assert.equal(ui.container.querySelector('[data-step-key="process"]'), null)

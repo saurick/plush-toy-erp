@@ -42,8 +42,7 @@
   min-width: 148px;
 }
 .erp-statistics-filters > .erp-statistics-search {
-  flex: 1 1 220px;
-  min-width: min(200px, 100%);
+  flex: 1 1 var(--erp-search-min-width);
   max-width: 300px;
 }
 .erp-statistics-summary-row,
@@ -79,7 +78,10 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  margin-top: var(--erp-page-gap);
+  gap: var(--erp-page-gap);
+}
+.erp-statistics-toolbar,
+.erp-statistics-content {
   border: 1px solid var(--erp-border);
   border-radius: var(--erp-business-card-radius);
   background: var(--erp-surface-bg);
@@ -90,10 +92,9 @@
   flex: none;
   gap: 8px;
   min-width: 0;
-  padding: var(--erp-panel-padding-block, 10px) var(--erp-panel-padding-inline, 12px);
 }
-.erp-statistics-results .erp-statistics-toolbar {
-  border-bottom: 1px solid var(--erp-border);
+.erp-statistics-toolbar > [data-table-scroll-toolbar] {
+  justify-self: end;
 }
 .erp-statistics-summary-head {
   display: grid;
@@ -138,6 +139,13 @@
 .erp-statistics-source-filter {
   min-width: 148px;
 }
+.erp-statistics-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
 .erp-statistics-body {
   flex: 1;
   min-height: 0;
@@ -146,6 +154,7 @@
   scrollbar-width: thin;
 }
 .erp-statistics-chart {
+  container: statistics-chart / inline-size;
   padding: 12px 16px 16px;
 }
 .erp-statistics-legend {
@@ -177,6 +186,20 @@
   min-width: 0;
   align-items: center;
   gap: 16px;
+}
+.erp-statistics-small-part {
+  padding: 4px 10px 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--erp-text);
+  font: inherit;
+  cursor: pointer;
+}
+.erp-statistics-small-part i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
 }
 .erp-statistics-bar-track {
   display: flex;
@@ -234,12 +257,13 @@
 .erp-statistics-chart .ant-btn {
   height: auto;
   padding: 3px 0;
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
+  color: var(--erp-text);
+  font-size: var(--erp-font-small);
 }
 .erp-statistics-chart-number {
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
+  color: var(--erp-text);
+  font-size: var(--erp-font-small);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -281,7 +305,6 @@
   background: repeating-linear-gradient(135deg, transparent 0 3px, var(--erp-surface-bg) 3px 4px) var(--erp-text-subtle);
 }
 .erp-statistics-table {
-  padding: 8px 12px;
   font-variant-numeric: tabular-nums;
 }
 .erp-statistics-table .ant-table-cell {
@@ -350,10 +373,17 @@
   margin: 14px;
 }
 
-@media (width <= 900px) {
+@container statistics-chart (width <= 660px) {
   .erp-statistics-column {
-    grid-template-columns: minmax(80px, 120px) minmax(0, 1fr) minmax(36px, auto);
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+  .erp-statistics-chart-number {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .erp-statistics-column > :nth-child(2) {
+    grid-column: 1 / -1;
   }
 }
 @media (width <= 900px), (pointer: coarse) {

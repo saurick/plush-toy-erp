@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { selectWarehouseView } from './warehouseNavigationActions.mjs'
-import { HISTORY_RECORD_SOURCES } from '../../src/erp/utils/historyRecordCatalog.mjs'
 import { getNavigationSections } from '../../src/erp/config/seedData.mjs'
 import { WAREHOUSE_HANDLING_VIEWS } from '../../src/erp/utils/warehouseViews.mjs'
 import { createOutsourcingSummaryScenarios } from './outsourcingSummaryScenarios.mjs'
@@ -16,37 +15,39 @@ import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 
 const extraViews = [
   { key: 'outsourcing-items', path: '/erp/purchase/processing-contracts?view=items' },
-  { key: 'workbench-sales-summary', path: '/erp/dashboard?view=summary&summary=sales-orders' },
-  { key: 'workbench-materials-summary', path: '/erp/dashboard?view=summary&summary=materials' },
-  { key: 'workbench-payment-summary', path: '/erp/dashboard?view=summary&summary=payments' },
+  { key: 'workbench-sales-summary', path: '/erp/dashboard?summary=sales-orders' },
+  { key: 'workbench-materials-summary', path: '/erp/dashboard?summary=materials' },
+  { key: 'workbench-payment-summary', path: '/erp/dashboard?summary=payments' },
   { key: 'progress-production', path: '/erp/business-dashboard?view=production' },
-  { key: 'progress-statistics', path: '/erp/business-dashboard?view=statistics&display=table' },
-  { key: 'progress-receivables', path: '/erp/business-dashboard?view=statistics&report=receivables&display=table' },
+  { key: 'progress-statistics', path: '/erp/dashboard?summary=statistics&display=table' },
+  { key: 'progress-receivables', path: '/erp/dashboard?summary=statistics&report=receivables&display=table' },
   { key: 'inventory-lots', path: '/erp/warehouse/inventory', tab: '库存批次' },
-  { key: 'inventory-transactions', path: '/erp/warehouse/inventory', tab: '库存变动记录（库存流水）' },
+  { key: 'inventory-transactions', path: '/erp/warehouse/inventory', tab: '变动流水' },
   { key: 'finance-credit-notes', path: '/erp/finance/receivables?workspace=credits', selectedTab: '账款调整' },
-  { key: 'purchase-arrival', path: '/erp/purchase/accessories', tab: '采购跟进' },
+  { key: 'purchase-arrival', path: '/erp/purchase/accessories', tab: '采购明细' },
   { key: 'product-specifications', path: '/erp/master/products?catalog=product_skus' },
   { key: 'product-catalog', path: '/erp/master/products?catalog=products' },
+  { key: 'warehouse-reservations', path: '/erp/warehouse/inventory?view=reservations', selectedTab: '库存预留' },
+  { key: 'production-return', path: '/erp/production/progress?display=process-return', selectedTab: '工序回货' },
+  { key: 'production-decisions', path: '/erp/production/progress?display=exceptions', selectedTab: '异常处理' },
   { key: 'production-execution', path: '/erp/production/progress?display=process' },
   { key: 'permission-accounts', path: '/erp/system/permissions?tab=admins', stickyToolbar: true },
   { key: 'permission-approvals', path: '/erp/system/permissions?tab=approvals', viewportHeight: 530, stickyToolbar: true },
   { key: 'permission-navigation', path: '/erp/system/permissions?tab=navigation' },
   { key: 'permission-page-access', path: '/erp/system/permissions?tab=navigation', tab: '页面访问' },
   { key: 'permission-role-impact', path: '/erp/system/permissions?tab=navigation', tab: '页面访问', impact: true },
-  { key: 'history', path: '/erp/history?source=customers' },
   { key: 'task-exceptions', path: '/erp/task-board?view=exceptions', readySelector: '.workflow-exceptions__list .erp-business-data-table-card' },
 ]
 
 const widthReviewViews = [
   { key: 'task-tracking', path: '/erp/task-board?tracking=visible&view=task', readySelector: '[data-tracking-entry]' },
-  { key: 'progress-statistics-products', path: '/erp/business-dashboard?view=statistics&display=table&group=product' },
+  { key: 'progress-statistics-products', path: '/erp/dashboard?summary=statistics&display=table&group=product' },
   { key: 'inventory-operations', path: '/erp/warehouse/inventory?workspace=operations' },
   { key: 'receivables-due', path: '/erp/finance/receivables?workspace=due', selectedTab: '到期顺序' },
   { key: 'payables-due', path: '/erp/finance/payables?workspace=due', selectedTab: '到期顺序' },
   { key: 'payables-credits', path: '/erp/finance/payables?workspace=credits', selectedTab: '账款调整' },
   { key: 'payables-source-adjustments', path: '/erp/finance/payables?workspace=source-adjustments', selectedTab: '采购待调整' },
-  { key: 'reconciliation-statement', path: '/erp/finance/reconciliation?workspace=statement', selectedTab: '期间对账' },
+  { key: 'reconciliation-statement', path: '/erp/finance/receivables?workspace=statement', selectedTab: '客户期间对账' },
   ...Object.entries(WAREHOUSE_HANDLING_VIEWS).flatMap(([direction, views]) =>
     views.slice(1).map(({ key, label }) => ({
       key: `warehouse-${direction}-${key}`,
@@ -56,7 +57,6 @@ const widthReviewViews = [
   ),
 ].map((entry) => ({ ...entry, widthOnly: true }))
 
-const historySource = HISTORY_RECORD_SOURCES.find((source) => source.key === 'customers')
 const businessColumnFit = {
   customers: {
     compact: { 状态: 90, 付款条件: 180 },
@@ -65,10 +65,6 @@ const businessColumnFit = {
   processes: {
     compact: { 状态: 90, 可委外: 90, 可内制: 90 },
     growing: ['环节编号', '环节名称'],
-  },
-  history: {
-    compact: { 历史状态: 120, 最后更新: 180 },
-    growing: [historySource.primaryLabel, historySource.secondaryLabel, '摘要'],
   },
 }
 
@@ -230,7 +226,7 @@ export function createDesktopListStickyScenarios({ customerRuntimeEffectiveSessi
     .filter((item) => item.path?.startsWith('/erp/')).concat(extraViews, widthReviewViews)
   const scans = pages.map((entry) => ({
     name: `desktop-list-sticky-${entry.key}`,
-    path: entry.path,
+    path: entry.key === 'global-dashboard' ? '/erp/dashboard?summary=sales-orders' : entry.path,
     auth: 'admin',
     effectiveSession: fixtures[entry.key]?.effectiveSession || customerRuntimeEffectiveSession,
     adminProfile: fixtures[entry.key]?.adminProfile,
@@ -244,6 +240,12 @@ export function createDesktopListStickyScenarios({ customerRuntimeEffectiveSessi
         else await page.getByRole('tab', { name: entry.tab, exact: true }).click()
       }
       if (entry.selectedTab) await page.getByRole('tab', { name: entry.selectedTab, exact: true, selected: true }).waitFor()
+      if (entry.key === 'task-exceptions') {
+        // 宽屏默认预览首单。关闭分栏后检查整页列表与操作区的吸顶关系。
+        const detail = page.getByRole('complementary', { name: '异常详情' })
+        await detail.getByRole('button', { name: '关闭异常详情' }).click()
+        await detail.waitFor({ state: 'hidden' })
+      }
       if (entry.impact) await page.locator('.erp-role-permission-impact > h3').waitFor()
       await page.waitForFunction(() => [...document.querySelectorAll('.erp-admin-content .ant-spin-spinning, .erp-admin-content [aria-busy="true"]')].every((node) => !node.checkVisibility()))
       const readySelector = entry.readySelector || (fixtures[entry.key] ? 'tbody tr:not(.ant-table-measure-row)' : '')

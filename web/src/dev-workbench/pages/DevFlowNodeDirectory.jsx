@@ -1,20 +1,28 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Tag } from 'antd'
+import SupplementalHelp from '@/common/components/help/SupplementalHelp.jsx'
 import { AppAdjacentPagination } from '@/common/components/pagination/AppPagination.jsx'
 import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
-import { standardActionKey } from '../config/devBusinessComposition.mjs'
-import { directoryKinds, directorySelection, firstReceiptAction } from '../config/devModelWorkspace.mjs'
+import { modelCanvasRole, modelDirectoryCounts, standardActionKey } from '../config/devBusinessComposition.mjs'
+import {
+  directoryKinds,
+  directorySelection,
+  directoryTargetPatch,
+  firstReceiptAction,
+  groupMemberLabel,
+} from '../config/devModelWorkspace.mjs'
 import { BusinessMapToolbar } from '../components/flow-state/BusinessMapViewSwitch.jsx'
 import { Split } from './modeling/ModelParts.jsx'
-import { archiveDetail } from '../config/devNodeArchive.mjs'
+import { archiveDetail, archiveLabel, archiveSubtitle } from '../config/devNodeArchive.mjs'
 import NodeReader from './modeling/NodeReader.jsx'
 import { ownerText } from '../components/flow-state/BusinessNodeFlow.jsx'
 import SearchInput from '@/common/components/SearchInput.jsx'
 import {
   WorkbenchEmpty,
+  WorkbenchGroups,
   WorkbenchSection,
   WorkbenchSurface,
 } from '../components/WorkbenchPattern.jsx'
@@ -27,9 +35,55 @@ import {
   BUSINESS_PAGE_SIZE_OPTIONS,
 } from '@/common/utils/pagination.mjs'
 
-const sourceLabel = (node) => [node.chainLabel, node.variantLabel].filter(Boolean).join(' · ')
+const sourceLabel = (node) => archiveSubtitle(node.label, node.chainLabel, node.variantLabel)
 const locateLabel = (node) =>
-  [node.label, sourceLabel(node), CHAIN_DESIGN_TYPES[node.type]].filter(Boolean).join(' · ')
+  archiveLabel(node.label, sourceLabel(node), CHAIN_DESIGN_TYPES[node.type])
+
+const typeColors = { business_action: 'blue', system: 'green', group: 'purple' }
+function presenceLabel(node, role, library) {
+  if (role === 'references') return '引用'
+  if (role === 'variants') return '流程变体'
+  if (role === 'splitGroups') {
+    const members = groupMemberLabel(node, library)
+    return members ? `聚合分组（含 ${members} · 画布已拆解）` : '聚合分组'
+  }
+}
+
+function DirectoryStatistics({ directory, concepts }) {
+  const { registered, canvasNodes, splitGroups, references, variants } = directory
+  return (
+    <SupplementalHelp
+      label="统计口径"
+      placement="bottom"
+      width={420}
+      title={`全库登记 ${registered} 项（不随筛选变化）`}
+      content={
+        <div className="erp-model-stack">
+          <AppReadTable aria-label="全库登记项的画布归属">
+            <thead>
+              <tr>
+                <th scope="col">画布归属</th>
+                <th scope="col">项数</th>
+                <th scope="col">L1 节点拓扑「节点明细」</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">上画布节点</th><td>{canvasNodes}</td><td>单独显示节点</td></tr>
+              <tr><th scope="row">聚合分组</th><td>{splitGroups}</td><td>展开子节点，不重复画父框</td></tr>
+              <tr><th scope="row">引用</th><td>{references}</td><td>复用标准定义的节点</td></tr>
+              <tr><th scope="row">流程变体</th><td>{variants}</td><td>与代表节点合并显示</td></tr>
+            </tbody>
+          </AppReadTable>
+          <div>
+            按登记位置统计，排除 {references} 个引用后剩 {registered - references} 项。
+            按概念去重，共 {concepts} 个标准概念。
+          </div>
+          <div>清单标题显示当前筛选结果数。「标准动作」合并同一动作，可按适用流程查阅交接。</div>
+        </div>
+      }
+    />
+  )
+}
 
 export default function DevFlowNodeDirectory({
   composition,
@@ -50,19 +104,20 @@ export default function DevFlowNodeDirectory({
   const type = params.get('type') || ''
   const role = params.get('role') || ''
   const kind = params.get('kind') || ''
+  const presence = params.get('presence') || ''
   const pageSize = Number(params.get('pageSize') ?? DEFAULT_BUSINESS_PAGE_SIZE)
   const requestedPage = params.get('page') || ''
   const page = /^[1-9]\d{0,5}$/u.test(requestedPage) ? Number(requestedPage) : 1
-  const registered = library.nodes.length
-  const definitions = library.entries.reduce((total, entry) => total + entry.nodes.length, 0)
+  const directory = useMemo(() => modelDirectoryCounts(library), [library])
+  const { registered, canvasNodes, splitGroups, references, variants: folded, canvasNodeIds } = directory
   const scopeOptions = library.chains.filter(({ value }) => value !== 'all')
   const { rows, counts, variants, types } = useMemo(
-    () => directorySelection(library, { chain: scope, search, type, role, kind, domain, selectedId }),
-    [library, scope, search, type, role, kind, domain, selectedId]
+    () => directorySelection(library, { chain: scope, search, type, role, kind, domain, presence, selectedId }, directory),
+    [library, scope, search, type, role, kind, domain, presence, selectedId, directory]
   )
   const preferred =
     selectedId ||
-    (!scope && !search && !type && !role && !kind && !domain && !params.has('page') ? firstReceiptAction : '')
+    (!scope && !search && !type && !role && !kind && !domain && !presence && !params.has('page') ? firstReceiptAction : '')
   const index = rows.findIndex((n) => n.id === preferred)
   const visiblePage = Math.min(
     index >= 0 ? Math.floor(index / pageSize) + 1 : page,
@@ -106,7 +161,7 @@ export default function DevFlowNodeDirectory({
   const turnPage = (offset) => select((Math.floor(requestedPosition.current / pageSize) + offset) * pageSize)
   const filter = (patch) => onChange({ ...patch, page: 1, node: '' })
   const reset = () =>
-    filter({ chain: '', q: '', type: '', role: '', kind: '', ...(domain ? { domain: '' } : {}) })
+    filter({ chain: '', q: '', type: '', role: '', kind: '', ...(domain && { domain: '' }), ...(presence && { presence: '' }) })
   const entry = active && !outside ? composition.get(active.id) : null
   const detail = useMemo(
     () => entry && archiveDetail(catalog, library, composition, entry),
@@ -117,61 +172,82 @@ export default function DevFlowNodeDirectory({
       className="erp-archive-filters"
       role="group"
       aria-label="建模目录筛选"
-      actions={(scope || role || type || domain || kind || search) && (
+      actions={(scope || role || type || domain || kind || search || presence) && (
         <ToolbarButton onClick={reset}>清除筛选</ToolbarButton>
       )}
     >
-      <div className="erp-archive-kinds">
-        <FixedFilterPicker
-          label="建模分类"
-          value={kind || 'all'}
-          options={Object.entries(directoryKinds).map(([value, label]) => ({
-            value,
-            label: `${label} (${counts[value]})`,
-          }))}
-          onChange={(value) => filter({ kind: value === 'all' ? '' : value, type: '', pane: '' })}
-        />
-      </div>
-      <div className="erp-archive-search">
-        <SearchInput
-          value={search}
-          allowClear
-          aria-label="搜索建模目录"
-          placeholder="名称、岗位或 ID"
-          onFilter={(q) => filter({ q })}
-        />
-      </div>
-      <FixedFilterPicker
-        label="领域"
-        value={domain}
-        emptyLabel="全部领域"
-        options={Object.entries(CHAIN_DESIGN_DOMAINS).map(([value, label]) => ({ value, label }))}
-        onChange={(domain) => filter({ domain })}
-      />
-      <FixedFilterPicker
-        label="类型"
-        value={type}
-        emptyLabel="全部类型"
-        placeholder={CHAIN_DESIGN_TYPES[type]}
-        options={Object.entries(CHAIN_DESIGN_TYPES)
-          .filter(([value]) => types.has(value))
-          .map(([value, label]) => ({ value, label }))}
-        onChange={(type) => filter({ type })}
-      />
-      <FixedFilterPicker
-        label="岗位"
-        value={role}
-        emptyLabel="全部岗位"
-        options={library.roles}
-        onChange={(role) => filter({ role })}
-      />
-      <FixedFilterPicker
-        label="业务范围"
-        value={scope}
-        emptyLabel="全部业务范围"
-        options={scopeOptions}
-        onChange={(chain) => filter({ chain })}
-      />
+      <WorkbenchGroups className="erp-archive-query">
+        <div className="erp-archive-options" role="group" aria-label="目录范围">
+          <div className="erp-archive-kinds">
+            <FixedFilterPicker
+              label="建模分类"
+              value={kind || 'all'}
+              options={Object.entries(directoryKinds).map(([value, label]) => ({
+                value,
+                label: `${label} (${counts[value]})`,
+                selectedLabel: label,
+              }))}
+              onChange={(value) => filter({ kind: value === 'all' ? '' : value, type: '', pane: '' })}
+            />
+          </div>
+          <div className="erp-archive-presence">
+            <FixedFilterPicker
+              label="画布归属"
+              value={presence}
+              options={[
+                { value: '', label: `全部登记 (${registered})`, selectedLabel: '全部登记' },
+                { value: 'canvas', label: `上画布节点 (${canvasNodes})`, selectedLabel: '上画布节点' },
+                { value: 'groups', label: `父级聚合分组 (${splitGroups})`, selectedLabel: '聚合分组' },
+                { value: 'related', label: `引用与变体 (${references + folded})`, selectedLabel: '引用与变体' },
+              ]}
+              onChange={(value) => filter({ presence: value, pane: '' })}
+            />
+            <DirectoryStatistics directory={directory} concepts={library.entries.length} />
+          </div>
+        </div>
+        <div className="erp-archive-search">
+          <SearchInput
+            value={search}
+            allowClear
+            aria-label="搜索建模目录"
+            placeholder="名称/岗位/ID"
+            onFilter={(q) => filter({ q })}
+          />
+        </div>
+        <div className="erp-archive-options" role="group" aria-label="节点条件">
+          <FixedFilterPicker
+            label="领域"
+            value={domain}
+            emptyLabel="全部"
+            options={Object.entries(CHAIN_DESIGN_DOMAINS).map(([value, label]) => ({ value, label }))}
+            onChange={(domain) => filter({ domain })}
+          />
+          <FixedFilterPicker
+            label="类型"
+            value={type}
+            emptyLabel="全部"
+            placeholder={CHAIN_DESIGN_TYPES[type]}
+            options={Object.entries(CHAIN_DESIGN_TYPES)
+              .filter(([value]) => types.has(value))
+              .map(([value, label]) => ({ value, label }))}
+            onChange={(type) => filter({ type })}
+          />
+          <FixedFilterPicker
+            label="岗位"
+            value={role}
+            emptyLabel="全部"
+            options={library.roles}
+            onChange={(role) => filter({ role })}
+          />
+          <FixedFilterPicker
+            label="业务范围"
+            value={scope}
+            emptyLabel="全部"
+            options={scopeOptions}
+            onChange={(chain) => filter({ chain })}
+          />
+        </div>
+      </WorkbenchGroups>
     </BusinessMapToolbar>
   )
   const names = useMemo(() => Object.groupBy(library.nodes, (node) => node.label), [library])
@@ -188,14 +264,8 @@ export default function DevFlowNodeDirectory({
           archive
           left={
             <>
-              <div className="erp-archive-heading erp-model-row erp-model-apart">
-                <div>
-                  <h2>
-                    {directoryKinds[kind] || '建模清单'}（{rows.length}）
-                  </h2>
-                  <div>全库登记 {registered} · 排除 {registered - definitions} 个引用后 {definitions} · 标准概念 {library.entries.length}（合并变体）</div>
-                  <span>{kind === 'standard' ? '同一动作归并展示，按适用流程查阅交接' : '按登记位置列出，引用次数按业务场景统计'}</span>
-                </div>
+              <div className="erp-archive-heading">
+                <h2>{directoryKinds[kind] || '建模清单'}（{rows.length}）</h2>
               </div>
               <div ref={area} className="erp-archive-scroll">
                 <AppReadTable
@@ -211,16 +281,26 @@ export default function DevFlowNodeDirectory({
                   </colgroup>
                   <thead>
                     <tr>
-                      {['名称', '领域', '类型', '关联岗位', '引用'].map((label) => (
+                      {['名称', '领域', '类型', '关联岗位'].map((label) => (
                         <th scope="col" key={label}>
                           {label}
                         </th>
                       ))}
+                      <th scope="col">
+                        引用<SupplementalHelp
+                          label="引用次数"
+                          placement="right"
+                          content="按节点在 L1 阶段路线和 L0 订单履约环节中出现的位置计次。同一步骤在不同阶段出现，分别计次。"
+                        />
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {pageRows.map((node, i) => {
                       const roles = ownerText(node)
+                      const canvasRole = modelCanvasRole(node, canvasNodeIds)
+                      const subtitle = presenceLabel(node, canvasRole, library)
+                      const source = names[node.label].length > 1 && sourceLabel(node)
                       const alternatives = variants.get(standardActionKey(node, library.byId))
                       return (
                         <tr
@@ -233,21 +313,14 @@ export default function DevFlowNodeDirectory({
                           })}
                         >
                           <th scope="row" title={locateLabel(node)}>
-                            <span>{node.label}{node.representedBy && ' · 引用'}</span>
+                            <span>{node.label}</span>
+                            {subtitle && <small data-canvas-role={canvasRole}>· {subtitle}</small>}
                             {alternatives?.length > 1 ? <small>{alternatives.length} 个适用位置</small>
-                              : names[node.label].length > 1 && <small>{sourceLabel(node)}</small>}
+                              : source && <small>{source}</small>}
                           </th>
                           <td>{CHAIN_DESIGN_DOMAINS[node.domain]}</td>
                           <td>
-                            <Tag
-                              color={
-                                node.type === 'business_action'
-                                  ? 'blue'
-                                  : node.type === 'system'
-                                    ? 'green'
-                                    : undefined
-                              }
-                            >
+                            <Tag color={node.representedBy ? undefined : typeColors[node.type]}>
                               {CHAIN_DESIGN_TYPES[node.type]}
                             </Tag>
                           </td>
@@ -294,10 +367,12 @@ export default function DevFlowNodeDirectory({
           ) : (
             <NodeReader
               key={active.id}
+              directory={directory}
               entry={entry}
               detail={detail}
               variants={variants.get(standardActionKey(active, library.byId))}
               onVariant={(node) => onChange({ node, page: visiblePage })}
+              onSelectNode={(node) => onChange(directoryTargetPatch(library, params, node, pageSize, directory))}
               library={library}
               catalog={catalog}
               position={position}

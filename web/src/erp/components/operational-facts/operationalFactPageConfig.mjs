@@ -6,27 +6,22 @@ import {
   cancelFinanceFact,
   cancelOutsourcingFact,
   cancelProductionFact,
-  cancelShipment,
   listAllFinanceFacts,
   listAllOutsourcingFacts,
   listAllProductionFacts,
-  listAllShipments,
   listAllStockReservations,
   listFinanceFacts,
   listOutsourcingFacts,
   listProductionFacts,
-  listShipments,
   listStockReservations,
   postFinanceFact,
   postOutsourcingFact,
   postProductionFact,
   releaseStockReservation,
   settleFinanceFact,
-  shipShipment,
 } from '../../api/operationalFactApi.mjs'
 import {
   formatUnixDate,
-  BUSINESS_ROUTE_PATHS,
 } from '../../utils/masterDataOrderView.mjs'
 import { financeCancelAuditText as buildFinanceCancelAuditText } from '../../utils/financeCancellation.mjs'
 import {
@@ -39,7 +34,7 @@ import {
   FINANCE_INVOICE_CATEGORY_LABELS,
   FINANCE_PAYMENT_TERM_LABELS,
   formatQuantity,
-  businessSourceRouteFor,
+  operationalFactStatusText,
   statusTag,
 } from './OperationalFactForms.jsx'
 import { compareOperationalFactDecimalValues } from './operationalFactDecimal.mjs'
@@ -80,11 +75,6 @@ export const RESERVATION_STATUS_OPTIONS = STATUS_OPTIONS.filter(({ value }) =>
 
 export const OCCURRED_DATE_FILTER_OPTIONS = [
   { label: '发生日期', value: 'occurred_at' },
-]
-
-const SHIPMENT_DATE_FILTER_OPTIONS = [
-  { label: '计划出货日期', value: 'planned_ship_at', upcoming: true },
-  { label: '实际出货日期', value: 'shipped_at' },
 ]
 
 const RESERVED_DATE_FILTER_OPTIONS = [
@@ -338,10 +328,6 @@ function supplierColumnText(record = {}, options = {}) {
   return record.supplier_name || safeRefText('供应商', record.supplier_id, options)
 }
 
-function customerColumnText(record = {}, options = {}) {
-  return record.customer_snapshot || safeRefText('客户', record.customer_id, options)
-}
-
 function counterpartyColumnText(record = {}, { emptyText = '-' } = {}) {
   if (!record.counterparty_type) return emptyText
   if (record.counterpartyDisplayName) return record.counterpartyDisplayName
@@ -401,19 +387,6 @@ export function buildOperationalFactViewConfigs() {
       dateOptions: OCCURRED_DATE_FILTER_OPTIONS,
       defaultDateField: 'occurred_at',
     },
-    shipments: {
-      title: getBusinessDocumentTitle('shipment'),
-      listKey: 'shipments',
-      list: listShipments,
-      listAll: listAllShipments,
-      post: shipShipment,
-      cancel: cancelShipment,
-      writePermissions: ACTION_PERMISSIONS.shipmentWrite,
-      postPermissions: ACTION_PERMISSIONS.shipmentPost,
-      cancelPermissions: ACTION_PERMISSIONS.shipmentCancel,
-      dateOptions: SHIPMENT_DATE_FILTER_OPTIONS,
-      defaultDateField: 'planned_ship_at',
-    },
     reservations: {
       title: '库存预留',
       listKey: 'stock_reservations',
@@ -446,12 +419,7 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
     {
       defaultPriority: 10,
       title: '单号',
-      dataIndex:
-        activeKey === 'shipments'
-          ? 'shipment_no'
-          : activeKey === 'reservations'
-            ? 'reservation_no'
-            : 'fact_no',
+      dataIndex: activeKey === 'reservations' ? 'reservation_no' : 'fact_no',
       copyable: { label: '单号' },
       detailCopyable: true,
       taskDetailRole: 'identity',
@@ -460,11 +428,15 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
     },
     {
       defaultPriority: 20,
+      align: 'center',
       title: '状态',
       exportTitle: '状态',
       dataIndex: 'status',
       width: 110,
       sortType: 'text',
+      sortValue: (row) => operationalFactStatusText(row.status, { emptyText: '' }),
+      exportValue: (row) => operationalFactStatusText(row.status, { emptyText: '' }),
+      detailValue: (row) => statusTag(row.status),
       render: statusTag,
     },
   ]
@@ -473,6 +445,7 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
   const unitColumn = {
     key: 'unit',
     defaultPriority: 55,
+    align: 'center',
     title: '单位',
     width: 90,
     sortValue: reservationUnitText,
@@ -484,6 +457,8 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
       align: 'left',
       defaultPriority: 40,
       title: subjectTitle,
+      copyable: { resolveValue: (_, row) => [row.subject_code, row.sku_code_snapshot] },
+      detailCopyable: true,
       exportTitle: subjectTitle,
       width: 260,
       className: 'erp-product-identity-cell',
@@ -498,6 +473,8 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
       align: 'left',
       defaultPriority: 60,
       title: '仓库与批次',
+      copyable: { resolveValue: (_, row) => [row.warehouse_code, row.lot_no] },
+      detailCopyable: true,
       exportTitle: '仓库与批次',
       width: 220,
       sortValue: stockContextText,
@@ -531,6 +508,8 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
       title: '来源',
       exportTitle: '来源',
       width: 240,
+      copyable: { resolveValue: (_, record) => record.source_no || record.source_document_no || '' },
+      detailCopyable: true,
       sortValue: sourceColumnText,
       render: (_, record) => record.source_type ? React.createElement(BusinessSourceDocument, {
         type: record.source_type,
@@ -544,6 +523,7 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
     },
     {
       defaultPriority: 80,
+      align: 'center',
       title: '日期',
       exportTitle: '日期',
       width: 120,
@@ -629,6 +609,7 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
     },
     currency: {
       defaultPriority: 60,
+      align: 'center',
       title: '币种',
       dataIndex: 'currency',
       width: 90,
@@ -653,6 +634,7 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
     },
     due_at: {
       defaultPriority: 40,
+      align: 'center',
       title: '到期日期',
       dataIndex: 'due_at',
       width: 120,
@@ -662,6 +644,7 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
       exportValue: (record) => formatUnixDate(record?.due_at, { emptyText: '' }),
     },
     invoice_category: {
+      align: 'center',
       title: '发票类别',
       dataIndex: 'invoice_category',
       width: 130,
@@ -682,6 +665,7 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
       : [
           {
             defaultPriority: 30,
+            align: 'center',
             title: '类型',
             dataIndex: 'fact_type',
             width: 150,
@@ -708,6 +692,7 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
       ...baseColumns,
       {
         defaultPriority: 30,
+        align: 'center',
         title: '类型',
         dataIndex: 'fact_type',
         width: 170,
@@ -723,6 +708,7 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
       ...baseColumns,
       {
         defaultPriority: 30,
+        align: 'center',
         title: '类型',
         dataIndex: 'fact_type',
         width: 160,
@@ -743,49 +729,27 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
       ...sourceColumns,
       unitColumn,
     ],
-    shipments: [
-      ...baseColumns,
-      {
-        defaultPriority: 70,
-        title: '销售订单',
-        dataIndex: 'sales_order_id',
-        width: 150,
-        sortType: 'number',
-        render: (value) => (value ? '销售订单已关联' : '-'),
-        exportValue: (record) =>
-          record?.sales_order_id ? '销售订单已关联' : '',
-      },
-      {
-        align: 'left',
-        defaultPriority: 30,
-        title: '客户',
-        dataIndex: 'customer_id',
-        width: 240,
-        sortValue: customerColumnText,
-        render: (_, record) => customerColumnText(record),
-        exportValue: (record) => customerColumnText(record, { emptyText: '' }),
-      },
-      {
-        align: 'right',
-        title: '行数',
-        width: 90,
-        sortValue: (record) => record.items?.length || 0,
-        render: (_, record) => record.items?.length || 0,
-      },
-      ...sourceColumns,
-    ],
     reservations: [
       ...baseColumns,
       {
         defaultPriority: 70,
         title: '销售订单',
         width: 190,
+        copyable: { dataIndex: 'sales_order_no' },
+        detailCopyable: true,
         sortValue: reservationSalesOrderText,
-        render: (_, record) => reservationSalesOrderText(record),
+        render: (_, record) => React.createElement(BusinessSourceDocument, {
+          type: 'SALES_ORDER',
+          id: record.sales_order_id,
+          number: record.sales_order_no,
+          showType: false,
+          fallback: reservationSalesOrderText(record),
+        }),
         exportValue: (record) => reservationSalesOrderText(record, { emptyText: '' }),
       },
       {
         defaultPriority: 75,
+        align: 'center',
         title: '来源行',
         width: 100,
         sortValue: reservationSalesOrderLineText,
@@ -796,6 +760,8 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
         align: 'left',
         defaultPriority: 40,
         title: '产品与规格',
+        copyable: { resolveValue: (_, row) => [row.product_code, row.product_sku_code] },
+        detailCopyable: true,
         width: 300,
         sortValue: reservationProductText,
         className: 'erp-product-identity-cell',
@@ -820,6 +786,8 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
         align: 'left',
         defaultPriority: 65,
         title: '仓库与批次',
+        copyable: { resolveValue: (_, row) => [row.warehouse_code, row.lot_no] },
+        detailCopyable: true,
         width: 240,
         sortValue: reservationWarehouseLotText,
         render: (_, record) => {
@@ -836,7 +804,7 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
         defaultPriority: 50,
         title: React.createElement(BusinessHelpLabel, {
           label: '预留数量',
-          pageKey: 'outbound',
+          pageKey: 'inventory',
           itemKey: 'reservation-vs-shipment',
         }),
         exportTitle: '预留数量',
@@ -849,6 +817,7 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
       },
       {
         defaultPriority: 55,
+        align: 'center',
         title: '单位',
         width: 110,
         sortValue: reservationUnitText,
@@ -857,6 +826,7 @@ export function buildOperationalFactColumns(activeKey, factType = '') {
       },
       {
         defaultPriority: 80,
+        align: 'center',
         title: '预留日期',
         dataIndex: 'reserved_at',
         width: 120,
@@ -884,47 +854,18 @@ export function getOperationalFactAttachmentOwnerType(activeKey) {
       production: 'production_fact',
       outsourcing: 'outsourcing_fact',
       finance: 'finance_fact',
-      shipments: 'shipment',
     }[activeKey] || ''
   )
 }
 
 export function buildOperationalFactRelatedMenuItems({
-  activeKey,
-  activeSelectedRow,
-  canOpenPath = () => true,
+  activeKey, factType, canOpenInventory, canOpenPayments,
 }) {
-  if (!activeSelectedRow) return []
-  const items = []
-  if (
-    ['shipments', 'reservations'].includes(activeKey) &&
-    activeSelectedRow.sales_order_id &&
-    canOpenPath(BUSINESS_ROUTE_PATHS.salesOrders)
-  ) {
-    items.push({ key: 'sales-order', label: '销售订单' })
+  if (['production', 'outsourcing'].includes(activeKey) && canOpenInventory) {
+    return [{ key: 'inventory', label: '库存台账' }]
   }
-  if (
-    ['production', 'outsourcing', 'shipments'].includes(activeKey) &&
-    canOpenPath(BUSINESS_ROUTE_PATHS.inventory)
-  ) {
-    items.push({ key: 'inventory', label: '库存台账' })
+  if (activeKey === 'finance' && ['RECEIVABLE', 'PAYABLE'].includes(factType) && canOpenPayments) {
+    return [{ key: 'payments', label: '收付款记录' }]
   }
-  if (activeKey === 'shipments' && canOpenPath(BUSINESS_ROUTE_PATHS.receivables)) {
-    items.push({ key: 'receivables', label: '应收管理' })
-  }
-  if (activeKey === 'shipments' && canOpenPath(BUSINESS_ROUTE_PATHS.invoices)) {
-    items.push({ key: 'invoices', label: '发票管理' })
-  }
-  const sourceRoute = businessSourceRouteFor(
-    activeSelectedRow.source_type,
-    activeSelectedRow.source_id
-  )
-  if (
-    ['production', 'outsourcing', 'finance'].includes(activeKey) &&
-    sourceRoute &&
-    canOpenPath(sourceRoute)
-  ) {
-    items.push({ key: 'source', label: '来源单据' })
-  }
-  return items
+  return []
 }

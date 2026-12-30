@@ -3,11 +3,12 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'playwright/test'
 import { DEV_PERMISSION_RELATIONSHIPS_API } from '../../src/dev-workbench/config/devPermissionRelationshipApi.mjs'
-import { assertCompleteDiagramTools } from './diagramViewControlsAssertions.mjs'
+import { assertCompleteDiagramTools, zoomToReadable } from './diagramViewControlsAssertions.mjs'
 import { inspectDrawing } from './diagramGeometryChecks.mjs'
 import { readDrawing, readScene, readExample, readWorkbenchCanvas } from './diagramMeasurements.mjs'
 import { chooseGranularity, chooseLayout, layoutTrigger } from './devFlowExplorerControls.mjs'
 import { measureDiagramFit } from './diagramFitMeasurements.mjs'
+import { verifyMermaidSelection, verifyProcessSelection } from './diagramSelectionAssertions.mjs'
 
 // Wait for font loading, ResizeObserver and React to finish fitting the current view.
 export async function assertFitCenter(page, name, required = false) {
@@ -80,7 +81,7 @@ async function checkProductionPool(page, check) {
         rect.left >= view.left && rect.right <= view.right
     })).toBe(true)
   }
-  const read = viewer.locator('[data-diagram-reading-action]')
+  const zoomIn = viewer.locator('[data-diagram-zoom-action="zoom-in"]')
   const fitAll = viewer.locator('[data-diagram-zoom-action="fit-all"]')
   const font = () => svg.locator('text').evaluateAll((items) => Math.min(...items.map((t) =>
     parseFloat(getComputedStyle(t).fontSize) * t.getScreenCTM().d)))
@@ -120,9 +121,9 @@ async function checkProductionPool(page, check) {
   await fullscreen.click()
   await expect(fullscreen).toHaveAttribute('data-diagram-fullscreen-action', 'close')
   await expect(fitAll).toHaveAttribute('aria-pressed', 'true')
-  await expect(read).toBeVisible()
+  await expect(zoomIn).toBeVisible()
   await assertFitCenter(page, '生产流程窄屏总览', true)
-  await read.click()
+  await zoomToReadable(zoomIn, font)
   await expect.poll(font).toBeGreaterThanOrEqual(12)
   await expect(viewport).toBeFocused()
   await viewer.locator('[data-diagram-zoom-action="reset"]').click()
@@ -138,8 +139,8 @@ async function checkProductionPool(page, check) {
   await expect(fullscreen).toBeFocused()
   await expect(tasks.last()).toHaveAttribute('aria-pressed', 'true')
   await expect(fitAll).toHaveAttribute('aria-pressed', 'true')
-  await expect(read).toBeVisible()
-  await read.click()
+  await expect(zoomIn).toBeVisible()
+  await zoomToReadable(zoomIn, font)
   await insideCanvas(tasks.last())
   await expect.poll(font).toBeGreaterThanOrEqual(12)
   await fitAll.click()
@@ -308,7 +309,7 @@ async function verifyOutsourcingReading(page, check) {
     return sizes.length ? Math.min(...sizes) : 0
   })
   const fitAll = action('适应画布全图')
-  const read = action('放大阅读画布')
+  const zoomIn = action('放大画布')
   await expect(canvas).toHaveAttribute('data-direction', 'TB')
   for (const fullscreen of [false, true]) {
     if (fullscreen) await action('全屏探索').click()
@@ -322,25 +323,28 @@ async function verifyOutsourcingReading(page, check) {
       assert(labels?.count >= 22 && labels.font > 0, key)
       await inside(first)
       await inside(last)
-      await read.click()
+      await zoomToReadable(zoomIn, font)
       await expect.poll(font, { message: key }).toBeGreaterThanOrEqual(12)
       await inside(first)
-      if (direction === 'TB') {
-        assert.equal(await canvas.evaluate((area) => area.scrollWidth > area.clientWidth), false, '委外明细五列泳道单屏宽度可见')
-      }
       await canvas.hover()
-      await page.mouse.wheel(direction === 'TB' ? 0 : 8000, 8000)
+      await page.mouse.wheel(8000, 8000)
       await inside(last)
       await fitAll.click()
       await expect(fitAll).toHaveAttribute('aria-pressed', 'true')
       const overview = await assertFitCenter(page, key, true)
       await inside(first)
       await inside(last)
-      await read.click()
+      await zoomToReadable(zoomIn, font)
       await expect(canvas).toBeFocused()
       await expect.poll(font).toBeGreaterThanOrEqual(12)
       await inside(last)
       check({ key, fit: [...opening, ...overview], fitOnly: true, reading: { font: labels.font, enlarged: await font() } })
+      if (direction === 'TB') {
+        // 等比放大会跨过 100%，五列同屏的原尺寸合同单独核对。
+        await action('重置画布为 100%').click()
+        await expect.poll(font).toBeGreaterThanOrEqual(12)
+        assert.equal(await canvas.evaluate((area) => area.scrollWidth > area.clientWidth), false, '委外明细五列泳道原尺寸单屏宽度可见')
+      }
       await fitAll.click()
     }
   }
@@ -349,7 +353,7 @@ async function verifyOutsourcingReading(page, check) {
   await action('适配画布宽度').click()
   const width = await assertFitCenter(page, '委外泳道适配宽度', true)
   assert(width.some((entry) => entry.layer.endsWith('/labels') && entry.font > 0))
-  await read.click()
+  await zoomToReadable(zoomIn, font)
   await expect.poll(font).toBeGreaterThanOrEqual(12)
   await canvas.hover()
   await page.mouse.wheel(8000, 8000)
@@ -357,7 +361,7 @@ async function verifyOutsourcingReading(page, check) {
   await last.locator('.erp-chain-design__node-body').click()
   await fitAll.click()
   await expect(last).toHaveAttribute('data-selected', 'true')
-  await read.click()
+  await zoomToReadable(zoomIn, font)
   await expect.poll(font).toBeGreaterThanOrEqual(12)
   await inside(last)
   await fitAll.click()
@@ -395,6 +399,7 @@ export async function verifyDiagramInventory(page, outputDir) {
   const { diagramCases } = await import('./diagramInventory.mjs')
   const { architectureCases, chainCases, projectCases } = await import('./diagramNativeInventory.mjs')
   await page.locator('.erp-markdown-mermaid[data-mermaid-status="rendered"]').first().waitFor()
+  await verifyMermaidSelection(page)
   const report = []
   const check = (graph) => {
     const issues = graph.fitOnly ? [] : inspectDrawing(graph)
@@ -462,6 +467,7 @@ export async function verifyDiagramInventory(page, outputDir) {
       })
     }
   }
+  await verifyProcessSelection(page, assertFitCenter)
   const { financeSalesOrderSnapshot, installPermissionRelationshipMock } = await import('./permissionRelationshipScenarios.mjs')
   await installPermissionRelationshipMock(page)
   for (const target of ['sales', 'finance']) {

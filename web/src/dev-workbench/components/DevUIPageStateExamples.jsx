@@ -1,7 +1,10 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Progress, Tag } from 'antd'
-import { ReloadOutlined } from '@ant-design/icons'
+import { DownOutlined, PaperClipOutlined, ReloadOutlined, UpOutlined } from '@ant-design/icons'
 import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
+import HorizontalScroll from '@/common/components/scroll/HorizontalScroll.jsx'
+import craftImage from '../../../../scripts/qa/fixtures/plush-products/views/cloud_bear-detail.jpg?inline'
+import { businessCardStates } from '../config/devControlSimulation.mjs'
 import DevSimulationControls from './DevSimulationControls.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { Loading } from '@/common/components/loading'
@@ -46,8 +49,83 @@ const cardTask = {
   },
 }
 
-export function BusinessCardExample() {
+function BusinessCardStates() {
+  const [scene, setScene] = useState('普通卡片')
+  const [preview, setPreview] = useState(false)
+  const expanded = scene === '展开有附件' || scene === '展开无操作'
+  const choose = (next) => {
+    setPreview(false)
+    setScene(next)
+  }
+  const summary = (
+    <>
+      <span><strong>云朵小熊</strong><small>SO-DEMO-01 · 演示客户</small></span>
+      <span>12 个<small>已生效</small></span>
+    </>
+  )
+  return (
+    <>
+      <DevSimulationControls options={Object.keys(businessCardStates)} value={scene} onChange={choose} />
+      <section className="erp-control-card-examples mobile-task-workbench__summary" aria-label="手机卡片状态">
+        <BusinessCard mobile compact={scene === '紧凑卡片'} className={expanded ? 'mobile-task-workbench__card' : ''}>
+          {expanded || scene === '普通卡片' || scene === '紧凑卡片' ? (
+            <BusinessCard.Row
+              className="mobile-task-workbench__row"
+              current={expanded}
+              onSelect={() => choose(expanded ? '普通卡片' : '展开有附件')}
+            >
+              {summary}
+              {expanded ? <UpOutlined aria-hidden /> : <DownOutlined aria-hidden />}
+            </BusinessCard.Row>
+          ) : <div className="mobile-task-workbench__row">{summary}</div>}
+          {expanded && (
+            <div className="mobile-task-workbench__detail">
+              <dl className="mobile-task-workbench__fields">
+                <div><dt>客户款号</dt><dd>BEAR-01</dd></div>
+                <div><dt>订单数量</dt><dd>12 个</dd></div>
+                <div><dt>备注</dt><dd>按规格分开装箱</dd></div>
+              </dl>
+              {scene === '展开有附件' && (
+                <Button size="small" icon={<PaperClipOutlined />} aria-expanded={preview} onClick={() => setPreview(!preview)}>
+                  {preview ? '收起订单附件' : '查看订单附件'}
+                </Button>
+              )}
+              {preview && <img className="erp-card-example-photo" src={craftImage} alt="云朵小熊工艺参考图" />}
+            </div>
+          )}
+          {scene === '图片铺满' && (
+            <>
+              <div data-card-bleed><img className="erp-card-example-photo" src={craftImage} alt="云朵小熊工艺参考图" /></div>
+              <span>工艺参考图</span>
+            </>
+          )}
+          {scene === '分隔线铺满' && (
+            <>
+              <hr data-card-bleed />
+              <span>按规格分开装箱</span>
+            </>
+          )}
+          {scene === '表格铺满' && (
+            <HorizontalScroll data-card-bleed tabIndex={0} role="region" aria-label="订单用料">
+              <AppReadTable aria-label="用料明细">
+                <thead><tr><th>材料编号</th><th>材料名称</th><th>规格</th><th>申请数量</th></tr></thead>
+                <tbody>
+                  <tr><td>MAT-01</td><td>米白短毛绒</td><td>门幅 150 cm</td><td>6 米</td></tr>
+                  <tr><td>MAT-02</td><td>浅棕织带</td><td>宽 12 mm</td><td>3 米</td></tr>
+                </tbody>
+              </AppReadTable>
+            </HorizontalScroll>
+          )}
+        </BusinessCard>
+        <p className="erp-page-state-hint" role="status">{businessCardStates[scene]}</p>
+      </section>
+    </>
+  )
+}
+
+export function BusinessCardExample({ simulating }) {
   const [selected, setSelected] = useState('')
+  if (simulating) return <BusinessCardStates />
   const selection = (name) => ({
     label: `选择${name}`,
     selected: selected === name,
@@ -55,7 +133,7 @@ export function BusinessCardExample() {
   })
   return (
     <section className="erp-control-card-examples" aria-label="业务卡片样例">
-      <BusinessCard {...selection('任务卡片')} data-sample-part="card-task">
+      <BusinessCard mobile compact {...selection('任务卡片')} data-sample-part="card-task">
         <WorkflowTaskIdentity
           task={cardTask}
           layout="card"
@@ -69,12 +147,12 @@ export function BusinessCardExample() {
           <span>仓库 · 小林</span><span>截止 今天 16:00</span>
         </BusinessCard.Footer>
       </BusinessCard>
-      <BusinessCard {...selection('订单进度卡片')}>
+      <BusinessCard mobile {...selection('订单进度卡片')} data-sample-part="card-order">
         <BusinessCard.Heading><strong>订单进度 · SO-DEMO-01</strong><Tag>交付中</Tag></BusinessCard.Heading>
         <Progress percent={60} />
         <BusinessCard.Footer><span>已交 600 件</span><span>待交 400 件</span></BusinessCard.Footer>
       </BusinessCard>
-      <BusinessCard {...selection('流程跟踪卡片')} compact>
+      <BusinessCard mobile {...selection('流程跟踪卡片')}>
         <BusinessCard.Heading><strong>流程跟踪 · SO-DEMO-01</strong><Tag color="warning">受阻</Tag></BusinessCard.Heading>
         <span>包装图稿待客户确认</span>
         <BusinessCard.Footer><span>业务 · 小陈</span><span>确认包装图稿</span></BusinessCard.Footer>
@@ -228,6 +306,7 @@ function MobileExample({
               {TASKS.map((task) => (
                 <BusinessCard
                   key={task.id}
+                  mobile
                   compact
                   label={`选择${task.task_name}`}
                   className="erp-mobile-list-item mobile-task-list-row"
@@ -266,7 +345,7 @@ function DesktopExample({ state, setState }) {
   return (
     <section className="erp-page-state-desktop" aria-label="电脑切页样例">
       <nav aria-label="样例主导航">
-        {['工作概览', '任务管理', '销售订单'].map((label) => (
+        {['任务管理', '交付进度', '业务汇总', '销售订单'].map((label) => (
           <Button
             key={label}
             type={destination === label ? 'primary' : 'default'}

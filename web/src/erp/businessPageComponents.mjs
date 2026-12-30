@@ -18,7 +18,6 @@ export const factModuleByPath = new Map([
   [BUSINESS_ROUTE_PATHS.receivables, 'receivables'],
   [BUSINESS_ROUTE_PATHS.payables, 'payables'],
   [BUSINESS_ROUTE_PATHS.invoices, 'invoices'],
-  [BUSINESS_ROUTE_PATHS.reconciliation, 'reconciliation'],
 ])
 
 export const sharedPageByPath = new Map([

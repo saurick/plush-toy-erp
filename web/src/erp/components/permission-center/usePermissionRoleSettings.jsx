@@ -13,7 +13,7 @@ import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import { OverlayDialogOpenContext } from '@/common/components/overlay/OverlayScopeContext.mjs'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
+import { PageViewTabs } from '../PageTabHierarchy.jsx'
 import { ToolbarButton } from '../business-list/BusinessListLayout.jsx'
 import BusinessFormModal from '../business-list/BusinessFormModal.jsx'
 import {
@@ -789,7 +789,7 @@ export function usePermissionRoleSettings({
               navigation={navigationMode ? roleNavigationContent : null}
               locateRef={locatePermission}
             >
-              <div className="erp-role-center-detail__head">
+              <div data-toolbar-surface="" className="erp-role-center-detail__head">
                 <div className="erp-role-center-detail__identity">
                   <Title level={5}>{getRoleVisibleName(selectedRole)}</Title>
                   <Text type="secondary">{getRoleTypeLabel(selectedRole)}</Text>
@@ -829,7 +829,7 @@ export function usePermissionRoleSettings({
                     }
                   />
                   {navigationMode && (
-                    <SlidingTabList
+                    <PageViewTabs
                       aria-label="岗位导航视图"
                       options={navigationTabs}
                       value={roleNavigationViewKey}
@@ -880,7 +880,7 @@ export function usePermissionRoleSettings({
                       icon={<FullscreenExitOutlined aria-hidden="true" />}
                       onClick={() => setFullscreen(false)}
                     >
-                      退出全屏
+                      退出专注
                     </ToolbarButton>
                   ) : !navigationMode ? (
                     <ToolbarButton
@@ -888,7 +888,7 @@ export function usePermissionRoleSettings({
                       icon={<FullscreenOutlined aria-hidden="true" />}
                       onClick={enterFullscreen}
                     >
-                      {selectedRoleReadOnly ? '全屏查看' : '全屏编辑'}
+                      {selectedRoleReadOnly ? '专注查看' : '专注编辑'}
                     </ToolbarButton>
                   ) : null}
                   <ToolbarButton

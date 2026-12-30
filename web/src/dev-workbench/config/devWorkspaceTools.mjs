@@ -1,19 +1,15 @@
 import {
   DEV_FLOW_DEFAULT_SCENE,
+  DEV_VIEW_SOURCES,
+  resolveDevWorkbenchAreaKey,
   DEV_FLOW_EXPLORER_ROUTE,
   DEV_INTEGRATION_ROUTE,
   DEV_DELIVERY_ROUTE,
   DEV_DEVELOPMENT_RESOURCES_ROUTE,
-  DEV_INTEGRATION_TITLE,
   DEV_PRODUCT_ENGINEERING_ROUTE,
   DEV_QUALITY_GATES_ROUTE,
   DEV_QUALITY_ROUTE,
-  DEV_SECONDARY_NAV_ITEMS,
-  DEV_TESTING_NAV_ITEMS,
   DEV_TESTING_ROUTE,
-  DEV_VERSION_GUIDE_ROUTE,
-  DEV_WORKBENCH_AREA_KEYS,
-  DEV_WORKSPACE_NAV_ITEMS,
 } from './devRoutes.mjs'
 import { PROJECT_SKILL_VIEWS } from './devWorkspaceDocumentViews.mjs'
 import { DEV_DELIVERY_TARGETS } from './devDelivery.mjs'
@@ -23,19 +19,12 @@ import { resolveDevTestingNavKey } from './devTesting.mjs'
 
 import { CUSTOMER_CONFIG_REVIEW_TABS, CUSTOMER_EXTENSION_VIEW, CUSTOMER_IMPACT_VIEW } from './devCustomerConfigRoute.mjs'
 
-const areas = DEV_WORKBENCH_AREA_KEYS
-const registeredEntries = [
-  ...DEV_WORKSPACE_NAV_ITEMS,
-  ...DEV_SECONDARY_NAV_ITEMS,
-  ...DEV_TESTING_NAV_ITEMS.filter((entry) => entry.search),
-  { key: 'version-guide', label: '发布操作指引', route: DEV_VERSION_GUIDE_ROUTE },
-]
-const entriesByKey = new Map(registeredEntries.map((entry) => [entry.key, entry]))
-const routeEntries = new Map(registeredEntries.filter((entry) => !entry.search).map((entry) => [entry.route, entry.key]))
+const entriesByKey = new Map(DEV_VIEW_SOURCES.map((entry) => [entry.key, entry]))
+const routeEntries = new Map(DEV_VIEW_SOURCES.filter((entry) => !entry.search).map((entry) => [entry.route, entry.key]))
 
 function view(sourceKey, label, search, related = []) {
   const source = entriesByKey.get(sourceKey)
-  return { sourceKey, label, route: source.route, search: search ?? source.search ?? '', related }
+  return { sourceKey, label: label ?? source.label, route: source.route, search: search ?? source.search ?? '', related }
 }
 
 function subview(primaryLabel, sourceKey, label, search) {
@@ -49,9 +38,11 @@ export const BUSINESS_CASE_MAPPING = {
   keywords: ['按节点映射'],
 }
 
-function tool(key, areaKey, label, description, views, subviews = []) {
+// 工具可合并多个视图，所属区域由默认视图确定。只有任务名不同才覆盖登记标题。
+function tool(key, label, description, views, subviews = []) {
   const { route, search } = views[0]
-  return { key, areaKey, label, description, route, search, views, subviews }
+  const areaKey = resolveDevWorkbenchAreaKey(route)
+  return { key, areaKey, label: label ?? entriesByKey.get(key).label, description, route, search, views, subviews }
 }
 
 function reviewView(source, label, review) {
@@ -100,13 +91,13 @@ export function resolveDevUIDesignView(params) {
 export const DEV_QUALITY_GAPS_VIEW = { ...view('quality', '风险与缺口', '?view=gaps'), keywords: ['改动缺口'] }
 
 export const DEV_WORKSPACE_TOOLS = [
-  tool('product-core', areas.productEngineering, '需求变更', '登记需求、追溯决定版本和影响范围', [
-    { ...view('product-core', '需求变更'), keywords: ['需求记录'] },
+  tool('product-core', null, '登记需求、追溯决定版本和影响范围', [
+    { ...view('product-core'), keywords: ['需求记录'] },
   ]),
-  tool('flow-explorer', areas.productEngineering, '建模工作台', '从 L0 订单履约全景下钻 L1 业务链与推演，查 L2 节点契约、ERP 落点和版本差异', MODEL_VIEWS, [
+  tool('flow-explorer', null, '从 L0 订单履约全景下钻 L1 业务链与推演，查 L2 节点契约、ERP 落点和版本差异', MODEL_VIEWS, [
     { ...subview('L0 订单履约全景', 'flow-explorer', '11 链跨链交接', '?workspace=handoffs'), keywords: ['业务交接图'] },
   ]),
-  tool('business-rules', areas.productEngineering, '规则与事实', '查办理条件、正式流程、状态变化、业务事实、财务口径与公式体系', [
+  tool('business-rules', '规则与事实', '查办理条件、正式流程、状态变化、业务事实、财务口径与公式体系', [
     { ...view('business-rules', '状态流转'), keywords: ['状态机', '生命周期'] },
     view('business-rules', '审批流程', '?view=processes'),
     { ...view('business-rules', '决策规则', '?view=decisions'), keywords: ['决策表', 'DMN'] },
@@ -117,14 +108,14 @@ export const DEV_WORKSPACE_TOOLS = [
     subview('财务口径', 'business-rules', '财务关联概览', '?view=finance_rules&finance_topic=overview'),
     subview('财务口径', 'business-rules', '财务记录', '?view=finance_records'),
   ]),
-  tool('task-handling', areas.productEngineering, '岗位与任务', '查谁负责、设备能做什么、实际可见菜单与权限', [
+  tool('task-handling', '岗位与任务', '查谁负责、设备能做什么、实际可见菜单与权限', [
     { ...view('task-handling', '任务清单'), ...DEV_TASK_HANDLING_PANELS.list, shortLabel: '清单' },
     { ...view('task-handling', '任务流', '?view=flow'), ...DEV_TASK_HANDLING_PANELS.flow, shortLabel: '任务流' },
     { ...view('task-handling', '通用办理规则', '?view=rules'), ...DEV_TASK_HANDLING_PANELS.rules, shortLabel: '规则' },
     { ...view('permission-relationships', '岗位职责'), shortLabel: '职责' },
     { ...view('permission-relationships', '有效权限', '?tab=menu'), shortLabel: '权限' },
   ]),
-  tool('integration', areas.developmentResources, DEV_INTEGRATION_TITLE, '查接口字段、权限、验证来源与项目关系', [
+  tool('integration', null, '查接口字段、权限、验证来源与项目关系', [
     view('integration', '接口目录'),
     view('integration', '接口变更', '?view=changes'),
     view('integration', '架构与数据', '?view=architecture'),
@@ -132,73 +123,72 @@ export const DEV_WORKSPACE_TOOLS = [
   ], [
     { ...subview('架构与数据', 'integration', '项目关系', '?view=architecture&architectureTab=relationships'), keywords: ['项目关系图', '研发资源'] },
   ]),
-  tool('infrastructure', areas.developmentResources, '网络与存储', '查访问路径、故障影响、附件存储与成套恢复', [
+  tool('infrastructure', null, '查访问路径、故障影响、附件存储与成套恢复', [
     { ...view('infrastructure', '网络架构'), keywords: ['VPN', 'Tunnel', '短信'] },
     { ...view('infrastructure', '存储架构', '?view=storage'), keywords: ['S3'] },
     view('infrastructure', '全景总览', '?view=overview'),
     view('infrastructure', '安全边界（推演）', '?view=security'),
     { ...view('infrastructure', '备份容灾（推演）', '?view=backup'), keywords: ['隔离恢复'] },
   ]),
-  tool('ui-design', areas.developmentResources, '设计与组件', '查看组件样例、设计规范与可交互设计', DEV_UI_DESIGN_VIEWS, [
+  tool('ui-design', '设计与组件', '查看组件样例、设计规范与可交互设计', DEV_UI_DESIGN_VIEWS, [
     subview('设计规范', 'ui-design', '设计依据', '?view=rationale'),
   ]),
-  tool('docs', areas.developmentResources, '文档与规范', '查项目文档、图例与专题图', [
-    { ...view('docs', '项目文档'), keywords: ['开发文档'] },
-    { ...view('visualization', '图例与专题图'), keywords: ['图解', '可视化表达', '建模规范', 'BPMN', 'DMN'] },
+  tool('docs', '文档与规范', '查项目文档、图形目录和引用', [
+    { ...view('docs'), keywords: ['开发文档'] },
+    { ...view('visualization', '可视化'), keywords: ['图解', '图形目录', '专题图', '引用检查', '可视化表达', '建模规范', 'BPMN', 'DMN'] },
   ]),
   tool(
     'project-skills',
-    areas.developmentResources,
-    'Agent 规范与约束',
+    null,
     '查项目规则、Skill、Agent 运行分工与 CLI 门禁闭环',
     PROJECT_SKILL_VIEWS.map(({ label, search, ...options }) => ({ ...view('project-skills', label, search), ...options }))
   ),
-  tool('quality', areas.quality, '改动核对', '核对工作区改动、验证结果和缺失证据', [
+  tool('quality', '改动核对', '核对工作区改动、验证结果和缺失证据', [
     { ...view('quality', '本次验证'), keywords: ['验证概览', '最近验证', '质量验证', '改动验证', '测试执行'] },
-    view('consistency', '规则一致性'),
+    view('consistency'),
     DEV_QUALITY_GAPS_VIEW,
     view('quality', '门禁证据', '?view=checks', ['closeout']),
   ]),
-  tool('execution', areas.quality, '执行与证据', '按批次核对实测、回归与数据准备记录', [
+  tool('execution', '执行与证据', '按批次核对实测、回归与数据准备记录', [
     view('business-chain-audit', '链路实测'),
-    view('full-acceptance', '完整回归'),
+    view('full-acceptance'),
     view('pressure', '性能与对账'),
     { ...view('archive', '执行记录', '?view=archive&section=batches'), keywords: ['旧版归档', '历史目录', '查记录'] },
   ], [
     { ...subview('执行记录', 'quality-gates', '诊断记录', '?view=run'), keywords: ['本机诊断', '诊断回执'] },
     { ...subview('执行记录', 'data-records', '数据准备记录'), keywords: ['测试数据', '造数记录'] },
   ]),
-  tool('coverage', areas.quality, '用例与覆盖', '按业务规则和链路定位未通过、缺证与验收要求', [
+  tool('coverage', '用例与覆盖', '按业务规则和链路定位未通过、缺证与验收要求', [
     reviewView('testing', '六类验证矩阵', 'matrix'),
     reviewView('testing', '缺口与漂移', 'drift'),
     view('rules', '业务用例'),
     view('coverage', '业务覆盖', '?view=coverage&coverage=business'),
     view('coverage', '代码覆盖'),
     view('coverage', '验收要求', '?view=coverage&coverage=acceptance'),
-    view('guide', '测试指引'),
+    view('guide'),
   ], [
     BUSINESS_CASE_MAPPING,
     { ...subview('业务用例', 'source-cases', '链路用例'), keywords: ['验收步骤', '具名用例', '业务规则'] },
     subview('验收要求', 'acceptance-matrix', '验收矩阵'),
     { ...subview('验收要求', 'data-coverage', '样本覆盖'), keywords: ['测试数据', '覆盖范围'] },
   ]),
-  tool('quality-gates', areas.quality, '质量门禁', '查门禁定义、Hook 触发条件和执行流程', [
+  tool('quality-gates', null, '查门禁定义、Hook 触发条件和执行流程', [
     view('quality-gates', '门禁规则', '?view=governance'),
     reviewView('quality-gates', '同源真源核对', 'truth'),
     reviewView('quality-gates', 'CI 与原型门禁', 'ci'),
   ]),
-  tool('delivery', areas.delivery, '交付核对', '按环境核对配置、运行版本、发布和恢复证据', [
+  tool('delivery', '交付核对', '按环境核对配置、运行版本、发布和恢复证据', [
     { ...view('delivery', '交付概览'), keywords: ['交付实施'] },
     view('delivery', '环境核验', '?view=environments'),
     { ...view('database-migration', '开发库迁移（本机）'), keywords: ['数据库迁移'] },
   ]),
-  tool('customer-config', areas.delivery, '客户配置', '核对配置差异、影响与外部接入边界', [
+  tool('customer-config', null, '核对配置差异、影响与外部接入边界', [
     { ...view('customer-config', CUSTOMER_IMPACT_VIEW.label, CUSTOMER_IMPACT_VIEW.search), shortLabel: '差异影响', keywords: ['影响分析', '固定领域规则', '联动检查'] },
     { ...view('customer-config', CUSTOMER_EXTENSION_VIEW.label, CUSTOMER_EXTENSION_VIEW.search), shortLabel: '扩展', keywords: ['扩展登记', '外部接入'] },
   ], CUSTOMER_CONFIG_REVIEW_TABS.slice(1).map(({ label, search }) =>
     subview(CUSTOMER_IMPACT_VIEW.label, 'customer-config', label, search)
   )),
-  tool('version-center', areas.delivery, '版本与发布', '核对候选资格、部署条件和操作回执', [
+  tool('version-center', '版本与发布', '核对候选资格、部署条件和操作回执', [
     { ...view('version-center', '候选资格', '?view=overview'), keywords: ['候选版本资格', '发布核验'] },
     view('version-center', '版本与部署'),
     view('version-center', '部署拓扑', '?view=topology'),
@@ -206,7 +196,7 @@ export const DEV_WORKSPACE_TOOLS = [
   ], [
     { ...subview('候选资格', 'version-guide', '发布指引'), standaloneDocument: true },
   ]),
-  tool('drill-recovery', areas.delivery, '安全与恢复', '查安全核验、恢复演练与备份证据', RECOVERY_VIEWS),
+  tool('drill-recovery', null, '查安全核验、恢复演练与备份证据', RECOVERY_VIEWS),
 ]
 
 export function searchDevWorkspaceTools(matches) {

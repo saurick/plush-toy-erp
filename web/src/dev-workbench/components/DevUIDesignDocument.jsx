@@ -363,7 +363,13 @@ export default function DevUIDesignDocument({ documents, view: requestedView, ac
   const resolveHref = (href) => {
     const target = resolveDevDocsMarkdownHref(href, `${SOURCE_DIRECTORY}${file}`)
     if (!target) return href
-    const targetView = Object.keys(documents).find((key) => target.path === `${SOURCE_DIRECTORY}${documents[key].file}`)
+    const inRationale = target.headingId === 'design-rationale' || (
+      findUIDesignRule(documents.rationale.chapters, target.headingId) &&
+      !findUIDesignRule(documents.specification.chapters, target.headingId)
+    )
+    const targetView = target.path === SOURCE_DIRECTORY + file
+      ? (inRationale ? 'rationale' : 'specification')
+      : undefined
     let next
     if (targetView) {
       const targetRule = findUIDesignRule(documents[targetView].chapters, target.headingId)

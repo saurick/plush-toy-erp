@@ -457,10 +457,10 @@ test("light check scans progress and current documentation links", async () => {
     );
     writeFixtureFile(
       root,
-      "docs/engineering/README.md",
+      "docs/engineering/模块实施治理.md",
       "[Missing](missing-index-target.md)\n",
     );
-    runGit(root, ["add", "progress.md", "docs/engineering/README.md"]);
+    runGit(root, ["add", "progress.md", "docs/engineering/模块实施治理.md"]);
     runGit(root, ["commit", "-qm", "add broken current navigation links"]);
 
     await assert.rejects(
@@ -468,7 +468,7 @@ test("light check scans progress and current documentation links", async () => {
       (error) => {
         assert.match(error.message, /inventory check failed/u);
         assert.deepEqual(error.details.brokenMarkdownLinks, [
-          "docs/engineering/README.md -> missing-index-target.md",
+          "docs/engineering/模块实施治理.md -> missing-index-target.md",
           "progress.md -> docs/missing-progress.md",
         ]);
         return true;

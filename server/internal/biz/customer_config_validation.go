@@ -31,7 +31,7 @@ var productModuleCatalog = map[string]productModuleCatalogItem{
 	"outsourcing_orders":  {Name: "委外订单", Layer: "SourceDocument", Maturity: "runtime_available", Dependencies: []string{"suppliers", "processes"}, PageKeys: []string{"processing-contracts"}},
 	"production_orders":   {Name: "生产订单", Layer: "SourceDocument", Maturity: "runtime_available", Dependencies: []string{"products", "material_bom"}, PageKeys: []string{"production-orders"}},
 	"inventory":           {Name: "库存台账", Layer: "FactReadModel", Maturity: "runtime_available", PageKeys: []string{"inventory", "inbound", "outbound"}},
-	"shipments":           {Name: "出货单", Layer: "Fact", Maturity: "runtime_available", Dependencies: []string{"sales_orders", "inventory"}, PageKeys: []string{"shipments", "outbound"}},
+	"shipments":           {Name: "出货单", Layer: "Fact", Maturity: "runtime_available", Dependencies: []string{"sales_orders", "inventory"}, PageKeys: []string{"shipments"}},
 	"finance":             {Name: "财务业务", Layer: "FactCandidate", Maturity: "workflow_assisted", PageKeys: []string{"finance-dashboard", "payable-reconciliation", "shipment-finance"}},
 	"finance_payments":    {Name: "收付款与核销", Layer: "Fact", Maturity: "runtime_available", Dependencies: []string{"finance", "customers", "suppliers"}, PageKeys: []string{"finance-payments"}},
 	"workflow_tasks":      {Name: "协同任务", Layer: "Workflow", Maturity: "runtime_available", PageKeys: []string{"task-board"}},
@@ -376,6 +376,9 @@ func normalizeCustomerConfigPublishInput(in CustomerConfigPublishInput) (Custome
 		return CustomerConfigPublishInput{}, err
 	}
 	in.CompiledSnapshot = compiledSnapshot
+	if _, err := DeliveryScheduleFromSnapshot(compiledSnapshot); err != nil {
+		return CustomerConfigPublishInput{}, fmt.Errorf("%w: invalid delivery milestone schedule", ErrBadParam)
+	}
 	if !compiledSnapshotPagesAreAllowed(in.CompiledSnapshot) {
 		return CustomerConfigPublishInput{}, fmt.Errorf("%w: compiled snapshot pages are invalid", ErrBadParam)
 	}

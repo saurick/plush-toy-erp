@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Input, Tag } from 'antd'
+import { Button, Form, Input, Tag } from 'antd'
+import useSelectionPrecheck from '../../hooks/useSelectionPrecheck.js'
+import BusinessForm from '../business-list/BusinessForm.jsx'
 import { BusinessLineageEmptyState } from '@/erp/components/help/BusinessLineage.jsx'
 import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
@@ -154,12 +156,14 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
   const [total, setTotal] = useState(0)
   const [pagination, setPagination] = useBusinessPageState('exceptionPagination', { current: 1, pageSize: DEFAULT_BUSINESS_PAGE_SIZE })
   const [listFailed, setListFailed] = useState(false)
+  const [listLoading, setListLoading] = useState(false)
   const [loading, setLoading] = useState(false)
   const [action, setAction] = useState(null)
   const [selectedID, setSelectedID] = useBusinessPageState('exceptionSelectedID', null)
   const [detailID, setDetailID] = useState(null)
   const linkedDetailOpenedRef = useRef(0)
-  const [reason, setReason] = useState('')
+  const [reasonForm] = Form.useForm()
+  const reason = Form.useWatch('reason', reasonForm) || ''
   const [decisionTypeFilter, setDecisionTypeFilter] = useBusinessPageState('exceptionType', '')
   const [keyword, setKeyword] = useBusinessPageState('exceptionKeyword', '')
   const [statusCounts, setStatusCounts] = useState(null)
@@ -219,12 +223,12 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
         setRows([])
         setTotal(0)
         setSelectedID(null)
-        setLoading(false)
+        setListLoading(false)
         request.finish()
       }
       return []
     }
-    setLoading(true)
+    setListLoading(true)
     try {
       if (hasExactContext) {
         const linked = await getProductionException(
@@ -303,7 +307,7 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
       return null
     } finally {
       if (request.isCurrent()) {
-        setLoading(false)
+        setListLoading(false)
         request.finish()
       }
     }
@@ -330,14 +334,28 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
     load()
   }, [load])
 
+  const selectedRecord = rows.find((item) => item.id === selectedID) || null
+  const precheck = useSelectionPrecheck(selectedRecord, customerKey, listLoading || listFailed)
+  const busy = loading || listLoading || precheck.checking
+  React.useLayoutEffect(() => {
+    setAction(null)
+  }, [customerKey, selectedRecord?.id, selectedRecord?.version])
+
   const openCancellation = async (record) => {
-    setLoading(true)
+    const check = precheck.begin()
+    if (!check) return
     try {
       const processData = await getProductionExceptionApprovalProcess({
         ...(customerKey ? { customer_key: customerKey } : {}),
         production_exception_id: record.id,
       })
       const latest = processData.source_readback
+      if (!check.current()) return
+      if (!check.accepts(latest)) {
+        message.warning('生产异常申请已变化，请重新核对')
+        await load()
+        return
+      }
       if (
         latest?.status !== ProductionExceptionStatus.SUBMITTED ||
         (processData.process_context &&
@@ -361,9 +379,9 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
         reasonField: 'decision_reason',
       })
     } catch (error) {
-      message.error(getActionErrorMessage(error, '核对生产异常撤回条件'))
+      if (check.current()) message.error(getActionErrorMessage(error, '核对生产异常撤回条件'))
     } finally {
-      setLoading(false)
+      check.finish()
     }
   }
 
@@ -412,8 +430,8 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
     }
   }
 
-  const submit = async () => {
-    const text = reason.trim()
+  const submit = async (values) => {
+    const text = values.reason.trim()
     if (!text || !action?.record?.id) return
     setLoading(true)
     try {
@@ -451,7 +469,6 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
         })
       }
       setAction(null)
-      setReason('')
       await load()
       reportBusinessResult(action.success, next)
       message.success(action.success)
@@ -473,7 +490,6 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
         }
         if (mutationReceiptMatches(latest, action, text, adminID)) {
           setAction(null)
-          setReason('')
           await load()
           reportBusinessResult(action.success, latest)
           message.success('已重新读取生产异常处置结果')
@@ -493,9 +509,10 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
 
   const columns = useMemo(
     () => [
-      { defaultPriority: 10, title: '异常单号', dataIndex: 'decision_no' },
+      { defaultPriority: 10, title: '异常单号', dataIndex: 'decision_no', copyable: true, detailCopyable: true },
       {
         defaultPriority: 20,
+        align: 'center',
         title: '异常类型',
         dataIndex: 'decision_type',
         render: (value) => TYPE_LABELS[value] || '生产异常',
@@ -504,6 +521,11 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
         defaultPriority: 25,
         title: '处置对象与批次',
         key: 'source_identity',
+        copyable: {
+          resolveValue: (_, { source_identity: source }) =>
+            source?.subject_id > 0 ? [source.code, source.sku_code, source.batch_no] : [],
+        },
+        detailCopyable: true,
         width: 255,
         render: (_, record) => renderExceptionSource(record),
         detailValue: (record) => renderExceptionSource(record, { showPhoto: true }),
@@ -516,13 +538,22 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
         dataIndex: 'requested_quantity',
       },
       {
+        align: 'center',
+        title: '单位',
+        key: 'quantity_unit',
+        render: (_, record) => record.source_identity?.unit_name?.trim() || '待核对',
+        detailValue: (record) => record.source_identity?.unit_name?.trim() || '待核对',
+      },
+      {
         defaultPriority: 30,
+        align: 'center',
         title: '审批状态',
         dataIndex: 'status',
         render: (value) => <BusinessStatusTag color={statusTagColor('production_exception_decision', value)}>{PRODUCTION_EXCEPTION_APPROVAL_LABELS[value] || '状态待确认'}</BusinessStatusTag>,
       },
       {
         defaultPriority: 40,
+        align: 'center',
         title: '业务状态',
         dataIndex: 'execution_status',
         render: (_, record) => <BusinessStatusTag color={productionExceptionExecutionColor(record)}>{productionExceptionExecutionLabel(record)}</BusinessStatusTag>,
@@ -549,7 +580,6 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
 
   if (!canRead) return null
 
-  const selectedRecord = rows.find((item) => item.id === selectedID) || null
   const canSubmitAny = [PermissionCode.PRODUCTION_OVER_ISSUE_SUBMIT, PermissionCode.PRODUCTION_EXCEPTION_SUBMIT]
     .some((permission) => hasActionPermission(adminProfile, permission))
   const canCancel = hasActionPermission(
@@ -569,7 +599,7 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
       sourceAuthorized: canCancel,
       productionException: selectedRecord,
       requesterOwned: selectedRequesterOwned,
-      busy: loading,
+      busy,
     }),
     withdraw: resolveProductionExceptionActionAvailability({
       action: 'withdraw',
@@ -577,25 +607,25 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
       sourceAuthorized: canCancel,
       productionException: selectedRecord,
       requesterOwned: selectedRequesterOwned,
-      busy: loading,
+      busy,
     }),
     execute: resolveProductionExceptionActionAvailability({
       action: 'execute',
       authorized: canExecute,
       productionException: selectedRecord,
-      busy: loading,
+      busy,
     }),
     reverse: resolveProductionExceptionActionAvailability({
       action: 'reverse',
       authorized: canExecute,
       productionException: selectedRecord,
-      busy: loading,
+      busy,
     }),
     revokeQuota: resolveProductionExceptionActionAvailability({
       action: 'revokeQuota',
       authorized: canExecute,
       productionException: selectedRecord,
-      busy: loading,
+      busy,
     }),
   }
   const clearFilters = () => {
@@ -627,7 +657,8 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
   return (
     <>
       <BusinessOperationPanel
-        lineage={{ pageKey: 'production-exceptions' }}
+        lineage={{ pageKey: 'production-progress', viewKey: 'exceptions' }}
+        inWorkspace
         compact
         filters={
           <>
@@ -636,7 +667,7 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
               aria-label="异常审批状态"
               value={handlingStatus}
               counts={productionExceptionApprovalCounts(statusCounts)}
-              loading={loading}
+              loading={listLoading}
               exact={hasExactContext}
               options={PRODUCTION_EXCEPTION_HANDLING_OPTIONS}
               onChange={(value) => {
@@ -834,7 +865,7 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
           ) : null}
           <ExceptionProcessRecoveryButton
             canRecover={canRecoverProcess}
-            disabled={!selectedRecord || loading}
+            disabled={!selectedRecord || busy}
             disabledReason={selectedRecord ? '当前操作完成后可核对异常流程' : '请先选择一条生产异常处置申请'}
             loadProcess={() =>
               getProductionExceptionApprovalProcess({
@@ -847,8 +878,9 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
         </SelectionActionBar>
       </BusinessOperationPanel>
       <BusinessDataTable
+        interactionBlocked={listLoading || loading}
         rowKey="id"
-        loading={loading}
+        loading={listLoading}
         columns={tableColumns}
         taskDetailColumns={detailColumns}
         dataSource={rows}
@@ -879,7 +911,8 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
         scroll={{ x: 960 }}
         emptyDescription={listFailed ? '处置申请读取失败，请刷新重试' : (
           <BusinessLineageEmptyState
-            pageKey="production-exceptions"
+            pageKey="production-progress"
+            viewKey="exceptions"
             filtered={Boolean(hasListFilters || activeFilterCount)}
             onClear={() => { clearFilters(); setHandlingStatus(''); setKeyword('') }}
           >暂无生产异常处置申请
@@ -912,29 +945,24 @@ export default function ProductionExceptionDecisionPanel({ adminProfile }) {
         onCancel={() => {
           if (!loading) {
             setAction(null)
-            setReason('')
           }
         }}
-        onOk={submit}
+        form={reasonForm}
+        onOk={async () => submit(await reasonForm.validateFields())}
       >
         <div className="erp-production-exception-context">
           <strong>{action?.record?.decision_no || '异常申请待核对'} · {TYPE_LABELS[action?.record?.decision_type] || '生产异常'}</strong>
           {action?.record ? renderExceptionSource(action.record, { showPhoto: true }) : null}
           <p>{productionExceptionSummary(action?.record || {}).next}</p>
-          {action?.kind === 'execute' && action.record.approved_quantity != null ? <p>批准数量：{action.record.approved_quantity}</p> : null}
+          {action?.kind === 'execute' && action.record.approved_quantity != null ? <p>批准数量：{action.record.approved_quantity} {action.record.source_identity?.unit_name?.trim() || '待核对'}</p> : null}
           {action?.record?.decision_reason ? <p>审批意见：{action.record.decision_reason}</p> : null}
-          <label htmlFor="production-exception-reason">{reasonLabel}</label>
-          <Input.TextArea
-            id="production-exception-reason"
-            disabled={loading}
-            aria-label={reasonLabel}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            rows={3}
-            maxLength={255}
-            showCount
-            placeholder={`请填写${reasonLabel}`}
-          />
+          {action && (
+            <BusinessForm form={reasonForm} layout="vertical" preserve={false} scrollToFirstError={{ focus: true }} onFinish={submit}>
+              <Form.Item name="reason" label={reasonLabel} rules={[{ required: true, whitespace: true, message: `请填写${reasonLabel}` }]}>
+                <Input.TextArea disabled={loading} aria-label={reasonLabel} rows={3} maxLength={255} showCount placeholder={`请填写${reasonLabel}`} />
+              </Form.Item>
+            </BusinessForm>
+          )}
         </div>
       </BusinessFormModal>
     </>

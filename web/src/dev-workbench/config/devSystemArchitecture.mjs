@@ -5,6 +5,7 @@ import {
   DEV_INTEGRATION_ROUTE,
   DEV_INTEGRATION_TITLE,
   DEV_PERMISSION_RELATIONSHIPS_ROUTE,
+  DEV_TESTING_ROUTE,
   DEV_VERSION_CENTER_ROUTE,
 } from './devRoutes.mjs'
 import { RpcTransport } from '../../common/consts/rpcMethods.generated.mjs'
@@ -23,7 +24,7 @@ export const DEV_SYSTEM_ARCHITECTURE_SOURCES = Object.freeze({
   permissions: { label: '权限关系', route: `${DEV_PERMISSION_RELATIONSHIPS_ROUTE}?tab=graph` },
   configuration: { label: '客户配置与权限策略', path: 'docs/architecture/配置与权限策略.md' },
   domain: { label: '主数据、源单据与事实边界', path: 'docs/architecture/主数据源单据事实边界评审.md' },
-  capabilities: { label: '产品能力进度台账', path: 'docs/product/产品能力进度台账.md' },
+  capabilities: { label: '业务覆盖', route: `${DEV_TESTING_ROUTE}?view=coverage&coverage=business` },
   workflow: { label: '状态、Workflow 与 Fact 边界', path: 'docs/architecture/状态工作流事实边界.md' },
   nodes: { label: '业务节点驱动规范', path: 'docs/architecture/业务节点驱动规范.md' },
   contracts: { label: '跨层公共契约与生成规范', path: 'docs/engineering/跨层公共契约与生成规范.md', headingId: '系统接入边界--integration-boundary' },
@@ -31,8 +32,8 @@ export const DEV_SYSTEM_ARCHITECTURE_SOURCES = Object.freeze({
   rules: { label: '业务规则', route: DEV_BUSINESS_RULES_ROUTE },
   compose: { label: '生产部署与附件存储', path: 'server/deploy/compose/prod/README.md' },
   trace: { label: '日志、链路追踪与审计', path: 'docs/engineering/observability/日志链路追踪与审计.md' },
-  workbench: { label: '研发控制台设计', path: 'docs/engineering/研发效能工作台设计.md', headingId: 'development-resources' },
-  delivery: { label: '持续交付设计', path: 'docs/engineering/持续交付设计.md' },
+  workbench: { label: '研发控制台设计', path: 'docs/engineering/模块实施治理.md', headingId: 'development-resources' },
+  delivery: { label: '持续交付设计', path: 'docs/engineering/部署约定.md', headingId: '拓扑与职责' },
   migration: { label: '数据库迁移', route: DEV_DATABASE_MIGRATION_ROUTE },
   version: { label: '版本发布与部署中心', route: DEV_VERSION_CENTER_ROUTE },
   recovery: { label: '安全与恢复', route: DEV_DRILL_RECOVERY_ROUTE },

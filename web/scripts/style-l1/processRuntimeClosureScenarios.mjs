@@ -162,6 +162,7 @@ export function createProcessRuntimeClosureScenarios({
             .getByRole('button', { name: `查看${taskName}详情`, exact: true })
             .click()
         }
+        await page.getByRole('tab', { name: '同单关联', exact: true }).click()
         const stage = page.locator('.workflow-task-progress__content:has(.workflow-task-steps)')
         await stage.waitFor({ state: 'visible' })
         await waitForFiniteAnimations(page)
@@ -318,13 +319,14 @@ function completedFinanceProgress(base, flow, assert, outputDir) {
         await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
       }
       const info = page.locator('.workflow-task-information:visible')
+      await page.getByRole('tab', { name: '同单关联', exact: true }).click()
       const progress = info.locator('.workflow-task-progress')
       const track = progress.locator('.workflow-task-steps')
       await track.waitFor()
       const labels = payment ? ['收付款审批', '确认收付款申请', '收付款执行交接', '收付款入账与核销'] : ['出货财务审批', '财务放行']
       assert.deepEqual(await track.locator('strong').allTextContents(), labels)
       const peers = progress.getByRole('region', { name: '相关工作', exact: true })
-      if (payment) await peers.getByText('此类任务无相关工作', { exact: true }).waitFor()
+      if (payment) assert.equal(await peers.count(), 0)
       else {
         await peers.getByRole('tabpanel').first().waitFor()
         await peers.getByText('当前账号可见', { exact: true }).waitFor()
@@ -376,7 +378,16 @@ function completedFinanceProgress(base, flow, assert, outputDir) {
       await check()
       const beforeReopen = trackingReads
       failTracking = true
-      await progress.getByRole('button', { name: '刷新流程' }).click()
+      const refresh = progress.getByRole('button', { name: '刷新流程', exact: true })
+      if (mobile) {
+        await refresh.click()
+      } else {
+        assert.equal(await refresh.count(), 0)
+        await page.locator('.erp-task-action-drawer .app-panel-close').click()
+        await info.waitFor({ state: 'hidden' })
+        await page.getByRole('button', { name: '查看' + task.task_name + '详情', exact: true }).click()
+        await page.getByRole('tab', { name: '同单关联', exact: true }).click()
+      }
       const recovery = detail.getByRole('alert').filter({ hasText: '暂时无法读取任务进度' })
       await recovery.waitFor()
       assert.equal(trackingReads, beforeReopen + 1)

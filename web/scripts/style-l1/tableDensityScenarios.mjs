@@ -124,7 +124,7 @@ export function createTableDensityScenarios(deps) {
       themeMode,
       verify: async (page) => {
         await workItemRoundTrip(page, '.erp-progress-row', `density-progress-${themeMode}`)
-        await page.getByRole('tab', { name: '生产执行', exact: true }).click()
+        await page.getByRole('tab', { name: '生产进度', exact: true }).click()
         await page.getByRole('table', { name: '生产执行紧凑总览', exact: true }).waitFor()
         await workItemRoundTrip(page, '.erp-progress-row', `density-production-${themeMode}`)
       },

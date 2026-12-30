@@ -74,7 +74,8 @@ async function readFinanceCreditReversal(creditID) {
     const sourceCredit = await getFinanceCreditNote({ id: creditID })
     const history = await listFinanceCreditNotes({
       finance_fact_id: sourceCredit?.finance_fact_id,
-      limit: 50,
+      reversal_of_credit_note_id: creditID,
+      limit: 1,
       offset: 0,
     })
     return (

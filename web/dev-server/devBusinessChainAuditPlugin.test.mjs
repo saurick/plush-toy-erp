@@ -501,3 +501,16 @@ test('oversized reports fail closed without reading their full content', async (
   )
   await assert.rejects(service.report(batch), /上限/u)
 })
+
+test('列表合并并发读，原位修改报告或清单立即失效，恢复后重新验真', async (t) => {
+  const { directory, service, write } = await fixture(t)
+  const [left, right] = await Promise.all([service.list(), service.list()])
+  assert.equal(left, right)
+  assert.equal(left.batches[0].status, 'ready')
+  for (const name of ['report.json', 'artifact-manifest.json']) {
+    await writeFile(path.join(directory, name), '{}')
+    assert.equal((await service.list()).batches[0].status, 'invalid')
+    await write('report.json', JSON.stringify(reportFixture()))
+    assert.equal((await service.list()).batches[0].status, 'ready')
+  }
+})

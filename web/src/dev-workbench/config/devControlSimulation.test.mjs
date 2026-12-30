@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { parse } from '@babel/parser'
 import test from 'node:test'
 import {
   canPlaySimulation,
@@ -76,6 +78,42 @@ test('校验与恢复保留手工数量，空名称、日期、空行和非正�
   assert.equal(validDraft(fixed[form]), true)
 })
 
+test('错误预设只恢复本行合法数量，待确认与保存回执均不能保留非法值', () => {
+  const samples = initialSamples()
+  const { items: [code, other], qty } = samples[form]
+  for (const value of [-1, 0, null, NaN, Infinity, 33]) {
+    const input = edit(samples, form, { qty: { ...qty, [code]: value } })
+    const invalid = choose(input, form, '校验错误')
+    assert.equal(edit(invalid, form, { state: '已保存' })[form].state, '校验错误')
+    const request = { state: '已保存' }
+    const waiting = edit(invalid, form, { state: '保存中', pending: request })
+    assert.equal(reduceSamples(waiting, { type: 'complete', key: form, request })[form].state, '校验错误')
+    for (const state of ['待确认', '已保存', '保存中']) {
+      const next = choose(invalid, form, state)
+      assert(validDraft(next[form]), `${value} → ${state}`)
+      assert.equal(next[form].qty[code], value === 33 ? 33 : qty[code])
+    }
+    const removed = edit(invalid, form, { items: [other], qty: { ...qty, [other]: null } })
+    assert.equal(choose(removed, form, '待确认')[form].qty[other], qty[other])
+  }
+})
+
+test('所有可用材料带入后不补造选中项，移除后可以从原规格继续演示', () => {
+  let samples = initialSamples()
+  for (let i = 0; i < 3; i++) samples = add(reduceSamples(samples, { type: 'open' }))
+  const { items } = samples[form]
+  assert.equal(new Set(items).size, 5)
+  const empty = choose(samples, picker, '已选中')
+  assert.equal(empty[picker].state, '正常')
+  assert.deepEqual(empty[picker].chosen, [])
+  assert.equal(empty[picker].exhausted, true)
+  assert.equal(add(empty), empty)
+  const removed = edit(empty, form, { items: items.slice(1) })
+  const next = choose(removed, picker, '已选中')
+  assert.deepEqual(next[picker].chosen, [items[0]])
+  assert(!next[picker].exhausted)
+})
+
 test('跨页签返回回执只更新原样例，切换场景后不应用迟到结果', () => {
   const request = { state: '已保存' }
   const samples = edit(initialSamples(), form, { state: '保存中', pending: request })
@@ -93,15 +131,30 @@ test('跨页签返回回执只更新原样例，切换场景后不应用迟到�
   assert.deepEqual(choose(table, 'table', '无权限').table.selected, [])
 })
 
-test('统一样例模式只为有场景的组件提供，播放限定于有时间进度的五项', () => {
+test('样例目录、渲染入口与状态模拟逐项对应，指南不参与模拟', () => {
+  const source = readFileSync(new URL('../components/DevControlStandards.jsx', import.meta.url), 'utf8')
+  const { program } = parse(source, { sourceType: 'module', plugins: ['jsx'] })
+  const definitions = program.body.flatMap((node) => node.declarations ?? [])
+  const value = (name) => definitions.find(({ id }) => id.name === name).init
+  const topics = value('TOPICS').callee.object.elements.map((topic) =>
+    topic.properties.find((prop) => prop.key?.name === 'key').value.value)
+  const samples = value('SAMPLE_COMPONENTS').properties.map(({ key }) => key.name ?? key.value)
+  assert.deepEqual(topics.sort(), samples.sort())
+  assert.deepEqual([...Object.keys(localSimulationChecks), ...Object.keys(simulationTopics)].sort(), topics)
+})
+
+test('单项核对与流程演示互斥，播放限定于有时间进度的五项', () => {
   const keys = [...Object.keys(localSimulationChecks), ...Object.keys(simulationTopics)]
   assert.equal(new Set(keys).size, keys.length)
   for (const key of keys) assert.equal(hasSimulation(key), true)
   assert.deepEqual(keys.filter(canPlaySimulation).sort(), ['attachment-upload', form, picker, 'table', task])
-  for (const key of ['input', 'actions', 'app-modal', 'pagination', 'empty', 'date', 'tabs']) {
+  for (const [key, check] of Object.entries(localSimulationChecks)) {
+    assert(check.trim(), key)
+  }
+  for (const key of ['input', 'actions', 'app-modal', 'pagination', 'empty', 'date', 'tabs', 'business-card']) {
     assert(localSimulationChecks[key], key)
   }
-  for (const key of ['help', 'components', 'toString']) {
+  for (const key of ['components', 'toString']) {
     assert.equal(hasSimulation(key), false)
     assert.equal(canPlaySimulation(key), false)
   }

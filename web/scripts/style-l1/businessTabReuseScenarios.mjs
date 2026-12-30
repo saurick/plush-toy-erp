@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 export function createBusinessTabReuseScenarios({ customerRuntimeEffectiveSession }) {
   return [
     { key: 'production', path: '/erp/production/progress', view: 'list', other: '生产执行', back: '生产记录' },
-    { key: 'purchase', path: '/erp/purchase/accessories', view: 'list', other: '采购跟进', back: '订单列表' },
+    { key: 'purchase', path: '/erp/purchase/accessories', view: 'list', other: '采购明细', back: '订单列表' },
     { key: 'inventory', path: '/erp/warehouse/inventory', view: 'balances', other: '库存批次', back: '库存余额' },
   ].map((entry) => ({
     name: `business-tab-reuse-${entry.key}`,

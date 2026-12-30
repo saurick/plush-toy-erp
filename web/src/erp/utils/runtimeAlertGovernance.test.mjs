@@ -53,10 +53,7 @@ test('routine task and help guidance use compact content instead of alerts', () 
     dashboard.indexOf('\nexport default function DashboardPage')
   )
   assert.doesNotMatch(processingHint, /<Alert|showIcon/u)
-  assert.match(
-    pageHelp,
-    /<section className="erp-business-page-help__boundary">/u
-  )
+  assert.match(pageHelp, /<SupplementalHelp/u)
   assert.doesNotMatch(pageHelp, /<Alert|showIcon/u)
   assert.doesNotMatch(taskDisplay, /模拟任务批次/u)
   assert(occurrenceCount(drawer, '<Alert') <= 8)
@@ -66,8 +63,12 @@ test('routine task and help guidance use compact content instead of alerts', () 
   assert.doesNotMatch(drawer, /<WorkflowTaskHandlingChain/u)
   assert.match(handlingChain, /role="alert"/u)
   assert.match(handlingChain, /暂时无法读取任务处理链，请重新读取。/u)
-  assert.match(drawer, /visibleActionModes\.length \? '选择处理方式' : secondaryActions\.length \? '请在底部选择任务协作操作' : '办理资料'/u)
-  assert.match(drawer, /readonlyReason \|\| '当前账号不能直接处理该任务。'/u)
+  assert.match(drawer, /visibleActionModes\.length \? '选择处理方式' : secondaryActions\.length \? '请选择任务协作操作' : '办理资料'/u)
+  const workspace = read('web/src/erp/components/workflow/WorkflowTaskBusinessWorkspace.jsx')
+  assert.match(drawer, /const processingStatus =[\s\S]*readonlyReason \|\|[\s\S]*processingStatus=\{processingStatus\}/u)
+  assert.match(information, /data-testid="workflow-task-processing-section"[\s\S]*status \|\| '等待责任岗位办理'/u)
+  assert.doesNotMatch(workspace, /当前账号没有本次业务办理权限|<div hidden>\{businessPage\}/u)
+  assert.match(workspace, /if \(sourceOnly\) return informationStatus \|\| businessPage/u)
 })
 
 test('high-density business surfaces keep only action-relevant alert volume', () => {
@@ -111,6 +112,7 @@ test('high-density business surfaces keep only action-relevant alert volume', ()
     /message="暂不能生成岗位菜单"/u
   )
   assert.match(shipment, /message="最终总净重未记录"/u)
+  assert.match(finance, /invalidLink \? \(\s*<Result status="warning" title="收付款定位条件无效" extra=\{<Button onClick=\{clearLocation\}>清除定位/u)
   assert.match(financeViews[1], /message="当前没有可核销的应收或应付记录"/u)
 })
 

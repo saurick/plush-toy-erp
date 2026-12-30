@@ -84,6 +84,8 @@ type RuntimeAuditEventListFilter struct {
 	TargetType  string
 	TargetKey   string
 	Keyword     string
+	RequestID   string
+	TraceID     string
 	CreatedFrom time.Time
 	CreatedTo   time.Time
 	Limit       int
@@ -91,6 +93,8 @@ type RuntimeAuditEventListFilter struct {
 }
 
 type RuntimeAuditEvent struct {
+	RequestID   string
+	TraceID     string
 	ID          int
 	EventType   string
 	EventKey    string

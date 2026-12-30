@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ReloadOutlined } from '@ant-design/icons'
 import { Outlet, useNavigate } from 'react-router-dom'
+import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { RpcDomain } from '../../common/consts/rpcMethods.generated.mjs'
 import {
   AUTH_SCOPE,
@@ -81,27 +82,30 @@ function MobileCustomerRuntimeBoundary({
         <div className="mt-5 flex flex-col gap-3">
           <button
             type="button"
-            className="rounded-xl bg-emerald-600 px-4 py-3 text-base font-semibold text-white disabled:cursor-wait disabled:opacity-60"
+            className="erp-icon-action rounded-xl bg-emerald-600 px-4 py-3 text-base font-semibold text-white disabled:cursor-wait disabled:opacity-60"
             onClick={handleRetry}
             disabled={profileSyncing || typeof handleRetry !== 'function'}
           >
+            {recordActionIcons.reload}
             {profileSyncing ? '重新连接中' : '重新连接'}
           </button>
           {canReturnToEntries ? (
             <button
               type="button"
-              className="rounded-xl border border-slate-300 px-4 py-3 text-base font-semibold text-slate-700"
+              className="erp-icon-action rounded-xl border border-slate-300 px-4 py-3 text-base font-semibold text-slate-700"
               onClick={handleBackToEntries}
             >
+              {recordActionIcons.transfer}
               选择其他工作入口
             </button>
           ) : null}
           <button
             type="button"
-            className="rounded-xl border border-slate-300 px-4 py-3 text-base font-semibold text-slate-700"
+            className="erp-icon-action rounded-xl border border-slate-300 px-4 py-3 text-base font-semibold text-slate-700"
             onClick={handleLogout}
             disabled={loggingOut || typeof handleLogout !== 'function'}
           >
+            {recordActionIcons.logout}
             {loggingOut ? '退出中' : '退出登录'}
           </button>
         </div>
@@ -396,7 +400,7 @@ function MobileAppContent({ legalNotice }) {
     const handleAccountChange = (event) => {
       if (event.storageArea && event.storageArea !== window.localStorage) return
       if (event.key !== null && event.key !== 'admin_access_token' && event.key !== 'admin_user_id') return
-      // 另一页签重新登录时，先卸载旧账号的设备、改密与反馈内容，再读取本人资料。
+      // 另一页签重新登录时，先卸载旧账号的设备列表和改密表单，再读取本人资料。
       profileSyncGeneration.current += 1
       adminProfileRef.current = null
       profileSyncInFlightRef.current = null

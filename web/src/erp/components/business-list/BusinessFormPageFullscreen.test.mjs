@@ -73,7 +73,7 @@ test('fullscreen retains the mounted draft, pending attachments and clamped scro
   const click = async (button) => act(async () => button.click())
   const render = async (props) => act(async () => setProps({ open: true, ...props }))
   const escape = async () => act(async () => input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
-  assert.equal(toggle().textContent, '全屏编辑')
+  assert.equal(toggle().textContent, '专注编辑')
   assert.equal(editor.dataset.fullscreen, undefined)
   await act(async () => form.setFieldsValue({ note: '切换前的单据备注' }))
   await click(attachment)

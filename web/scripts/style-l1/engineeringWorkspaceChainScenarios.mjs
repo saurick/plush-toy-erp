@@ -186,8 +186,8 @@ menus: [
         if (definition.mobile) await page.getByTestId('mobile-role-nav-tasks').click()
         await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
         const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
-        assert.equal(await steps.getByRole('tab').nth(2).isEnabled(), false)
-        await steps.getByRole('tab').nth(1).click()
+        assert.equal(await page.getByTestId('workflow-task-action-receipt').count(), 0)
+        await steps.getByRole('tab', { name: '任务详情' }).click()
         await page.locator('.erp-bom-editor:visible').waitFor()
         assert.equal(await page.getByRole('button', { name: /订单关联与打样|整理用料汇总|按当前资料重新整理|提交老板审核/u }).count(), 0)
         if (definition.mobile || definition.deny) {
@@ -220,7 +220,7 @@ menus: [
           await page.getByRole('button', { name: '保存草稿', exact: true }).filter({ visible: true }).click()
           if (definition.linkRetry) {
             await bomEditor.getByRole('button', { name: '重试保存', exact: true }).waitFor()
-            assert.equal(await steps.getByRole('tab').nth(2).isEnabled(), false)
+            assert.equal(await page.getByTestId('workflow-task-action-receipt').count(), 0)
             await bomEditor.getByRole('button', { name: '重试保存', exact: true }).click()
           }
           await page.waitForFunction(() => document.querySelector('.erp-bom-editor')?.getAttribute('data-unsaved') === 'false' && document.querySelector('[data-handler-mode]')?.getAttribute('data-result-state') === 'ready')
@@ -244,9 +244,9 @@ menus: [
         assert.equal(calls.filter((call) => call.method === 'submit_engineering_material_request').length, 0)
         assert.equal(calls.filter((call) => call.method === 'save_sales_order_engineering').length, 2)
         assert.equal(page.taskUnifiedMutations.filter((call) => /post_|create_purchase/u.test(call.method)).length, 0)
-        await steps.getByRole('tab').nth(2).click()
+        await steps.getByRole('tab', { name: '任务详情', selected: true }).waitFor()
         await page.getByTestId('workflow-task-action-receipt').getByText('工程资料已完成，用料已自动送审', { exact: false }).first().waitFor()
-        await steps.getByRole('tab').nth(1).click()
+        await steps.getByRole('tab', { name: '任务详情' }).click()
         await bomEditor.getByRole('heading', { name: /查看物料清单（BOM）版本.*已启用/u }).waitFor()
         assert.equal(await readBOMVersion(bomEditor), 'V1', 'automatic review and step changes must preserve the saved editor')
         assert.equal(await isBOMVersionReadOnly(bomEditor), true)

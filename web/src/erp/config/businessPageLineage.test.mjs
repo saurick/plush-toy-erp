@@ -60,6 +60,8 @@ function apiMethodActions(relativePaths) {
 const NON_LINEAGE_READ_ACTIONS = Object.freeze([
   // These methods only read the owning page or a raw fact list. Candidate
   // queries that choose the source of a downstream record belong to lineage.
+  // 建议号只读取已用编号，不占号，也不选取来源单。
+  RpcMethod.masterdata.SUGGEST_BUSINESS_NUMBER,
   'export_bom_usage',
   'export_sales_orders',
   'get_bom_version',
@@ -75,6 +77,7 @@ const NON_LINEAGE_READ_ACTIONS = Object.freeze([
   'get_production_order',
   'get_production_order_preparation',
   'get_production_wip',
+  'list_production_wip',
   'get_purchase_order',
   'get_purchase_receipt',
   'get_purchase_receipt_adjustment',
@@ -216,6 +219,7 @@ const RETIRED_PROCESS_RUNTIME_ACTIONS = Object.freeze([
 ])
 
 const NON_LINEAGE_BACKEND_ONLY_ACTIONS = Object.freeze([
+  RpcMethod.operational_fact.SAVE_FINANCE_MONTH_REVIEW,
   // These corrective commands intentionally remain backend-only until their
   // dedicated business pages expose a reviewed entrypoint.
   'cancel_outsourcing_return_disposition',
@@ -232,7 +236,7 @@ test('business page lineage: exactly covers every formal business module once', 
     (definition) => definition.pageKey
   )
 
-  assert.equal(formalModuleKeys.length, 25)
+  assert.equal(formalModuleKeys.length, 21)
   assert.equal(new Set(lineageKeys).size, lineageKeys.length)
   assert.deepEqual([...lineageKeys].sort(), [...formalModuleKeys].sort())
   assert.equal(getBusinessPageLineage('inbound')?.pageRole, 'source_generated')
@@ -795,6 +799,9 @@ test('business page lineage: real source and lifecycle service actions are class
       (action) => !registeredActions.has(action) && !excludedActions.has(action)
     )
     .sort()
+  const suggest = RpcMethod.masterdata.SUGGEST_BUSINESS_NUMBER
+  assert.equal(RpcRecordChanges.includes(`masterdata.${suggest}`), false)
+  assert.equal(registeredActions.has(suggest), false)
   assert.deepEqual(
     unclassifiedActions,
     [],
@@ -906,7 +913,7 @@ test('business page lineage: only reconciliation facts advertise settlement', ()
     .filter((flowDefinition) => flowDefinition.action === 'settle_finance_fact')
     .map((flowDefinition) => flowDefinition.fromPageKey)
 
-  assert.deepEqual(settledPageKeys, ['reconciliation'])
+  assert.deepEqual(settledPageKeys, ['receivables', 'payables'])
 })
 
 test('business page lineage: carry-over, generation, WIP quality, and reversal semantics stay distinct', () => {
@@ -1112,7 +1119,7 @@ test('business page lineage: carry-over, generation, WIP quality, and reversal s
   )
 })
 
-test('business page lineage: source lifecycle actions preserve every workflow projection target', () => {
+test('business page lineage: source lifecycle actions only project to active business pages', () => {
   const flowsForAction = (action) =>
     businessPageFlowDefinitions.filter(
       (flowDefinition) => flowDefinition.action === action
@@ -1136,16 +1143,7 @@ test('business page lineage: source lifecycle actions preserve every workflow pr
       true,
       `${action} source lifecycle`
     )
-    assert.equal(
-      hasFlow(
-        action,
-        BUSINESS_FLOW_TYPES.LIFECYCLE_TRANSITION,
-        'production-orders',
-        'production-scheduling'
-      ),
-      true,
-      `${action} production-scheduling projection`
-    )
+    assert.deepEqual(flowsForAction(action).map((flow) => flow.toPageKey), ['production-orders'])
   }
 
   assert.equal(
@@ -1404,70 +1402,34 @@ test('business page lineage: shipment finished-goods quality producer is wired f
   )
 })
 
-test('business page lineage: workflow inboxes declare exact source task producers', () => {
-  const workflowDefinitions = businessPageLineageDefinitions.filter(
-    (definition) => definition.pageRole === BUSINESS_PAGE_ROLES.WORKFLOW_INBOX
-  )
-
-  assert.deepEqual(
-    workflowDefinitions.map((definition) => definition.pageKey),
-    ['production-scheduling', 'production-exceptions']
-  )
-  assert.deepEqual(
-    workflowDefinitions.map((definition) => definition.taskGroups[0]),
-    ['production_scheduling', 'production_exception_decision_approval']
-  )
-
-  assert.deepEqual(
-    workflowDefinitions.map((definition) => definition.upstreamPageKeys),
-    [['production-orders'], ['production-orders', 'quality-inspections']]
-  )
-  assert.deepEqual(
-    workflowDefinitions.map((definition) => definition.producerActions),
-    [
-      ['release_production_order'],
-      [
-        'submit_production_exception',
-        'start_production_exception_approval_process',
-      ],
-    ]
-  )
-  assert.deepEqual(
-    workflowDefinitions.map((definition) => definition.sourceTypes),
-    [['production-orders'], ['production_exception_decision']]
-  )
-  for (const definition of workflowDefinitions) {
-    assert.equal(definition.taskGroups.length, 1)
-    assert.equal(
-      definition.availability,
-      BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED
-    )
-    assert.equal(
-      definition.taskProducerStatus,
-      WORKFLOW_TASK_PRODUCER_STATUS.IMPLEMENTED
-    )
-    assert.equal(definition.availabilityNote.length > 0, true)
+test('生产订单发起排产，异常处理与在制归属同一页，审批与执行仍分别追踪', () => {
+  assert.deepEqual(businessPageLineageDefinitions.filter((page) => page.taskGroups.length), [])
+  const progress = getBusinessPageLineage('production-progress')
+  assert.equal(progress.pageRole, BUSINESS_PAGE_ROLES.FACT_PROCESSING)
+  assert.deepEqual(progress.views.exceptions.upstreamPageKeys, ['production-orders', 'quality-inspections'])
+  assert.deepEqual(progress.views['process-return'].downstreamPageKeys, ['quality-inspections'])
+  for (const [action, effect] of [
+    ['release_production_order', BUSINESS_FLOW_TYPES.DOMAIN_GENERATE],
+    ['submit_production_exception', BUSINESS_FLOW_TYPES.DOMAIN_GENERATE],
+    ['start_production_exception_approval_process', BUSINESS_FLOW_TYPES.PROCESS_ORCHESTRATION],
+    ['execute_production_exception_process', BUSINESS_FLOW_TYPES.POST_FACT],
+  ]) {
+    assert(progress.incomingFlows.some((flow) => flow.action === action && flow.flowType === effect), action)
   }
+  assert.ok(businessModuleDefinitions.find(({ key }) => key === progress.pageKey).sourceRefs.includes('production_facts'))
 })
 
-test('business page registry describes the same source-generated workflow truth', () => {
-  const byKey = new Map(
-    businessModuleDefinitions.map((definition) => [definition.key, definition])
-  )
-  const sourceRefs = [
-    ['production-scheduling', 'production_orders'],
-    ['production-exceptions', 'production_facts'],
-  ]
-  for (const [pageKey, sourceRef] of sourceRefs) {
-    const definition = byKey.get(pageKey)
-    assert.equal(definition.sourceRefs.includes(sourceRef), true, pageKey)
-    assert.doesNotMatch(definition.description, /尚未接入/u)
-    assert.equal(
-      definition.currentScope.some((scope) => /生成/u.test(scope)),
-      true,
-      pageKey
-    )
-  }
+test('库存预留与实际发料、客户与供应对账分别归位，月末复核保留服务端能力', () => {
+  const targets = (name) => businessPageFlowDefinitions.filter(({ action }) => action === name).map(({ toPageKey }) => toPageKey)
+  assert.deepEqual(targets('create_stock_reservation_from_sales_order'), ['inventory'])
+  assert.deepEqual(targets('release_stock_reservation'), ['inventory'])
+  assert.deepEqual(targets('save_purchase_invoice_check'), ['payables'])
+  assert.deepEqual(targets('list_finance_source_adjustments'), ['payables'])
+  assert.deepEqual(targets('create_finance_credit_note'), ['receivables', 'payables'])
+  assert.deepEqual(targets('get_finance_statement'), ['receivables', 'payables'])
+  const save = RpcMethod.operational_fact.SAVE_FINANCE_MONTH_REVIEW
+  assert.ok(save)
+  assert.deepEqual(targets(save), [])
 })
 
 test('business page registry keeps current quality and WIP source facts complete', () => {

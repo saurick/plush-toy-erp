@@ -45,19 +45,15 @@ test('task form uses the existing form inline, portals its footer and disables w
   assert.equal(actionHost.querySelector('button'), null)
 })
 
-test('source information stays in step one regardless of readonly state or an open editor', async (t) => {
+test('source information stays inline regardless of readonly state or an open editor', async (t) => {
   const ui = await createReactTestHarness(t)
   const [{ App }, { BusinessDataTable }, { BusinessPageContext }] = await Promise.all([
     import('antd'), import('./BusinessListLayout.jsx'), import('../../hooks/useBusinessPageContext.js'),
   ])
-  const informationHost = document.createElement('div')
-  document.body.appendChild(informationHost)
-  t.after(() => informationHost.remove())
-  const information = { host: informationHost, scopeKey: 'account1:task31:v2', release: () => {}, stage: () => {} }
   let update
   function Task() {
     const [settings, setSettings] = React.useState({ readOnly: true, formEditing: false }); update = setSettings
-    return h(App, null, h(BusinessPageContext.Provider, { value: { taskBusiness: { ...settings, information, task: { id: 31, task_status_key: 'done' } } } }, h(BusinessDataTable, {
+    return h(App, null, h(BusinessPageContext.Provider, { value: { taskBusiness: { ...settings, mode: 'source', task: { id: 31, task_status_key: 'done' } } } }, h(BusinessDataTable, {
       columns: [{ title: '单据编号', dataIndex: 'document_no' }, { title: '本次数量', dataIndex: 'quantity' }],
       dataSource: [{ id: 9, document_no: 'SIM-ORDER-9', quantity: '12' }],
       rowSelection: { selectedRowKeys: [9] },
@@ -72,11 +68,10 @@ test('source information stays in step one regardless of readonly state or an op
     { readOnly: false, formEditing: true },
   ]) {
     await act(async () => updateSettings(settings))
-    assert.equal(ui.container.querySelector('[data-testid="mobile-task-business-source"]'), null, 'handling never owns the full source summary')
-    assert.ok(informationHost.textContent.includes('来源业务当前资料'))
-    assert.ok(informationHost.textContent.includes('SIM-ORDER-9'))
-    assert.ok(informationHost.textContent.includes('12'))
-    assert.equal(informationHost.querySelectorAll('[data-testid="mobile-task-business-source"]').length, 1)
-    assert.equal(informationHost.querySelector('input, button[type="submit"]'), null)
+    assert.ok(ui.container.textContent.includes('来源业务当前资料'))
+    assert.ok(ui.container.textContent.includes('SIM-ORDER-9'))
+    assert.ok(ui.container.textContent.includes('12'))
+    assert.equal(ui.container.querySelectorAll('[data-testid="mobile-task-business-source"]').length, 1)
+    assert.equal(ui.container.querySelector('input, button[type="submit"]'), null)
   }
 })

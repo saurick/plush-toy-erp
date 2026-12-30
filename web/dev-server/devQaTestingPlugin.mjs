@@ -1,57 +1,31 @@
-import { execFileSync, spawn } from 'node:child_process'
-import { randomBytes, randomUUID } from 'node:crypto'
-import { readFileSync, statSync } from 'node:fs'
+import { promisify } from 'node:util'
+import { execFile } from 'node:child_process'
+import { statSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { processIsAlive } from './processIsAlive.mjs'
-import {
-  DEV_TESTING_ACTIONS,
-  DEV_TESTING_OPERATION_ACTIVE_STATUSES,
-  createOrReuseDevTestingOperation,
-  listDevTestingOperations,
-  readDevTestingOperation,
-  readDevTestingOperationByIdempotencyKey,
-  resolveDevTestingOperationStore,
-  transitionDevTestingOperation,
-} from '../../scripts/qa/dev-testing-operation-store.mjs'
-import {
-  acquireDevQaExecutionLock,
-  attachDevQaExecutionChild,
-  readDevQaExecutionLock,
-  releaseDevQaExecutionLock,
-} from '../../scripts/qa/dev-qa-execution-lock.mjs'
+import { readThroughCache } from './devReadCache.mjs'
+import { DEV_TESTING_ACTIONS, listDevTestingOperations, readDevTestingOperation, readDevTestingOperationByIdempotencyKey, resolveDevTestingOperationStore } from '../../scripts/qa/dev-testing-operation-store.mjs'
+import { readDevQaExecutionLock } from '../../scripts/qa/dev-qa-execution-lock.mjs'
 import {
   readRepositoryIdentity,
   repositoryIdentitiesEqual,
 } from '../../scripts/qa/lib/repository-identity.mjs'
-import {
-  isSameOriginJsonAction,
-  readJsonBody,
-  isDevWorkbenchRequest,
-  isLocalWorkbenchRequest,
-  sendQaJson as sendJson,
-} from './devServerSecurity.mjs'
-import { resolveProjectNodeRuntime } from './devQaCoveragePlugin.mjs'
+import { EVIDENCE_WRITE_DENIED, isDevWorkbenchRequest, sendQaJson as sendJson } from './devServerSecurity.mjs'
 import { pressureDataScale } from '../src/dev-workbench/config/devPressureData.mjs'
 import {
   readCurrentPressureSource,
   readDevPressureReports,
 } from './devQaPressureReports.mjs'
-import {
-  BUSINESS_CHAIN_RULE_ACTION,
-  businessChainRuleBatch,
-  inspectBusinessChainRuleResults,
-} from '../../scripts/qa/lib/business-chain-rule-contract.mjs'
+import { BUSINESS_CHAIN_RULE_ACTION, businessChainRuleBatch } from '../../scripts/qa/lib/business-chain-rule-contract.mjs'
 import { planChainRuleCheck } from '../../scripts/qa/business-chain-rule-check.mjs'
 import { CYCLE_ACTION, FLOW_API } from '../src/dev-workbench/config/devFlowProposal.mjs'
-import { createFlowHandler, cycleDirectory, requireProductionModel, verifyCycle } from './devFlowTrials.mjs'
-import { createDevBusinessChainAuditService } from './devBusinessChainAuditPlugin.mjs'
+import { createFlowHandler, cycleDirectory } from './devFlowTrials.mjs'
 import { RPC_EXAMPLE_OPERATION_ENV } from '../../scripts/lib/rpc-contract-review-node.mjs'
 import { DEV_QA_TESTING_ROUNDS } from '../src/dev-workbench/config/devVerificationRoundPaths.mjs'
 import { createDevVerificationRoundService } from './devVerificationRoundService.mjs'
 import { VerificationRoundError } from './devVerificationRoundStore.mjs'
-import { inspectNamedWebRuleReceipt, NAMED_WEB_RULE_ACTION, namedWebRuleReportPath, requireNamedWebRule } from '../../scripts/qa/lib/named-web-rule-contract.mjs'
+import { NAMED_WEB_RULE_ACTION, requireNamedWebRule } from '../../scripts/qa/lib/named-web-rule-contract.mjs'
 import { DEV_TESTING_PROJECT_MAP_API } from '../src/dev-workbench/config/devTestingProjectReader.mjs'
 import { assertExactKeys } from '../../scripts/qa/lib/dev-operation-record.mjs'
 
@@ -64,7 +38,6 @@ export const DEV_QA_PRESSURE_REPORTS_API_PATH = `${DEV_QA_TESTING_API_PATH}/pres
 const ROUND_PATH = new RegExp(`^${DEV_QA_TESTING_ROUNDS}/([0-9a-f-]{36})(/evidence)?$`, 'u')
 export const DEV_QA_TESTING_PUBLIC_OPERATION_KIND =
   'plush.dev-qa-testing-operation-public'
-export const MAX_QA_TESTING_REQUEST_BYTES = 4 * 1024
 
 const OPERATION_PATH_PATTERN = new RegExp(
   `^${DEV_QA_TESTING_OPERATION_API_PREFIX}/([0-9a-f-]{36})$`,
@@ -72,60 +45,6 @@ const OPERATION_PATH_PATTERN = new RegExp(
 )
 const IDEMPOTENCY_PATTERN =
   /^testing:(fast|role-access|field-linkage|business-consistency|rpc-examples|chain-rules|named-web|production-cycle|pressure-quick|pressure-capacity):[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
-const ACTION_MESSAGES = Object.freeze({
-  [CYCLE_ACTION]: Object.freeze({
-    running: '正在隔离环境按七个岗位办理同一张生产单',
-    passed: '生产单与两批可发量已核对，隔离资源已回收',
-    failed: '同单验收未通过，请核对本批执行记录',
-  }),
-  [NAMED_WEB_RULE_ACTION]: Object.freeze({
-    running: '正在运行已登记的 Web 具名测试',
-    passed: 'Web 具名测试通过，执行与计数已保存',
-    failed: 'Web 具名测试未通过，请查看本轮原始断言结果',
-  }),
-  [BUSINESS_CHAIN_RULE_ACTION]: Object.freeze({
-    running: '正在检查所选业务链的具名规则',
-    passed: '本链后端规则检查完成，检查结果已保存',
-    failed: '本链规则检查未通过，请查看检查项与执行记录',
-  }),
-  fast: Object.freeze({
-    running: '正在运行开发门禁',
-    passed: '开发门禁完成，回执已绑定稳定仓库身份',
-    failed: '开发门禁未通过，请查看本地终端并修复后重试',
-  }),
-  'role-access': Object.freeze({
-    running: '正在巡检九岗位权限与任务可见性',
-    passed: '九岗位权限与任务可见性巡检完成，预期业务写入为零',
-    failed: '岗位权限巡检未通过，请检查本地后端与角色配置',
-    blocked: '本地后端或演示账号凭据尚未就绪，岗位巡检未执行',
-  }),
-  'field-linkage': Object.freeze({
-    running: '正在运行字段联动专项',
-    passed: '字段联动专项完成，新报告已原子发布',
-    failed: '字段联动专项未通过，上一份报告保持不变',
-  }),
-  'business-consistency': Object.freeze({
-    running: '正在核对业务数据精度、计算、缺值与快照',
-    passed: '业务数据一致性专项通过，覆盖报告已更新',
-    failed: '业务数据一致性专项未通过，请查看关键规则与用例证据',
-  }),
-  'rpc-examples': Object.freeze({
-    running: '正在核对接口文档样例与实际服务响应',
-    passed: '已登记接口样例执行通过，回执已绑定本次受测版本',
-    failed: '接口样例核对未通过，请到接口合同查看执行回执',
-  }),
-  'pressure-quick': Object.freeze({
-    running: '正在构建隔离环境并运行短档业务压力测试',
-    passed: '短档压力测试完成，业务对账、恢复与资源清理通过',
-    failed: '短档压力测试未通过，请查看压力测试报告',
-  }),
-  'pressure-capacity': Object.freeze({
-    running: '正在构建隔离环境并运行十分钟容量压力测试',
-    passed: '容量压力测试完成，业务对账、恢复与资源清理通过',
-    failed: '容量压力测试未通过，请查看压力测试报告',
-  }),
-})
-
 const EXPECTED_GIT_HOOKS_PATH = '.githooks'
 const GIT_HOOK_FILE_CHECKS = Object.freeze([
   Object.freeze({ key: 'pre-commit-entry', path: '.githooks/pre-commit' }),
@@ -146,14 +65,19 @@ const GIT_HOOK_FILE_CHECKS = Object.freeze([
   Object.freeze({ key: 'prepare-push', path: 'scripts/qa/prepare-push.sh' }),
 ])
 
-function readConfiguredGitHooksPath(root) {
+const hookPaths = new Map()
+const exec = promisify(execFile)
+async function readConfiguredGitHooksPath(root) {
   try {
-    return execFileSync('git', ['config', '--get', 'core.hooksPath'], {
-      cwd: root,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim()
+    return await readThroughCache(hookPaths, root, 3000, async () => {
+      const { stdout } = await exec('git', ['config', '--get', 'core.hooksPath'], {
+        cwd: root,
+        env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+        encoding: 'utf8',
+        timeout: 3000,
+      })
+      return stdout.trim()
+    })
   } catch {
     return ''
   }
@@ -173,7 +97,7 @@ function readExecutableFileStatus(root, sourcePath) {
   }
 }
 
-export function readDevQaGitHookGovernance(
+export async function readDevQaGitHookGovernance(
   projectRoot,
   {
     readConfiguredPath = readConfiguredGitHooksPath,
@@ -181,7 +105,7 @@ export function readDevQaGitHookGovernance(
   } = {}
 ) {
   const root = path.resolve(projectRoot || process.cwd())
-  const configuredPath = String(readConfiguredPath(root) || '').trim()
+  const configuredPath = String(await readConfiguredPath(root) || '').trim()
   const pathReady = configuredPath === EXPECTED_GIT_HOOKS_PATH
   const checks = [
     {
@@ -372,34 +296,6 @@ function publicOperation(operation) {
   }
 }
 
-function startFixedProcess(spec, spawnProcess = spawn) {
-  const child = spawnProcess(spec.command, spec.args, {
-    cwd: spec.cwd,
-    env: spec.env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  if (!Number.isSafeInteger(child?.pid) || child.pid < 1) {
-    throw new Error('testing child pid is unavailable')
-  }
-  child.stdout?.resume?.()
-  child.stderr?.resume?.()
-  const completion = new Promise((resolve) => {
-    let settled = false
-    const finish = (code) => {
-      if (settled) return
-      settled = true
-      resolve({ code: Number.isSafeInteger(code) ? code : null })
-    }
-    child.once?.('error', () => finish(null))
-    child.once?.('close', (code) => finish(code))
-  })
-  return {
-    pid: child.pid,
-    completion,
-    kill: () => child.kill?.(),
-  }
-}
-
 function busyProjection(lock) {
   if (!lock) return { active: false, kind: '', profile: '' }
   return {
@@ -411,324 +307,16 @@ function busyProjection(lock) {
 
 export function createDevQaTestingService({
   projectRoot,
-  readStructureHash,
   operationStore,
-  processId = process.pid,
-  processAlive = processIsAlive,
-  randomOperationId = randomUUID,
   readRepositoryState = readRepositoryIdentity,
-  resolveNodeRuntime = resolveProjectNodeRuntime,
   collectPlan = collectAffectedValidationPlan,
   readHookGovernance = readDevQaGitHookGovernance,
   readPressureReports = readDevPressureReports,
   readPressureSource = readCurrentPressureSource,
-  launchProcess = (spec) => startFixedProcess(spec),
   now = () => new Date(),
 } = {}) {
   const root = path.resolve(projectRoot || process.cwd())
   const store = operationStore || resolveDevTestingOperationStore(root)
-  const active = new Map()
-
-  function releaseLock(operation) {
-    try {
-      releaseDevQaExecutionLock(store, {
-        kind: 'testing',
-        profile: operation.action,
-        operationId: operation.id,
-      })
-    } catch {
-      // Preserve an unknown or foreign lock rather than deleting it.
-    }
-  }
-
-  function markNotProven(operation, message) {
-    if (!DEV_TESTING_OPERATION_ACTIVE_STATUSES.includes(operation.status)) {
-      return operation
-    }
-    return transitionDevTestingOperation(store, operation.id, {
-      status: 'not_proven',
-      stage: 'finished',
-      message,
-      now: now().toISOString(),
-    })
-  }
-
-  function recoverInterruptedOperation() {
-    const lock = readDevQaExecutionLock(store)
-    if (!lock || lock.kind !== 'testing') {
-      if (!lock) {
-        for (const operation of listDevTestingOperations(store, {
-          limit: 1000,
-        })) {
-          if (
-            DEV_TESTING_OPERATION_ACTIVE_STATUSES.includes(operation.status)
-          ) {
-            markNotProven(
-              operation,
-              '开发服务中断，验证结果无法证明，请重新运行'
-            )
-          }
-        }
-      }
-      return null
-    }
-    let operation = null
-    try {
-      operation = readDevTestingOperation(store, lock.operationId)
-    } catch (error) {
-      if (
-        error?.code === 'ENOENT' &&
-        !processAlive(lock.ownerPid) &&
-        (lock.childPid === null || !processAlive(lock.childPid))
-      ) {
-        releaseDevQaExecutionLock(store, lock)
-      }
-      return null
-    }
-    if (!DEV_TESTING_OPERATION_ACTIVE_STATUSES.includes(operation.status)) {
-      releaseLock(operation)
-      return null
-    }
-    if (
-      processAlive(lock.ownerPid) ||
-      (lock.childPid !== null && processAlive(lock.childPid))
-    ) {
-      return operation
-    }
-    const interrupted = markNotProven(
-      operation,
-      '开发服务或验证进程中断，结果无法证明，请重新运行'
-    )
-    releaseLock(interrupted)
-    return interrupted
-  }
-
-  async function finishOperation(operation, code) {
-    if (!active.has(operation.id)) return
-    let current = readDevTestingOperation(store, operation.id)
-    try {
-      if (current.status === 'running') {
-        current = transitionDevTestingOperation(store, operation.id, {
-          status: 'running',
-          stage: 'identity-check',
-          message: '正在核对执行前后仓库身份',
-          now: now().toISOString(),
-        })
-      }
-      const repository = await readRepositoryState(root)
-      if (!repositoryIdentitiesEqual(current.repository, repository)) {
-        transitionDevTestingOperation(store, operation.id, {
-          status: 'not_proven',
-          stage: 'finished',
-          message: '执行期间代码发生变化，结果无法证明，请在代码稳定后重试',
-          exitCode: Number.isSafeInteger(code) ? code : null,
-          now: now().toISOString(),
-        })
-        return
-      }
-      if (code === 0 && operation.action === CYCLE_ACTION) {
-        try {
-          await requireProductionModel(root, operation.proposalId, readStructureHash)
-          const report = await verifyCycle(root, operation)
-          if (!report.current)code = 1
-        } catch { code = 1 }
-      }
-      if (code === 0 && operation.action.startsWith('pressure-')) {
-        const evidence = readPressureReports(root, {
-          id: `workbench-${operation.id}`,
-        })
-        if (
-          evidence.report?.status !== 'passed' ||
-          evidence.report?.profile !==
-            operation.action.slice('pressure-'.length) ||
-          evidence.report?.dataset?.dataScale !== operation.dataScale
-        ) {
-          code = 1
-        }
-      }
-      if (code === 0 && operation.action === BUSINESS_CHAIN_RULE_ACTION) {
-        try {
-          const plan = planChainRuleCheck(operation.chainKey)
-          const artifact = await createDevBusinessChainAuditService({ projectRoot: root }).artifact(
-            businessChainRuleBatch(operation.id), 'test-results.json'
-          )
-          const value = JSON.parse(artifact.bytes.toString('utf8'))
-          if (!inspectBusinessChainRuleResults(value, {
-            chain: plan.chain,
-            rules: plan.rules,
-            repository,
-          }).passed) code = 1
-        } catch {
-          code = 1
-        }
-      }
-      if (code === 0 && operation.action === NAMED_WEB_RULE_ACTION) {
-        try {
-          const receipt = inspectNamedWebRuleReceipt(JSON.parse(readFileSync(path.join(root, namedWebRuleReportPath(operation.id)), 'utf8')), operation.testId, operation.id)
-          if (receipt.result.status !== 'passed' || !repositoryIdentitiesEqual(receipt.repositoryBefore, repository) ||
-            !repositoryIdentitiesEqual(receipt.repositoryAfter, repository)) code = 1
-        } catch { code = 1 }
-      }
-      if (code === 0) {
-        transitionDevTestingOperation(store, operation.id, {
-          status: 'completed',
-          stage: 'finished',
-          message: ACTION_MESSAGES[operation.action].passed,
-          outcome: 'passed',
-          exitCode: 0,
-          now: now().toISOString(),
-        })
-        return
-      }
-      if (operation.action === 'role-access' && code === 2) {
-        transitionDevTestingOperation(store, operation.id, {
-          status: 'blocked',
-          stage: 'finished',
-          message: ACTION_MESSAGES['role-access'].blocked,
-          outcome: 'blocked',
-          exitCode: 2,
-          now: now().toISOString(),
-        })
-        return
-      }
-      transitionDevTestingOperation(store, operation.id, {
-        status: 'failed',
-        stage: 'finished',
-        message: ACTION_MESSAGES[operation.action].failed,
-        exitCode: Number.isSafeInteger(code) ? code : null,
-        now: now().toISOString(),
-      })
-    } catch {
-      const persisted = readDevTestingOperation(store, operation.id)
-      if (DEV_TESTING_OPERATION_ACTIVE_STATUSES.includes(persisted.status)) {
-        markNotProven(persisted, '验证终态读回失败，结果无法证明，请重新运行')
-      }
-    } finally {
-      active.delete(operation.id)
-      releaseLock(operation)
-    }
-  }
-
-  function launchOperation(operation) {
-    let processHandle
-    try {
-      const nodeRuntime = resolveNodeRuntime(root)
-      const spec = buildDevQaTestingCommand({
-        action: operation.action,
-        dataScale: operation.dataScale,
-        chainKey: operation.chainKey,
-        testId: operation.testId,
-        proposalId: operation.proposalId,
-        nodeRuntime,
-        operationId: operation.id,
-        projectRoot: root,
-      })
-      processHandle = launchProcess(spec)
-      if (!Number.isSafeInteger(processHandle?.pid) || processHandle.pid < 1) {
-        throw new Error('testing child pid is unavailable')
-      }
-      attachDevQaExecutionChild(store, {
-        kind: 'testing',
-        profile: operation.action,
-        operationId: operation.id,
-        childPid: processHandle.pid,
-      })
-      operation = transitionDevTestingOperation(store, operation.id, {
-        status: 'running',
-        stage: 'running',
-        message: ACTION_MESSAGES[operation.action].running,
-        now: now().toISOString(),
-      })
-    } catch {
-      try {
-        processHandle?.kill?.()
-      } catch {
-        // The startup failure remains terminal.
-      }
-      operation = transitionDevTestingOperation(store, operation.id, {
-        status: 'failed',
-        stage: 'finished',
-        message: '固定验证任务启动失败',
-        now: now().toISOString(),
-      })
-      releaseLock(operation)
-      return operation
-    }
-    active.set(operation.id, processHandle)
-    Promise.resolve(processHandle.completion)
-      .then(({ code }) => finishOperation(operation, code))
-      .catch(() => finishOperation(operation, null))
-    return operation
-  }
-
-  async function start(action, payload) {
-    recoverInterruptedOperation()
-    const existing = readDevTestingOperationByIdempotencyKey(
-      store,
-      payload.idempotencyKey
-    )
-    if (existing) {
-      if (
-        existing.action !== action ||
-        existing.dataScale !== payload.dataScale ||
-        existing.chainKey !== payload.chainKey || existing.testId !== payload.testId || existing.proposalId !== payload.proposalId
-      )
-        { throw new Error('testing idempotency intent mismatch') }
-      return {
-        kind: 'plush.dev-qa-testing-action-result',
-        action,
-        reused: true,
-        operation: publicOperation(existing),
-      }
-    }
-    if (readDevQaExecutionLock(store)) {
-      const error = new Error('another DEV QA operation is running')
-      error.code = 'DEV_QA_EXECUTION_LOCKED'
-      throw error
-    }
-    const operationId = randomOperationId()
-    acquireDevQaExecutionLock(store, {
-      kind: 'testing',
-      profile: action,
-      operationId,
-      ownerPid: processId,
-      now: now().toISOString(),
-    })
-    let operation
-    try {
-      const repository = await readRepositoryState(root)
-      operation = createOrReuseDevTestingOperation(store, {
-        action,
-        idempotencyKey: payload.idempotencyKey,
-        dataScale: payload.dataScale,
-        chainKey: payload.chainKey,
-        testId: payload.testId,
-        proposalId: payload.proposalId,
-        repository,
-        operationId,
-        now: now().toISOString(),
-      }).operation
-      operation = launchOperation(operation)
-    } catch (error) {
-      try {
-        releaseDevQaExecutionLock(store, {
-          kind: 'testing',
-          profile: action,
-          operationId,
-        })
-      } catch {
-        // Preserve a mismatched lock.
-      }
-      throw error
-    }
-    return {
-      kind: 'plush.dev-qa-testing-action-result',
-      action,
-      reused: false,
-      operation: publicOperation(operation),
-    }
-  }
-
   return {
     readArchivedAttempt({ operationId, key }) {
       return publicOperation(operationId
@@ -760,13 +348,13 @@ export function createDevQaTestingService({
         prePushGate: affected.prePushGate,
       }
     },
-    summary() {
-      recoverInterruptedOperation()
+    async summary() {
+      const hooks = await readHookGovernance(root)
       const operations = listDevTestingOperations(store, { limit: 1000 })
       return {
         kind: 'plush.dev-qa-testing-summary',
         busy: busyProjection(readDevQaExecutionLock(store)),
-        hooks: readHookGovernance(root),
+        hooks,
         operations: Object.fromEntries(
           DEV_TESTING_ACTIONS.filter((action) => action !== NAMED_WEB_RULE_ACTION && action !== CYCLE_ACTION).map((action) => [
             action,
@@ -786,19 +374,11 @@ export function createDevQaTestingService({
         .map(({ id, proposalId, finishedAt }) => ({ run: id, plan: proposalId, finishedAt }))
     },
     readCycle(operationId, proposalId) {
-      recoverInterruptedOperation()
       const op = readDevTestingOperation(store, operationId)
       if (op?.action !== CYCLE_ACTION || op.proposalId !== proposalId) throw new Error('unknown trial')
       return op
     },
-    async startCycle(value) {
-      const { action, payload } = validateDevQaTestingAction(value)
-      if (action !== CYCLE_ACTION) throw new Error('invalid cycle action')
-      await requireProductionModel(root, payload.proposalId, readStructureHash)
-      return start(action, payload)
-    },
     readOperation(operationId) {
-      recoverInterruptedOperation()
       return publicOperation(readDevTestingOperation(store, operationId))
     },
     async pressureReports(id = '') {
@@ -815,11 +395,6 @@ export function createDevQaTestingService({
       }
       return result
     },
-    async act(value) {
-      const action = validateDevQaTestingAction(value)
-      if (action.action === CYCLE_ACTION) throw new Error('local trial required')
-      return start(action.action, action.payload)
-    },
   }
 }
 
@@ -830,9 +405,8 @@ export function createDevQaTestingMiddleware({
   localWorkbench = false,
   service,
   roundService,
-  csrfToken = randomBytes(32).toString('base64url'),
 } = {}) {
-  const testingService = service || createDevQaTestingService({ projectRoot, readStructureHash })
+  const testingService = service || createDevQaTestingService({ projectRoot })
   const root = path.resolve(projectRoot || process.cwd())
   const flowHandler = createFlowHandler({ root, localWorkbench, testingService, sendJson, readStructureHash })
   const rounds = roundService || createDevVerificationRoundService({ root, runner: testingService })
@@ -852,6 +426,9 @@ export function createDevQaTestingMiddleware({
       next()
       return
     }
+    if ([DEV_QA_TESTING_SESSION_API_PATH, DEV_QA_TESTING_ACTION_API_PATH].includes(requestPath.replace(/\/$/u, ''))) {
+      return sendJson(response, 403, EVIDENCE_WRITE_DENIED)
+    }
     if (!isDevWorkbenchRequest(request)) {
       sendJson(response, 403, {
         status: 'failed',
@@ -861,7 +438,7 @@ export function createDevQaTestingMiddleware({
     }
     if (requestPath === FLOW_API || requestPath.startsWith(`${FLOW_API}/`)) return flowHandler(request, response, requestUrl)
     if (requestPath === DEV_TESTING_PROJECT_MAP_API) {
-      if (request.method !== 'GET') {
+      if (!['GET', 'HEAD'].includes(request.method)) {
         sendJson(response, 405, { status: 'failed', message: '项目测试流程仅支持读取' }, { Allow: 'GET' })
         return
       }
@@ -876,28 +453,17 @@ export function createDevQaTestingMiddleware({
     }
     try {
       const roundMatch = ROUND_PATH.exec(requestPath)
-      if (request.method === 'GET' && !requestUrl.search && requestPath === DEV_QA_TESTING_ROUNDS) {
+      if (['GET', 'HEAD'].includes(request.method) && !requestUrl.search && requestPath === DEV_QA_TESTING_ROUNDS) {
         sendJson(response, 200, { rounds: rounds.list() })
         return
       }
-      if (request.method === 'GET' && !requestUrl.search && roundMatch) {
+      if (['GET', 'HEAD'].includes(request.method) && !requestUrl.search && roundMatch) {
         const [, id, evidence] = roundMatch
         sendJson(response, 200, evidence ? { receipts: await rounds.evidence(id) } : { round: rounds.read(id) })
         return
       }
       if (
-        request.method === 'GET' &&
-        requestPath === DEV_QA_TESTING_SESSION_API_PATH
-      ) {
-        sendJson(response, 200, {
-          kind: 'plush.dev-qa-testing-session',
-          apiPath: DEV_QA_TESTING_API_PATH,
-          csrfToken,
-        })
-        return
-      }
-      if (
-        request.method === 'GET' &&
+        ['GET', 'HEAD'].includes(request.method) &&
         requestPath === DEV_QA_TESTING_PLAN_API_PATH
       ) {
         if (requestUrl.search) {
@@ -908,7 +474,7 @@ export function createDevQaTestingMiddleware({
       }
       const operationMatch = OPERATION_PATH_PATTERN.exec(requestPath)
       if (
-        request.method === 'GET' &&
+        ['GET', 'HEAD'].includes(request.method) &&
         requestPath === DEV_QA_PRESSURE_REPORTS_API_PATH
       ) {
         if (
@@ -926,62 +492,29 @@ export function createDevQaTestingMiddleware({
         )
         return
       }
-      if (request.method === 'GET' && operationMatch) {
+      if (['GET', 'HEAD'].includes(request.method) && operationMatch) {
         sendJson(response, 200, {
           kind: 'plush.dev-qa-testing-operation-result',
           operation: testingService.readOperation(operationMatch[1]),
         })
         return
       }
-      if (
-        request.method === 'POST' &&
-        requestPath === DEV_QA_TESTING_ACTION_API_PATH
-      ) {
-        if (!isSameOriginJsonAction(request, csrfToken)) {
-          sendJson(response, 403, {
-            status: 'failed',
-            message: '请求来源或会话校验失败',
-          })
-          return
-        }
-        if (requestUrl.search) {
-          throw new Error('testing action query is unsupported')
-        }
-        const intent = validateDevQaTestingAction(await readJsonBody(request, {
-          maxBytes: MAX_QA_TESTING_REQUEST_BYTES, label: 'testing request',
-        }))
-        if (intent.action === CYCLE_ACTION && !isLocalWorkbenchRequest(request, localWorkbench)) {
-          sendJson(response, 403, { status: 'failed', message: '此验收仅支持本机独立控制台' })
-          return
-        }
-        sendJson(response, 202, intent.action === CYCLE_ACTION ? await testingService.startCycle(intent) : await testingService.act(intent))
-        return
-      }
-      if (request.method === 'GET' && requestPath === DEV_QA_TESTING_API_PATH) {
+      if (['GET', 'HEAD'].includes(request.method) && requestPath === DEV_QA_TESTING_API_PATH) {
         if (requestUrl.search) {
           throw new Error('testing summary query is unsupported')
         }
-        sendJson(response, 200, testingService.summary())
+        sendJson(response, 200, await testingService.summary())
         return
       }
-      const allow =
-        requestPath === DEV_QA_TESTING_ACTION_API_PATH ? 'POST' : 'GET'
       sendJson(
         response,
         405,
         { status: 'failed', message: '该开发接口不支持当前请求方法' },
-        { Allow: allow }
+        { Allow: 'GET' }
       )
     } catch (error) {
       if (error instanceof VerificationRoundError) {
         sendJson(response, error.status, { status: 'failed', message: error.message })
-        return
-      }
-      if (error?.code === 'DEV_QA_EXECUTION_LOCKED') {
-        sendJson(response, 409, {
-          status: 'blocked',
-          message: '已有本地验证或覆盖采集正在运行',
-        })
         return
       }
       if (error?.code === 'DEV_QA_REPOSITORY_CHANGED') {

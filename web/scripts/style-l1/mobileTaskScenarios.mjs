@@ -297,7 +297,7 @@ export function createMobileTaskScenarios({
           }
         }
         await assertSearchFocus('mobile-task-search-focused')
-        const searchScope = layer.getByRole('status').getByText( '可搜索：任务编号、任务、单号、产品、款号、物料、处理原因', { exact: true })
+        const searchScope = layer.getByRole('status').getByText('可搜索：任务编号、任务、单号、产品、款号、物料、处理原因', { exact: true })
         await searchScope.waitFor({ state: 'visible' })
         assert.equal(await search.getAttribute('placeholder'), '搜任务或单号')
         assert.equal(await search.getAttribute('title'), null, '搜索范围不重复使用原生提示')
@@ -447,7 +447,7 @@ export function createMobileTaskScenarios({
         await copyDetail.screenshot({
           path: path.join(outputDir, 'mobile-task-product-detail.png'),
         })
-        const detailHeader = page.locator('.mobile-task-flow-header:visible')
+        const detailHeader = page.getByTestId('mobile-task-detail-screen').getByRole('region', { name: '任务信息', exact: true })
         const more = detailHeader.getByRole('button', { name: '复制选项', exact: true })
         const moreSize = await more.boundingBox()
         assert.ok(moreSize.width >= 44 && moreSize.height >= 44, '复制选项保持可触控范围')
@@ -1196,12 +1196,7 @@ export function createMobileTaskScenarios({
                 : null,
             }
           }, role.taskName)
-          const processButton = page
-            .locator('.mobile-role-action-bar')
-            .getByRole('button', {
-              name: '选择处理方式',
-              exact: true,
-            })
+          const processButton = page.getByTestId('workflow-task-processing-section').locator('button[type="submit"]')
           await processButton
             .waitFor({ state: 'visible', timeout: 10_000 })
             .catch((error) => {
@@ -1216,8 +1211,7 @@ export function createMobileTaskScenarios({
               actionDiagnostic
             )}`
           )
-          await processButton.click()
-          const actionScreen = page.getByTestId('mobile-task-action-screen')
+          const actionScreen = page.getByTestId('mobile-task-detail-screen')
           await actionScreen
             .waitFor({ state: 'visible', timeout: 10_000 })
             .catch((error) => {
@@ -1252,8 +1246,6 @@ export function createMobileTaskScenarios({
               ),
             })
           }
-          await page.getByLabel('返回任务详情').click()
-          await processButton.waitFor({ state: 'visible', timeout: 10_000 })
           await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
           await expectText(page, role.taskName)
         }
@@ -1267,6 +1259,9 @@ export function createMobileTaskScenarios({
           processTaskCard,
           processTaskCard.getByText('销售订单工程资料办理', { exact: true })
         )
+        await expectText(page, 'SO-L1-601')
+        const selectReading = (name) => page.getByRole('tablist', { name: '任务处理步骤' }).getByRole('tab', { name, exact: true }).click()
+        await selectReading('同单关联')
         const processContextCard = page.getByTestId(
           'mobile-task-process-context'
         )
@@ -1275,9 +1270,9 @@ export function createMobileTaskScenarios({
           timeout: 10_000,
         })
         await expectText(processContextCard, '销售订单受理')
-        await expectText(page, 'SO-L1-601')
         await processContextCard.getByRole('region', { name: '流程详情', exact: true }).waitFor()
         await expectText(processContextCard, '办理中')
+        await selectReading('处理记录')
         const mobileTaskEventTrail = page.getByTestId(
           'workflow-task-event-trail'
         )
@@ -1297,6 +1292,7 @@ export function createMobileTaskScenarios({
           (await mobileTaskEventTrail.getByText('完整审批链').count()) === 0,
           '手机任务处理记录不应常驻显示完整审批链说明'
         )
+        await selectReading('同单关联')
         const mobileExecutionTrail = processContextCard.locator('.workflow-task-steps')
         await expectText(processContextCard, '任务进度')
         await assertTextAbsent(mobileExecutionTrail, '执行轨迹')
@@ -1322,6 +1318,7 @@ export function createMobileTaskScenarios({
             mobileExecutionTrailMetrics
           )}`
         )
+        await selectReading('处理记录')
         const collectMobileTrajectoryMetrics = () =>
           page.getByTestId('mobile-task-detail-screen').evaluate((screen) => {
             const sections = [...screen.querySelectorAll('section')]
@@ -1360,7 +1357,7 @@ export function createMobileTaskScenarios({
               summaryText:
                 taskSummary?.textContent?.replace(/\s+/g, ' ').trim() || '',
               timingText:
-                screen.querySelector('.erp-task-timing')?.textContent || '',
+                screen.querySelector('.erp-task-timing:not([hidden])')?.getClientRects().length ? '日期重复' : '',
               optionalBusinessInformationCount: businessInformation ? 1 : 0,
               optionalRelatedDocumentsCount: relatedDocuments ? 1 : 0,
               ordered: sectionOrder.every(
@@ -1392,6 +1389,7 @@ export function createMobileTaskScenarios({
             'mobile-yoyo-engineering-task-event-trail-430.png'
           ),
         })
+        await selectReading('同单关联')
         await processContextCard.screenshot({
           path: path.join(
             outputDir,
@@ -1406,6 +1404,7 @@ export function createMobileTaskScenarios({
           fullPage: true,
         })
         await page.setViewportSize({ width: 390, height: 844 })
+        await selectReading('处理记录')
         const mobileTrajectoryMetrics390 =
           await collectMobileTrajectoryMetrics()
         assert(
@@ -1889,13 +1888,13 @@ export function createMobileTaskScenarios({
         )
 
         const viewTaskAttachments = page.getByTestId('mobile-task-detail-screen').getByTestId('mobile-task-attachment-action')
-        await viewTaskAttachments.getByText(/任务附件\s*[（(]1[)）]/u).waitFor({ timeout: 6000 })
+        await viewTaskAttachments.getByText(/查看附件\s*[（(]1[)）]/u).waitFor({ timeout: 6000 })
         assert.equal(await viewTaskAttachments.count(), 1, '监督者只显示一个真实的附件入口')
         const attachmentActionMetrics = await viewTaskAttachments.evaluate((element) => ({
-          inBar: Boolean(element.closest('.mobile-role-action-bar')),
+          inInfo: Boolean(element.closest('.workflow-task-info-card__attachments')),
           height: element.getBoundingClientRect().height,
         }))
-        assert.ok(attachmentActionMetrics.inBar && attachmentActionMetrics.height >= 44, JSON.stringify(attachmentActionMetrics))
+        assert.ok(attachmentActionMetrics.inInfo && attachmentActionMetrics.height >= 44, JSON.stringify(attachmentActionMetrics))
         await viewTaskAttachments.click()
         const attachmentDialog = page.getByRole('dialog', {
           name: '任务附件',
@@ -1941,11 +1940,11 @@ export function createMobileTaskScenarios({
         await attachmentDialog.waitFor({ state: 'hidden', timeout: 10_000 })
 
         await page
-          .locator('.mobile-role-action-bar')
+          .getByTestId('workflow-task-processing-section')
           .getByRole('button', { name: '催办任务', exact: true })
           .click()
-        const actionScreen = page.getByTestId('mobile-task-action-screen')
-        await actionScreen.waitFor({ state: 'visible', timeout: 10_000 })
+        const actionScreen = page.getByTestId('workflow-task-processing-section')
+        await page.getByRole('dialog', { name: '催办任务', exact: true }).waitFor()
         await page.evaluate(() => {
           const currentState = window.history.state || {}
           window.history.replaceState(
@@ -1959,11 +1958,7 @@ export function createMobileTaskScenarios({
         })
         await page.reload({ waitUntil: 'domcontentloaded' })
         await actionScreen.waitFor({ state: 'visible', timeout: 15_000 })
-        await page.waitForFunction(
-          () => window.history.state?.mobileRoleTasksAction === 'urge',
-          undefined,
-          { timeout: 10_000 }
-        )
+        assert.equal(await actionScreen.locator('button[type="submit"]').count(), 0, '刷新不能把过期处理方式恢复为可执行操作')
         assert.equal(await actionScreen.getByRole('radio').count(), 0)
         assert.equal(await actionScreen.locator('input[type="file"]').count(), 0)
         assert.equal(await actionScreen.getByLabel('现场证据').count(), 0)
@@ -1974,7 +1969,7 @@ export function createMobileTaskScenarios({
           if (body.method === 'urge_task') posted.push(body.params)
         })
         const choices = actionScreen.getByRole('group', { name: '任务协作', exact: true }).getByRole('button')
-        assert.deepEqual(await choices.allTextContents(), ['催办任务'], '跨岗监督不能替责任岗位处理任务')
+        assert.deepEqual(await choices.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label'))), ['催办任务'], '跨岗监督不能替责任岗位处理任务')
         await choices.click()
         const dialog = page.getByRole('dialog', { name: '催办任务', exact: true })
         const reason = dialog.getByRole('textbox', { name: '催办说明（选填）', exact: true })
@@ -2164,7 +2159,7 @@ export function createMobileTaskScenarios({
           deniedReasons.length > 0,
           `只读岗位应由后端返回不可执行原因: ${JSON.stringify(readonlyDiagnostic)}`
         )
-        const guidance = page.getByTestId('mobile-task-detail-screen').locator('.workflow-task-current__guidance')
+        const guidance = page.getByTestId('workflow-task-processing-section').locator('.workflow-task-processing__status')
         await guidance.waitFor({ state: 'visible', timeout: 10_000 })
         const guidanceText = (await guidance.textContent())
           ?.replace(/\s+/g, ' ')
@@ -2185,8 +2180,8 @@ export function createMobileTaskScenarios({
           'effective-session 只读详情应使用顶部返回，不再重复底部返回列表'
         )
         const process = page.getByTestId('mobile-task-flow-steps').locator('[data-step-key="process"]')
-        assert.equal(await process.isDisabled(), true, '只读岗位禁止进入办理步骤')
-        assert.match(await process.getAttribute('aria-label'), /当前仅供查看/u)
+        assert.equal(await process.count(), 0)
+        await page.getByTestId('mobile-task-flow-steps').getByRole('tab', { name: '任务详情', selected: true }).waitFor()
         const detail = page.getByTestId('mobile-task-detail-screen')
         assert.equal(await detail.locator('.mobile-detail-primary:visible').count(), 0)
         const source = detail.locator('.workflow-task-info-card__identity')
@@ -2269,8 +2264,7 @@ export function createMobileTaskScenarios({
         const row = search.locator('[data-mobile-task-id="9471"]')
         await row.locator('.erp-task-blocked-tag').waitFor()
         await clickTaskCardContent(row, row.getByText(keyword, { exact: true }).first())
-        await page.getByRole('button', { name: '选择处理方式', exact: true }).click()
-        const action = page.getByTestId('mobile-task-action-screen')
+        const action = page.getByTestId('mobile-task-detail-screen')
         await action.getByRole('button', { name: '解除任务阻塞', exact: true }).click()
         const dialog = page.getByRole('dialog', { name: '解除任务阻塞', exact: true })
         const reason = '排期已核对，继续由老板岗位确认订单。'
@@ -2293,7 +2287,6 @@ export function createMobileTaskScenarios({
         await refreshed
         await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
         await dialog.waitFor({ state: 'hidden' })
-        await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务详情', exact: true }).click()
         await page.getByRole('button', { name: '返回搜索结果', exact: true }).click()
 
         await row.waitFor()
@@ -2584,7 +2577,7 @@ export function createMobileTaskScenarios({
           .click()
         await page.waitForFunction(() => {
           const heading = document.querySelector('.mobile-role-tasks-page h1')
-          return heading?.textContent?.trim() === '任务管理'
+          return heading?.textContent?.trim() === '待办'
         })
         await page.waitForFunction(
           () =>
@@ -2693,10 +2686,10 @@ export function createMobileTaskScenarios({
             approvalFilterMetrics
           )}`
         )
-        assert.equal(
-          await page.locator('[data-testid^="mobile-role-nav-"]').count(),
-          3,
-          '无进度权限的账号保留工作概览、任务管理、我的三个入口；审批仍位于任务内'
+        assert.deepEqual(
+          await page.getByTestId('mobile-role-bottom-nav').getByRole('tab').evaluateAll((tabs) => tabs.map((tab) => tab.dataset.testid)),
+          ['mobile-role-nav-tasks', 'mobile-role-nav-mine'],
+          '无进度与汇总读取权限时只提供待办和我的，审批仍位于任务内'
         )
         const roleTaskViewRequests = []
         const captureRoleTaskViewRequest = (request) => {
@@ -2911,6 +2904,7 @@ export function createMobileTaskScenarios({
           )}`
         )
         await assertDarkThemeContrast(page, { scenarioName: 'mobile-tasks-dark-contact', selector: '.workflow-task-info-cause', minRatio: 4.5 })
+        await page.getByRole('tab', { name: '处理记录', exact: true }).click()
         const mobileEventMeta = page
           .getByTestId('workflow-task-event-trail')
           .locator('.workflow-task-event-trail__meta')
@@ -2981,12 +2975,14 @@ export function createMobileTaskScenarios({
           1,
           '阻塞原因和异常处理应合并为一个紧凑区域'
         )
+        await page.getByRole('tab', { name: '任务详情', exact: true }).click()
         await page.getByTestId('mobile-task-detail-screen').screenshot({
           path: path.resolve(
             outputDir,
             'mobile-tasks-dark-blocked-contact.png'
           ),
         })
+        await page.getByRole('tab', { name: '处理记录', exact: true }).click()
         await page.getByTestId('workflow-task-event-trail').screenshot({
           path: path.resolve(
             outputDir,
@@ -2996,7 +2992,7 @@ export function createMobileTaskScenarios({
         await page.getByLabel('返回任务列表').click()
         await page.waitForFunction(() => {
           const heading = document.querySelector('.mobile-role-tasks-page h1')
-          return heading?.textContent?.trim() === '任务管理'
+          return heading?.textContent?.trim() === '待办'
         })
         await assertERPThemeMode(page, {
           scenarioName: 'mobile-tasks-dark',
@@ -3105,32 +3101,11 @@ export function createMobileTaskScenarios({
         await taskRow.waitFor({ state: 'visible', timeout: 10_000 })
         await taskRow.click()
         await expectText(page, taskName)
-        const processButton = page
-          .locator('.mobile-role-action-bar')
-          .getByRole('button', { name: '选择处理方式', exact: true })
-        await processButton.waitFor({ state: 'visible', timeout: 10_000 })
-        await processButton.click()
-        await page
-          .getByTestId('mobile-task-action-screen')
-          .waitFor({ state: 'visible', timeout: 10_000 })
-        await page.getByRole('tab', { name: '任务办理，当前步骤', selected: true }).waitFor()
-
-        await page.goBack()
-        await waitForPath(page, '/m/sales/tasks')
-        await page.waitForFunction(
-          () =>
-            Boolean(
-              document.querySelector('.mobile-role-tasks-page--detail')
-            ) &&
-            !document.querySelector(
-              '[data-task-panel]:not([hidden]) [data-testid="mobile-task-action-screen"]'
-            ) &&
-            !document.querySelector('.erp-admin-sider'),
-          null,
-          { timeout: 10_000 }
-        )
-        await expectText(page, taskName)
-        await processButton.waitFor({ state: 'visible', timeout: 10_000 })
+        await page.getByTestId('mobile-task-action-screen').waitFor()
+        const steps = page.getByTestId('mobile-task-flow-steps')
+        await steps.getByRole('tab', { name: '任务详情', selected: true }).waitFor()
+        await steps.getByRole('tab', { name: '处理记录' }).click()
+        await steps.getByRole('tab', { name: '任务详情' }).click()
         const detailMetrics = await page.evaluate(() => ({
           path: window.location.pathname,
           hasDesktopShell: Boolean(document.querySelector('.erp-admin-sider')),
@@ -3149,18 +3124,18 @@ export function createMobileTaskScenarios({
         assert.equal(
           detailMetrics.path,
           '/m/sales/tasks',
-          `处理页后退不应离开岗位任务端: ${JSON.stringify(detailMetrics)}`
+          `切换页签不应离开岗位任务端: ${JSON.stringify(detailMetrics)}`
         )
         assert.equal(
           detailMetrics.hasDesktopShell,
           false,
-          `处理页后退不应渲染桌面后台壳层: ${JSON.stringify(detailMetrics)}`
+          `切换页签不应渲染桌面后台壳层: ${JSON.stringify(detailMetrics)}`
         )
         assert(
           detailMetrics.hasMobileShell &&
             detailMetrics.hasDetail &&
-            !detailMetrics.hasAction,
-          `处理页后退应回到同一任务详情: ${JSON.stringify(detailMetrics)}`
+            detailMetrics.hasAction,
+          `页签往返应保留同一份办理表单: ${JSON.stringify(detailMetrics)}`
         )
 
         await page.goBack()
@@ -3172,7 +3147,7 @@ export function createMobileTaskScenarios({
               document.querySelectorAll('.erp-mobile-list-item')
             )
             return (
-              heading?.textContent?.trim() === '任务管理' &&
+              heading?.textContent?.trim() === '待办' &&
               rows.some((row) => row.textContent?.includes(name)) &&
               !document.querySelector('.mobile-role-tasks-page--detail') &&
               !document.querySelector('.erp-admin-sider')
@@ -3197,7 +3172,7 @@ export function createMobileTaskScenarios({
         }))
         assert(
           listMetrics.path === '/m/sales/tasks' &&
-            listMetrics.heading === '任务管理' &&
+            listMetrics.heading === '待办' &&
             !listMetrics.hasDesktopShell &&
             listMetrics.hasMobileShell &&
             !listMetrics.hasDetail,
@@ -3205,8 +3180,6 @@ export function createMobileTaskScenarios({
         )
 
         await taskRow.click()
-        await processButton.waitFor({ state: 'visible', timeout: 10_000 })
-        await processButton.click()
         await page
           .getByTestId('mobile-task-action-screen')
           .waitFor({ state: 'visible', timeout: 10_000 })
@@ -3247,7 +3220,7 @@ export function createMobileTaskScenarios({
           (name) => {
             const heading = document.querySelector('.mobile-role-tasks-page h1')
             return (
-              heading?.textContent?.trim() === '任务管理' &&
+              heading?.textContent?.trim() === '待办' &&
               !document.querySelector('.mobile-role-tasks-page--detail') &&
               !document.body.textContent?.includes(name)
             )

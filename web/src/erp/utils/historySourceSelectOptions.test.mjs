@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-
-import { HISTORY_RECORD_SOURCES } from './historyRecordCatalog.mjs'
 import { buildHistorySourceSelectOptions } from './historySourceSelectOptions.mjs'
+
+const HISTORY_RECORD_SOURCES = [
+  { kind: 'master', key: 'materials', label: '材料档案' },
+  { kind: 'order', key: 'orders', label: '订单' },
+]
 
 function flattenOptions(groups) {
   return groups.flatMap((group) => group.options)

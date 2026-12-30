@@ -124,7 +124,6 @@ test('config-driven lists expose strict complete-pagination readers', () => {
   for (const listAllName of [
     'listAllProductionFacts',
     'listAllOutsourcingFacts',
-    'listAllShipments',
     'listAllStockReservations',
     'listAllFinanceFacts',
   ]) {
@@ -137,14 +136,12 @@ test('config-driven lists expose strict complete-pagination readers', () => {
 
 test('finance keeps complete filtered export and production exceptions stay non-exportable', () => {
   const finance = readSource('../components/finance/useFinancePaymentExports.mjs')
-  const workflowModule = readSource('../pages/WorkflowBusinessModulePage.jsx')
   const productionException = readSource(
     '../components/production-exceptions/ProductionExceptionDecisionPanel.jsx'
   )
 
   assert.match(finance, /listAllFinancePayments\(/u)
   assert.match(finance, /listAllFinanceCreditNotes\(/u)
-  assert.match(workflowModule, /showExport=\{false\}/u)
   assert.match(productionException, /showExport=\{false\}/u)
 })
 
@@ -156,7 +153,6 @@ test('业务列表统一下载 Excel，保留原筛选、权限和独立专项�
   for (const file of [
     ...formalBusinessListCases.map(({ path }) => path),
     '../pages/AuditLogsPage.jsx',
-    '../pages/HistoryRecordsPage.jsx',
     '../components/purchase-orders/PurchaseOrderOperationPanel.jsx',
     '../pages/FinancePaymentsPage.jsx',
     '../components/finance/FinanceCreditNotesPanel.jsx',

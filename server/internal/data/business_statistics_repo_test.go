@@ -132,7 +132,7 @@ func assertStatisticsReceivableAging(t *testing.T, data *Data, client *ent.Clien
 		}
 		q.GroupKey = board.Groups[0].Key
 		sources, err := uc.Sources(ctx, q)
-		if err != nil || sources.Total != 1 || sources.Rows[0].Status != test.status || sources.Rows[0].SourceNumber == "" {
+		if err != nil || sources.Total != 1 || sources.Rows[0].Status != test.status || sources.Rows[0].SourceNumber == "" || sources.Rows[0].SourceID <= 0 || sources.Rows[0].SourceType != "SHIPMENT" {
 			t.Fatalf("sources=%+v %v", sources, err)
 		}
 	}

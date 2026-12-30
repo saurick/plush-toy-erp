@@ -27,7 +27,7 @@
 
 ## 流程探索走线核对 / Flow Explorer Routing
 
-1. 打开实际流程探索，按[画布与恢复规则](../../../../docs/engineering/研发效能工作台设计.md#business-chain-design-draft)核对生效的目录、默认显示层和已保存偏好。链路级交接核对登记的两端与条件，步骤级走线核对原始路径。
+1. 打开实际流程探索，按[画布与恢复规则](../../../../docs/engineering/模块实施治理.md#business-chain-design-draft)核对生效的目录、默认显示层和已保存偏好。链路级交接核对登记的两端与条件，步骤级走线核对原始路径。
 2. 按[走线与标注规范](../../../../docs/design/可视化表达规范.md#flow-explorer-routing)比较同一范围、粒度、布局和方向的原始路径及交叉。原始走线零交叉、零重合，禁止在交叉处断开笔画。核对成对接续、走线长度、箭头、短条件和人工坐标。检查同侧接线时，分别核对两条原始路径的末段、箭头落点和交叉。
 3. 在全图和受影响的单链实测按需展开、一键显示全部、节点直接关系、返回与导出。回归复用 `dev-flow-explorer-*` 场景，按实际影响覆盖另一方向、紧凑视口、主题及编辑草稿。
 
@@ -43,11 +43,13 @@
    - Preserve accessibility and keyboard behavior for interactive surfaces: opening focus, logical Tab order, Escape/close behavior, disabled/loading states, aria labels for icon-only controls, focus return after modal close, and keyboard access for draggable/resizable or overflow controls.
    - Prefer scoped component styles. Do not add `!important` unless the source cannot be controlled and the reason is documented in the final response.
    - Use real controls for real actions: buttons for commands, tabs for views, menus for option sets, checkboxes/toggles for binary settings, and tables for scan/compare workflows.
-   - Tab / button recognizability is part of the shared component contract, not just motion. Read `docs/engineering/研发效能工作台设计.md#interaction-controls` and use the live workbench sample at `/__dev/ui-design?page=controls`; result filters use `FilterChip`. Page CSS owns geometry while `control-affordance.css` owns appearance. Verify visible boundaries, selected markers and focus in the actual page rather than accepting animation alone.
+   - Tab / button recognizability is part of the shared component contract, not just motion. Read `docs/engineering/模块实施治理.md#interaction-controls` and use the live workbench sample at `/__dev/ui-design?page=controls`; result filters use `FilterChip`. Page CSS owns geometry while `control-affordance.css` owns appearance. Verify visible boundaries, selected markers and focus in the actual page rather than accepting animation alone.
    - Mobile list filtering follows the same interaction-controls contract. Keep high-frequency chips visible; when there are only 2–4 shallow filter groups, use a viewport-bounded popover anchored below the filter trigger and apply selections immediately. Center filter headings, segmented option labels, and the reset action on one alignment system. Scope search and filters to their peer tab: switching restores that tab's own values, the popover reset restores only the current tab's direct-select filters, and the search clear action handles that tab's keyword. Neither action changes a peer tab. Reserve full-screen layers or bottom drawers for deep or numerous options. Do not copy paired desktop date inputs into mobile list filters; prefer fixed time presets, and add a dedicated mobile calendar flow only when exact dates are a proven frequent need.
    - Keep one free-text search per mobile list. Put order numbers, customers, products, responsible people, and other searchable identities into that primary search contract; the filter popover contains direct-select conditions and must not ask the user to search again.
    - For a continuous mobile result list, follow the [mobile long-list contract](../../../../docs/design/ui-design/交互设计说明.md#mobile-long-lists). The page owns its controls and cards. Use the shared 「再显示」 footer and register the real entry in the commit-time browser scenarios.
-   - Tab motion is a shared interaction contract. Use `SlidingTabs` for Ant-style tab navigation, `SlidingSegmented` for compact mutually exclusive views, and `SlidingTabList` for custom tab markup. Keep the tab strip and indicator mounted at a stable DOM position while the active view changes; render the controlled content below it, do not place the switch inside mutually exclusive content branches, and do not change its React `key` per view. Table/visualization switches use `BusinessViewSurface` when that existing shell fits. Do not add local duration/easing or disable indicator animation; `tabs-motion.css` owns motion and `prefers-reduced-motion` is the only global opt-out.
+   - 先按[组件使用入口](../../../../docs/engineering/前端实现与交互约定.md#组件复用与使用入口--shared-component-entrypoints)从业务场景选组件，再核对同类调用。业务列表搜索、筛选、主表和分页沿用列表组件的组合。局部操作用业务弹窗，需要同时对照来源时用详情分栏。核对默认值、清空、切换、失败和返回，不能只检查是否导入了共享控件。
+   - [ERP 页签层级](../../../../docs/engineering/前端实现与交互约定.md#search-filter-toolbar)由共享组件计算。模块视图用 `BusinessModuleViewTabs`，结果视图用 `BusinessViewSwitch`，表图切换优先复用 `BusinessViewSurface`。详情用 `PageViewTabs`，正文与页签并列时用 `PageTabContent` 传递实际层级。面板独立计数，不能根据设备或来源页写死 `boxed`、拼外观类或追加底线。核对[详情页签样例](/__dev/ui-design?page=controls&control=tab-list&example=erp-detail)。
+   - 基础页签实现按需用 `SlidingTabs` 或 `SlidingTabList`，紧凑展示切换用 `SlidingSegmented`。切换条与指示器保持挂载，正文在下方切换，不放入互斥分支或按当前项改 React `key`。动效由 `tabs-motion.css` 维护，仅随 `prefers-reduced-motion` 关闭。
 
 ## Visual Finish
 

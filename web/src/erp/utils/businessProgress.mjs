@@ -1,5 +1,6 @@
 import { parseDateInputValue } from './dateRange.mjs'
-import { BusinessProgressSort, WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
+import { productionWipStatusMeta } from './productionWipModel.mjs'
+import { BusinessProgressSort, FinanceAllocationStatus, ProductionWIPStatus, WorkflowTaskStatus } from '../../common/consts/statuses.generated.mjs'
 import { getWorkflowTaskOwnerRoleLabel } from './workflowTaskBoard.mjs'
 import { normalizeWorkCenterPageSize } from './workCenterPagination.mjs'
 import { getWorkflowTaskDisplayName } from './processRuntimePresentation.mjs'
@@ -152,6 +153,8 @@ function validProgressRecord(row) {
   return row && integer(row.id) && row.id > 0 && integer(row.parent_id) &&
     (!hasBase || (row.kind === 'sales_line' && typeof row.production_base === 'string' && decimal(row.production_base) &&
       typeof row.sample_quantity === 'string' && decimal(row.sample_quantity))) &&
+    (row.step_no === undefined || (row.kind === 'batch' && integer(row.step_no) && row.step_no > 0)) &&
+    (row.start_date === undefined || (row.kind === 'batch' && typeof row.start_date === 'string')) &&
     (row.task_group === undefined || (row.kind === 'task' && typeof row.task_group === 'string')) &&
     ['kind', 'number', 'label', 'status', 'quantity', 'unit', 'date', 'owner', 'role', 'note']
       .every((field) => typeof row[field] === 'string')
@@ -172,12 +175,12 @@ function validMaterialProgress(row) {
 }
 
 export const orderLineageStages = Object.freeze({
-  sales_order: { label: '销售订单', documents: { sales_order: '销售订单' } },
-  procurement: { label: '用料与采购', documents: { material_review: '用料送审', purchase_order: '采购订单', purchase_receipt: '采购收货', incoming_inspection: '来料质检' } },
-  production: { label: '生产与委外', documents: { production_order: '生产单', material_issue: '生产用料', wip_batch: '工序批次', outsourcing_order: '委外单', outsourcing_return: '委外回货' } },
-  quality_inbound: { label: '质检与入库', documents: { production_inspection: '生产质检', finished_goods_receipt: '成品入库' } },
-  shipment: { label: '出货单', documents: { shipment: '出货单' } },
-  finance: { label: '财务结算', documents: { advance: '预收款', receivable: '应收单', invoice: '发票', allocation: '收款核销' } },
+  sales_order: { label: '接单与资料', documents: { sales_order: '销售订单' } },
+  procurement: { label: '用料与采购', documents: { material_review: '用料送审', purchase_order: '采购订单', purchase_receipt: '采购收货', incoming_inspection: '来料质检', purchase_return: '采购退货', receipt_adjustment: '收货调整' } },
+  production: { label: '生产与委外', documents: { production_order: '生产单', material_issue: '生产用料', wip_batch: '工序批次', outsourcing_order: '委外单', outsourcing_return: '委外回货', wip_return: '工序回货', production_exception: '生产异常决定', production_rework: '生产返工' } },
+  quality_inbound: { label: '质检与入仓', documents: { production_inspection: '生产质检', finished_goods_receipt: '成品入库' } },
+  shipment: { label: '出货交付', documents: { shipment: '出货单' } },
+  finance: { label: '结算回款', documents: { advance: '预收款', receivable: '应收单', invoice: '发票', allocation: '收款核销' } },
 })
 
 function validOrderLineage(trace, row) {
@@ -185,6 +188,17 @@ function validOrderLineage(trace, row) {
     .every((key) => typeof trace[key] === 'boolean') || (!trace.finance_visible && trace.settlement_amounts_visible)) return false
   const keys = Object.keys(orderLineageStages).filter((key) => key !== 'finance' || trace.finance_visible)
   if (!Array.isArray(trace.stages) || trace.stages.length !== keys.length) return false
+  if (trace.nodes !== undefined || trace.edges !== undefined) {
+    if (!Array.isArray(trace.nodes) || !Array.isArray(trace.edges) ||
+      !trace.stages.every((stage) => Array.isArray(stage?.documents))) return false
+    const docs = trace.stages.flatMap((stage) => stage.documents)
+    const identifiers = new Set(docs.map((doc) => doc?.node_key))
+    if (identifiers.size !== docs.length || trace.nodes.length !== docs.length ||
+      !trace.nodes.every((node, index) => node && node.node_key === `${node.document_type}:${node.id}` &&
+        node.node_key === docs[index]?.node_key && node.document_type === docs[index].document_type && node.id === docs[index].id) ||
+      !trace.edges.every((edge) => identifiers.has(edge?.from_key) && identifiers.has(edge.to_key) &&
+        typeof edge.is_loop === 'boolean' && typeof edge.relation === 'string')) return false
+  }
   const seen = new Set()
   return trace.stages.every((stage, index) => {
     const key = keys[index]
@@ -312,6 +326,16 @@ export function progressFilterReset(query) {
   }
 }
 
+// 表头给出的是相对上一次渲染的方向。连续按键早于路由提交时，按本栏最新查询继续切换。
+export function resolveProgressSort(rendered, latest, requested) {
+  if (rendered.sort_by === latest.sort_by && rendered.sort_direction === latest.sort_direction) return requested
+  // 取消排序的事件不带字段，此时操作的是渲染中的降序列。
+  const field = requested?.sort_by || rendered.sort_by
+  if (!field) return null
+  if (field !== latest.sort_by) return { sort_by: field, sort_direction: 'asc' }
+  return latest.sort_direction === 'asc' ? { sort_by: field, sort_direction: 'desc' } : null
+}
+
 export function progressQueryFromURL(params) {
   const allowed = (key, values, fallback) =>
     values.includes(params.get(key)) ? params.get(key) : fallback
@@ -347,12 +371,13 @@ export function progressQueryFromURL(params) {
   const direction = allowed('sort_direction', ['asc', 'desc'], '')
   const deliveryStatus = allowed('delivery_status', PROGRESS_DELIVERY_STATUS_OPTIONS.map(({ value }) => value), 'all')
   const scope = allowed('scope', ['active', 'all', 'ended'], 'active')
+  const exceptions = view !== 'production' && scope !== 'ended' ? ['overdue_blocked', 'buffer_warning', 'change_pending'] : []
   const requestedDue = allowed(
     'due_status',
-    PROGRESS_DUE_OPTIONS.map(({ value }) => value),
+    [...PROGRESS_DUE_OPTIONS.map(({ value }) => value), ...exceptions],
     'all'
   )
-  const dueStatus = !lines && progressDueOptions(scope).some(({ value }) => value === requestedDue)
+  const dueStatus = !lines && (exceptions.includes(requestedDue) || progressDueOptions(scope).some(({ value }) => value === requestedDue))
     ? requestedDue
     : 'all'
   return {
@@ -444,7 +469,8 @@ const statusLabels = {
   OUTSOURCED: '委外中',
   WAITING_QUALITY: '待检',
   ACCEPTED: '已验收',
-  REJECTED: '不合格',
+  REJECTED: productionWipStatusMeta(ProductionWIPStatus.REJECTED).label,
+  SPLIT: productionWipStatusMeta(ProductionWIPStatus.SPLIT).label,
   PENDING: '未领齐',
   ISSUED: '已领齐',
   ready: '待处理',
@@ -453,7 +479,15 @@ const statusLabels = {
   rejected: '已退回',
   withdrawn: '已撤回',
 }
-export const progressStatusLabel = (status) => statusLabels[status] || '待核对'
+export function progressStatusLabel(status, documentType) {
+  if (documentType === 'wip_batch') return productionWipStatusMeta(status).label
+  if (documentType === 'allocation') {
+    if (status === FinanceAllocationStatus.POSTED) return '已核销'
+    if (status === FinanceAllocationStatus.REVERSED) return '已冲正'
+    return '待核对'
+  }
+  return statusLabels[status] || '待核对'
+}
 const taskImpacts = {
   handoff_shipment_quality: '出货放行',
   handoff_purchase_price: '应付结算',
@@ -480,7 +514,7 @@ export function progressProductLine(record) {
   // 订单行的工程资料状态由服务端直接给出中文文案，其他状态仍按码表展示。
   const status = sales && ['待完善工程资料', '工程资料已完成', '已取消'].includes(record.status)
     ? record.status
-    : record.status && progressStatusLabel(record.status)
+    : record.status && progressStatusLabel(record.status, record.document_type)
   const quantity = progressQuantity(record.quantity)
   const withUnit = (value) => value !== '—' && record.unit ? `${value} ${record.unit}` : value
   // 只格式化出货说明中的数字，不从备注推算已交、待交或交付状态。
@@ -496,6 +530,10 @@ export function progressProductLine(record) {
   }
 }
 
+export function missingProgressDate(view) {
+  return view === 'production' ? '待定' : '未定交期'
+}
+
 export function progressDue(row, snapshotAt) {
   const date = row.due_date || ''
   const snapshotDate = snapshotAt ? formatBusinessDate(snapshotAt) : ''
@@ -503,10 +541,10 @@ export function progressDue(row, snapshotAt) {
     ? Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${snapshotDate}T00:00:00Z`)) / 86400000)
     : NaN
   if (!row.active) return { label: progressStatusLabel(row.status), date, tone: '' }
-  if (!date) return { label: '未定交期', date: '', tone: '' }
+  if (!date) return { label: missingProgressDate(row.view), date: '', tone: '' }
   if (row.overdue) return { label: Number.isFinite(days) && days < 0 ? `逾期 ${-days} 天` : '已逾期', date, tone: 'danger' }
   if (row.due_soon) return { label: days === 0 ? '今天到期' : Number.isFinite(days) && days > 0 ? `还有 ${days} 天` : '7天内到期', date, tone: 'warning' }
-  return { label: '按交期跟进', date, tone: '' }
+  return { label: '', date, tone: '' }
 }
 
 export function progressLineStatus(row, snapshotAt) {
@@ -519,7 +557,7 @@ export function progressLineStatus(row, snapshotAt) {
   if (key === 'delivered') return { key, label: '已交付' }
   if (key === 'open') return { key: 'inProgress', label: '交付中' }
   if (key === 'canceled') return { key: 'cancelled', label: '已取消' }
-  return { key: 'unscheduled', label: '未排交期' }
+  return { key: 'unscheduled', label: row.line.delivery_date_requires_review ? '交期待核对' : '未排交期' }
 }
 
 export function progressAttention(row, access, roleLabel = (key) => getWorkflowTaskOwnerRoleLabel({ owner_role_key: key })) {
@@ -590,7 +628,7 @@ export function progressStages(row, access = {}) {
       text: !access.wip
         ? '无权限'
         : row.current_operation
-          ? row.current_operation + (row.operation_count > 1 ? '等' : '')
+          ? `${row.current_operation}${row.operation_count > 1 ? ` 等 ${row.operation_count} 道并行工序` : ''}`
           : row.in_progress_batches
             ? `${row.in_progress_batches} 批在制`
             : row.outsourced_batches
@@ -649,7 +687,7 @@ export function progressDelivery(row) {
         label: '计划数量',
         text:
           row.ordered_quantity === null
-            ? '按明细查看'
+            ? '多单位，无法合计'
             : `${row.ordered_quantity} ${row.unit}`,
       }
     }
@@ -666,7 +704,7 @@ export function progressDelivery(row) {
   if (row.ordered_quantity === null || row.shipped_quantity === null) {
     return { label: '出货进度',
 text: Number.isSafeInteger(row.delivered_line_count)
-      ? `已交齐 ${row.delivered_line_count} / ${row.product_count} 条明细` : '多单位 · 查看明细' }
+      ? `已交齐 ${row.delivered_line_count} / ${row.product_count} 条明细` : '多单位，无法合计' }
   }
   const ordered = Number(row.ordered_quantity)
   const shipped = Number(row.shipped_quantity)

@@ -10,8 +10,7 @@ export default function CustomerConfigDeclarationPanel({ overview, controlsHost 
     <WorkbenchSection
       id="dev-customer-declaration-detail"
       flat
-      title="配置声明"
-      description={overview.customerPackageSummary.label}
+      aria-labelledby="dev-customer-declaration-title"
     >
       <CustomerConfigDeclarationTable sources={sources} rows={rows} controlsHost={controlsHost} />
     </WorkbenchSection>

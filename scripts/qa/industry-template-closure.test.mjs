@@ -49,16 +49,25 @@ test("industry-template keeps shipment finance approval process-generated and fi
   assert.match(patterns[0].downstream, /审批通过.*SHIPPED.*应收/u);
 });
 
+test("工作中心和采购、委外保留各自的正式入口", () => {
+  const sections = plushIndustryTemplateConfig.desktopMenuTemplate.sections;
+  const entries = (title) => sections.find((item) => item.title === title)?.items;
+  assert.deepEqual(entries("工作中心"), ["task-board", "business-dashboard", "global-dashboard"]);
+  assert.deepEqual(entries("采购管理"), ["accessories-purchase"]);
+  assert.deepEqual(entries("委外管理"), ["processing-contracts"]);
+});
+
 test("industry-template keeps receivables before payables in finance navigation", () => {
   const financeSection =
     plushIndustryTemplateConfig.desktopMenuTemplate.sections.find(
-      (section) => section.title === "财务业务",
+      (section) => section.title === "财务管理",
     );
 
   assert.deepEqual(financeSection?.items, [
-    "reconciliation",
     "receivables",
     "payables",
+    "finance-payments",
     "invoices",
+    "production-monthly-cost",
   ]);
 });

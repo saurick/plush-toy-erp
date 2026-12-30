@@ -1,5 +1,6 @@
 import { expect } from 'playwright/test'
 import { fileURLToPath } from 'node:url'
+import { chooseWorkspaceTool } from './devWorkspaceNavigation.mjs'
 import {
   buildQualityGateGapAnalysis,
   buildQualityGateGovernance,
@@ -142,9 +143,8 @@ export function createDevQualityGateLayoutScenarios({
       verify: async (page) => {
         const state = states.get(page)
         const refreshButton = page.locator('.erp-dev-page-header__tools').getByRole('button', { name: /刷新门禁状态$/u })
-        const menu = page.locator('nav.erp-dev-workspace-nav')
         const openGaps = async () => {
-          await menu.getByRole('link', { name: '改动核对', exact: true }).click()
+          await chooseWorkspaceTool(page, '改动核对')
           await page.getByRole('tab', { name: '风险与缺口', exact: true }).click()
           await page.getByRole('tab', { name: '风险与缺口', selected: true }).waitFor()
         }
@@ -212,7 +212,7 @@ export function createDevQualityGateLayoutScenarios({
           assert.equal(await page.getByRole('button', { name: '诊断详情' }).count(), 0)
           assert.equal(await page.getByText('质量门禁状态读取失败', { exact: true }).count(), 0)
           await verifyReadOnly()
-          await menu.getByRole('link', { name: '改动核对', exact: true }).click()
+          await chooseWorkspaceTool(page, '改动核对')
           await plan.getByText('如需执行完整诊断，须先在当前会话确认授权。', { exact: true }).waitFor()
           await plan.getByText('本地完整门禁', { exact: true }).waitFor()
           await page.goBack()
@@ -225,7 +225,7 @@ export function createDevQualityGateLayoutScenarios({
         await verifyReadOnly()
         await page.locator('.erp-dev-quality-operation [role="alert"]').waitFor()
         const sourceURL = page.url()
-        await menu.getByRole('link', { name: '改动核对', exact: true }).click()
+        await chooseWorkspaceTool(page, '改动核对')
         await plan.getByRole('group', { name: '本次选测分布' }).getByText('页面与浏览器', { exact: true }).waitFor()
         assert.equal(await plan.locator('details,[aria-expanded="false"]').count(), 0)
         const refreshOverview = page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '刷新本次验证', exact: true })
@@ -363,7 +363,7 @@ export function createDevQualityGateLayoutScenarios({
           return
         }
 
-        await menu.getByRole('link', { name: '改动核对', exact: true }).click()
+        await chooseWorkspaceTool(page, '改动核对')
         const qualityViews = '[role="tablist"][aria-label="改动核对视图"]'
         const verifyQualityViewMotion = async (name) => {
           const tab = page.locator(qualityViews).getByRole('tab', { name, exact: true })
@@ -504,15 +504,19 @@ export function createDevQualityGateLayoutScenarios({
         await page.reload()
         await page.getByText('当前没有已暂存改动', { exact: true }).waitFor()
         assert.equal(new URL(page.url()).searchParams.get('range'), 'staged')
-        await menu.getByRole('link', { name: '改动核对', exact: true }).click()
-        await menu.getByRole('link', { name: '质量门禁', exact: true }).click()
+        await chooseWorkspaceTool(page, '改动核对')
+        await chooseWorkspaceTool(page, '质量门禁')
         await page.getByRole('tab', { name: '门禁规则', selected: true }).waitFor()
         await page.getByRole('tab', { name: '同源真源核对', exact: true }).click()
+        await page.locator('[data-model-review="truth"]').waitFor()
+        await page.getByRole('tab', { name: '同源真源核对', selected: true }).waitFor()
+        const truthURL = page.url()
         await page.getByRole('tab', { name: '门禁规则', exact: true }).click()
         await page.getByRole('tab', { name: '门禁目录', selected: true }).waitFor()
         await page.getByRole('link', { name: 'GitLab 流水线', exact: true }).waitFor()
         assert.equal(await page.getByRole('button', { name: '重新读取 CI' }).count(), 0)
         await page.goBack()
+        assert.equal(page.url(), truthURL, '返回应恢复原核对视图')
         await page.getByRole('tab', { name: '同源真源核对', selected: true }).waitFor()
         await page.goBack()
         await page.getByRole('tab', { name: '门禁规则', selected: true }).waitFor()
@@ -573,8 +577,8 @@ export function createDevQualityGateLayoutScenarios({
         await refresh()
         await page.locator('.erp-dev-quality-coverage').waitFor()
 
-        await menu.getByRole('link', { name: '改动核对', exact: true }).click()
-        await menu.getByRole('link', { name: '质量门禁', exact: true }).click()
+        await chooseWorkspaceTool(page, '改动核对')
+        await chooseWorkspaceTool(page, '质量门禁')
         await page.goto(sourceURL)
         await verifyReadOnly()
         await verifyRunRecovery()
@@ -664,15 +668,25 @@ export function createDevQualityGateLayoutScenarios({
           const stage = done ? 'finished' : 'go'
           const message = done ? '采集完成' : '采集代码覆盖'
           return {
-            kind: 'plush.dev-qa-coverage-operation-public', profile: 'baseline', id, revision: done ? 2 : 1,
+            kind: 'plush.dev-qa-coverage-operation-public',
+            profile: 'baseline',
+            id,
+            revision: done ? 2 : 1,
             repository: { commit: 'b'.repeat(40), dirty: true, fingerprint: 'c'.repeat(64) },
-            status, stage, message, outcome: done ? 'passed' : null, exitCode: done ? 0 : null,
-            createdAt: date, updatedAt: date, finishedAt: done ? date : null, events: [{ at: date, stage, status, message }],
+            status,
+            stage,
+            message,
+            outcome: done ? 'passed' : null,
+            exitCode: done ? 0 : null,
+            createdAt: date,
+            updatedAt: date,
+            finishedAt: done ? date : null,
+            events: [{ at: date, stage, status, message }],
           }
         }
-        await page.route('**/__dev/api/qa/business-chain-audit*', route => route.fulfill({ json: { batches: [] } }))
-        await page.route('**/__dev/api/qa/coverage**', async route => {
-          const pathname = new URL(route.request().url()).pathname
+        await page.route('**/__dev/api/qa/business-chain-audit*', (route) => route.fulfill({ json: { batches: [] } }))
+        await page.route('**/__dev/api/qa/coverage**', async (route) => {
+          const { pathname } = new URL(route.request().url())
           if (route.request().method() !== 'GET' || pathname.endsWith('/session')) {
             state.writes++
             return route.fulfill({ status: 403 })
@@ -681,7 +695,7 @@ export function createDevQualityGateLayoutScenarios({
             state.snapshots++
             return route.fulfill({ json: { status: 'missing' } })
           }
-          if (pathname.endsWith('/operations/' + id)) {
+          if (pathname.endsWith(`/operations/${id}`)) {
             state.polls++
             return route.fulfill({ json: { kind: 'plush.dev-qa-coverage-operation-result', operation: operation(true) } })
           }
@@ -707,7 +721,7 @@ export function createDevQualityGateLayoutScenarios({
         const progress = reports.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '代码覆盖', exact: true }) }).getByText('第 3/11 阶段 · Go 测试与代码覆盖', { exact: true })
         await progress.waitFor()
         assert.equal(state.snapshots, 0, '正在采集时不预读历史报告')
-        const reads = state.reads
+        const { reads } = state
         await progress.waitFor({ state: 'hidden' })
         await reports.getByText('暂无覆盖结果', { exact: true }).first().waitFor()
         const legend = page.getByRole('group', { name: '按报告状态筛选' })

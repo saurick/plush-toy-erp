@@ -1,9 +1,10 @@
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 async function openTaskDetail(page, task, mobile) {
-  if (mobile) await page.getByTestId('mobile-role-bottom-nav').getByRole('tab', { name: /^任务管理/u }).click()
+  if (mobile) await openMobileTaskView(page, '待办')
   await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
   return mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
 }
@@ -59,7 +60,7 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
         actions,
         roles,
         workPools: roles,
-        pages: [...new Set([...(customerRuntimeEffectiveSession.pages || []), 'task-board', 'production-progress', 'shipments', 'production-exceptions'])],
+        pages: [...new Set([...(customerRuntimeEffectiveSession.pages || []), 'task-board', 'production-progress', 'shipments'])],
         workflow_visible_owner_role_keys_by_capability: Object.fromEntries(actions.filter((key) => key.startsWith('workflow.task.')).map((key) => [key, roles])),
       },
       adminProfile: {
@@ -132,13 +133,13 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
           assert.equal(await detail.locator('.workflow-task-current__guidance').count(), 0, '不重复显示正常办理的通用操作说明')
           assert.equal(await detail.getByRole('button', { name: '进入单据办理', exact: true }).count(), 0)
           assert.equal(await detail.locator('.mobile-detail-source button:not(.erp-task-copy), .mobile-detail-source a, a[href*="/handle/"]').count(), 0, '手机来源只允许编号复制，不提供单据跳转')
-          const footer = detail.locator('.mobile-role-action-bar')
-          assert.equal(await footer.locator('button').count(), 2)
+          const footer = detail.locator('.workflow-task-processing__actions')
+          assert.equal(await footer.getByRole('button').count(), 1)
           assert.equal(await footer.locator('.mobile-detail-footer-resources').count(), 0, '非用料任务不增加材料汇总入口')
           const actionBox = await footer.locator('button').last().boundingBox()
-          const attachmentBox = await footer.getByTestId('mobile-task-attachment-action').boundingBox()
-          assert.ok(actionBox.width >= attachmentBox.width && actionBox.height >= 44, JSON.stringify({ actionBox, attachmentBox }))
-          assert.ok(Math.abs(attachmentBox.y - actionBox.y) <= 1 && Math.abs(attachmentBox.height - actionBox.height) <= 1)
+          const attachmentBox = await detail.getByRole('region', { name: '任务信息' }).getByTestId('mobile-task-attachment-action').boundingBox()
+          assert.ok(actionBox.width >= 44 && actionBox.height >= 44 && attachmentBox.width >= 44 && attachmentBox.height >= 44, JSON.stringify({ actionBox, attachmentBox }))
+          assert.ok(attachmentBox.y + attachmentBox.height <= actionBox.y)
           assert.ok(new URL(page.url()).pathname.startsWith(`/m/${role}/`))
           await detail.locator('main').evaluate((element) => { element.scrollTop = 0 })
           await detail.screenshot({ path: path.resolve(outputDir, `task-detail-${kind}-${surface}-${themeMode}-overview.png`) })
@@ -149,13 +150,14 @@ export function createTaskDetailVariantScenarios({ assert, path, outputDir, cust
           await page.setViewportSize({ width: 390, height: 844 })
         } else {
           const url = page.url()
-          await detail.getByRole('tab', { name: /任务办理/u }).click()
+          await detail.getByRole('tab', { name: /任务详情/u }).click()
           const form = detail.getByTestId('mobile-task-fact-form').filter({ visible: true })
           await form.waitFor({ timeout: 8000 })
           assert.equal(page.url(), url)
           assert.equal(await form.getAttribute('data-source-id'), String(current.source_id))
           await page.screenshot({ path: path.resolve(outputDir, `task-detail-${kind}-${surface}-${themeMode}-source.png`) })
-          await detail.getByRole('tab', { name: /任务信息/u }).click()
+          await detail.getByRole('tab', { name: '处理记录' }).click()
+          await detail.getByRole('tab', { name: '任务详情' }).click()
           assert.equal(page.url(), url)
           await detail.getByRole('heading', { name: kind === 'rework' ? '处理返工异常' : current.task_name, exact: true }).waitFor()
         }

@@ -1,7 +1,8 @@
 import React from 'react'
 import { ArrowRightOutlined } from '@ant-design/icons'
 import { Button, Card, Space, Typography } from 'antd'
-import WorkflowTaskRouteTag from './WorkflowTaskRouteTag.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import { taskBoardStatusTags } from '../../utils/workflowTaskStatusTags.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
 import { buildWorkflowTaskResponsibilityItems } from '../../utils/workflowTaskEventPresentation.mjs'
@@ -13,10 +14,9 @@ import { WorkflowTaskSource } from './WorkflowTaskCopy.jsx'
 import WorkflowTaskTiming from './WorkflowTaskTiming.jsx'
 import WorkflowTaskStatusTag from './WorkflowTaskStatusTag.jsx'
 import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
-import { BusinessSearchInput } from '../business-list/BusinessListLayout.jsx'
+import { BusinessSearchInput, PageHeaderCard } from '../business-list/BusinessListLayout.jsx'
 import {
   TASK_BOARD_QUICK_OPTIONS,
-  getWorkflowTaskBoardRiskTags,
   getWorkflowTaskReason,
   getWorkflowTaskStatusRiskTags,
   readWorkflowTaskTimeSort,
@@ -69,12 +69,6 @@ export function TaskBoardProgressRail({
 }
 
 const PRODUCT_CORE_REVIEW_ENTRIES = Object.freeze([
-  {
-    key: 'business-dashboard',
-    title: '交付进度',
-    path: '/erp/business-dashboard',
-    description: '查看业务数量、办理情况和需要关注的事项。',
-  },
   {
     key: 'sales-orders',
     title: '销售订单',
@@ -130,6 +124,15 @@ const PRODUCT_CORE_CONTROL_ENTRIES = Object.freeze([
 
 export function ProductCoreDashboard({ onNavigate }) {
   return (
+    <section aria-label="业务汇总" className="erp-dashboard-page erp-business-page-layout">
+      <PageHeaderCard compact title="业务汇总" />
+      <ProductCoreEntries onNavigate={onNavigate} />
+    </section>
+  )
+}
+
+function ProductCoreEntries({ onNavigate }) {
+  return (
     <Card
       className="erp-dashboard-card erp-product-core-dashboard"
       variant="borderless"
@@ -159,7 +162,7 @@ export function ProductCoreDashboard({ onNavigate }) {
                 className="erp-product-core-entry"
                 onClick={() => onNavigate(entry.path)}
               >
-                <strong>{entry.title}</strong>
+                <strong className="erp-icon-action">{recordActionIcons.openSource}{entry.title}</strong>
                 <span>{entry.description}</span>
               </button>
             ))}
@@ -177,7 +180,7 @@ export function ProductCoreDashboard({ onNavigate }) {
                   <Text strong>{entry.title}</Text>
                   <Text type="secondary">{entry.description}</Text>
                 </div>
-                <Button size="small" onClick={() => onNavigate(entry.path)}>
+                <Button className="erp-icon-action" icon={recordActionIcons.openSource} size="small" onClick={() => onNavigate(entry.path)}>
                   进入
                 </Button>
               </div>
@@ -201,6 +204,7 @@ export function TaskTitleEntry({
   const name = getWorkflowTaskDisplayName(task)
   return (
     <button
+      data-business-cell-interaction="task-identity"
       type="button"
       className={`erp-task-title-entry${compact ? ' erp-task-title-entry--compact' : ''}`}
       aria-label={`查看${name}详情`}
@@ -213,7 +217,7 @@ export function TaskTitleEntry({
       }}
     >
       <span>{name}</span>
-      {!compact ? <ArrowRightOutlined aria-hidden="true" /> : null}
+      <ArrowRightOutlined aria-hidden="true" />
     </button>
   )
 }
@@ -286,11 +290,7 @@ export function TaskLane({ lane, keyword = '', loading = false, sort, onSort, on
             render: (_, task) => (
               <div className="erp-workbench-task-cell">
                 <Space size={[4, 4]} wrap>
-                  <WorkflowTaskRouteTag task={task} showCritical={lane.key !== 'risk'} />
-                  {[
-                    ...getWorkflowTaskStatusRiskTags(task, nowMs),
-                    ...(lane.key === 'risk' ? getWorkflowTaskBoardRiskTags(task) : []),
-                  ].map((tag) => (
+                  {taskBoardStatusTags(task, nowMs, lane.key === 'risk').map((tag) => (
                     <WorkflowTaskStatusTag key={tag.key} color={tag.color} tone={tag.key === 'status' ? task.task_status_key : tag.key}>
                       {tag.label}
                     </WorkflowTaskStatusTag>

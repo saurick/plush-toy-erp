@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Alert, Space } from 'antd'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
+import { PageViewTabs } from '../PageTabHierarchy.jsx'
 import { costMarginGroups } from '../../utils/productionCost.mjs'
 import { formatTrialAmount } from '../../utils/monthlyCostTrial.mjs'
 import { ToolbarButton } from '../business-list/BusinessListLayout.jsx'
@@ -17,7 +17,7 @@ export default function MonthlyCostMargins({ month, saved, ready, refresh }) {
       {open && (
         <BusinessModal open title={`${month} · 已保存工单毛利汇总`} width={1080} footer={null} onCancel={() => setOpen(false)}>
           <Space direction="vertical" size={12}>
-            <SlidingTabList
+            <PageViewTabs
               aria-label="毛利汇总方式"
               value={mode}
               onChange={setMode}

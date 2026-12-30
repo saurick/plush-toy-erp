@@ -39,7 +39,8 @@
 }
 
 .erp-dev-integration__filter--search {
-  flex-basis: clamp(180px, 100% - 94px, 270px);
+  flex-basis: calc(var(--erp-search-min-width) + 2em + 8px);
+  flex-wrap: wrap;
 }
 
 .erp-dev-integration__filter label {
@@ -47,8 +48,7 @@
 }
 
 .erp-dev-integration__filter--search .erp-search-input {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 var(--erp-search-min-width);
 }
 
 .erp-dev-integration__architecture {

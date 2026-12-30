@@ -48,9 +48,9 @@ function RedLines({ rows }) {
   )
 }
 
-function FormulaDetails({ row }) {
+function FormulaDetails({ row, hidden }) {
   return (
-    <section className="erp-business-formulas__details" aria-label="公式图解与边界">
+    <section hidden={hidden} className="erp-business-formulas__details" aria-label="公式图解与边界">
       <div className="erp-business-formulas__title">
         <h2>{row.code} · {row.title}</h2>
         <Tag>{row.authorityLabel}</Tag>
@@ -69,6 +69,8 @@ function FormulaDetails({ row }) {
 
 export default function BusinessFormulasView({ params, onChange }) {
   const [section, setSection] = useState('business')
+  const [wide, setWide] = useState(true)
+  const [showList, setShowList] = useState(false)
   const [topic, setTopic] = useState('loop')
   const [answers, update] = useState(() => splitQuestions.map(() => false))
   const modeling = section === 'model'
@@ -93,7 +95,7 @@ export default function BusinessFormulasView({ params, onChange }) {
   useLayoutEffect(() => {
     const container = list.current
     const active = container?.querySelector('tr[aria-selected="true"]')
-    if (!active) {
+    if (!active || !container.offsetHeight) {
       return
     }
     const box = container.getBoundingClientRect()
@@ -104,7 +106,7 @@ export default function BusinessFormulasView({ params, onChange }) {
     } else if (row.bottom > box.bottom) {
       container.scrollTop += row.bottom - box.bottom
     }
-  }, [selected, domain, query, layer, modeling])
+  }, [selected, domain, query, layer, modeling, wide, showList])
   const filter = (patch) => onChange({ [keys.formula]: null, ...patch })
   const reset = () => filter({ [keys.formulaDomain]: null, [keys.formulaLayer]: null, [keys.formulaSearch]: null })
   return (
@@ -149,6 +151,11 @@ export default function BusinessFormulasView({ params, onChange }) {
               />
               {(domain || query || layer.value !== 'all') && <ToolbarButton onClick={reset}>清空筛选</ToolbarButton>}
               <span className="erp-business-formulas__count" role="status">{rows.length} / {layer.rows.length} 项</span>
+              {!wide && !forbidden && selected && (
+                <ToolbarButton onClick={() => setShowList(!showList)}>
+                  {showList ? '查看公式图解' : '查看公式清单'}
+                </ToolbarButton>
+              )}
             </>
           )}
         </div>
@@ -159,8 +166,8 @@ export default function BusinessFormulasView({ params, onChange }) {
         ) : code && !selected ? <WorkbenchNotice tone="error" title="所选公式不在当前范围内，请清空筛选后重新选择。" />
           : !rows.length ? <WorkbenchEmpty title="没有匹配的计算公式或禁止推导事项" />
           : forbidden ? <RedLines rows={rows} /> : (
-            <SplitLayout resizable initialRatio={0.4} min={360} minOther={400} stackAt={780} label="调整公式清单宽度">
-              <div className="erp-business-formulas__list" ref={list}>
+            <SplitLayout resizable initialRatio={0.4} min={360} minOther={400} onCapacityChange={setWide} label="调整公式清单宽度">
+              <div hidden={!wide && !showList} className="erp-business-formulas__list" ref={list}>
                 <AppReadTable className="erp-dev-tool-table" aria-label="业务计算公式清单">
                   <thead><tr><th>编号</th><th>公式名称</th><th>领域</th><th>权威标记</th></tr></thead>
                   <tbody>
@@ -168,7 +175,10 @@ export default function BusinessFormulasView({ params, onChange }) {
                       <tr
                         key={row.code}
                         aria-selected={row === selected}
-                        {...recordRowAction(() => onChange({ [keys.formula]: row.code }, false), { popup: false })}
+                        {...recordRowAction(() => {
+                          setShowList(false)
+                          onChange({ [keys.formula]: row.code }, false)
+                        }, { popup: false })}
                       >
                         <th scope="row">{row.code}</th>
                         <td>{row === selected && <CheckOutlined aria-hidden="true" />} {row.title}</td><td>{formulaDomains[row.domain]}</td><td>{row.authorityLabel}</td>
@@ -177,7 +187,7 @@ export default function BusinessFormulasView({ params, onChange }) {
                   </tbody>
                 </AppReadTable>
               </div>
-              <FormulaDetails row={selected} />
+              <FormulaDetails row={selected} hidden={!wide && showList} />
             </SplitLayout>
           )}
       </WorkbenchSurface>

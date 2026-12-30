@@ -9,19 +9,18 @@ import React, {
   useState,
 } from 'react'
 import { Button } from 'antd'
+import useDiagramFullscreen from './useDiagramFullscreen.js'
 import { ConnectionProvider, ConnectionSurface } from './DiagramConnections.jsx'
 import { useConnectionLegend, useDiagramLegendVisibility } from './useDiagramLegend.mjs'
 import { assertMermaidConnections, mermaidConnections } from './mermaidConnections.mjs'
 import { ERP_LIGHT_PALETTE, ERP_DARK_PALETTE } from '../../theme/erpThemePalette.mjs'
 import { DiagramPresentationContext } from './DiagramPresentationContext.mjs'
-import useDiagramReadingZoom from './useDiagramReadingZoom.js'
 import useDiagramPan from './useDiagramPan.js'
 import { deferSplitMeasure } from '../layout/splitMeasure.mjs'
 import { canRestoreOverlayFocus, useOverlayScope } from '../overlay/OverlayScopeContext.mjs'
 import { isolateOverlaySiblings, lockOverlayScroll } from '../overlay/ScopedOverlayDialog.jsx'
 import {
   DEFAULT_DIAGRAM_ZOOM_MODE,
-  DIAGRAM_READING_MODE,
   MERMAID_ZOOM,
   normalizeMermaidZoom,
   getMermaidDirection,
@@ -147,7 +146,6 @@ export function MermaidRenderer({
   detailed,
   printSize = false,
   nativeSize: useNativeSize = false,
-  preserveReadingZoom = false,
   directionBreakpoint,
   initialReadingViewport,
   readingEntryKey,
@@ -191,9 +189,8 @@ export function MermaidRenderer({
     mermaidRenderSequence += 1
     return `erp-markdown-mermaid-${mermaidRenderSequence}`
   }, [])
-  const [requestedZoom, setZoom] = useState(() => initialReadingViewport?.zoom ?? MERMAID_ZOOM.defaultValue)
+  const [zoom, setZoom] = useState(() => initialReadingViewport?.zoom ?? MERMAID_ZOOM.defaultValue)
   const [zoomMode, setZoomMode] = useState(() => initialReadingViewport?.zoomMode ?? initialZoomMode)
-  const [fullscreenOpen, setFullscreenOpen] = useState(false)
   const [fullscreenPlaceholder, setFullscreenPlaceholder] = useState(null)
   const [inlineViewportHeight, setInlineViewportHeight] = useState()
   const [direction, setDirection] = useState(() => initialReadingViewport?.direction ?? '')
@@ -228,6 +225,29 @@ export function MermaidRenderer({
   const fullscreenReturnFocusRef = useRef(null)
   const shouldRestoreFullscreenFocus = useRef(true)
   const viewportRef = useRef(null)
+  const fullscreenControl = useDiagramFullscreen(diagramRef, {
+    pane: overlay?.enabled,
+    beforeEnter() {
+      shouldRestoreFullscreenFocus.current = true
+      fullscreenReturnFocusRef.current = document.activeElement
+      const root = diagramRef.current
+      setFullscreenPlaceholder({
+        height: root.getBoundingClientRect().height,
+        margin: window.getComputedStyle(root).margin,
+      })
+      setInlineViewportHeight(viewportRef.current?.clientHeight)
+    },
+    onRejected() {
+      setFullscreenPlaceholder(null)
+      setInlineViewportHeight(undefined)
+    },
+    onChange(open) {
+      if (open) onNodeInspect?.(null)
+      setInspection(null)
+      setZoomMode(initialZoomMode)
+    },
+  })
+  const { active: fullscreenOpen, pane, exit: closeFullscreen } = fullscreenControl
   // 用已挂载的查看器测量分栏，首帧画布还在等待 SVG。拖动结束后再排版，保留手动方向和缩放。
   useLayoutEffect(() => {
     const container = diagramRef.current
@@ -256,8 +276,7 @@ export function MermaidRenderer({
   const [exportFailed, setExportFailed] = useState(false)
   const fanOutSignature = workbenchFlow && fanOut ? JSON.stringify(fanOut) : ''
   const [fanOutViewport, setFanOutViewport] = useState(null)
-  const zoom = useDiagramReadingZoom(zoomMode, requestedZoom, canvasRef, renderState.svg, fullscreenOpen)
-  const naturalSize = nativeSize || zoomMode === DIAGRAM_READING_MODE || zoomMode === 'reading' || zoomMode === 'reset'
+  const naturalSize = nativeSize || zoomMode === 'reading' || zoomMode === 'reset'
   const renderFailed = renderState.status === 'error'
   useLayoutEffect(() => {
     if (!fanOutSignature || renderFailed || !viewportRef.current) return undefined
@@ -412,28 +431,13 @@ export function MermaidRenderer({
     }, 0)
   }, [])
 
-  // SVG 的小数 viewBox 会被浏览器向下取整。原生阅读时两轴向上对齐像素，避免 12px 字框被二次压小。
-  const { intrinsicWidth, intrinsicHeight } = renderState
-  const paperWidth = intrinsicHeight > 0
-    ? Math.ceil(intrinsicWidth * Math.ceil(intrinsicHeight) / intrinsicHeight)
-    : intrinsicWidth
-  const paperHeight = intrinsicWidth > 0 ? intrinsicHeight * paperWidth / intrinsicWidth : intrinsicHeight
-  const canvasWidth = zoomMode === DIAGRAM_READING_MODE ? paperWidth : intrinsicWidth
+  const canvasWidth = renderState.intrinsicWidth
   const zoomPercent = Math.round(zoom * 100)
   const setNextZoom = useCallback((nextZoom, { mode = 'manual' } = {}) => {
     setInspection(retainFocusedInspection)
     setZoomMode(mode)
     setZoom(normalizeMermaidZoom(nextZoom))
   }, [])
-  const restoreDefaultZoom = useCallback(() => {
-    setZoomMode(initialZoomMode)
-  }, [initialZoomMode])
-  const closeFullscreen = useCallback(() => {
-    setInspection(null)
-    restoreDefaultZoom()
-    setFullscreenOpen(false)
-  }, [restoreDefaultZoom])
-
   const fitToView = useCallback(
     (mode = 'fit-all', resetViewport = true) => {
       const viewport = viewportRef.current
@@ -442,14 +446,14 @@ export function MermaidRenderer({
       const area = measureDiagramArea(viewport, canvas, fullscreenOpen || inlineViewportHeight)
       if (!area) return false
       const fittedZoom = fitMermaidZoom({
-        width: mode === DIAGRAM_READING_MODE ? paperWidth : renderState.intrinsicWidth,
-        height: mode === DIAGRAM_READING_MODE ? paperHeight : renderState.intrinsicHeight,
+        width: renderState.intrinsicWidth,
+        height: renderState.intrinsicHeight,
         viewportWidth: area.width,
         viewportHeight:
           mode === 'fit-width' ? renderState.intrinsicHeight : area.height,
-        nativeSize: nativeSize || mode === DIAGRAM_READING_MODE,
+        nativeSize,
       })
-      if (!resetViewport && fittedZoom === requestedZoom) return true
+      if (!resetViewport && fittedZoom === zoom) return true
       setNextZoom(fittedZoom, { mode })
       viewport.scrollTo(0, 0)
       return true
@@ -459,11 +463,9 @@ export function MermaidRenderer({
       inlineViewportHeight,
       nativeSize,
       renderState.intrinsicWidth,
-      paperWidth,
-      paperHeight,
       renderState.intrinsicHeight,
       setNextZoom,
-      requestedZoom,
+      zoom,
     ]
   )
 
@@ -495,7 +497,8 @@ export function MermaidRenderer({
     const viewport = viewportRef.current
     if (!viewport) return undefined
     let frame
-    const fit = () => fitToView(zoomMode, !preserveReadingZoom)
+    // 尺寸观察器可能在点选时重复通知，等比例时保留原滚动位置。
+    const fit = () => fitToView(zoomMode, false)
     const scheduleFit = () => {
       window.cancelAnimationFrame(frame)
       frame = window.requestAnimationFrame(fit)
@@ -515,7 +518,6 @@ export function MermaidRenderer({
     fullscreenOpen,
     zoomMode,
     fitToView,
-    preserveReadingZoom,
     readingRestore,
   ])
 
@@ -531,7 +533,7 @@ export function MermaidRenderer({
   }, [canExport, readingRestore])
 
   useLayoutEffect(() => {
-    if (!fullscreenOpen || !fullscreenVisible) return undefined
+    if (!pane || !fullscreenOpen || !fullscreenVisible) return undefined
 
     const root = diagramRef.current
     // 顶层显示保留 DOM 和主题继承，同时越过父级的裁剪与层叠上下文。
@@ -539,7 +541,7 @@ export function MermaidRenderer({
     return () => {
       if (root.matches(':popover-open')) root.hidePopover()
     }
-  }, [fullscreenOpen, fullscreenVisible])
+  }, [fullscreenOpen, fullscreenVisible, pane])
 
   useEffect(() => {
     if (!fullscreenOpen || !fullscreenVisible || typeof document === 'undefined') {
@@ -753,13 +755,14 @@ export function MermaidRenderer({
         if (fullscreenOpen && onFullscreenNodeOpen) {
           trigger.focus({ preventScroll: true })
           shouldRestoreFullscreenFocus.current = false
-          onFullscreenNodeOpen(id, trigger)
-          closeFullscreen()
+          closeFullscreen().then(() => {
+            if (trigger.isConnected && document.fullscreenElement !== diagramRef.current) onFullscreenNodeOpen(id, trigger)
+            else shouldRestoreFullscreenFocus.current = true
+          })
           return
         }
         const focused = trigger.ownerDocument.activeElement
         onNodeSelect(id)
-        if (!fullscreenOpen && !preserveReadingZoom) restoreDefaultZoom()
         if (fullscreenOpen && diagramRef.current?.contains(focused) &&
           !diagramRef.current.contains(trigger.ownerDocument.activeElement)) focused.focus({ preventScroll: true })
       } : undefined,
@@ -780,8 +783,6 @@ export function MermaidRenderer({
     inspect,
     selectedId,
     onNodeSelect,
-    preserveReadingZoom,
-    restoreDefaultZoom,
     fullscreenOpen,
     getFullscreenNodeAction,
     closeFullscreen,
@@ -809,24 +810,8 @@ export function MermaidRenderer({
     if (!fullscreenOpen && !fanOutSignature) {
       setInlineViewportHeight(viewportRef.current?.clientHeight)
     }
-    restoreDefaultZoom()
+    setZoomMode(initialZoomMode)
     setDirection(nextDirection)
-  }
-
-  const openFullscreen = () => {
-    shouldRestoreFullscreenFocus.current = true
-    fullscreenReturnFocusRef.current =
-      typeof document === 'undefined' ? null : document.activeElement
-    restoreDefaultZoom()
-    onNodeInspect?.(null)
-    setInspection(null)
-    const root = diagramRef.current
-    setFullscreenPlaceholder({
-      height: root.getBoundingClientRect().height,
-      margin: window.getComputedStyle(root).margin,
-    })
-    setInlineViewportHeight(viewportRef.current?.clientHeight)
-    setFullscreenOpen(true)
   }
 
   // 打印和首次测量只挂载图纸。交互画布的工具栏和图例区同时出现。
@@ -859,11 +844,11 @@ export function MermaidRenderer({
       data-mermaid-fullscreen={fullscreenOpen ? 'true' : 'false'}
       data-mermaid-native-size={naturalSize || undefined}
       data-mermaid-zoom-mode={zoomMode}
-      popover={fullscreenOpen ? 'manual' : undefined}
+      popover={pane && fullscreenOpen ? 'manual' : undefined}
       aria-busy={diagramStatus === 'loading'}
       role={fullscreenOpen ? 'dialog' : undefined}
       aria-modal={fullscreenOpen ? overlay?.enabled ? 'false' : 'true' : undefined}
-      aria-label={fullscreenOpen ? `${displayLabel}全屏查看` : undefined}
+      aria-label={fullscreenOpen ? `${displayLabel}${pane ? '本栏展开' : '全屏查看'}` : undefined}
     >
       {diagramStatus === 'loading' ? (
         <div
@@ -876,7 +861,7 @@ export function MermaidRenderer({
       {svg || fullscreenOpen || (fanOutSignature && !renderFailed) ? (
         <>
           {fullscreenOpen && !interactive && (
-            <Button onClick={closeFullscreen}>退出全屏</Button>
+            <Button onClick={closeFullscreen}>{pane ? '收起本栏图形' : '退出全屏'}</Button>
           )}
           {interactive && (
             <div
@@ -890,7 +875,6 @@ export function MermaidRenderer({
                 sourceType={renderState.diagramType}
                 zoom={zoom}
                 zoomMode={zoomMode}
-                readingCanvas={canvasRef}
                 readingViewport={viewportRef}
                 drawing={svg}
                 minZoom={MERMAID_ZOOM.min}
@@ -902,9 +886,8 @@ export function MermaidRenderer({
                 onZoom={(scale) => setNextZoom(scale, { mode: naturalSize ? 'reading' : 'manual' })}
                 onReset={() => setNextZoom(MERMAID_ZOOM.defaultValue, { mode: 'reset' })}
                 exportAction={{ onClick: exportSvg, disabled: !canExport }}
-                fullscreen={fullscreenOpen}
+                fullscreenControl={fullscreenControl}
                 fullscreenButtonRef={fullscreenOpen ? fullscreenExitRef : fullscreenOpenRef}
-                onFullscreen={fullscreenOpen ? closeFullscreen : openFullscreen}
                 disabled={!svg}
               />
               {canExport && exportFailed ? (

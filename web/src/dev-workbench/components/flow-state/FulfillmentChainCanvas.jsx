@@ -2,18 +2,37 @@ import React from 'react'
 import { BranchesOutlined, InboxOutlined, ProfileOutlined, ToolOutlined } from '@ant-design/icons'
 import { DiagramViewer } from '@/common/components/diagram/DiagramViewer.jsx'
 import { ConnectionPath } from '@/common/components/diagram/DiagramConnections.jsx'
+import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
 import { WorkbenchDiagramCanvas } from '../WorkbenchDiagramCanvas.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { businessChainRoleLabel } from '../../config/devBusinessChainNodeCatalog.mjs'
 import { WorkflowTaskDiscoveryCatalog as catalog } from '../../../common/consts/workflowTaskDiscovery.generated.mjs'
 import { fulfillmentStepMatchesRole } from '../../../erp/utils/workflowFulfillment.mjs'
-import { buildFulfillmentChain, buildFulfillmentChainWires, fulfillmentPositions, fulfillmentConnections, fulfillmentWideWidth } from '../../config/devFulfillmentChain.mjs'
+import { buildFulfillmentChain, buildFulfillmentChainWires, fulfillmentPositions, fulfillmentConnections, fulfillmentWideWidth, fulfillmentSingleRowWidth } from '../../config/devFulfillmentChain.mjs'
+import { MapSignal } from './BusinessMapLenses.jsx'
+import { spotlight } from '../../config/devNodeTaskPackage.mjs'
 import './fulfillmentChain.css'
 
 const model = buildFulfillmentChain()
 const connections = fulfillmentConnections(model)
 const positions = fulfillmentPositions(model)
 const phaseIcons = { preparation: ProfileOutlined, production: ToolOutlined, delivery: InboxOutlined }
+
+function revealSelectedStage(map) {
+  const target = map?.querySelector('[data-stage-exception][aria-pressed="true"]')
+    || map?.querySelector('[data-stage-card][data-selected]')
+  const viewport = map?.closest('.erp-diagram-canvas')
+  if (!viewport || !target?.getClientRects().length) return
+  revealChildInScrollContainer(viewport, target, 'inline')
+  revealChildInScrollContainer(viewport, target)
+  // 文档流分栏时图纸随内容增高，画布内平移仍可能让所选卡片留在屏外。
+  if (map.closest('.app-side-layout[data-document-flow][data-split-layout="right"]')) {
+    const box = target.getBoundingClientRect()
+    if (box.top < 0 || box.bottom > window.innerHeight) {
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    }
+  }
+}
 
 function PhaseTitle({ phase }) {
   const Icon = phaseIcons[phase.key] || ProfileOutlined
@@ -36,12 +55,14 @@ const relativeRect = (node, base, scale) => {
   return { x: (box.left - base.left) / scale, y: (box.top - base.top) / scale, width: box.width / scale, height: box.height / scale }
 }
 
-function FulfillmentMap({ businessCatalog, direction, role, matchingStages, selectedStage, handling, detailID, overviewRef, onSelectStage, onOpenException }) {
+function FulfillmentMap({ lenses, businessCatalog, direction, role, matchingStages, selectedStage, handling, detailID, overviewRef, onSelectStage, onOpenException }) {
   const mapRef = React.useRef(null)
   const [geometry, setGeometry] = React.useState({ width: 0, height: 0, stages: {} })
-  const vertical = direction === 'TB' || (geometry.width > 0 && geometry.width < 620)
+  const vertical = direction === 'TB' || (geometry.width > 0 && geometry.width < fulfillmentWideWidth)
+  const singleRow = !vertical && geometry.width >= fulfillmentSingleRowWidth
   const [preview, setPreview] = React.useState(null)
   const active = preview || selectedStage
+  const lit = spotlight(connections.edges, active)
   const connected = new Set(wiresForStage(model, active))
   const markerID = React.useId().replaceAll(':', '')
   const wires = React.useMemo(() => buildFulfillmentChainWires(connections, geometry), [geometry])
@@ -52,6 +73,7 @@ function FulfillmentMap({ businessCatalog, direction, role, matchingStages, sele
   React.useLayoutEffect(() => {
     const map = mapRef.current
     if (!map) return undefined
+    const viewport = map.closest('.erp-dev-visualization__figure-viewport')
     let frame
     const measure = () => {
       const base = map.getBoundingClientRect()
@@ -59,6 +81,7 @@ function FulfillmentMap({ businessCatalog, direction, role, matchingStages, sele
       const scale = base.width / parseFloat(getComputedStyle(map).width)
       if (!scale || !map.clientWidth) return
       const next = {
+        viewportWidth: viewport.clientWidth,
         width: map.clientWidth,
         height: map.clientHeight,
         vertical,
@@ -69,27 +92,28 @@ function FulfillmentMap({ businessCatalog, direction, role, matchingStages, sele
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure) }
     measure()
     const observer = new ResizeObserver(schedule)
+    observer.observe(viewport)
     observer.observe(map)
     map.querySelectorAll('[data-chain-stage]').forEach((node) => observer.observe(node))
     return () => {
       observer.disconnect()
       cancelAnimationFrame(frame)
     }
-  }, [vertical, matchingStages])
+  }, [vertical, singleRow, matchingStages])
   React.useLayoutEffect(() => {
     if (!selectedStage || !geometry.width) return undefined
-    // Splitting the workspace can move a visible stage into a later row.
-    const frame = requestAnimationFrame(() => {
-      const map = mapRef.current
-      const target = map?.querySelector('[data-stage-exception][aria-pressed="true"]')
-        || map?.querySelector('[data-stage-card][data-selected]')
-      if (target?.getClientRects().length) target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    })
+    const frame = requestAnimationFrame(() => revealSelectedStage(mapRef.current))
     return () => cancelAnimationFrame(frame)
-  }, [geometry.width, selectedStage, handling])
+  }, [geometry.viewportWidth, geometry.width, geometry.height, selectedStage, handling])
 
   return (
-    <div className="erp-dev-chain__map" ref={bindMap} data-orientation={vertical ? 'vertical' : 'horizontal'}>
+    <div
+      className="erp-dev-chain__map"
+      data-panel-reveal="local"
+      ref={bindMap}
+      data-orientation={vertical ? 'vertical' : 'horizontal'}
+      data-single-row={singleRow || undefined}
+    >
       <svg className="erp-dev-chain__wires" width={geometry.width || '100%'} height={geometry.height || '100%'} role="group" aria-label={`${catalog.fulfillment_flow.length}环节总链与约定分支`}>
         {wires.paths.map((wire) => (
           <ConnectionPath
@@ -98,6 +122,7 @@ function FulfillmentMap({ businessCatalog, direction, role, matchingStages, sele
             d={wire.d}
             data-chain-wire={wire.key}
             data-active={active === wire.from || active === wire.to || undefined}
+            data-map-muted={lit && (!lit.has(wire.from) || !lit.has(wire.to)) || undefined}
             data-wire-from={wire.from}
             data-wire-to={wire.to}
             data-conditional-wire={wire.kind === 'condition' || undefined}
@@ -108,6 +133,7 @@ function FulfillmentMap({ businessCatalog, direction, role, matchingStages, sele
         <section className="erp-dev-chain__phase" key={phase.key} aria-label={phase.label} data-chain-phase={phase.key} style={{ '--main-count': phase.stages.length }}>
           <PhaseTitle phase={phase} />
           {phase.entries.map(({ step, number, label, hint }) => {
+              const card = lenses?.cards.get(step.stage)
               const roles = step.role_keys.map((key) => businessChainRoleLabel(businessCatalog, key))
               const firstRole = step.role_keys[0] === 'pmc' ? 'PMC' : roles[0]
               const owners = roles.length > 2 ? `${firstRole}等 ${roles.length} 岗` : roles.join('、')
@@ -117,6 +143,8 @@ function FulfillmentMap({ businessCatalog, direction, role, matchingStages, sele
                   data-connected={connected.has(step.stage) || undefined}
                   key={step.stage}
                   data-chain-stage={step.stage}
+                  data-map-tone={card?.signal}
+                  data-map-muted={(lit && !lit.has(step.stage)) || card?.match === false || undefined}
                   data-fulfillment-stage={step.stage}
                   data-role-match={matchingStages ? matchingStages.has(step.stage) : role === 'all' ? undefined : fulfillmentStepMatchesRole(step, role)}
                   data-conditional={step.branch || undefined}
@@ -145,6 +173,7 @@ function FulfillmentMap({ businessCatalog, direction, role, matchingStages, sele
                       {step.branch ? <b>{hint}</b> : owners}
                       {matchingStages && (matchingStages.has(step.stage) ? ' · 匹配' : ' · 无匹配')}
                     </small>
+                    <MapSignal card={card} />
                   </button>
                   <button
                     className="erp-dev-chain__exception-trigger"
@@ -167,19 +196,22 @@ function FulfillmentMap({ businessCatalog, direction, role, matchingStages, sele
 }
 
 export default function FulfillmentChainCanvas({ onSelectStage, onOpenException, onHandling, ...props }) {
+  const { overviewRef } = props
+  const revealSelection = React.useCallback(() => revealSelectedStage(overviewRef.current), [overviewRef])
   const inspect = (open) => (...args) => {
-    if (document.fullscreenElement?.contains(props.overviewRef.current)) document.exitFullscreen()
+    if (document.fullscreenElement?.contains(overviewRef.current)) document.exitFullscreen()
     open(...args)
   }
   const map = (direction) => <FulfillmentMap {...props} direction={direction} onSelectStage={inspect(onSelectStage)} onOpenException={inspect(onHandling)} />
   return (
     <div className="erp-dev-chain" data-fulfillment-chain>
       <DiagramViewer
+        onZoomChange={revealSelection}
         renderer={WorkbenchDiagramCanvas}
         notation="dependency"
         connectionLegend={connections}
         title="订单履约总图"
-        heading={{ counts: `${connections.nodes.length - model.conditionalEdges.length} 个主线环节 · ${model.conditionalEdges.length} 个约定分支` }}
+        heading={{ children: props.lenses.summary, counts: `${connections.nodes.length - model.conditionalEdges.length} 个主线环节 · ${model.conditionalEdges.length} 个约定分支` }}
         layout="fluid"
         directionBreakpoint={fulfillmentWideWidth}
       >

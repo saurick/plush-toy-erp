@@ -1378,8 +1378,10 @@ function buildCanonicalMinimums(catalog) {
   for (const [pageKey, datasetId] of Object.entries(
     MANUAL_ACCEPTANCE_DESKTOP_DATASET_BY_PAGE,
   )) {
-    minimums[datasetId] = catalogMinimum(catalog, pageKey);
+    minimums[datasetId] = Math.max(minimums[datasetId] || 0, catalogMinimum(catalog, pageKey));
   }
+  // 冻结发票独立页后，仍逐笔核对历史发票作为客户对账的业务来源。
+  minimums["finance-invoices"] = 45;
   const inventoryMinimum = catalogMinimum(catalog, "inventory");
   minimums["inventory-balances"] = inventoryMinimum;
   minimums["inventory-lots"] = inventoryMinimum;
@@ -1999,26 +2001,11 @@ function buildDatasetProbes(
       readOnly: true,
     });
   }
-  for (const [, roleKey, taskGroup] of [
-    [
-      "production-scheduling",
-      "pmc",
-      "production_scheduling",
-      ["ready", "blocked", "done"],
-    ],
-    [
-      "production-exceptions",
-      "production",
-      "production_exception",
-      ["ready", "blocked", "done"],
-    ],
-    [
-      "production-exception-decisions",
-      "boss",
-      "production_exception_decision_approval",
-      ["done"],
-    ],
-    ["task-board", "finance", "shipment_finance_approval", ["done"]],
+  for (const [roleKey, taskGroup] of [
+    ["pmc", "production_scheduling"],
+    ["production", "production_exception"],
+    ["boss", "production_exception_decision_approval"],
+    ["finance", "shipment_finance_approval"],
   ]) {
     const sourceEvidence = sourceWorkflowTaskEvidence(taskGroup, factReport);
     probes.push({

@@ -1,10 +1,12 @@
 import React, { useCallback, useState } from 'react'
-import { Button, Tag } from 'antd'
+import { Tag } from 'antd'
 import { CheckCircleOutlined, ClockCircleOutlined, DownOutlined, RightOutlined, FileTextOutlined, InfoCircleOutlined } from '@ant-design/icons'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import SearchMatch from '@/common/components/SearchMatch'
 import ProductIdentity, { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
 import BusinessProductGallery from '../media/BusinessProductGallery.jsx'
+import BusinessSourceDocument from '../business-list/BusinessSourceDocument.jsx'
 import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { canReadDocumentProductGallery, DOCUMENT_PRODUCT_SOURCES } from '../../utils/businessProductGallery.mjs'
@@ -14,6 +16,7 @@ import { WorkflowTaskBlockedTag } from '../workflow/WorkflowTaskBlocker.jsx'
 import BusinessImagePlaceholder from '../media/BusinessImagePlaceholder.jsx'
 import WorkflowTaskReason from '../workflow/WorkflowTaskReason.jsx'
 import {
+  missingProgressDate,
   progressAttention,
   progressDelivery,
   progressDeliveryDetails,
@@ -24,6 +27,7 @@ import {
   progressQuantity,
   progressStatusLabel,
 } from '../../utils/businessProgress.mjs'
+import { DeliverySignal } from './DeliverySignals.jsx'
 import './progressDetailRecords.css'
 
 export function ProgressProductIdentity({ row, compact = false, children, loadGalleryProducts }) {
@@ -59,48 +63,30 @@ export function ProgressProductIdentity({ row, compact = false, children, loadGa
   ) : <span className="erp-progress-product erp-progress-product--empty"><span className="erp-business-image-thumbnail erp-business-image-thumbnail--placeholder" aria-label="未关联产品／物料"><FileTextOutlined aria-hidden="true" /></span>{content}</span>
 }
 
-export function ProgressOpenButton({ row, onOpen, children }) {
-  const reference = row.line
-    ? `${row.order_no} · ${row.product} · 第 ${row.line.line_no} 行`
-    : progressIdentityPresentation(row).reference
-  return (
-    <button
-      type="button"
-      className="erp-progress-row-open erp-task-title-entry"
-      data-task-entry
-      aria-label={`查看进度：${reference}`}
-      aria-haspopup="dialog"
-      onClick={(event) => {
-        event.currentTarget.focus({ preventScroll: true })
-        onOpen()
-      }}
-    >
-      {children}
-    </button>
-  )
-}
-
 export function ProgressDocumentStatus({ status }) {
   return <Tag>{progressStatusLabel(status)}</Tag>
 }
 
-export function ProgressDocumentNumber({ number, view, children, className }) {
+export function ProgressDocumentNumber({ number, view, children, className, sourceID }) {
   return (
     <BusinessCopyField label={view === 'production' ? '生产单号' : '订单号'} value={number} className={className}>
-      <SearchMatch>{children ?? number?.trim()}</SearchMatch>
+      {sourceID && number ? <BusinessSourceDocument type={view === 'production' ? 'PRODUCTION_ORDER' : 'SALES_ORDER'} id={sourceID} number={number} showType={false} /> : <SearchMatch>{children ?? number?.trim()}</SearchMatch>}
     </BusinessCopyField>
   )
 }
 
-export function ProgressIdentity({ row, showStatus = true, loadGalleryProducts, onOpen }) {
+export function ProgressIdentity({ row, showStatus = true, loadGalleryProducts, sourceID }) {
   const identity = progressIdentityPresentation(row)
   const product = <SearchMatch>{identity.product}</SearchMatch>
   const content = (
     <span className="erp-progress-identity">
-      <strong>{onOpen ? <ProgressOpenButton row={row} onOpen={onOpen}>{product}</ProgressOpenButton> : product}</strong>
-      {showStatus && <ProgressDocumentStatus status={row.status} />}
+      <span className="erp-progress-identity-heading">
+        <strong>{product}</strong>
+        {showStatus && <ProgressDocumentStatus status={row.status} />}
+        {row.view === 'production' && row.unlinked && <Tag color="blue" className="erp-progress-unlinked-tag">独立备库</Tag>}
+      </span>
       <span className="erp-progress-reference-row">
-        <ProgressDocumentNumber number={row.order_no} view={row.view} className="erp-progress-reference">{identity.reference}</ProgressDocumentNumber>
+        <ProgressDocumentNumber sourceID={sourceID} number={row.order_no} view={row.view} className="erp-progress-reference">{identity.reference}</ProgressDocumentNumber>
         <span className="erp-progress-customer"><SearchMatch>{identity.customer}</SearchMatch></span>
       </span>
     </span>
@@ -110,13 +96,19 @@ export function ProgressIdentity({ row, showStatus = true, loadGalleryProducts, 
 
 export function ProgressDue({ row, snapshotAt, showLabel = false, compact = false }) {
   const due = progressDue(row, snapshotAt)
+  const showStatusLabel = Boolean(row.active && due.label && (!compact || due.tone))
   return (
     <span
       className={`erp-progress-due${due.tone ? ` erp-progress-${due.tone}` : ''}`}
     >
-      {showLabel && <span>{row.view === 'orders' ? '交期' : '计划结束'}</span>}
-      {(!compact || due.tone) && <strong>{due.label}</strong>}
-      <span>{due.date || '尚未确定'}</span>
+      {row.view === 'orders' && <DeliverySignal row={row} />}
+      {showLabel && (due.date || row.view === 'production') && <span>{row.view === 'orders' ? '交期' : '计划结束'}</span>}
+      {showStatusLabel && !(row.view === 'orders' && row.overdue && due.label === '已逾期') && <strong>{due.label}</strong>}
+      {due.date ? (
+        showStatusLabel ? <span>{due.date}</span> : <strong className="erp-progress-due-date">{due.date}</strong>
+      ) : !showStatusLabel ? (
+        <span>{missingProgressDate(row.view)}</span>
+      ) : null}
     </span>
   )
 }
@@ -137,13 +129,13 @@ function DeliveryBar({ percent, label, text }) {
   )
 }
 
-function deliveryPercentText(percent) {
+export function deliveryPercentText(percent) {
   if (percent > 0 && percent < 0.1) return '<0.1%'
   if (percent > 99.9 && percent < 100) return '>99.9%'
   return `${Number(percent.toFixed(1))}%`
 }
 
-export function ProgressOrderDelivery({ row, onOpenDetails }) {
+export function ProgressOrderDelivery({ row, remainingOnly = false }) {
   const delivery = progressDelivery(row)
   const byLine = row.ordered_quantity == null
   const percent = byLine && row.delivery_known && row.product_count > 0 && Number.isSafeInteger(row.delivered_line_count)
@@ -157,15 +149,12 @@ export function ProgressOrderDelivery({ row, onOpenDetails }) {
           <span>{delivery.text}</span>
         ) : (
           <>
-            <span>订购 {progressQuantity(row.ordered_quantity)} {row.unit}</span>
+            {!remainingOnly && <span>订购 {progressQuantity(row.ordered_quantity)} {row.unit}</span>}
             <ProgressMetricHint row={row} metric={progressDeliveryDetails(row)}>
-              已出 {row.shipped_quantity == null ? '待核对' : `${progressQuantity(row.shipped_quantity)} ${row.unit}`}
+              {remainingOnly ? '核对口径' : `已出 ${row.shipped_quantity == null ? '待核对' : `${progressQuantity(row.shipped_quantity)} ${row.unit}`}`}
             </ProgressMetricHint>
             <span>待交 {row.remaining_quantity == null ? '待核对' : `${progressQuantity(row.remaining_quantity)} ${row.unit}`}</span>
           </>
-        )}
-        {onOpenDetails && (byLine || row.product_count > 1) && (
-          <Button size="small" type="link" data-progress-products onClick={onOpenDetails}>查看逐款明细</Button>
         )}
       </div>
       {percent !== undefined && (
@@ -178,6 +167,17 @@ export function ProgressOrderDelivery({ row, onOpenDetails }) {
   )
 }
 
+function productionBatchPills(row) {
+  if (row.view !== 'production') return []
+  const items = []
+  if (row.rejected_batches > 0) items.push({ key: 'rejected', text: `不合格 ${row.rejected_batches}` })
+  if (row.waiting_batches > 0) items.push({ key: 'waiting', text: `待检 ${row.waiting_batches}` })
+  if (row.outsourced_batches > 0) items.push({ key: 'outsourced', text: `委外 ${row.outsourced_batches}` })
+  if (row.in_progress_batches > 0) items.push({ key: 'in-progress', text: `在制 ${row.in_progress_batches}` })
+  if (row.planned_batches > 0) items.push({ key: 'planned', text: `待开 ${row.planned_batches}` })
+  return items
+}
+
 export function ProgressDelivery({
   row,
   showLabel = true,
@@ -185,6 +185,7 @@ export function ProgressDelivery({
   onOpenDetails,
 }) {
   const delivery = progressDelivery(row)
+  const batchPills = showProgress ? productionBatchPills(row) : []
   return (
     <span className="erp-progress-delivery">
       <span className="erp-progress-delivery-copy">
@@ -194,10 +195,11 @@ export function ProgressDelivery({
           (row.shipped_quantity === null && row.view === 'orders')) ? (
             <button
               type="button"
-              className="erp-progress-quantity-detail"
+              className="erp-icon-action erp-progress-quantity-detail"
               onClick={onOpenDetails}
             >
-              {delivery.text}
+              {recordActionIcons.view}
+              查看明细
             </button>
         ) : (
           <strong>{delivery.text}</strong>
@@ -211,6 +213,15 @@ export function ProgressDelivery({
             label={row.view === 'orders' ? '实际出货比例' : '有效完工比例'}
           />
         </ProgressMetricHint>
+      )}
+      {batchPills.length > 0 && (
+        <span className="erp-progress-batch-summary" aria-label="批次状态分布">
+          {batchPills.map((pill) => (
+            <span key={pill.key} className={`erp-progress-batch-chip is-${pill.key}`}>
+              {pill.text}
+            </span>
+          ))}
+        </span>
       )}
     </span>
   )
@@ -246,13 +257,12 @@ export function ProgressLineRemaining({ row }) {
 }
 
 export function ProgressLineDueDate({ row }) {
-  const due = row.line.delivery_date_requires_review ? '交期待核对' : row.due_date || '未排交期'
+  // 未排期行在交付状态说明缺值。已关闭、已取消等行仍需在日期列说明原因。
+  const due = row.line.delivery_status === 'undated' ? '—'
+    : row.line.delivery_date_requires_review ? '交期待核对' : row.due_date || '未排交期'
   const original = row.line.original_due_date
-  const notes = [
-    original && original !== row.due_date ? `原承诺 ${original}` : '',
-    row.line.delivery_change_pending ? '改期待确认' : '',
-  ].filter(Boolean).join(' · ')
-  return <span>{due}{notes ? <small className="erp-progress-line-due-note">{notes}</small> : null}</span>
+  const notes = original && original !== row.due_date ? `原承诺 ${original}` : ''
+  return <span><span className="erp-progress-line-date">{due}</span><DeliverySignal row={row} />{notes ? <small className="erp-progress-line-due-note">{notes}</small> : null}</span>
 }
 
 export function ProgressLineStatus({ row, snapshotAt }) {
@@ -265,6 +275,7 @@ function MaterialNameCell({ record, onOpen, expanded }) {
     <td>
       {onOpen ? (
         <button
+          data-business-cell-interaction="expand"
           type="button"
           className="erp-material-production-summary"
           aria-label={`${name}的生产单领料 ${record.number}`}
@@ -276,7 +287,7 @@ function MaterialNameCell({ record, onOpen, expanded }) {
         </button>
       ) : <span>{name}</span>}
       <span className="erp-material-unit-inline">（{record.unit || '单位未填'}）</span>
-      <span className="erp-material-code-inline">{record.number || '未记录编码'}</span>
+      <span className="erp-material-code-inline"><BusinessCopyField label="材料编码" value={record.number}>{record.number || '未记录编码'}</BusinessCopyField></span>
       {record.material_replaced && <Tag>已换料</Tag>}
     </td>
   )
@@ -340,7 +351,7 @@ export function ProgressMaterials({ data, inline, onOpen, savedPending, onFilter
               <React.Fragment key={record.id}>
                 <tr data-pending={waiting || undefined}>
                   <MaterialNameCell record={record} onOpen={open} expanded={expanded} />
-                  <td className="erp-material-code">{record.number || '未记录编码'}</td>
+                  <td className="erp-material-code"><BusinessCopyField label="材料编码" value={record.number}>{record.number || '未记录编码'}</BusinessCopyField></td>
                   <td className="erp-progress-amount">
                     {planned}
                     {planned !== original && <small>原计划 {original}</small>}
@@ -365,11 +376,23 @@ export function ProgressMaterials({ data, inline, onOpen, savedPending, onFilter
   )
 }
 
-export function ProgressAttention({ row, access, compact = false, waiting = false, suffix, onOpenTask, showOwnerWithoutTasks = true }) {
+export function ProgressBlocker({ row, access, inList }) {
+  if (!access.tasks || !(row.blocked || (row.overdue && row.open_tasks > 0))) return null
+  return (
+    <section
+      className={`erp-progress-overview-attention erp-order-blocker${row.blocked ? ' is-blocked' : ' is-overdue'}`}
+      aria-label="本单卡点"
+    >
+      <ProgressAttention row={row} access={access} compact showOwner={!inList} />
+    </section>
+  )
+}
+
+export function ProgressAttention({ row, access, compact = false, showOwner = true, waiting = false, suffix, showOwnerWithoutTasks = true, showReason = true }) {
   const attention = progressAttention(row, access)
   const countLabel = attention.taskCount > 1 ? `${attention.taskCount} 项待办` : ''
   if (compact) {
-    const detail = attention.detail ? `${attention.detail}${countLabel ? ` · 共 ${countLabel}` : ''}` : ''
+    const detail = showOwner && attention.detail ? `${attention.detail}${countLabel ? ` · 共 ${countLabel}` : ''}` : ''
     return (
       <span className="erp-progress-attention erp-progress-attention--compact">
         <span className="erp-progress-attention-heading">
@@ -389,40 +412,23 @@ export function ProgressAttention({ row, access, compact = false, waiting = fals
     )
   }
   const owner = attention.taskCount > 0 || showOwnerWithoutTasks ? attention.detail : ''
-  const taskInTitle = attention.taskCount === 1 && Boolean(onOpenTask)
-  const taskActionLabel = taskInTitle ? attention.title : countLabel
-  const taskAction = onOpenTask && taskActionLabel ? (
-    <Button
-      type="link"
-      size="small"
-      className="erp-progress-task-entry"
-      aria-label={`${taskActionLabel}（${row.order_no}）`}
-      aria-haspopup={attention.taskID ? undefined : 'dialog'}
-      onClick={(event) => {
-        event.currentTarget.focus({ preventScroll: true })
-        onOpenTask(attention.taskID)
-      }}
-    >
-      {taskActionLabel}
-    </Button>
-  ) : null
   return (
     <span
-      className={`erp-progress-attention${attention.blocked ? ' is-blocked' : ''}`}
+      className={`erp-progress-attention${attention.blocked ? ' is-blocked' : ''}${!showReason ? ' erp-progress-attention--table' : ''}`}
     >
-      <strong>
-        {attention.blocked ? '受阻 · ' : ''}
-        {taskInTitle ? taskAction : attention.title}
+      <strong title={!showReason && attention.reason ? attention.reason : undefined}>
+        {attention.blocked ? (showReason ? '受阻 · ' : <WorkflowTaskBlockedTag className="erp-progress-attention-tag" />) : null}
+        {attention.title}
       </strong>
-      {attention.reason && (
+      {showReason && attention.reason && (
         <span className="erp-progress-attention-reason">
           {attention.reason}
         </span>
       )}
       {owner && (
-        <span>
+        <span className="erp-progress-attention-meta">
           {owner}
-          {countLabel && <> · {taskAction || `共 ${countLabel}`}</>}
+          {countLabel && <> · 共 {countLabel}</>}
         </span>
       )}
     </span>

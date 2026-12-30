@@ -242,7 +242,7 @@ export function createMobileSurfaceScenarios({
           '详情卡片'
         )
         await assertSurface(
-          page.locator('.mobile-role-action-bar:visible'),
+          page.locator('.workflow-task-processing:visible'),
           '--erp-surface-bg',
           '详情操作区'
         )
@@ -250,7 +250,8 @@ export function createMobileSurfaceScenarios({
         await page
           .getByRole('button', { name: '催办任务', exact: true })
           .click()
-        await page.getByTestId('mobile-task-action-screen').waitFor()
+        const dialog = page.getByRole('dialog', { name: '催办任务', exact: true })
+        await dialog.waitFor()
         await canvas()
         await assertSurface(
           page.locator('.mobile-role-tasks-page__detail-main:visible'),
@@ -258,11 +259,12 @@ export function createMobileSurfaceScenarios({
           '办理数据区'
         )
         await assertSurface(
-          page.locator('.mobile-role-action-bar:visible'),
+          page.locator('.workflow-task-processing:visible'),
           '--erp-surface-bg',
           '办理操作区'
         )
-        await page.locator('.mobile-task-flow-back').click()
+        await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
+        await dialog.waitFor({ state: 'hidden' })
         await page.getByTestId('mobile-task-detail-screen').waitFor()
         await page.locator('.mobile-task-flow-back').click()
         await card.waitFor()
@@ -314,11 +316,25 @@ export function createMobileSurfaceScenarios({
           page.locator('.mobile-progress-list > :is(.mobile-progress-card, .ant-empty)').first()
         )
         await page.getByTestId('mobile-role-nav-workbench').click()
-        await assertListLayout(
-          '.mobile-task-workbench__navigation',
-          '.mobile-task-workbench__actions',
-          page.locator('.mobile-task-workbench .mobile-task-list-row').first()
-        )
+        const summary = page.locator('.mobile-task-workbench__navigation')
+        const tabs = summary.getByRole('tablist', { name: '业务汇总视图' })
+        const sales = page.getByRole('tabpanel', { name: '销售订单汇总', exact: true })
+        const firstCard = sales.locator('.mobile-task-workbench__card').first()
+        await assertSurface(summary, '--erp-surface-bg', '汇总导航与搜索')
+        await assertSurface(firstCard, '--erp-surface-bg', '汇总明细')
+        const [area, strip, search, first] = await Promise.all([
+          summary.boundingBox(), tabs.boundingBox(), summary.getByTestId('mobile-list-search-toggle').boundingBox(), firstCard.boundingBox(),
+        ])
+        assert.equal(area.x, 0)
+        assert.equal(area.width, page.viewportSize().width)
+        assert.ok(search.height >= 44 && search.y + search.height <= strip.y + 1)
+        assert.equal(first.x, 6)
+        assert.equal(first.width, area.width - 12)
+        assert.ok(Math.abs(first.y - area.y - area.height - 6) <= 1)
+        const tabHeights = await tabs.getByRole('tab').evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height))
+        assert.equal(tabHeights.length, 3)
+        assert.ok(tabHeights.every((height) => height >= 44))
+        await assertNoHorizontalOverflow(page, '手机汇总页')
         await shot(page, `mobile-surface-${themeMode}-workbench`)
         await page.getByTestId('mobile-role-nav-mine').click()
         await canvas()

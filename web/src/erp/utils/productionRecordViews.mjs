@@ -83,8 +83,21 @@ export function canReadProductionExceptionDecisions(adminProfile) {
 }
 
 export function canReadProductionProcess(adminProfile) {
-  return (
-    hasActionPermission(adminProfile, PermissionCode.PRODUCTION_FACT_READ) &&
-    hasActionPermission(adminProfile, PermissionCode.PRODUCTION_WIP_READ)
-  )
+  return hasActionPermission(adminProfile, PermissionCode.PRODUCTION_WIP_READ)
+}
+
+export function resolveProductionRecordView(params, adminProfile) {
+  const options = []
+  const canReadProcess = canReadProductionProcess(adminProfile)
+  if (canReadProcess) options.push({ value: 'process', label: '生产执行' })
+  const canReadFacts = hasActionPermission(adminProfile, PermissionCode.PRODUCTION_FACT_READ)
+  if (canReadFacts) options.push({ value: 'list', label: '生产记录' })
+  if (canReadProcess) options.push({ value: 'process-return', label: '工序回货' })
+  if (canReadProductionExceptionDecisions(adminProfile)) {
+    options.push({ value: 'exceptions', label: '异常处理' })
+  }
+  const requested = params.has('production_exception_id') ? 'exceptions' : params.get('display')
+  const activeKey = options.find(({ value }) => value === requested)?.value ||
+    (canReadFacts ? 'list' : options[0]?.value)
+  return { options, activeKey }
 }

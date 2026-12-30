@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { canReadReference, loadReferenceIDs } from '../../utils/remoteReferences.mjs'
 import { financePaymentFilterParams } from '../../utils/financePaymentFilters.mjs'
 
 import { message } from '@/common/utils/antdApp'
@@ -17,9 +18,12 @@ import { compactParams } from '../../utils/sourceDocumentValues.mjs'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
 
 export default function useFinancePaymentExports({
+  adminProfile,
+  linkedFinanceFactID,
   paymentKeyword,
   paymentFilters,
   creditKeyword,
+  financeFactTypes,
   paymentStatusFilter,
   paymentDirectionFilter,
   creditStatusFilter,
@@ -35,7 +39,7 @@ export default function useFinancePaymentExports({
   const loadPaymentRows = useCallback(async ({ signal }) => {
     const result = await listAllFinancePayments(
       compactParams({
-        ...financePaymentFilterParams(paymentFilters),
+        ...financePaymentFilterParams(paymentFilters, linkedFinanceFactID),
         status: paymentStatusFilter,
         keyword: paymentKeyword.trim(),
         direction: paymentDirectionFilter,
@@ -43,8 +47,15 @@ export default function useFinancePaymentExports({
       }),
       { signal }
     )
-    return result.payments
-  }, [paymentFilters, paymentStatusFilter, paymentKeyword, paymentDirectionFilter, recordSort])
+    const labels = new Map()
+    for (const [kind, type] of [['CUSTOMER', 'customers'], ['SUPPLIER', 'suppliers']]) {
+      if (!adminProfile || !canReadReference(adminProfile, type)) continue
+      const ids = result.payments.filter((row) => row.counterparty_type === kind).map((row) => row.counterparty_id)
+      const data = await loadReferenceIDs(type, ids, { signal })
+      for (const row of data[type]) labels.set(`${kind}:${row.id}`, row.name)
+    }
+    return result.payments.map((row) => ({ ...row, partyLabel: labels.get(`${row.counterparty_type}:${row.counterparty_id}`) }))
+  }, [adminProfile, linkedFinanceFactID, paymentFilters, paymentStatusFilter, paymentKeyword, paymentDirectionFilter, recordSort])
 
   const exportPaymentRows = useCallback(async () => {
     if (exportInFlightRef.current) return
@@ -95,7 +106,7 @@ export default function useFinancePaymentExports({
       )
       if (!request.isCurrent()) return
       const rows = Array.isArray(result?.credit_notes)
-        ? result.credit_notes
+        ? result.credit_notes.filter((row) => financeFactTypes.includes(row.finance_fact_type))
         : []
       if (rows.length === 0) {
         message.info('当前筛选没有可导出的账款调整记录')
@@ -119,6 +130,7 @@ export default function useFinancePaymentExports({
   }, [
     beginLatestRequest,
     creditExportColumns,
+    financeFactTypes,
     creditStatusFilter,
     creditKeyword,
     recordSort,

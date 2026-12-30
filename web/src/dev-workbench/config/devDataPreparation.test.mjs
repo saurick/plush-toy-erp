@@ -31,7 +31,7 @@ const SCENARIO_DATASET_RUN_ID = MANUAL_ACCEPTANCE_CORE_CONTRACT.runId
 const CREATED_AT = '2026-07-29T02:00:00.000Z'
 const UPDATED_AT = '2026-07-29T02:01:00.000Z'
 const ACCEPTANCE_PLAN = buildManualAcceptanceBusinessChainReviewPlan({
-  catalogTargetCount: 50,
+  catalogTargetCount: 51,
   datasetStageKeys: MANUAL_ACCEPTANCE_DATASET_STAGE_KEYS,
 })
 
@@ -115,8 +115,8 @@ function scenarioReadbackFixture(overrides = {}) {
     sourceDocumentCount: 16,
     processRuntimeCount: 20,
     factCount: 14,
-    catalogReadyCount: 40,
-    catalogTargetCount: 50,
+    catalogReadyCount: 41,
+    catalogTargetCount: 51,
     browserChecksPending: 10,
     manualAcceptanceCompleted: false,
     cleanupSupported: false,
@@ -238,7 +238,7 @@ function summaryFixture() {
       {
         key: 'full-acceptance',
         title: '完整验收数据',
-        purpose: '在隔离库执行 50 项验收',
+        purpose: '在隔离库执行 51 项验收',
         writesDatabase: true,
         dataRetention: 'ephemeral',
         cleanupMode: 'automatic',
@@ -360,7 +360,7 @@ test('summary contract requires only the two active profiles and fail-closed bou
   assert.equal(
     validateDevDataPreparationSummary(summaryFixture()).acceptancePlan
       .catalogTargetCount,
-    50
+    51
   )
 })
 
@@ -498,7 +498,7 @@ test('scenario demo readback binds the fixed batch and rejects half batches or d
     scenarioOperationFixture()
   )
   assert.equal(operation.profileKey, 'scenario-demo')
-  assert.equal(operation.readback.catalogReadyCount, 40)
+  assert.equal(operation.readback.catalogReadyCount, 41)
   assert.equal(operation.readback.browserChecksPending, 10)
   assert.equal(operation.readback.cleanupSupported, false)
   assert.equal(operation.readback.manualAcceptanceCompleted, false)

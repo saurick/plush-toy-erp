@@ -2,12 +2,11 @@ import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState }
 import { ConnectionPath, ConnectionSurface, ConnectionTarget } from '@/common/components/diagram/DiagramConnections.jsx'
 import { useConnectionLegend } from '@/common/components/diagram/useDiagramLegend.mjs'
 import { diagramCenterOffset } from '@/common/components/diagram/diagramBounds.mjs'
-import { DEFAULT_DIAGRAM_ZOOM_MODE, DIAGRAM_READING_MODE, fitNativeDiagramZoom } from '@/common/components/diagram/mermaidViewport.mjs'
+import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom } from '@/common/components/diagram/mermaidViewport.mjs'
 import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagramCanvas.js'
-import useDiagramReadingZoom from '@/common/components/diagram/useDiagramReadingZoom.js'
 import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
 import { deferSplitMeasure } from '@/common/components/layout/splitMeasure.mjs'
-import AppModal from '@/common/components/modal/AppModal.jsx'
+import useDiagramFullscreen from '@/common/components/diagram/useDiagramFullscreen.js'
 import { layoutProjectGraph, projectGraphPreviewHeight } from '../config/devProjectGraphLayout.mjs'
 import {
   projectGraphEdgeKey,
@@ -205,8 +204,9 @@ function RelationshipViewport({
   highlightReturns,
   view,
   setView,
-  fullscreen,
-  onFullscreen,
+  fullscreenControl,
+  surface,
+  description,
   fullscreenButtonRef,
   inSection,
   caption,
@@ -242,9 +242,10 @@ function RelationshipViewport({
       layoutWidth < 510 ? 516 : inSection ? 390 : 420
     )
   )
+  const fullscreen = fullscreenControl.active
   const inlineOverview = !fullscreen && !inSection
   const height = fullscreen
-    ? '70dvh'
+    ? '100%'
     : projectGraphPreviewHeight(panelHeight, size?.pageTop, size?.screenHeight, size?.insetHeight)
   const readViewport = useCallback(() => {
     const element = viewport.current
@@ -311,13 +312,12 @@ function RelationshipViewport({
       viewportHeight,
     })
   const scaleByMode = {
-    [DIAGRAM_READING_MODE]: fit(availableHeight),
     'fit-all': fit(availableHeight),
     'fit-width': fit(),
     manual: view.scale,
     reset: 1,
   }
-  const zoom = useDiagramReadingZoom(view.mode, scaleByMode[view.mode], stage, geometry, fullscreen)
+  const zoom = scaleByMode[view.mode]
   const overflows =
     geometry.width * zoom > availableWidth + 1 ||
     geometry.height * zoom > availableHeight + 1
@@ -347,6 +347,10 @@ function RelationshipViewport({
   const direction = geometry.direction === 'TB' ? '纵向' : '横向'
   return (
     <div
+      ref={surface}
+      role={fullscreen ? 'dialog' : undefined}
+      aria-label={fullscreen ? graph.name : undefined}
+      aria-modal={fullscreen || undefined}
       className="erp-dev-relations-plot"
       data-graph-direction={geometry.direction}
     >
@@ -360,7 +364,6 @@ function RelationshipViewport({
           }}
           zoom={zoom}
           zoomMode={view.mode}
-          readingCanvas={stage}
           readingViewport={viewport}
           drawing={geometry}
           minZoom={MIN_ZOOM}
@@ -377,11 +380,10 @@ function RelationshipViewport({
           exportAction={{ onClick: exportGraph }}
           proportionalZoom
           onReset={() => changeView({ mode: 'reset' })}
-          fullscreen={fullscreen}
+          fullscreenControl={fullscreenControl}
           fullscreenButtonRef={fullscreenButtonRef}
           fullscreenLabel="全屏查看图表"
           exitFullscreenLabel="退出全屏"
-          onFullscreen={onFullscreen}
         />
       </div>
       {exportFailed && <p role="alert">SVG 导出失败，请重试。</p>}
@@ -426,6 +428,7 @@ function RelationshipViewport({
         </div>
         {/* eslint-enable jsx-a11y/no-noninteractive-tabindex */}
       </ConnectionSurface>
+      {fullscreen && description}
       {caption && !fullscreen && <p className="erp-dev-relations__question">{caption}</p>}
       {inspection ? (
         <div
@@ -450,79 +453,51 @@ export default function DevRelationshipCanvas(props) {
     onHiddenFullscreen,
   } = props
   const [view, setView] = useState(() => presentation.view ?? INITIAL_VIEW)
-  const [fullscreen, setFullscreen] = useState(false)
-  const closeButton = useRef(null)
-  const changeFullscreen = useCallback(
-    (open) => {
+  const surface = useRef(null)
+  const button = useRef(null)
+  const fullscreenControl = useDiagramFullscreen(surface, {
+    button,
+    onChange(open) {
       const next = { direction: presentation.view?.direction, mode: DEFAULT_DIAGRAM_ZOOM_MODE }
       presentation.view = next
       presentation.position = { left: 0, top: 0 }
       setView(next)
-      setFullscreen(open)
+      if (!open && !visible) onHiddenFullscreen?.()
     },
-    [presentation]
-  )
+  })
+  const { active: fullscreen, exit } = fullscreenControl
   useLayoutEffect(() => {
-    if (visible || !fullscreen) return
-    changeFullscreen(false)
-    onHiddenFullscreen?.()
-  }, [visible, fullscreen, changeFullscreen, onHiddenFullscreen])
-  useLayoutEffect(() => {
-    if (!fullscreen || !visible) return undefined
+    if (!fullscreen) return undefined
+    if (!visible) {
+      exit()
+      return undefined
+    }
     const closeOnEscape = (event) => {
-      if (!event.defaultPrevented && event.key === 'Escape') changeFullscreen(false)
+      if (!event.defaultPrevented && !event.isComposing && event.key === 'Escape') exit()
     }
     document.addEventListener('keydown', closeOnEscape)
     return () => document.removeEventListener('keydown', closeOnEscape)
-  }, [fullscreen, visible, changeFullscreen])
+  }, [visible, fullscreen, exit])
   const selected = graph.nodes.find(({ id }) => id === selectedId)
   const changeView = (next) => {
     presentation.view = next
     setView(next)
   }
   return (
-    <>
-      <RelationshipViewport
-        {...props}
-        view={view}
-        setView={changeView}
-        position={presentation.position}
-        onFullscreen={() => changeFullscreen(true)}
-      />
-      <AppModal
-        title={graph.name}
-        open={fullscreen && visible}
-        onCancel={() => changeFullscreen(false)}
-        focusTriggerAfterClose={visible}
-        afterOpenChange={(open) => {
-          if (open) closeButton.current?.focus({ preventScroll: true })
-        }}
-        width="calc(100vw - 24px)"
-        centered
-        footer={null}
-        destroyOnHidden
-        closable={false}
-        className="erp-dev-relations-fullscreen"
-      >
-        <RelationshipViewport
-          {...props}
-          fullscreen
-          view={view}
-          setView={changeView}
-          onSelect={(id) => onSelect(id, 'fullscreen')}
-          fullscreenButtonRef={closeButton}
-          onFullscreen={() => changeFullscreen(false)}
-        />
+    <RelationshipViewport
+      {...props}
+      view={view}
+      setView={changeView}
+      position={presentation.position}
+      surface={surface}
+      fullscreenControl={fullscreenControl}
+      fullscreenButtonRef={button}
+      onSelect={fullscreen ? (id) => onSelect(id, 'fullscreen') : onSelect}
+      description={
         <p className="erp-dev-relations-fullscreen__description">
-          {selected ? (
-            <>
-              <strong>{selected.label}</strong> {selected.description}
-            </>
-          ) : (
-            '选择图中节点查看职责与直接关系。'
-          )}
+          {selected ? <><strong>{selected.label}</strong> {selected.description}</> : '选择图中节点查看职责与直接关系。'}
         </p>
-      </AppModal>
-    </>
+      }
+    />
   )
 }

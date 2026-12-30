@@ -44,7 +44,7 @@ import { createDesktopNavigationBadgeScenarios } from './desktopNavigationBadgeS
 import { createBusinessFormInteractionScenarios } from './businessFormInteractionScenarios.mjs'
 import { createBusinessPageContractScenarios } from './businessPageContractScenarios.mjs'
 import { createAuditLogScenarios } from './auditLogScenarios.mjs'
-import { createHistoryRecordScenarios } from './historyRecordScenarios.mjs'
+import { createTaskDocumentHistoryScenarios } from './taskDocumentHistoryScenarios.mjs'
 import { createTabMotionScenarios } from './tabMotionScenarios.mjs'
 import { createAlertSpacingScenarios } from './alertSpacingScenarios.mjs'
 import { createTableAlignmentScenarios } from './tableAlignmentScenarios.mjs'
@@ -81,7 +81,7 @@ import { getNavigationSections } from '../../src/erp/config/seedData.mjs'
 import { createBusinessFormalScenarios } from './businessFormalScenarios.mjs'
 import { createBusinessAttachmentScenarios } from './businessAttachmentScenarios.mjs'
 import { createBusinessActionStabilityScenarios } from './businessActionStabilityScenarios.mjs'
-import { createWorkflowModuleSelectionScenarios } from './workflowModuleSelectionScenarios.mjs'
+import { createBomSelectionScenarios } from './bomSelectionScenarios.mjs'
 import { createBusinessDetailsScenarios } from './businessDetailsScenarios.mjs'
 import { createDevFlowStateObservatoryScenarios } from './devFlowStateObservatoryScenarios.mjs'
 import { createDevPurchaseChainVerificationScenarios } from './devPurchaseChainVerificationScenarios.mjs'
@@ -592,7 +592,7 @@ export function createStyleL1Scenarios(deps) {
       outputDir,
       path,
     }),
-    ...createWorkflowModuleSelectionScenarios({
+    ...createBomSelectionScenarios({
       assert,
       assertNoHorizontalOverflow,
       customerRuntimeEffectiveSession,
@@ -788,12 +788,14 @@ export function createStyleL1Scenarios(deps) {
       openControlledAntSelectDropdown,
       selectVirtualizedAntOption,
     }),
-    ...createHistoryRecordScenarios({
+    ...createTaskDocumentHistoryScenarios({
       ...deps,
       taskHandlingScenarios,
       customerRuntimeEffectiveSession,
     }),
     ...createAuditLogScenarios({
+      openControlledAntSelectDropdown,
+      selectVirtualizedAntOption,
       path,
       outputDir,
       expectHeading,

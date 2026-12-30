@@ -1,6 +1,7 @@
-export function financePaymentFilterParams(filters = {}) {
+export function financePaymentFilterParams(filters = {}, linkedFinanceFactID = 0) {
   const [counterparty_type, rawID] = String(filters.party || '').split(':')
   return {
+    finance_fact_id: linkedFinanceFactID || undefined,
     currency: filters.currency || undefined,
     kind: filters.kind || undefined,
     counterparty_type: counterparty_type || undefined,

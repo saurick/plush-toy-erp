@@ -23,19 +23,36 @@ export default function SidePanelLayout({ children, storageKey, compactHeader, d
   const sourceTop = useRef(null)
   const [target, setTarget] = useState(null)
   const [entries, setEntries] = useState([])
+  const [maximizedKey, setMaximizedKey] = useState(null)
+  const [fitsSplit, setFitsSplit] = useState(false)
   const register = useCallback((key) => {
     if (source.current?.contains(document.activeElement)) {
       origin.current = document.activeElement
       if (documentFlow) sourceTop.current = window.scrollY
     }
     setEntries((items) => [...items, { key }])
-    return () => setEntries((items) => items.filter((item) => item.key !== key))
+    return () => {
+      setEntries((items) => items.filter((item) => item.key !== key))
+      setMaximizedKey((prev) => (prev === key ? null : prev))
+    }
   }, [documentFlow])
   const update = useCallback((key, options) => {
     setEntries((items) => items.map((item) => item.key === key ? { key, ...options } : item))
   }, [])
   const current = entries.at(-1)
   const active = Boolean(current)
+  const currentKey = current?.key ?? null
+  const maximized = Boolean(active && currentKey && maximizedKey === currentKey)
+  const setMaximized = useCallback((next) => {
+    setMaximizedKey((prev) => {
+      if (!currentKey) return null
+      const value = typeof next === 'function' ? next(prev === currentKey) : Boolean(next)
+      return value ? currentKey : prev === currentKey ? null : prev
+    })
+  }, [currentKey])
+  const toggleMaximized = useCallback(() => {
+    setMaximized((prev) => !prev)
+  }, [setMaximized])
   const purpose = current?.purpose
   const preferenceKey = active && storageKey ? (purpose ? `${storageKey}:${purpose}` : storageKey) : undefined
   // 未声明分栏比例的专用工具仍按其内容宽度打开，如图形说明和诊断证据。
@@ -53,6 +70,8 @@ export default function SidePanelLayout({ children, storageKey, compactHeader, d
         window.scrollTo({ top: sourceTop.current, behavior: 'instant' })
       }
       if (!active && (document.activeElement === document.body || target?.contains(document.activeElement))) node.focus({ preventScroll: true })
+      // 自行定位来源的画布只平移内部视口，分栏不能再次滚动外层页面。
+      if (node.closest('[data-panel-reveal="local"]')) return
       const box = node.getBoundingClientRect()
       const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
       if (!node.contains(hit)) node.scrollIntoView({ block: 'center', inline: 'nearest' })
@@ -68,20 +87,30 @@ export default function SidePanelLayout({ children, storageKey, compactHeader, d
     return () => cancelAnimationFrame(frame)
   }, [active, documentFlow, target])
   const context = useMemo(() => ({
-    register, update, target, selected: current?.key,
-  }), [register, update, target, current?.key])
+    register,
+    update,
+    target,
+    selected: currentKey,
+    maximized,
+    setMaximized,
+    toggleMaximized,
+    sourceVisible: !currentKey || (fitsSplit && !maximized),
+  }), [register, update, target, currentKey, maximized, setMaximized, toggleMaximized, fitsSplit])
 
   return (
     <SidePanelContext.Provider value={context}>
       <SplitLayout
         resizable
         active={active}
+        onCapacityChange={active ? setFitsSplit : undefined}
         resizeRight
         storageKey={preferenceKey}
         className="app-side-layout"
         data-document-flow={documentFlow || undefined}
+        data-panel-maximized={maximized ? 'true' : undefined}
         min={current?.min ?? 360}
         max={current?.max}
+        maxRatio={current?.maxRatio}
         minOther={current?.minOther ?? (documentFlow ? 640 : 420)}
         initialRatio={current?.initialRatio ?? 0.35}
         initial={preferred == null ? undefined : (available) => Math.min(preferred, available * 0.58)}

@@ -8,6 +8,7 @@ import './businessFlowDiagram.css'
 export default function BusinessFlowDiagram({
   flow,
   label,
+  viewerLabel = label,
   title,
   notation,
   selectedKey,
@@ -15,7 +16,6 @@ export default function BusinessFlowDiagram({
   selectedEdgeKey,
   onSelectEdge,
   onInspect,
-  preserveReadingZoom,
   initialReadingViewport,
   readingViewportRef,
   role = 'all',
@@ -67,7 +67,7 @@ export default function BusinessFlowDiagram({
         notation={notation}
         nodeLegend={hasNodeLegend ? nodeLegend : null}
         connectionScope={connectionScope ?? flow.key}
-        label={label}
+        label={viewerLabel}
         detailed={detailed}
         heading={{
           title: title || label,
@@ -76,7 +76,6 @@ export default function BusinessFlowDiagram({
             : `${graph.nodes.length} 个节点 · ${graph.edges.length} 条关系`,
         }}
         showSourceOnError={false}
-        preserveReadingZoom={preserveReadingZoom}
         initialReadingViewport={initialReadingViewport}
         readingViewportRef={readingViewportRef}
         interactiveNodes={graph.nodes}

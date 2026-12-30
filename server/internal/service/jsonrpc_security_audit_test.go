@@ -16,6 +16,7 @@ import (
 	pkglogger "server/pkg/logger"
 
 	"github.com/go-kratos/kratos/v2/log"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func TestSecurityAuditRPCPersistenceAndRedaction(t *testing.T) {
@@ -34,7 +35,8 @@ func TestSecurityAuditRPCPersistenceAndRedaction(t *testing.T) {
 		log: log.NewHelper(logger), adminReader: auth, adminAuthUC: newAdminAuthUsecaseForTest(auth),
 		authSMS: normalizeAuthSMSRuntimeConfig(authSMSModeMock), adminManageUC: biz.NewAdminManageUsecase(repo, logger, nil),
 	}
-	ctx := pkglogger.WithRequestID(t.Context(), "trusted-request")
+	sc := trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{2}})
+	ctx := pkglogger.WithRequestID(trace.ContextWithSpanContext(t.Context(), sc), "trusted-request")
 	call := func(ctx context.Context, domain, method string, params map[string]any, want int32) *v1.JsonrpcResult {
 		t.Helper()
 		_, res, err := d.Handle(ctx, domain, "2.0", method, "untrusted-id", mustAuthStruct(t, params))
@@ -67,7 +69,7 @@ func TestSecurityAuditRPCPersistenceAndRedaction(t *testing.T) {
 		if err := json.Unmarshal([]byte(row.Payload), &payload); err != nil {
 			t.Fatal(err)
 		}
-		if row.Source != biz.SecurityAuditSource || row.EventKey != want[i] || payload["request_id"] != "trusted-request" {
+		if row.Source != biz.SecurityAuditSource || row.EventKey != want[i] || payload["request_id"] != "trusted-request" || payload["trace_id"] != sc.TraceID().String() {
 			t.Fatalf("unexpected event %d: %s", i, row.EventKey)
 		}
 		actor, _ := payload["actor"].(map[string]any)
@@ -86,7 +88,7 @@ func TestSecurityAuditRPCPersistenceAndRedaction(t *testing.T) {
 		}
 		view := auditViewPayload(event)
 		fields := view["after"].(map[string]any)
-		if fields["suppressed_count"] != 17 || fields["result_code"] == nil || view["request_id"] != nil ||
+		if fields["suppressed_count"] != 17 || fields["result_code"] == nil || view["request_id"] != nil || view["trace_id"] != nil ||
 			event.ActionLabel == row.EventKey || event.Summary == "" {
 			t.Fatalf("missing safe audit details for event %d", i)
 		}

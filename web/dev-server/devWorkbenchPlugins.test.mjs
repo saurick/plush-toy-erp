@@ -3,11 +3,13 @@ import test from 'node:test'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { readThroughCache } from './devReadCache.mjs'
 
 import { loadDevPorts } from '../../scripts/dev-ports.mjs'
 import {
   DEV_WORKBENCH_SERVE_PLUGIN_NAMES,
   createDevWorkbenchServePlugins,
+  onFirstRequest,
 } from './devWorkbenchPlugins.mjs'
 import { createERPViteConfig } from '../vite.shared.mjs'
 import workbenchConfig from '../vite.workbench.config.mjs'
@@ -745,4 +747,49 @@ test('日常验证路径只读，历史查询和独立授权入口继续各自�
   for (const path of ['product-change-records', 'database-migration/actions']) {
     assert.equal(check(path, 'POST'), 'next', path)
   }
+})
+
+test('首次匹配 API 才安装单个中间件，保留 Vite 上下文及路由边界', () => {
+  let mounts = 0
+  let handler
+  const plugin = onFirstRequest('/__dev/api/qa/testing', {
+    name: 'fixture',
+    apply: 'serve',
+    configureServer(server) {
+      mounts++
+      server.middlewares.use((request) => server.ssrLoadModule(request.url))
+    },
+  })
+  assert.equal(plugin.apply, 'serve')
+  plugin.configureServer({
+    middlewares: { use(value) { handler = value } },
+    ssrLoadModule(id) { return this.marker + id },
+    marker: 'registered:',
+  })
+  assert.equal(handler({ url: '/__dev/api/qa/testing-other' }, {}, () => 'next'), 'next')
+  assert.equal(mounts, 0)
+  for (const suffix of ['', '/plan?mode=x']) {
+    const url = `/__dev/api/qa/testing${suffix}`
+    assert.equal(handler({ url }), `registered:${url}`)
+  }
+  assert.equal(mounts, 1)
+})
+
+test('读取合并不会保留错误、过期数据或失效前的在途结果', async (t) => {
+  const cache = new Map()
+  let now = 10
+  t.mock.method(Date, 'now', () => now)
+  const read = (load, version = 'a') => readThroughCache(cache, 'snapshot', 5000, load, { version })
+  const old = Promise.withResolvers()
+  const first = read(() => old.promise)
+  assert.equal(read(assert.fail), first)
+  cache.clear()
+  assert.equal(await read(() => 2), 2)
+  old.resolve(1)
+  await first
+  assert.equal(await read(assert.fail), 2)
+  assert.equal(await read(() => 3, 'b'), 3)
+  now += 5000
+  await assert.rejects(read(() => Promise.reject(new Error('failed')), 'b'), /failed/u)
+  assert.equal(await read(() => 4, 'b'), 4)
 })

@@ -1,33 +1,10 @@
-import {
-  businessModuleDefinitions,
-  ORDER_TITLES,
-  businessNavigationSections,
-} from '../config/businessModules.mjs'
-import { hasActionPermission } from './masterDataOrderView.mjs'
-import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
-import { canReadProductionExceptionDecisions, canReadProductionProcess } from './productionRecordViews.mjs'
-import { resolveWarehouseView } from './warehouseViews.mjs'
-
-const productionTabs = [
-  { key: 'production-orders', label: ORDER_TITLES.production_order, path: '/erp/production/orders' },
-  { key: 'production-execution', label: '生产执行', path: '/erp/production/progress', search: '?display=process' },
-  { key: 'production-progress', label: '生产记录', path: '/erp/production/progress' },
-  { key: 'production-exceptions', label: '异常处理', path: '/erp/production/exceptions' },
-  { key: 'production-monthly-cost', label: '月度成本', path: '/erp/production/monthly-cost' },
-]
-
-function moduleRouteKey(pathname, search = '') {
-  if (pathname === '/erp/warehouse/inventory' && new URLSearchParams(search).get('workspace') === 'operations') return `${pathname}?workspace=operations`
-  return pathname === '/erp/production/progress' && new URLSearchParams(search).get('display') === 'process'
-    ? `${pathname}?display=process`
-    : pathname
-}
+import { businessNavigationSections } from '../config/businessModules.mjs'
 
 const groups = businessNavigationSections.map((section) => ({
   key: section.key,
   label: section.title,
   tabs: section.items
-    .filter((item) => item.sidebarVisible !== false && !item.sidebarParentPath)
+    .filter((item) => item.sidebarVisible !== false)
     .map((item) => ({
       key: item.key,
       label: item.tabLabel || item.label,
@@ -46,11 +23,6 @@ const groupByPath = new Map()
 for (const group of groups) {
   for (const tab of group.tabs) {
     groupByPath.set(tab.path, { group, tab })
-    for (const item of businessModuleDefinitions) {
-      if (item.sidebarParentPath === tab.path) {
-        groupByPath.set(item.path, { group, tab })
-      }
-    }
   }
 }
 
@@ -81,11 +53,7 @@ export function projectBusinessModuleSections(
         const defaultEntry = preserveEntryOrder
           ? item
           : group.tabs.flatMap((tab) => {
-              const entry =
-                visible.find((candidate) => candidate.path === tab.path) ||
-                visible.find(
-                  (candidate) => candidate.sidebarParentPath === tab.path
-                )
+              const entry = visible.find((candidate) => candidate.path === tab.path)
               return entry ? [entry] : []
             })[0] || item
         return [
@@ -157,42 +125,11 @@ export function projectRoleGuidedModuleNavigation(navigation) {
   }
 }
 
-export function getBusinessModuleTabs(pathname, sections, { search = '', adminProfile } = {}) {
+export function getBusinessModuleTabs(pathname, sections) {
   const match = groupByPath.get(pathname)
   if (!match || match.group.tabs.length === 1) return null
   const visible = sections.flatMap((section) => section.items)
-  if (match.group.key === 'warehouse') {
-    const allowed = new Set(visible.map((item) => item.path))
-    const tabs = ['inventory', 'inbound', 'outbound'].flatMap((key) => {
-      const tab = match.group.tabs.find((item) => item.key === key)
-      return tab && allowed.has(tab.path) ? [tab] : []
-    })
-    if (allowed.has('/erp/warehouse/inventory') && [PermissionCode.WAREHOUSE_ADJUSTMENT_CREATE, PermissionCode.WAREHOUSE_ADJUSTMENT_APPROVE].some((code) => hasActionPermission(adminProfile, code))) {
-      tabs.push({ key: 'inventory-operations', label: '库存作业', path: '/erp/warehouse/inventory', search: '?workspace=operations' })
-    }
-    const activeKey = pathname === '/erp/warehouse/inventory' && new URLSearchParams(search).get('workspace') === 'operations'
-      ? 'inventory-operations' : match.tab.key
-    return { group: match.group, activeKey, tabs, secondaryNavigation: resolveWarehouseView(pathname, search, adminProfile) }
-  }
-  if (match.group.key === 'production') {
-    const tabs = productionTabs.filter((tab) => {
-      if (!visible.some((item) => item.path === tab.path)) return false
-      if (tab.key === 'production-execution') return canReadProductionProcess(adminProfile)
-      if (tab.key === 'production-exceptions') return canReadProductionExceptionDecisions(adminProfile)
-      return true
-    })
-    let activeKey = pathname === '/erp/production/scheduling'
-      ? 'production-orders'
-      : productionTabs.find((tab) => moduleRouteKey(tab.path, tab.search) === moduleRouteKey(pathname, search))?.key
-    if (activeKey === 'production-execution' && !tabs.some((tab) => tab.key === activeKey)) activeKey = 'production-progress'
-    return { group: match.group, activeKey, tabs }
-  }
-  const tabs = match.group.tabs.flatMap((tab) => {
-    const entry =
-      visible.find((item) => item.path === tab.path) ||
-      visible.find((item) => item.sidebarParentPath === tab.path)
-    return entry ? [{ ...tab, path: entry.path }] : []
-  })
+  const tabs = match.group.tabs.filter((tab) => visible.some((item) => item.path === tab.path))
   return { group: match.group, activeKey: match.tab.key, tabs }
 }
 
@@ -205,15 +142,12 @@ export function rememberBusinessModuleLocation(cache, location) {
     hash: location.hash || '',
   }
   cache.set(`module-route:${location.pathname}`, route)
-  cache.set(`module-view:${moduleRouteKey(location.pathname, location.search)}`, route)
   cache.set(`module-last:${group.key}`, route)
 }
 
 export function restoreBusinessModuleTabPath(target, cache) {
   const { path: pathname, search = '' } = typeof target === 'string' ? { path: target } : target
-  const route = typeof target === 'string'
-    ? cache.get(`module-route:${pathname}`)
-    : cache.get(`module-view:${moduleRouteKey(pathname, search)}`)
+  const route = cache.get(`module-route:${pathname}`)
   return route ? `${pathname}${route.search}${route.hash}` : `${pathname}${search}`
 }
 

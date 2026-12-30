@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { listBusinessProgressOwners } from '../../api/businessProgressApi.mjs'
 import { adminAccessRequestIdentity } from '../../utils/adminAccessRequestIdentity.mjs'
@@ -15,6 +16,7 @@ import { DateRangeFilter } from '../business-list/BusinessDateInputs.jsx'
 import {
   PROGRESS_SCOPE_OPTIONS,
   PROGRESS_DELIVERY_STATUS_OPTIONS,
+  PROGRESS_DELIVERY_VIEW_OPTIONS,
   progressDueOptions,
 } from '../../utils/businessProgress.mjs'
 
@@ -139,7 +141,7 @@ function ProgressOwnerFilter({ query, onChange }) {
         options={withSavedTextFilter(state.options, query.owner)}
         onChange={(name) => onChange({ owner_name: name, owner: '' })}
       />
-      {state.error && <Alert type="error" showIcon message={state.error} action={<Button onClick={() => setRetry((value) => value + 1)}>重试</Button>} />}
+      {state.error && <Alert type="error" showIcon message={state.error} action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setRetry((value) => value + 1)}>重试</Button>} />}
     </FilterField>
   )
 }
@@ -153,9 +155,18 @@ export default function BusinessProgressFilterFields({
   open,
   adminProfile,
   allowOwnerFilter = true,
+  onDeliveryViewChange,
 }) {
   const fields = (
     <>
+      {compact && query.view === 'orders' && onDeliveryViewChange && (
+        <MobileFilterChoices
+          label="查看方式"
+          options={PROGRESS_DELIVERY_VIEW_OPTIONS}
+          value={query.display || 'orders'}
+          onChange={onDeliveryViewChange}
+        />
+      )}
       {compact ? <MobileFilterChoices label="记录范围" options={PROGRESS_SCOPE_OPTIONS} value={query.scope} onChange={(scope) => onChange({ scope })} /> : <FilterChipGroup
         label="记录范围"
         className="erp-business-filter-field--choices"

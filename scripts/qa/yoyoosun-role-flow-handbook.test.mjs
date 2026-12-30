@@ -4,6 +4,9 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 
+import { yoyoosunFlowOrchestrationCoverage as coverage } from "../../config/customers/yoyoosun/flowOrchestrationCoverage.mjs";
+import { yoyoosunMenuConfig } from "../../config/customers/yoyoosun/menuConfig.mjs";
+import { buildManualAcceptanceCatalog } from "./manual-acceptance-catalog.mjs";
 import { yoyoosunRoleFlowMatrix } from "../../config/customers/yoyoosun/roleFlowMatrix.mjs";
 import { CUSTOMER_ROLE_HANDBOOK_FILES } from "./lib/customer-role-handbook.mjs";
 
@@ -12,13 +15,8 @@ function read(file) {
 }
 
 const {
-  handbook,
   customerConfirmation,
-  flowClosureMatrix,
-  customerDeliveryMatrix,
   trialRunbook,
-  fullPageChecklist,
-  trialAccountChecklist,
   customerReadme,
   rbacSource,
 } = Object.fromEntries(
@@ -31,9 +29,6 @@ test("customer confirmation separates enforced finance gate, published baseline 
   assert.match(financeGateRow, /当前为强制门禁，未批准不能出货/u);
   assert.doesNotMatch(financeGateRow, /不是强制门禁/u);
   assert.match(financeApprovalRow, /真实岗位办理和 C05 业务选择仍待确认/u);
-  const baseline = assertRecordedDeploymentIdentity(customerDeliveryMatrix);
-  assert.match(baseline, /工作区改动或本地绿色不能自动归入已部署版本/u);
-  assert.match(baseline, /客户 UAT \/ 签收仍未完成/u);
   const statusAppendix = customerConfirmation.split("### 6.2 乙方状态附表")[1];
   assert.ok(statusAppendix);
   for (const id of ["P03", "P07", "P08", "P09"]) {
@@ -63,21 +58,6 @@ function headingSection(source, titlePattern) {
   return source.slice(heading.index, next?.index ?? source.length);
 }
 
-function tableRows(source) {
-  return source.split(/\r?\n/u)
-    .filter((line) => line.startsWith("|"))
-    .map((line) => line
-      .split("|")
-      .slice(1, -1)
-      .map((cell) => cell.trim()));
-}
-
-function tableHasLeadingCells(source, expectedCells) {
-  return tableRows(source).some((cells) =>
-    expectedCells.every((cell, index) => cells[index] === cell),
-  );
-}
-
 function expectedIDs(prefix, count) {
   return Array.from(
     { length: count },
@@ -93,61 +73,6 @@ function sectionBetween(source, startMarker, endMarker) {
   assert.ok(end > start, `${startMarker} must precede ${endMarker}`);
   return source.slice(start, end);
 }
-
-function assertRecordedDeploymentIdentity(source) {
-  const baseline = headingSection(source, /^当前环境基线$/u);
-  const rows = tableRows(baseline);
-  for (const [label, pattern] of [
-    ["固定版本", /^`[^`\s]+`$/u],
-    ["应用提交", /^`[0-9a-f]{40}`$/u],
-    ["目标最新迁移", /^`[0-9]{14}`$/u],
-  ]) {
-    const matches = rows.filter(([name]) => name === label);
-    assert.equal(matches.length, 1, `recorded deployment baseline requires one ${label} row`);
-    assert.match(matches[0][1], pattern, `invalid recorded deployment ${label}`);
-  }
-  return baseline;
-}
-
-test("recorded deployment identity requires current fields rather than a historical SHA", () => {
-  const currentSha = "a".repeat(40);
-  const historicalSha = "b".repeat(40);
-  const versionRow = "| 固定版本 | `fixture-release` |";
-  const commitRow = `| 应用提交 | \`${currentSha}\` |`;
-  const migrationRow = "| 目标最新迁移 | `20260101000000` |";
-  const fixture = [
-    "## 当前环境基线",
-    "以下为已有记录的固定身份。",
-    "| 固定身份 | 已记录值 |",
-    "| --- | --- |",
-    versionRow,
-    commitRow,
-    migrationRow,
-    `较早试用记录绑定 \`${historicalSha}\`，只说明历史范围。`,
-    "## 状态口径",
-  ].join("\n");
-  assert.doesNotThrow(() => assertRecordedDeploymentIdentity(fixture));
-  for (const row of [versionRow, commitRow, migrationRow]) {
-    assert.throws(() => assertRecordedDeploymentIdentity(fixture.replace(row, "")), /requires one/u);
-  }
-  assert.throws(
-    () => assertRecordedDeploymentIdentity(fixture.replace(currentSha, currentSha.slice(0, 8))),
-    /invalid recorded deployment 应用提交/u,
-  );
-  assert.throws(
-    () => assertRecordedDeploymentIdentity(fixture.replace("`fixture-release`", "` `")),
-    /invalid recorded deployment 固定版本/u,
-  );
-  assert.throws(
-    () => assertRecordedDeploymentIdentity(fixture.replace("20260101000000", "not-a-migration")),
-    /invalid recorded deployment 目标最新迁移/u,
-  );
-  assert.throws(
-    () => assertRecordedDeploymentIdentity(fixture.replace(commitRow, `${commitRow}\n${commitRow}`)),
-    /requires one 应用提交 row/u,
-  );
-  assert.doesNotThrow(() => assertRecordedDeploymentIdentity(fixture.replace(historicalSha, "c".repeat(40))));
-});
 
 test("yoyoosun role config is complete and references registered permissions", () => {
   assert.equal(yoyoosunRoleFlowMatrix.roles.length, 9);
@@ -172,54 +97,65 @@ test("yoyoosun role config is complete and references registered permissions", (
   }
 });
 
-test("role handbook stays readable and routes exact details to structured truth", () => {
-  assert.ok(handbook.length < 30_000, "handbook must remain a concise guide");
-  for (const role of yoyoosunRoleFlowMatrix.roles) {
-    assert.ok(
-      tableHasLeadingCells(handbook, [`\`${role.roleKey}\``, role.displayName]),
-      `missing role summary: ${role.roleKey}`,
-    );
+test("客户入口指向正式配置、岗位验收与同版交付证据", () => {
+  for (const source of [
+    "甲方角色职责与业务流转确认表.md", "roleFlowMatrix.mjs", "menuConfig.mjs",
+    "manual-acceptance-catalog.mjs", "node web/scripts/trialDemoAccountBrowserSmoke.mjs --print-input-template",
+    "/__dev/permission-relationships?tab=menu", "/__dev/customer-config",
+    "/__dev/testing?view=coverage&coverage=acceptance", "/__dev/delivery",
+    "/__dev/version-center?view=history", "不能据此推断今天的部署状态",
+  ]) assert.ok(customerReadme.includes(source), source);
+  assert.ok(customerReadme.length < 30_000);
+  assert.match(customerReadme, /历史定位[^\n]+制品 `[^\s`]+`，提交 `[0-9a-f]{40}`，迁移 `[0-9]{14}`/u);
+  assert.match(customerConfirmation, /后续.*不能反向改写本次会议看到的版本/u);
+  const permissionDump = [...customerReadme.matchAll(/`([^`\n]+)`/gu)]
+    .filter(([, value]) => registeredPermissionKeys.has(value));
+  assert.ok(permissionDump.length <= 5);
+});
+
+test("岗位、菜单与正式验收目录逐项一致", () => {
+  const { roles, roleAssignmentProfiles } = yoyoosunRoleFlowMatrix;
+  const assignment = roleAssignmentProfiles.find(({ profileKey }) => profileKey === "finance_purchase_contract_operator");
+  assert.deepEqual(assignment?.roleKeys, ["finance", "purchase"]);
+  const { technicalManifest, acceptanceGuide, summary } = buildManualAcceptanceCatalog();
+  const menus = new Set(yoyoosunMenuConfig.desktopMenu.sections.flatMap(({ items }) => items));
+  assert.deepEqual(new Set(technicalManifest.desktopPages.map(({ pageKey }) => pageKey)), menus);
+  assert.equal(summary.desktopRoutes, menus.size);
+  assert.equal(technicalManifest.mobileRolePages.length, roles.length);
+  for (const { roleKey, menuSurfaces } of roles) {
+    const mobile = technicalManifest.mobileRolePages.find(({ key }) => key === roleKey);
+    assert.deepEqual(mobile?.roleKeys, [roleKey]);
+    assert.equal(mobile.route, `/m/${roleKey}/tasks`);
+    for (const page of menuSurfaces) assert.ok(menus.has(page), roleKey + "/" + page);
   }
-
-  const permissionDump = new Set(
-    [...handbook.matchAll(/`([^`\n]+)`/gu)]
-      .map((match) => match[1])
-      .filter((token) => registeredPermissionKeys.has(token)),
-  );
-  assert.ok(
-    permissionDump.size <= 5,
-    "handbook must not duplicate the generated permission matrix",
-  );
-
-  for (const required of [
-    "config/customers/yoyoosun/roleFlowMatrix.mjs",
-    "server/internal/biz/rbac.go",
-    "/__dev/permission-relationships",
-    "customer_config.get_effective_session",
-    "Workflow task done ≠ Fact posted",
-    "shipping_released",
-    "WIP Accepted ≠ 成品入库",
-    "runtimeEnabled=false",
-    "目标环境已核验",
-    "UAT 已签收",
-    "普通 admin 不天然拥有业务 Fact 权限",
-    "账号标志，不是角色",
-    "没有稳定的订单 owner、部门关系或授权客户集合真源",
-    "应收 DRAFT 需要独立 POST → POSTED",
-    "应付 DRAFT 同样需要独立 POST → POSTED",
-    "本文不缓存整树测试计数",
-  ]) {
-    assert.ok(
-      handbook.includes(required),
-      `missing handbook boundary: ${required}`,
-    );
+  for (const { pageKey, roleKeys } of technicalManifest.desktopPages) {
+    const allowed = roles.filter(role => role.menuSurfaces.includes(pageKey)).map(role => role.roleKey);
+    if (["permission-center", "system-audit-logs"].includes(pageKey)) allowed.push("system_admin");
+    assert.ok(roleKeys.length && roleKeys.every(key => allowed.includes(key)), pageKey);
   }
+  const groups = ["entries", "desktopPages", "mobileRolePages", "printPreviewPages", "printWorkspacePages"];
+  for (const group of groups) {
+    assert.equal(acceptanceGuide[group].length, technicalManifest[group].length, group);
+    for (const page of acceptanceGuide[group]) {
+      assert.ok(page.roles.length && page.whatToDo.length && page.whatToSee.length, page.title);
+      assert.doesNotMatch(
+        JSON.stringify(page),
+        /Workflow|Fact|JSON-RPC|RBAC|raw\s*id|\b(?:key|route|system_admin)\b|岗位代码|甲方|\/erp\//iu,
+      );
+    }
+    assert.equal(summary[group === "entries" ? "entryPages" : group], technicalManifest[group].length, group);
+  }
+  assert.equal(groups.flatMap(group => technicalManifest[group]).length, summary.totalScenarios);
+});
 
-  const assignment = yoyoosunRoleFlowMatrix.roleAssignmentProfiles[0];
-  assert.equal(assignment.profileKey, "finance_purchase_contract_operator");
-  assert.ok(handbook.includes(`\`${assignment.profileKey}\``));
-  for (const roleKey of assignment.roleKeys) {
-    assert.ok(handbook.includes(`\`${roleKey}\``));
+test("本地在制流程、配置预览和目标签收各查自己的依据", () => {
+  const states = new Map(coverage.layers.map(({ key, status }) => [key, status]));
+  assert.equal(states.get("production_wip"), "runtime_enabled_local");
+  for (const key of ["business_flows", "state_machines", "process_policies"]) {
+    assert.equal(states.get(key), "preview_only", key);
+  }
+  for (const gate of ["target_effective_session_readback_required", "role_smoke_required", "purchase_and_processing_pdf_evidence_required"]) {
+    assert.ok(coverage.signoffGates.includes(gate), gate);
   }
 });
 
@@ -263,7 +199,7 @@ test("role documents keep reviewable Mermaid and privacy boundaries", async () =
     pathToFileURL(requireFromWeb.resolve("mermaid")).href
   );
 
-  const documents = [handbook, customerConfirmation];
+  const documents = [customerReadme, customerConfirmation];
   const diagrams = documents.flatMap((document) =>
     [...document.matchAll(/```mermaid\s*\n([\s\S]*?)```/gu)].map((match) =>
       match[1].trim(),
@@ -287,11 +223,6 @@ test("role documents keep reviewable Mermaid and privacy boundaries", async () =
     assert.doesNotMatch(document, /(?<![A-Za-z0-9])\d{16,19}(?![A-Za-z0-9])/u);
     assert.doesNotMatch(document, /(?:password|token|验证码)\s*[:=]\s*\S+/iu);
   }
-});
-
-test("role handbook remains reachable from the customer index", () => {
-  assert.ok(customerReadme.includes("角色能力与流程矩阵.md"));
-  assert.ok(customerReadme.includes("甲方角色职责与业务流转确认表.md"));
 });
 
 test("customer confirmation separates decisions from system evidence", () => {
@@ -371,32 +302,11 @@ test("customer confirmation separates decisions from system evidence", () => {
   assert.match(customerConfirmation, /甲方用户验收（UAT）仍未完成/u);
 });
 
-test("production governance separates Core WIP from preview customer flows", () => {
-  for (const document of [customerDeliveryMatrix, flowClosureMatrix]) {
-    assert.match(document, /PLUSH_SEW_HAND_V1/u);
-    assert.match(document, /preview(?:_|-)only/u);
-    assert.match(document, /133.*V5.*技术/u);
-    assert.match(document, /客户.*UAT.*未/u);
-  }
-});
-
-test("full-page checklist keeps its 50-target customer boundary", () => {
-  const targetHeadings = fullPageChecklist.match(
-    /^### (?:进入|桌面|岗位|预览|打印)-\d{2} /gmu,
-  );
-  assert.equal(targetHeadings?.length, 50);
-  assert.doesNotMatch(
-    fullPageChecklist,
-    /Workflow|Fact|JSON-RPC|RBAC|raw\s*id|\b(?:key|route|system_admin)\b|岗位代码|甲方|\/erp\//iu,
-  );
-  assert.match(fullPageChecklist, /完成 50 项并不自动代表正式交付/u);
-  assert.match(fullPageChecklist, /模拟展示任务不冒充流程闭环/u);
-  assert.match(fullPageChecklist, /\| 合计\s+\|\s+50\s+\|/u);
-});
-
 test("trial runbook keeps config, RBAC and release evidence boundaries", () => {
   for (const required of [
-    "50 项：2 个登录与入口、29 个电脑业务页、9 个岗位任务页、5 个打印预览和 5 个打印工作台",
+    "node scripts/qa/manual-acceptance-catalog.mjs --format json",
+    "[正式验收目录](../../../scripts/qa/manual-acceptance-catalog.mjs)",
+    "按 `technicalManifest` 逐场景匹配本批回执",
     "fresh 空库基线已记录",
     "customer-config-effective-session-probe.mjs",
     "40302 未登录",
@@ -410,44 +320,10 @@ test("trial runbook keeps config, RBAC and release evidence boundaries", () => {
   }
 });
 
-test("trial account checklist fixes public 133 test credentials and current navigation", () => {
-  assert.match(
-    trialAccountChecklist,
-    /`customer-trial-133` 明确登记的公开测试凭据/u,
-  );
-  assert.match(trialAccountChecklist, /`uat_\*`\s*\| `12345678`/u);
-  assert.match(trialAccountChecklist, /`admin`\s*\| `adminadmin`/u);
-  assert.match(
-    trialAccountChecklist,
-    /`财务管理`中的应收、应付、收付款、对账和发票页签，以及来源核对页/u,
-  );
-  assert.match(
-    trialAccountChecklist,
-    /多个财务页面因此共用一个“财务管理”入口/u,
-  );
-  assert.match(trialAccountChecklist, /模块内只显示该账号有权访问的页签/u);
-});
-
-test("trial checklist keeps task and progress entries aligned with each business role", () => {
-  const section = headingSection(trialAccountChecklist, /^3\. 桌面菜单核对$/u);
-  const rows = tableRows(section);
-  for (const { roleKey, menuSurfaces } of yoyoosunRoleFlowMatrix.roles) {
-    const matches = rows.filter(([role]) => role === `\`${roleKey}\``);
-    assert.equal(matches.length, 1, roleKey);
-    const labels = matches[0][1].split("、");
-    for (const [key, label] of [["task-board", "任务管理"], ["business-dashboard", "进度看板"]]) {
-      assert.equal(labels.includes(label), menuSurfaces.includes(key), `${roleKey}: ${label}`);
-    }
-  }
-});
-
 test("customer documentation does not route to the retired delta register", () => {
   for (const document of [
     customerReadme,
-    handbook,
     customerConfirmation,
-    flowClosureMatrix,
-    customerDeliveryMatrix,
     trialRunbook,
   ]) {
     assert.ok(!document.includes("docs/customers/yoyoosun/差异登记.md"));

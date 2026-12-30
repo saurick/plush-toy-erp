@@ -1,4 +1,5 @@
 import React from 'react'
+import { BusinessCopyField } from './BusinessCopyButton.jsx'
 
 export function visibleDetailValue(value) {
   if (React.isValidElement(value)) return value
@@ -78,7 +79,13 @@ export default function BusinessRowItemCards({
                       key={field?.key || field?.label || fieldIndex}
                     >
                       <dt>{field?.label || '字段'}</dt>
-                      <dd>{visibleDetailValue(field?.value)}</dd>
+                      <dd>
+                        {field?.copyable ? (
+                          <BusinessCopyField label={field.label} value={Object.hasOwn(field, 'copyValue') ? field.copyValue : field.value}>
+                            {visibleDetailValue(field.value)}
+                          </BusinessCopyField>
+                        ) : visibleDetailValue(field?.value)}
+                      </dd>
                     </div>
                   ))}
                 </dl>

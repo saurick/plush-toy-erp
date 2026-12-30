@@ -69,20 +69,19 @@ export function WorkflowTaskSelectionActions({ taskBusiness, hasSelection, actio
 export function WorkflowTaskSourceDetails({ columns, record, busy, children }) {
   const pageContext = useBusinessPageContext()
   const { taskBusiness } = pageContext
-  const { information, retrySource, sourceFailure } = taskBusiness
-  const replacesSourceDetails = taskBusiness.mode === 'bom' && Boolean(information)
+  const { retrySource, sourceFailure } = taskBusiness
   const sourceMismatch = taskBusiness.sourceOnly && record && record.id !== taskBusiness.task.source_id
   const failure = sourceFailure || (sourceMismatch ? { state: 'error', description: '读取到的单据与任务关联记录不一致' } : null)
-  const overviewTask = information && taskBusiness.mode === 'source' ? taskBusiness.overviewTask : undefined
+  const overviewTask = taskBusiness.mode === 'source' ? taskBusiness.overviewTask : undefined
   const taskOverviewProducts = React.useMemo(
     () => getTaskOverviewProducts(overviewTask, taskBusiness.task?.source_type, record?.id),
     [overviewTask, taskBusiness.task?.source_type, record?.id]
   )
   const detailsContext = React.useMemo(() => ({ ...pageContext, taskOverviewProducts }), [pageContext, taskOverviewProducts])
-  const sourceDetails = (
+  return (
     <section
       className="mobile-task-business-source"
-      data-in-task-information={Boolean(information)}
+      data-in-task-information={taskBusiness.mode === 'source'}
       data-testid="mobile-task-business-source"
       data-record-id={failure ? undefined : record?.id}
       aria-busy={busy}
@@ -91,26 +90,20 @@ export function WorkflowTaskSourceDetails({ columns, record, busy, children }) {
         <Spin spinning={busy && Boolean(record)}>
           {failure ? (
             <Empty variant="inline" state={failure.state} description={failure.description} detail={failure.detail}>
-              {failure.state === 'error' ? <Button size="small" onClick={retrySource}>重新读取</Button> : null}
+              {failure.state === 'error' ? <Button className="erp-icon-action" icon={recordActionIcons.reload} size="small" onClick={retrySource}>重新读取</Button> : null}
             </Empty>
           ) : record ? (
-            <><BusinessRecordDetails columns={columns} record={record} task={taskBusiness.task} overviewTask={overviewTask} presentation="mobile-task" inTaskInformation={Boolean(information)} title={isTerminalWorkflowTask(taskBusiness.task) ? '来源业务当前资料' : '本次业务资料'} />{children}</>
+            <><BusinessRecordDetails columns={columns} record={record} task={taskBusiness.task} overviewTask={overviewTask} presentation="mobile-task" inTaskInformation={taskBusiness.mode === 'source'} title={isTerminalWorkflowTask(taskBusiness.task) ? '来源业务当前资料' : '本次业务资料'} />{children}</>
+          ) : busy ? (
+            <Empty variant="inline" state="loading" description="正在读取任务业务资料" />
           ) : (
-            <Empty variant="inline" state={busy ? 'loading' : 'empty'} description={busy ? '正在读取任务业务资料' : '未读取到任务对应的来源单据'}>
-              {!busy && retrySource ? <Button size="small" onClick={retrySource}>重新读取</Button> : null}
-            </Empty>
+            <div>
+              无
+              {retrySource ? <Button className="erp-icon-action" icon={recordActionIcons.reload} size="small" onClick={retrySource}>重新读取</Button> : null}
+            </div>
           )}
         </Spin>
       </BusinessPageContext.Provider>
     </section>
   )
-  React.useLayoutEffect(() => {
-    if (!information?.release || replacesSourceDetails) return
-    information.release(information.scopeKey)
-    information.stage(information.scopeKey, sourceDetails)
-  })
-
-  if (replacesSourceDetails) return null
-  if (!information) return sourceDetails
-  return information.host ? createPortal(sourceDetails, information.host) : null
 }

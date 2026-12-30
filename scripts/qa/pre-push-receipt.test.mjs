@@ -29,6 +29,7 @@ import {
   REMOTE_REF_QUERY_TIMEOUT_MS,
   environmentFingerprint,
   localNodeCheckDeadlineMs,
+  matchesLivePushChecks,
   resolveReceiptState,
   runRemoteRefQueryWithRetry,
 } from "./pre-push-receipt.mjs";
@@ -90,6 +91,7 @@ function installRealReceiptFiles(root) {
     "scripts/qa/affected.mjs",
     "scripts/qa/gate-profiles.mjs",
     "scripts/qa/pre-push-receipt.mjs",
+    "scripts/qa/secrets.mjs",
     "scripts/qa/prepare-push.sh",
     "scripts/qa/run-gate-with-receipt.mjs",
     "scripts/qa/run-test-gate.mjs",
@@ -524,6 +526,19 @@ test("removed review-only option fails closed", () => {
   }
 });
 
+test("signed range evidence requires both live checks on identical inputs", () => {
+  const inputs = "b".repeat(64);
+  const proof = { inputs, gitLog: "passed", secrets: "passed" };
+  const matches = (livePushChecks, profile = "server-ci") =>
+    matchesLivePushChecks({ gate: { profile, livePushChecks } }, inputs);
+  assert(matches(proof));
+  assert(!matches(undefined));
+  assert(!matches({ ...proof, gitLog: "failed" }));
+  assert(!matches({ ...proof, secrets: "pending" }));
+  assert(!matches({ ...proof, inputs: "c".repeat(64) }));
+  assert(!matches(proof, "full"));
+});
+
 test("canonical main signs a server-CI receipt without local affected or full", () => {
   const fixture = createFixture({ changePath: "docs/guide.md", canonical: true });
   try {
@@ -569,7 +584,14 @@ test("canonical main signs a server-CI receipt without local affected or full", 
 
     const pushed = runHook(fixture, { env });
     assert.equal(pushed.status, 0, pushed.stderr || pushed.stdout);
-    assert.match(pushed.stdout, /coverage=receipt\+live-range-secrets/u);
+    assert.match(pushed.stdout, /coverage=receipt\+signed-range-secrets/u);
+    assert.equal(readLines(gitStateFile(fixture.root, "secret-ranges.txt")).length, 1);
+    // Ignored inputs are outside the clean-tree check.
+    writeFileSync(gitStateFile(fixture.root, "info/exclude"), ".npmrc.local\n", { flag: "a" });
+    writeFileSync(path.join(fixture.root, ".npmrc.local"), "prefer-offline=true\n");
+    const changed = runHook(fixture, { env });
+    assert.equal(changed.status, 0, changed.stderr);
+    assert.match(changed.stdout, /coverage=receipt\+live-range-secrets/u);
     assert.deepEqual(
       readLines(gitStateFile(fixture.root, "secret-ranges.txt")),
       [

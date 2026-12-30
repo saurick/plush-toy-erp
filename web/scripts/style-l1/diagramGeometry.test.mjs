@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { globSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import postcss from 'postcss'
+import selectorParser from 'postcss-selector-parser'
+import { selectionLayoutChanges } from './diagramSelectionStyles.mjs'
 import { assertDiagramSources, diagramSites, diagramSourceInventory } from './diagramGeometrySources.mjs'
 import { resolveDiagramNotation } from '../../src/common/components/diagram/diagramNotation.mjs'
 import { bpmnPathTypes, connectionIndex, connectionType, viewerConnectionLegend } from '../../src/common/components/diagram/diagramConnections.mjs'
 import { CHAIN_DISPLAY_OPTIONS } from '../../src/dev-workbench/config/devBusinessChainDesignView.mjs'
-import { businessChainDrawing } from '../../src/dev-workbench/config/devBusinessChainNotation.mjs'
+import { businessChainDrawing, singleChainDrawing } from '../../src/dev-workbench/config/devBusinessChainNotation.mjs'
 import { chainMark } from '../../src/dev-workbench/config/devChainSymbols.mjs'
 import { buildBusinessChainDesignLibrary, emptyBusinessChainDraft } from '../../src/dev-workbench/config/devBusinessChainDesign.mjs'
 import { projectBusinessChainMap, showBusinessChainWhole } from '../../src/dev-workbench/config/devBusinessChainMap.mjs'
@@ -19,6 +24,32 @@ import { infrastructureGraphs } from '../../src/dev-workbench/config/devInfrastr
 import { DEV_DELIVERY_ROUTE } from '../../src/dev-workbench/config/devRoutes.mjs'
 
 import { contractGraph } from '../../src/dev-workbench/config/devContractGraph.mjs'
+
+test('图形选择和分支加载不能靠改轨道或节点尺寸切换状态', () => {
+  const changes = (css) => {
+    const issues = []
+    postcss.parse(css).walkRules((rule) => {
+      if (!/:(?:has|where|is)\(|aria-|data-/u.test(rule.selector)) return
+      for (const decl of selectionLayoutChanges(rule, selectorParser().astSync(rule.selector))) {
+        issues.push([decl.source.start.line, rule.selector, decl.prop])
+      }
+    })
+    return issues
+  }
+  for (const css of [
+    '.tree:not(:has([data-map-branch="process"])) { grid-template-columns: 1fr 1fr }',
+    '.tree:where(:has([data-map-node])) { grid-template-areas: "root group" }',
+    '[data-map-active=true] { padding: 8px }',
+    '[data-graph-node]:is([aria-pressed=true]) { border: 2px solid }',
+    '.erp-chart__node[data-selected] { transform: scale(1.1) }',
+  ]) assert.equal(changes(css).length, 1, css)
+  assert.deepEqual(changes('.tree[data-layout=wide] { grid: auto / 1fr 2fr } [data-map-active=true] { border-color: blue } .field:has(input) { gap: 8px }'), [])
+  const cwd = fileURLToPath(new URL('../../src/', import.meta.url))
+  for (const file of globSync('**/*.css', { cwd })) {
+    const css = readFileSync(cwd + file, 'utf8')
+    if (/data-|aria-/u.test(css)) assert.deepEqual(changes(css), [], file)
+  }
+})
 
 test('五元组契约图两种方向端口一致，三条并列路径无交叉和重合', () => {
   const graph = contractGraph({ id: 'receipt', label: '合格行入库' })
@@ -38,13 +69,13 @@ const sample = { id: 'edge', d: 'M0 20 H100', marker: [0, 8] }
 test('链路概览用依赖图，全部链路的办理顺序、数据关联与过账纠正不可混用', () => {
   const library = buildBusinessChainDesignLibrary(DEV_FLOW_STATE_CATALOG)
   assert.equal(CHAIN_DISPLAY_OPTIONS.overview.notation, 'dependency')
-  for (const mode of ['mainline', 'all']) {
+  for (const mode of ['mainline', 'exception', 'all']) {
     assert.equal(CHAIN_DISPLAY_OPTIONS[mode].notation, 'bpmn')
     for (const { value: chain } of library.chains) {
       const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, chain)
       const source = projectBusinessChainMap(draft, library, mode, { automaticLayout: true })
-      const { nodes, edges } = businessChainDrawing(source, library, mode)
-      assert.deepEqual(nodes, source.nodes)
+      const { nodes, edges } = singleChainDrawing(draft, library, mode)
+      if (mode === 'all') assert.deepEqual(nodes, source.nodes)
       const index = connectionIndex({
         notation: CHAIN_DISPLAY_OPTIONS[mode].notation,
         nodes: nodes.map(({ id }) => {
@@ -53,7 +84,8 @@ test('链路概览用依赖图，全部链路的办理顺序、数据关联与�
         }),
         edges: edges.map((edge) => ({ ...edge, kind: edge.wireKind })),
       })
-      for (const { key } of source.edges) assert(index.byId.has(key), key)
+      for (const { key } of edges) assert(index.byId.has(key), key)
+      if (mode === 'all') for (const { key } of source.edges) assert(index.byId.has(key), key)
       for (const edge of edges) {
         const from = library.byId.get(edge.from)
         const to = library.byId.get(edge.to)
@@ -87,6 +119,10 @@ test('链路概览用依赖图，全部链路的办理顺序、数据关联与�
         }
       }
       if (chain !== 'production_to_inventory') continue
+      if (mode === 'mainline') {
+        assert(!edges.some(({ pathKind }) => pathKind === 'correction'))
+        continue
+      }
       const order = wire('登记余料退仓', '确认余料入库')
       assert.equal(order.wireKind, 'main')
       assert.equal(order.paths[0][0].to, 'node:production_material_return')
@@ -354,10 +390,10 @@ test('绘图入口与浏览器场景双向核对，别名、新增调用和失�
   ]) assert.throws(() => diagramSites('new.jsx', source), /记法/u)
   for (const source of [
     '<ViewControls zoom={zoom} />',
-    '<ViewControls readingCanvas={sheet} readingViewport={null} />',
+    '<ViewControls onZoom={zoomTo} readingViewport={null} />',
     'React.createElement(ViewControls, { readingViewport: viewport })',
-    '<BusinessChainDesignViewportControls readingCanvas={surface} />',
-  ]) assert.throws(() => diagramSites('new.jsx', source), /字号测量/u)
+    '<BusinessChainDesignViewportControls onZoom={zoomTo} />',
+  ]) assert.throws(() => diagramSites('new.jsx', source), /标准缩放/u)
   for (const source of [
     '<DiagramViewer renderer={WorkbenchDiagramCanvas} notation="bars" diagramKind="illustration" />',
     '<DiagramViewer notation="waterfall" renderer={WorkbenchDiagramCanvas} legendItems={[]} />',
@@ -365,8 +401,8 @@ test('绘图入口与浏览器场景双向核对，别名、新增调用和失�
     '<WorkbenchDiagramCanvas legendItems={null} />',
     '<aside data-diagram-legend-target />',
     'React.createElement("button", { "data-diagram-legend-action": "legend" })',
-    '<ViewControls readingCanvas={sheet} readingViewport={viewport} legendId="outside" />',
-    '<ViewControls readingCanvas={sheet} readingViewport={viewport} legendItems={items} />',
+    '<ViewControls onZoom={zoomTo} readingViewport={viewport} legendId="outside" />',
+    '<ViewControls onZoom={zoomTo} readingViewport={viewport} legendItems={items} />',
     '<ConnectionSurface standaloneLegendId="outside" />',
     "import { DiagramLegendLayout as Panel } from './DiagramConnections.jsx'; <Panel legendId={id} />",
   ]) assert.throws(() => diagramSites('new.jsx', source), /图例/u)

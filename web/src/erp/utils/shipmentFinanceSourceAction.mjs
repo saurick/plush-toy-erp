@@ -9,7 +9,7 @@ const ACTIONS = Object.freeze({
     okText: '生成应收草稿',
     factType: 'RECEIVABLE',
     factNoPrefix: 'AR',
-    successMessage: '应收草稿已生成，请到应收管理核对并确认',
+    successMessage: '应收草稿已生成，请到应收与对账核对并确认',
   }),
   invoice: Object.freeze({
     key: 'invoice',
@@ -18,7 +18,7 @@ const ACTIONS = Object.freeze({
     factType: 'INVOICE',
     factNoPrefix: 'INV',
     requiresInvoiceCategory: true,
-    successMessage: '开票记录草稿已生成，请到发票管理核对并确认',
+    successMessage: '开票记录草稿已生成，尚未确认开票',
   }),
 })
 

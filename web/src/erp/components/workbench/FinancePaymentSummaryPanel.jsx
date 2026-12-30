@@ -1,12 +1,13 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Space, Typography } from 'antd'
 import { useSearchParams } from 'react-router-dom'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
 import Table from '@/common/components/table/AppTable'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { canRestoreOverlayFocus, useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import {
   FinancePaymentDirection,
-  FinancePaymentStatus,
 } from '../../../common/consts/statuses.generated.mjs'
 import { listFinancePayments } from '../../api/operationalFactApi.mjs'
 import { createWorkCenterTablePagination, WORK_CENTER_DEFAULT_PAGE_SIZE } from '../../utils/workCenterPagination.mjs'
@@ -18,6 +19,8 @@ import {
   numeric20Scale6AggregateUnits,
 } from '../../utils/numeric20Scale6.mjs'
 import {
+  postedPaymentQuery,
+  postedPaymentDetails,
   postedPaymentRows,
   readPaymentSummaryPeriod,
   updateSummarySearch,
@@ -40,11 +43,12 @@ const money = (value) => formatNumeric20Scale6Summary(value, 2)
 const amountUnits = (row, direction) => numeric20Scale6AggregateUnits(row[direction]?.amount ?? '0')
 const detailColumns = [
   {
+    align: 'center',
     title: '收付日期',
     dataIndex: 'occurred_at',
     render: (value) => unixSecondsToBusinessDate(value) || '—',
   },
-  { title: '收付款单号', dataIndex: 'payment_no' },
+  { title: '收付款单号', dataIndex: 'payment_no', render: (value) => <BusinessCopyField label="收付款单号" value={value} /> },
   { title: '金额', dataIndex: 'amount', align: 'right', render: money },
   { title: '收付款账户摘要', dataIndex: 'account_ref' },
   { title: '业务凭据', dataIndex: 'evidence_ref' },
@@ -62,18 +66,7 @@ function usePostedPayments({ dateFrom, dateTo }, refreshRevision, group, page, p
   const direction = group?.direction
   const request = useMemo(
     () => ({
-      params: {
-        ...(dateFrom ? { date_from: dateFrom, date_to: dateTo } : {}),
-        status: FinancePaymentStatus.POSTED,
-        ...(direction
-          ? {
-              currency,
-              direction,
-              limit: pageSize,
-              offset: (page - 1) * pageSize,
-            }
-          : { include_totals: true, limit: 1 }),
-      },
+      params: postedPaymentQuery({ dateFrom, dateTo }, direction ? { currency, direction } : null, (page - 1) * pageSize, pageSize),
       refreshRevision,
       attempt,
     }),
@@ -85,11 +78,7 @@ function usePostedPayments({ dateFrom, dateTo }, refreshRevision, group, page, p
     listFinancePayments(request.params, { signal: controller.signal })
       .then((data) => {
         if (controller.signal.aborted) return
-        if (direction && (!Array.isArray(data?.payments) || data.payments.some((item) =>
-          item.currency !== currency || item.direction !== direction || item.status !== FinancePaymentStatus.POSTED || numeric20Scale6AggregateUnits(item.amount) === null))) {
-          throw new Error('收付款查询结果不完整')
-        }
-        setResponse({ request, data: direction ? data : { rows: postedPaymentRows(data) } })
+        setResponse({ request, data: direction ? postedPaymentDetails(data, { currency, direction }) : { rows: postedPaymentRows(data) } })
       })
       .catch((cause) => {
         if (!controller.signal.aborted) {
@@ -113,7 +102,7 @@ function queryError(error, retry) {
       type="error"
       showIcon
       message={error}
-      action={<Button onClick={retry}>重新加载</Button>}
+      action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={retry}>重新加载</Button>}
     />
   )
 }
@@ -166,7 +155,7 @@ function PaymentPeriodTotals({ range, scope, refreshRevision, onShowAll }) {
   )
   const rows = data?.rows || []
   const columns = applyBusinessColumnSorters([
-    { title: '币种', dataIndex: 'currency', showSorterTooltip: sortTooltip },
+    { align: 'center', title: '币种', dataIndex: 'currency', showSorterTooltip: sortTooltip },
     ...[
       [RECEIPT, '收款'],
       [DISBURSEMENT, '付款'],
@@ -183,6 +172,9 @@ function PaymentPeriodTotals({ range, scope, refreshRevision, onShowAll }) {
         render: (item) =>
           item ? (
             <Button
+              data-business-cell-interaction="report-drilldown"
+              className="erp-icon-action"
+              icon={recordActionIcons.view}
               id={`${amountId}-${item.currency}-${direction}`}
               type="link"
               aria-label={`查看 ${item.currency} ${label}明细，金额 ${money(item.amount)}`}
@@ -230,7 +222,7 @@ function PaymentPeriodTotals({ range, scope, refreshRevision, onShowAll }) {
           emptyDescription={loading ? '正在读取收付款汇总…' : range.dateFrom ? (
             <Space direction="vertical" size={0}>
               <span>所选期间没有已入账的收付款</span>
-              <Button type="link" onClick={onShowAll}>查看全部历史</Button>
+              <Button className="erp-icon-action" icon={recordActionIcons.history} type="link" onClick={onShowAll}>查看全部历史</Button>
             </Space>
           ) : '没有已入账的收付款'}
         />

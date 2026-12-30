@@ -203,7 +203,7 @@ func testWorkflowExceptionProjection(t *testing.T, f productionOrderTestFixture)
 	reworkDecision := f.client.ProductionExceptionDecision.Create().SetDecisionNo("EX-RW-" + suffix).SetDecisionType(biz.ProductionExceptionReworkOriginal).SetProductionOrderID(original.ProductionOrderID).SetProductionOrderItemID(original.ProductionOrderItemID).SetProductionWipBatchID(original.ID).SetQualityInspectionID(iqc.ID).SetTargetOperationID(original.ProductionOrderOperationID).SetRequestedQuantity(original.Quantity).SetApprovedQuantity(original.Quantity).SetReason("原工序返工复检").SetIdempotencyKey("ex-rw-" + suffix).SetIdempotencyPayloadHash(strings.Repeat("a", 64)).SetRequestedBy(f.actorID).SetStatus(biz.ProductionExceptionApproved).SetDecidedBy(approver.ID).SetDecidedAt(time.Now()).SetDecisionReason("同意返工").SetExecutionStatus(biz.ProductionExceptionExecutionApplied).SetExecutedBy(f.actorID).SetExecutedAt(time.Now()).SetExecutionReason("已派返工").SaveX(ctx)
 	branch := f.client.ProductionWIPBatch.Create().SetBatchNo("EX-RETURN-" + suffix).SetProductionOrderID(original.ProductionOrderID).SetProductionOrderItemID(original.ProductionOrderItemID).SetProductionOrderOperationID(original.ProductionOrderOperationID).SetSourceBatchID(original.ID).SetOriginExceptionDecisionID(reworkDecision.ID).SetFlowType("REWORK").SetReworkReason("复检").SetQuantity(original.Quantity).SetCreatedBy(f.actorID).SetStatus(biz.ProductionWIPStatusWaitingQuality).SaveX(ctx)
 	board, err = repo.ListWorkflowExceptions(ctx, query)
-	if err != nil || board.Closed != 0 {
+	if err != nil || board.Closed != 0 || len(board.Items) != 1 || !board.Items[0].AwaitingRecheck || board.Items[0].RecheckFailures != 0 || board.Items[0].OccurrenceUnix <= 0 {
 		t.Fatalf("waiting reinspection incorrectly closed incident: %+v %v", board, err)
 	}
 	f.client.ProductionWIPBatch.UpdateOneID(branch.ID).SetStatus(biz.ProductionWIPStatusAccepted).SaveX(ctx)
@@ -213,7 +213,7 @@ func testWorkflowExceptionProjection(t *testing.T, f productionOrderTestFixture)
 	}
 	f.client.ProductionWIPBatch.UpdateOneID(branch.ID).SetStatus(biz.ProductionWIPStatusRejected).SaveX(ctx)
 	board, err = repo.ListWorkflowExceptions(ctx, query)
-	if err != nil || board.Closed != 0 {
+	if err != nil || board.Closed != 0 || len(board.Items) != 1 || board.Items[0].AwaitingRecheck || board.Items[0].RecheckFailures != 1 {
 		t.Fatalf("rejected rework remained closed: %+v %v", board, err)
 	}
 	warehouse := createTestWarehouse(t, ctx, f.client, "EX-CORR-"+suffix)
@@ -270,7 +270,8 @@ func testWorkflowExceptionTrackingScope(t *testing.T, f productionOrderTestFixtu
 		key := fmt.Sprintf("EX-SCOPE-%s-%d", suffix, index)
 		flow := releaseProductionWIPRoute(t, ctx, f, key, 10, false)
 		batch := flow.Batches[0]
-		inspection := f.client.QualityInspection.Create().SetInspectionNo(key).SetProductionWipBatchID(batch.ID).SetGateCode(biz.ProductionWIPQualityGateCutPiece).SetSourceType("PRODUCTION_WIP").SetSourceID(batch.ID).SetInspectionType("PRODUCTION_STAGE").SetSubjectType("WIP").SetSubjectID(batch.ID).SetStatus("REJECTED").SetResult("REJECT").SetInspectedAt(time.Now()).SaveX(ctx)
+		createdAt := time.Date(2026, time.January, 1, 10, index, 0, 0, time.UTC)
+		inspection := f.client.QualityInspection.Create().SetCreatedAt(createdAt).SetInspectionNo(key).SetProductionWipBatchID(batch.ID).SetGateCode(biz.ProductionWIPQualityGateCutPiece).SetSourceType("PRODUCTION_WIP").SetSourceID(batch.ID).SetInspectionType("PRODUCTION_STAGE").SetSubjectType("WIP").SetSubjectID(batch.ID).SetStatus("REJECTED").SetResult("REJECT").SetInspectedAt(time.Now()).SaveX(ctx)
 		task := f.client.WorkflowTask.Create().SetTaskCode(key).SetTaskGroup("handoff_production_exception").SetTaskName("处理品质异常").SetSourceType("quality_inspection").SetSourceID(inspection.ID).SetSourceNo(key).SetOwnerRoleKey("quality").SetTaskStatusKey("ready").SaveX(ctx)
 		process := f.client.ProcessInstance.Create().SetProcessKey(biz.ProcessKeyProductionExceptionApproval).SetProcessVersion("v1").SetConfigRevision("exception-scope").SetDefinitionHash("hash").SetBusinessRefType("quality_inspection").SetBusinessRefID(inspection.ID).SetBusinessRefNo(key).SetIdempotencyKey(key).SetCreatedBy(f.actorID).SaveX(ctx)
 		node := f.client.ProcessNodeInstance.Create().SetProcessInstanceID(process.ID).SetNodeKey("approval").SetNodeType(biz.ProcessNodeTypeApproval).SetStatus(biz.ProcessNodeStatusActive).SetStartedAt(time.Now()).SaveX(ctx)
@@ -287,6 +288,14 @@ func testWorkflowExceptionTrackingScope(t *testing.T, f productionOrderTestFixtu
 		board, err := repo.ListWorkflowExceptions(ctx, query)
 		if err != nil || board.Total != want || board.ViewTotal != want || len(board.Items) != want {
 			t.Fatalf("scope=%+v board=%+v error=%v", query.TrackingRef, board, err)
+		}
+		if want == 2 {
+			for i, item := range board.Items {
+				expected := inspections[len(inspections)-1-i]
+				if item.Number != expected.InspectionNo || item.OccurredAt == "" || item.OccurrenceUnix != expected.CreatedAt.Unix() {
+					t.Fatalf("incident %d: want %s at %v in newest-first order, got %s at %q (%d)", i, expected.InspectionNo, expected.CreatedAt, item.Number, item.OccurredAt, item.OccurrenceUnix)
+				}
+			}
 		}
 		if want == 1 && (board.Items[0].Key != fmt.Sprintf("quality:%d", inspections[0].ID) || len(board.Items[0].TaskIDs) != 2 || board.PendingTasks != 2 || board.AffectedOrders != 1) {
 			t.Fatalf("scope must retain the full visible incident and exclude the other incident on the same order: %+v", board)

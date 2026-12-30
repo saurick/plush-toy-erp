@@ -86,3 +86,67 @@ delivered_line_count: 1 }
   assert.equal(container.querySelectorAll('[role="progressbar"]').length, 0)
   assert.match(container.textContent, /关联待核对/u)
 })
+
+test('日期只说明计划时间，明细区分待核对、未排交期与已关闭', async (t) => {
+  const { container, render } = await createReactTestHarness(t)
+  const { ProgressDue, ProgressLineDueDate, ProgressLineStatus } = await import('./ProgressCompactContent.jsx')
+  const row = { ...base, active: false, view: 'production', status: 'CLOSED' }
+  await render(createElement(ProgressDue, { row, showLabel: true, compact: true }))
+  assert.equal(container.textContent, '计划结束待定')
+  await render(createElement(ProgressDue, { row: { ...row, view: 'orders', active: true }, showLabel: true, compact: true }))
+  assert.equal(container.textContent, '未定交期')
+  await render(createElement(ProgressDue, { row: { ...row, due_date: '2026-10-15' } }))
+  assert.equal(container.textContent, '2026-10-15')
+  for (const [delivery_status, review, expected] of [
+    ['undated', true, '—交期待核对'],
+    ['undated', false, '—未排交期'],
+    ['closed', true, '交期待核对已关闭未交完'],
+    ['canceled', false, '未排交期已取消'],
+  ]) {
+    const props = { row: { line: { delivery_status, delivery_date_requires_review: review } } }
+    await render(createElement('div', null, createElement(ProgressLineDueDate, props), createElement(ProgressLineStatus, props)))
+    assert.equal(container.textContent, expected)
+  }
+})
+
+test('due date omits boilerplate on-track text and table attention hides long blocker prose', async (t) => {
+  const { container, render } = await createReactTestHarness(t)
+  const { ProgressDue, ProgressAttention } = await import('./ProgressCompactContent.jsx')
+  const onTrackRow = { ...base, view: 'orders', active: true, overdue: false, due_soon: false, due_date: '2026-10-30' }
+  await render(createElement(ProgressDue, { row: onTrackRow, snapshotAt: '2026-10-01T04:00:00Z' }))
+  assert.match(container.textContent, /2026-10-30/u)
+  assert.doesNotMatch(container.textContent, /按交期跟进/u)
+
+  const blockedRow = {
+    ...base,
+    view: 'orders',
+    open_tasks: 2,
+    blocked: true,
+    attention_task: '用料审批',
+    attention_role: 'purchase',
+    attention_owner: '小陈',
+    attention_reason: '这是一段很长的阻塞原因说明，不应在主表单元格直接铺开撑高行高',
+  }
+  await render(createElement(ProgressAttention, { row: blockedRow, access: { tasks: true }, showReason: false }))
+  assert.match(container.textContent, /受阻/u)
+  assert.match(container.textContent, /用料审批/u)
+  assert.match(container.textContent, /采购 · 小陈/u)
+  assert.doesNotMatch(container.textContent, /不应在主表单元格直接铺开/u)
+})
+
+test('桌面进度只显示办理信息和多单位事实，命令由选中操作区提供', async (t) => {
+  const { render, container } = await createReactTestHarness(t)
+  const { ProgressAttention, ProgressDelivery } = await import('./ProgressCompactContent.jsx')
+  const row = { ...base,
+view: 'production',
+ordered_quantity: null,
+open_tasks: 2,
+    attention_task: '核对工序',
+attention_owner: '经办人甲' }
+  await render(createElement('div', null, createElement(ProgressDelivery, { row }), createElement(ProgressAttention, { row, access: { tasks: true } })))
+  assert.match(container.textContent, /多单位，无法合计/u)
+  assert.match(container.textContent, /经办人甲.*2 项待办/u)
+  assert.equal(container.querySelectorAll('button, a').length, 0)
+  await render(createElement(ProgressAttention, { row, access: { tasks: false } }))
+  assert.doesNotMatch(container.textContent, /经办人甲|核对工序/u)
+})

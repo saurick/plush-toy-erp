@@ -86,6 +86,7 @@ function ProductImage({ item, load, loadAlbum, preview }) {
           <ImagePlaceholder item={item} state="denied" />
         ) : failed && preview ? (
           <button
+            data-business-cell-interaction="preview"
             type="button"
             className="erp-business-image-thumbnail__retry"
             aria-label={`重试${item.name || '产品'}图片`}
@@ -105,6 +106,7 @@ function ProductImage({ item, load, loadAlbum, preview }) {
           <ImagePlaceholder item={item} state="failed" />
         ) : thumbnail && preview ? (
           <button
+            data-business-cell-interaction="preview"
             ref={trigger}
             type="button"
             aria-label={`查看${item.name || '产品'}大图`}

@@ -24,7 +24,7 @@ async function verifyUnexplainedReadRecovery(browser, options, report, decision)
     } else await route.fallback();
   };
   try {
-    await navigate(page, businessURL(options, 'production', `production/exceptions?production_exception_id=${decision.id}`));
+    await navigate(page, businessURL(options, 'production', `production/progress?display=exceptions&production_exception_id=${decision.id}`));
     const detail = page.getByRole('dialog').filter({ has: page.getByText('生产异常详情', { exact: true }) });
     await expect(detail).toHaveCount(1);
     await detail.getByRole('button', { name: '返回列表', exact: true }).click();
@@ -146,7 +146,7 @@ export async function shellDispositionsThroughBrowser({ browser, options, client
     await completeTask('production', decision);
     assert.notEqual((await readDecision(decision.id)).execution_status, 'APPLIED');
     if (type === 'WIP_CONCESSION') await verifyUnexplainedReadRecovery(browser, options, report, decision);
-    page = await open('production', `${BUSINESS_ROUTE_PATHS.productionExceptions}?production_exception_id=${decision.id}`);
+    page = await open('production', `${BUSINESS_ROUTE_PATHS.productionProgress}?display=exceptions&production_exception_id=${decision.id}`);
     const detail = page.getByRole('dialog').filter({ has: page.getByText('生产异常详情', { exact: true }) });
     await expect(detail).toHaveCount(1);
     await expect(detail).toBeVisible();

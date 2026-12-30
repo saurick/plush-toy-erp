@@ -152,13 +152,14 @@ test("formal frontend customer config boundary: page, action, and field projecti
     "web/src/erp/config/businessModules.mjs",
   );
   assert(businessModuleSource.includes("isCustomerBusinessDataPageKey"));
-  assert(businessModuleSource.includes("business-dashboard"));
+  assert.match(businessModuleSource, /productCoreReviewBlockedPageKeys = new Set\(\[\s*'business-dashboard'/u);
   assert(!businessModuleSource.includes("exception-flow"));
   assert(businessModuleSource.includes("businessModuleDefinitions.map"));
 
   const seedDataSource = readRelative("web/src/erp/config/seedData.mjs");
   assert(seedDataSource.includes("getProductCoreNavigationSections"));
   assert(seedDataSource.includes("productCoreDashboardItem"));
+  assert(seedDataSource.includes("...navItemRegistry['global-dashboard']"));
   assert(seedDataSource.includes("系统功能总览"));
   assert(seedDataSource.includes("title: '功能预览'"));
   assert(seedDataSource.includes("title: '系统设置'"));
@@ -169,19 +170,25 @@ test("formal frontend customer config boundary: page, action, and field projecti
   );
   assert.match(
     workbenchSource,
-    /const preview\s*=\s*adminProfile\?\.is_super_admin\s*===\s*true\s*&&\s*!adminProfile\.effective_session\?\.customer\?\.key/u,
-    "preview must use the session's customer binding and super-admin access",
+    /if \(adminProfile\?\.is_super_admin === true && !adminProfile\.effective_session\?\.customer\?\.key\) \{\s*return <ProductCoreDashboard onNavigate=\{navigate\} \/>\s*\}\s*const options = desktopSummaryOptions\(adminProfile, allowedMenuPaths\)/u,
+    "the unbound super-admin preview must exit before customer progress or statistics components mount",
   );
   assert.match(
     workbenchSource,
-    /const options = preview \? \[\] : desktopSummaryOptions\(adminProfile, allowedMenuPaths\)\s+const selected = options\.find\(\(option\) => option\.value === params\.get\('summary'\)\)\?\.value \|\| options\[0\]\?\.value\s+const active = selected === 'statistics'/u,
+    /if \(!options\.length\) return [^\n]+\s+return <SummaryView options=\{options\} \/>/u,
+    "only an available view may mount and trigger customer requests",
+  );
+  assert.match(
+    workbenchSource,
+    /function SummaryView\([\s\S]*?const selected = options\.find\(\(option\) => option\.value === params\.get\('summary'\)\)\?\.value \|\| options\[0\]\?\.value\s+const active = selected === 'statistics'/u,
     "a query parameter cannot select statistics or a summary outside the available options",
   );
+  assert.doesNotMatch(workbenchSource, /BusinessDashboardPage|progressBoardViews/u);
   assert.match(workbenchSource, /useBusinessStatistics\(\{\s*active,\s*adminProfile,/u);
   assert.match(
     workbenchSource,
-    /\{preview\s*\?\s*<ProductCoreDashboard\b[^>]*\/>\s*:\s*active\s*\?\s*\(\s*<>\s*\{statistics\.content\}\s*<BusinessProgressDrawer\b[\s\S]*?<\/>\s*\)\s*:\s*selected\s*\?\s*\(\s*<WorkbenchSummaries\s+selected=\{selected\}/u,
-    "preview must render instead of mounting statistics, drilldown or summary queries",
+    /\{active\s*\?\s*\(\s*<>\s*\{statistics\.content\}\s*<BusinessProgressDrawer\b[\s\S]*?<\/>\s*\)\s*:\s*\(\s*<WorkbenchSummaries\s+selected=\{selected\}/u,
+    "statistics and drilldown must not mount alongside the summary list",
   );
   const statisticsSource = readRelative(
     "web/src/erp/components/business-visualizations/useBusinessStatistics.jsx",
@@ -322,7 +329,10 @@ test("formal frontend customer config boundary: page, action, and field projecti
   const salesOrderSource = readRelative(
     "web/src/erp/pages/SalesOrdersPage.jsx",
   );
-  assert(salesOrderSource.includes("filterColumnsByEffectiveFieldPolicy"));
+  assert.match(salesOrderSource, /import \{[^}]*buildSalesOrderDetailColumns[^}]*\} from '\.\.\/components\/sales-orders\/salesOrderDetails\.jsx'/u);
+  assert(salesOrderSource.includes("buildSalesOrderDetailColumns(adminProfile)"));
+  const details = readRelative("web/src/erp/components/sales-orders/salesOrderDetails.jsx");
+  assert(details.includes("filterColumnsByEffectiveFieldPolicy(buildSalesOrderColumns(), adminProfile, 'sales_orders.default')"));
   assert(salesOrderSource.includes("'sales_orders.default'"));
 
   const purchaseOrderSource = readRelative(

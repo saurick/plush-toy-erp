@@ -300,6 +300,10 @@ func TestProductionReworkFromCompletionOwnsSourceQuantityAndReversal(t *testing.
 	if err != nil {
 		t.Fatalf("post rework from rejected source lot: %v", err)
 	}
+	page, total, err := factUC.ListProductionFacts(ctx, biz.OperationalFactFilter{ID: completion.ID, Limit: 1})
+	if err != nil || total != 1 || len(page) != 1 || page[0].ID != completion.ID || page[0].PostedReworkQuantity.String() != "4" || page[0].RemainingReworkQuantity.String() != "2" || !page[0].CanRework {
+		t.Fatalf("rework projection %+v total=%d err=%v", page, total, err)
+	}
 	root := f.client.ProductionWIPBatch.Query().Where(
 		productionwipbatch.OriginReworkFactID(postedRework.ID),
 		productionwipbatch.SourceBatchIDIsNil(),

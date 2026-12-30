@@ -328,7 +328,7 @@ export function createOutsourcingSourceFactScenarios(deps) {
           } else {
             await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
           }
-          await page.getByRole('button', { name: '任务办理', exact: true }).filter({ visible: true }).click()
+          await page.getByRole('tab', { name: '任务详情', exact: true }).filter({ visible: true }).click()
           const confirm = page.getByRole('button', { name: '确认回货入库', exact: true }).filter({ visible: true })
           await expect(confirm).toBeEnabled()
           await assertNoHorizontalOverflow(page, name)
@@ -337,7 +337,7 @@ export function createOutsourcingSourceFactScenarios(deps) {
           await expectText(page, '本次委外回货已入库')
           assert.equal(operationalFactMethods.filter((method) => method === 'post_outsourcing_fact').length, 1)
           assert.equal(createParams.length, 0, '入库确认不重新生成回货草稿')
-          await page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab').nth(2).click()
+          await page.getByRole('tab', { name: '任务详情', selected: true }).waitFor()
           await expectText(page.getByTestId('workflow-task-action-receipt'), '本次委外回货已入库')
           await page.screenshot({ path: path.resolve(outputDir, `${name}-receipt.png`) })
           return
@@ -346,7 +346,7 @@ export function createOutsourcingSourceFactScenarios(deps) {
           await page.getByTestId('mobile-role-nav-tasks').click()
           const card = page.locator(`[data-mobile-task-id="${task.id}"]`)
           await clickTaskCardContent(card, card.getByText(task.task_name, { exact: true }))
-          await page.getByTestId('mobile-task-detail-screen').getByRole('button', { name: '任务办理', exact: true }).click()
+          await page.getByTestId('mobile-task-flow-steps').getByRole('tab', { name: '任务详情', selected: true }).waitFor()
           const source = page.getByTestId('mobile-outsourcing-task-actions')
           await source.waitFor({ state: 'visible', timeout: 10_000 })
           assert.equal(await source.getByRole('button', { name: materialIssue ? '登记回货' : '委外发料', exact: true }).count(), 0, '手机任务只提供当前任务类型的办理动作')
@@ -362,7 +362,7 @@ export function createOutsourcingSourceFactScenarios(deps) {
           await page.screenshot({ path: path.resolve(outputDir, `${name}-handling.png`) })
           return
         }
-        await expectHeading(page, '委外订单')
+        await expectHeading(page, '委外管理')
         const orderRow = page
           .locator(
             '.erp-business-data-table-card .ant-table-tbody tr[data-row-key="1"]'

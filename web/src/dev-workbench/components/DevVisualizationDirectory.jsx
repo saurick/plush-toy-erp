@@ -77,11 +77,11 @@ export default function DevVisualizationDirectory({ entries, tasks, query, task:
       )}
       <WorkbenchSection
         className="erp-dev-visualization__directory"
-        title="可视化目录"
-        tools={<span>按阅读任务查正式图形</span>}
+        title="用途速查"
+        tools={<ToolbarButton size="small" onClick={() => onChange({ layout: null })}>返回分栏目录</ToolbarButton>}
         footer={(
           <>
-            <span>图名进入正式图形。点「规范」查看适用范围与查证依据。</span>
+            <span>图名进入正式图形。点行查看规范和依据。</span>
             <DevDocumentReferenceLink className="erp-dev-reading-link" path={VISUALIZATION_DOCUMENT} headingId="workbench-visualization-entries" fromLabel={reading.fromLabel} captureSourceContext={captureSourceContext}>
               规则源文档
             </DevDocumentReferenceLink>

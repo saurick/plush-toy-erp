@@ -50,7 +50,7 @@ curl --noproxy '*' --resolve workbench.saurick.me:443:10.252.70.1 \
 
 需求变更台账通过现有控制台服务读写。数据位于独立 PostgreSQL 18 容器的 `plush_workbench_changes` 库，使用专有数据卷、运行账号和 Atlas 迁移目录。容器只监听本机 `127.0.0.1:15459`。迁移入口核对 Compose 容器和连接所指的 PostgreSQL 实例身份，再应用 [台账迁移](changes/migrations)。
 
-本机在 `server/` 执行 `make workbench`。它先启动或复用专用库并应用待执行迁移，然后通过 `pnpm start:workbench` 在 `15202` 加载控制台页面和源码热更新。这个 Vite 进程与 ERP 前端、后端分别启停，ERP 停机时台账仍可读写。需要业务的迁移、诊断和接口查询通过既有受控入口访问 ERP。专用库同步核对连接目标、迁移和应用账号。人工终端启动、复用或重启后，同时显示控制台和 PostgreSQL 日志。控制台只提示本次进程的近期异常，省略常规热更新路径清单。专用库从最近 40 行开始跟随，默认略过定时检查点的开始与完成通知，保留数据库警告与错误。要核对包含检查点的脱敏明细，在 `server/` 使用 `make workbench_db ARGS=logs-full`。在仓库根执行 `node scripts/read-dev-logs.mjs workbench-db` 可读取[逐行 JSON 记录](../../../docs/engineering/observability/集中日志接入与运维.md#local-readable-logs)。两种视图均不提供 SQL 和失败行原文。按 `Ctrl+C` 同时退出两路查看，前端和专用库继续运行。日志中断时先用 `make workbench_db ARGS=status` 核对数据库状态。
+本机在 `server/` 执行 `make workbench`。它先启动或复用专用库并应用待执行迁移，然后通过 `pnpm start:workbench` 在 `15202` 加载控制台页面和源码热更新。这个 Vite 进程与 ERP 前端、后端分别启停，ERP 停机时台账仍可读写。需要业务的迁移、诊断和接口查询通过既有受控入口访问 ERP。专用库同步核对连接目标、迁移和应用账号。人工终端启动、复用或重启后，同时显示控制台和 PostgreSQL 日志。控制台只提示本次进程的近期异常，省略常规热更新路径清单。专用库从最近 40 行开始跟随，默认略过定时检查点的开始与完成通知，保留数据库警告与错误。要核对包含检查点的脱敏明细，在 `server/` 使用 `make workbench_db ARGS=logs-full`。在仓库根执行 `node scripts/read-dev-logs.mjs workbench-db` 可读取[逐行 JSON 记录](../../../docs/engineering/observability/日志链路追踪与审计.md#local-readable-logs)。两种视图均不提供 SQL 和失败行原文。按 `Ctrl+C` 同时退出两路查看，前端和专用库继续运行。日志中断时先用 `make workbench_db ARGS=status` 核对数据库状态。
 
 已运行且配置匹配时，`make workbench` 确认页面后复用原进程并留在当前终端。脚本和 CI 的非交互启动在页面核验后返回。确实需要替换实例时使用 `make workbench_restart`。只停控制台前端用 `make workbench_stop`。前端入口分别为 `pnpm start:workbench`、`pnpm restart:workbench` 和 `pnpm stop:workbench`。仅在确认工作区、应用类型和进程身份后才停止旧实例。
 

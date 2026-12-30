@@ -37,6 +37,7 @@ test('exception cards keep current work visible and show related task records wi
   assert.equal(container.querySelector('[aria-label="异常关联入口"]'), null)
   assert.doesNotMatch(container.textContent, /关联待办|关联订单/u)
   const cards = [...container.querySelectorAll('.workflow-exceptions__item')]
+  assert.equal(cards[0].classList.contains('erp-business-card--mobile'), false, '桌面抽屉不会因使用紧凑工具栏而切换为手机尺寸')
   assert.equal(container.querySelectorAll('details, summary').length, 0)
   assert.equal(cards[0].querySelectorAll('.workflow-exceptions__pending button').length, 3)
   assert.match(cards[0].querySelector('.workflow-exceptions__pending').textContent, /品质负责人.*阻塞/su)
@@ -87,12 +88,16 @@ test('exception rows retain order and task context without extra views and cance
   const click = async (text) => act(async () => [...container.querySelectorAll('button, .ant-segmented-item')].find((button) => button.textContent.includes(text)).click())
   t.after(async () => { await act(async () => root.unmount()); container.remove(); JsonRpc.prototype.call = original; dom.restore() })
   await render(1)
-  const statusGroup = container.querySelector('.erp-business-operation-panel__command [aria-label="异常处理状态"]')
-  assert.ok(statusGroup)
+  const statusGroup = container.querySelector('.erp-business-operation-panel__command')
+  assert.ok(statusGroup.querySelector('[aria-label="异常处理状态"]'))
+  assert.ok(statusGroup.querySelector('[aria-label="处置阶段"]'))
+  assert.equal(container.querySelectorAll('.erp-percentage-stack').length, 1)
+  assert.ok(statusGroup.querySelector('.erp-percentage-stack'))
+  assert.equal(container.querySelector('.erp-percentage-stack__values'), null)
   const counts = () => [...statusGroup.querySelectorAll('.erp-filter-chip__count')].map((node) => node.textContent)
   assert.deepEqual([...statusGroup.querySelectorAll('.erp-filter-chip__label')].map((node) => node.textContent),
     ['全部异常', '未处理完', '待定方案', '执行与复检中', '已处理完'])
-  assert.deepEqual(counts(), ['45', '40', '27', '13', '5'], '汇总与阶段显示当前范围数量，不受选中状态限制')
+  assert.deepEqual(counts(), ['45', '40', '27 · 60%', '13 · 28.88%', '5 · 11.11%'], '汇总与阶段按同一查询范围统计')
   assert.equal(statusGroup.querySelector('[aria-pressed="true"] .erp-filter-chip__label').textContent, '未处理完')
   assert.equal(container.querySelector('[aria-label="异常关联入口"]'), null)
   assert.doesNotMatch(container.textContent, /关联待办|关联订单/u)
@@ -167,7 +172,7 @@ affected_orders: 0,
   t.after(async () => { await act(async () => root.unmount()); container.remove(); JsonRpc.prototype.call = original; dom.restore() })
   await act(async () => root.render(createElement(Panel, {
     compact: true,
-    continuous: true,
+    mobile: true,
     profile: { id: 1 },
     renderRefreshControl: ({ onRefresh }) => { refresh = onRefresh; return null },
   })))
@@ -175,6 +180,7 @@ affected_orders: 0,
   const counts = () => [...container.querySelectorAll('.erp-filter-chip__count')].map((node) => node.textContent)
   assert.deepEqual(counts(), ['—', '—', '—', '—', '—'], '尚未读回的统计不是零项')
   await act(async () => finish())
+  assert.ok(container.querySelector('.workflow-exceptions__item.erp-business-card--mobile'))
   mode = 'success'
   assert.deepEqual(counts(), ['45', '45', '45', '0', '0'])
   assert.equal(count(), 20)

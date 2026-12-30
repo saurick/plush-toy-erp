@@ -35,11 +35,11 @@
   overflow-wrap: anywhere;
 }
 
-.workflow-task-receipt dl { display: grid; gap: 8px; margin: 0; }
-.workflow-task-receipt dl > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 12px; }
-.workflow-task-receipt dt { color: var(--erp-text-muted); }
-.workflow-task-receipt dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.workflow-task-receipt h3 {
+:is(.workflow-task-receipt, .workflow-task-receipt__source-details) dl { display: grid; gap: 8px; margin: 0; }
+:is(.workflow-task-receipt, .workflow-task-receipt__source-details) dl > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 12px; }
+:is(.workflow-task-receipt, .workflow-task-receipt__source-details) dt { color: var(--erp-text-muted); }
+:is(.workflow-task-receipt, .workflow-task-receipt__source-details) dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(.workflow-task-receipt, .workflow-task-receipt__source-details) h3 {
   margin: 0;
   font-size: var(--erp-font-body);
   font-weight: 600;

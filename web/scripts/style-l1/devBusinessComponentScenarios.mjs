@@ -122,12 +122,12 @@ export function createDevBusinessComponentScenarios({ assert, assertNoHorizontal
     await assertBusinessLineItemDisclosure(page, editor)
 
     if (page.viewportSize().width >= 768) {
-      await editor.getByRole('button', { name: '全屏编辑', exact: true }).click()
+      await editor.getByRole('button', { name: '专注编辑', exact: true }).click()
       const bounds = await editor.boundingBox()
       assert.equal(Math.round(bounds.width), page.viewportSize().width)
       await note.press('Escape')
-      await editor.getByRole('button', { name: '全屏编辑', exact: true }).waitFor()
-      assert.equal(await note.inputValue(), longNote, '退出全屏保留明细与输入')
+      await editor.getByRole('button', { name: '专注编辑', exact: true }).waitFor()
+      assert.equal(await note.inputValue(), longNote, '退出专注保留明细与输入')
     }
     await clickLineItemAction(second, '移除第 2 条明细')
     await clickLineItemAction(editor.locator('.erp-editable-line-group[aria-label="第 1 条明细"]'), '移除第 1 条明细')

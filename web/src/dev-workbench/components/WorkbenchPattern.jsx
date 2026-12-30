@@ -8,6 +8,7 @@ import {
   InfoCircleOutlined,
   LoadingOutlined,
 } from '@ant-design/icons'
+import ToolbarGroups from '@/common/components/layout/ToolbarGroups.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Directory, { DirectoryItem } from '@/common/components/navigation/Directory.jsx'
@@ -22,6 +23,7 @@ function Surface({
       {...props}
       ref={ref}
       data-workbench-area={kind}
+      data-toolbar-surface={kind === 'operations' ? '' : undefined}
       data-workbench-flush={flush || undefined}
       className={`erp-workbench-surface${flush ? ' erp-workbench-surface--flush' : ''} ${className}`.trim()}
     >
@@ -65,44 +67,20 @@ export function WorkbenchReading({ items = [], catalog, value, onChange, label =
   )
 }
 
-// 分隔线不参与排版。按实际同排关系判断，兼顾自动外边距、隐藏组和分栏缩放。
-function observeGroupRow(row, boundary = '*') {
-  const groups = [...row.children]
-  const measure = () => {
-    const boxes = groups.map((item) => item.getBoundingClientRect())
-    const divided = boxes.map((box, i) => groups[i].matches(boundary) && box.width > 0 && boxes.some((other) =>
-      other.width > 0 && other.right < box.left && other.top < box.bottom && box.top < other.bottom
-    ))
-    groups.forEach((group, index) => group.toggleAttribute('data-workbench-divider', divided[index]))
-  }
-  if (groups.length < 2) {
-    groups[0]?.removeAttribute('data-workbench-divider')
-    return
-  }
-  const resize = new ResizeObserver(measure)
-  resize.observe(row)
-  groups.forEach((item) => resize.observe(item))
-  measure()
-  return () => resize.disconnect()
+// 正文标题沿用分组结构，短竖线只出现在操作区与对应的设计样例。
+export function WorkbenchGroups(props) {
+  return (
+    <ToolbarGroups
+      {...props}
+      data-workbench-groups=""
+      dividerBefore=':is([data-workbench-area="operations"], [data-demo-workbench-area="operations"]) *'
+    />
+  )
 }
 
-export function WorkbenchGroups({ as: Element = 'div', children, ...props }) {
-  const row = useRef(null)
-  useLayoutEffect(() => {
-    if (!row.current.closest('[data-workbench-area="operations"], [data-demo-workbench-area="operations"]')) return
-    return observeGroupRow(row.current)
-  }, [children])
-  return <Element {...props} ref={row} data-workbench-groups="">{children}</Element>
-}
-
-// 列表沿用 ERP 查询和工具插槽，仅在控制台接入分组。
-export function useWorkbenchListGroups(scope) {
-  useLayoutEffect(() => {
-    const row = scope.current?.querySelector('.erp-business-operation-panel__command')
-    if (!row) return
-    row.setAttribute('data-workbench-list', '')
-    return observeGroupRow(row, '.erp-business-operation-panel__toolbar, .erp-business-operation-panel__search, .erp-dev-integration__filters')
-  })
+export const workbenchListGroups = {
+  'data-workbench-list': '',
+  dividerBefore: '[data-toolbar-group="search"], [data-toolbar-group="tools"]',
 }
 
 // Page families compose these parts; data identity, permissions and operations stay with the caller.
@@ -155,21 +133,27 @@ export function WorkbenchSection({
       {footer ? <footer className="erp-workbench-section__footer">{footer}</footer> : null}
     </>
   )
-  // 已有独立表格或图形容器时使用 flat，避免外层白底覆盖分区间距。
-  return (
-    <section
-      data-workbench-area={flat || split ? undefined : 'content'}
-      aria-labelledby={title && !props['aria-label'] ? id : undefined}
-      {...props}
-      className={`erp-workbench-section${flat || split ? ' erp-workbench-section--flat' : ''} ${className}`}
-    >
-      {split ? (
+  const sectionProps = {
+    'aria-labelledby': title && !props['aria-label'] ? id : undefined,
+    ...props,
+    className: `erp-workbench-section${flat || split ? ' erp-workbench-section--flat' : ''} ${className}`,
+  }
+  // 分区并列时外层只排版。已有独立表格或图形容器时，正文沿用自己的底色和留白。
+  if (split) {
+    return (
+      <section {...sectionProps}>
         <WorkbenchSurface kind="operations">
           {heading}
           {controls}
         </WorkbenchSurface>
-      ) : heading}
-      {split && !flat ? <WorkbenchSurface className="erp-workbench-stack">{body}</WorkbenchSurface> : body}
+        {flat ? body : <WorkbenchSurface className="erp-workbench-stack">{body}</WorkbenchSurface>}
+      </section>
+    )
+  }
+  return (
+    <section data-workbench-area={flat ? undefined : 'content'} {...sectionProps}>
+      {heading}
+      {body}
     </section>
   )
 }
@@ -177,6 +161,7 @@ export function WorkbenchSection({
 export function WorkbenchToolbar({
   children,
   surface = false,
+  compactCanvas = false,
   view,
   actions,
   tools,
@@ -184,14 +169,26 @@ export function WorkbenchToolbar({
   ...props
 }) {
   const Bar = surface ? WorkbenchSurface : 'div'
+  const groups = (
+    <>
+      {view && <div data-toolbar-group="view" className="erp-workbench-toolbar__view">{view}</div>}
+      <div data-toolbar-group="controls" className="erp-workbench-toolbar__controls">{children}</div>
+      {actions && <div data-toolbar-group="actions" className="erp-workbench-toolbar__actions">{actions}</div>}
+      {tools ? (
+        <div data-toolbar-group="tools" className="erp-workbench-toolbar__tools">{tools}</div>
+      ) : null}
+    </>
+  )
+  if (compactCanvas) {
+    return (
+      <WorkbenchSurface kind="operations" data-compact-canvas="" data-workbench-toolbar="" {...props} className={className}>
+        <WorkbenchGroups className="erp-workbench-toolbar">{groups}</WorkbenchGroups>
+      </WorkbenchSurface>
+    )
+  }
   return (
     <WorkbenchGroups as={Bar} {...props} {...(surface ? { kind: 'operations' } : {})} data-workbench-toolbar="" className={`erp-workbench-toolbar ${className}`}>
-      {view && <div className="erp-workbench-toolbar__view">{view}</div>}
-      <div className="erp-workbench-toolbar__controls">{children}</div>
-      {actions && <div className="erp-workbench-toolbar__actions">{actions}</div>}
-      {tools ? (
-        <div className="erp-workbench-toolbar__tools">{tools}</div>
-      ) : null}
+      {groups}
     </WorkbenchGroups>
   )
 }

@@ -114,15 +114,17 @@ export function buildFinanceDueModel(facts = [], options = {}) {
       return { ...item, dueDate, dueStatus: financeDueStatus(item, dueDate, today) }
     })
 
-  rows.sort((left, right) => {
-    const rank = left.dueStatus.rank - right.dueStatus.rank
-    if (rank !== 0) return rank
-    const dateOrder = (left.dueDate || '9999-12-31').localeCompare(
-      right.dueDate || '9999-12-31'
-    )
-    if (dateOrder !== 0) return dateOrder
-    return normalizedText(left.fact_no).localeCompare(normalizedText(right.fact_no), 'zh-CN')
-  })
+  if (!options.ordered) {
+    rows.sort((left, right) => {
+      const rank = left.dueStatus.rank - right.dueStatus.rank
+      if (rank !== 0) return rank
+      const dateOrder = (left.dueDate || '9999-12-31').localeCompare(
+        right.dueDate || '9999-12-31'
+      )
+      if (dateOrder !== 0) return dateOrder
+      return normalizedText(left.fact_no).localeCompare(normalizedText(right.fact_no), 'zh-CN')
+    })
+  }
 
   return {
     rows,

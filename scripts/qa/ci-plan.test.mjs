@@ -19,6 +19,7 @@ import {
   CONSERVATIVE_LAYOUT_ROUTES,
   LAYOUT_CONSERVATIVE_FULL_SENTINEL,
   LAYOUT_SAMPLES,
+  layoutScenarios,
   resolvePlanLayout,
   selectLayoutPlan,
 } from "./lib/page-layout-plan.mjs";
@@ -65,6 +66,14 @@ test("仅改测试源码守卫或自测时，MR 安装 Web 解析器，不引入
   assert.equal(pure.flags.needsWeb, false);
 });
 
+test("DEV 语法门禁在 MR 使用锁定的 Web 解析依赖", () => {
+  for (const name of ['entry-boundary', 'page-governance', 'flow-state-observatory-boundary', 'quality-gate-provider-boundary']) {
+    const file = `scripts/qa/dev-${name}.test.mjs`
+    const plan = buildCIPlan({ files: [file], mode: 'affected', root: ROOT })
+    assert.equal(plan.flags.needsWeb, true, file)
+  }
+})
+
 test("含图文档与图形代码在文档和 MR 路径均强制几何检查", () => {
   for (const [file, mode] of [["server/README.md", "docs"], ["web/src/dev-workbench/styles/dev-infrastructure.css", "affected"]]) {
     const { flags } = buildCIPlan({ files: [file], mode, root: ROOT });
@@ -83,8 +92,8 @@ test("a Skill guide with diagrams needs Chromium but no database", () => {
 });
 
 test("customer role handbook inputs select its contract and locked Web dependencies", () => {
-  for (const [file, mode] of [
-    ["docs/customers/yoyoosun/客户交付矩阵.md", "docs"],
+  for (const [file, mode, needsDiagram = false] of [
+    ["docs/customers/yoyoosun/README.md", "docs", true],
     ["config/customers/yoyoosun/roleFlowMatrix.mjs", "affected"],
     ["server/internal/biz/rbac.go", "affected"],
     ["web/pnpm-lock.yaml", "affected"],
@@ -92,7 +101,8 @@ test("customer role handbook inputs select its contract and locked Web dependenc
     const plan = buildCIPlan({ files: [file], mode, root: ROOT });
     assert.equal(plan.effectiveMode, mode, file);
     assert.equal(plan.flags.needsWeb, true, file);
-    assert.equal(plan.flags.needsChromium, false, file);
+    assert.equal(plan.flags.diagram, needsDiagram, file);
+    assert.equal(plan.flags.needsChromium, needsDiagram, file);
     assert.equal(plan.flags.needsPostgres, false, file);
     assert.equal(plan.affected.commands.filter((command) => command.args.includes(CUSTOMER_ROLE_HANDBOOK_TEST)).length, 1, file);
   }
@@ -233,6 +243,17 @@ test("CI plan runs make data for schema changes and prepares Go and Atlas", () =
   assert.equal(migration.flags.needsWeb, true);
   assert.equal(plan.flags.needsGo, true);
   assert.equal(plan.flags.needsAtlas, true);
+});
+
+test("CI plan splits both themes on cumulative and conservative workbench coverage", () => {
+  const base = { changedFiles: ["README.md"], layoutMode: "cumulative", layoutRange: "HEAD^..HEAD" };
+  const scenarios = (plan) => layoutScenarios(resolvePlanLayout(plan).layoutRoutes);
+  assert.deepEqual(scenarios({ ...base, layoutChangedFiles: base.changedFiles }), []);
+  const split = ["page-layout-boundaries", "page-layout-workbench-dark"];
+  assert.deepEqual(scenarios({ ...base, layoutMode: "conservative-full", layoutRange: null }), split);
+  assert.deepEqual(scenarios({ ...base, layoutChangedFiles: [
+    ...base.changedFiles, "web/src/dev-workbench/pages/DevProductCoreChanges.jsx",
+  ] }), split);
 });
 
 test("CI plan treats main full as the complete environment", () => {

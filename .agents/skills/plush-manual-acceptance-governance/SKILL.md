@@ -27,7 +27,7 @@ description: 验收编排与证据（plush-toy-erp），目标环境操作使用
 
 ## Truth Routing / 真源路由
 
-查 `scripts/qa/README.md`、`manual-acceptance-*.mjs` 的帮助与测试。以当前 `manual-acceptance-catalog.mjs --format json` 读取数量和版本。客户验收查 `docs/customers/<customer-key>/` 下的 `试用人员全页面手工验收清单.md`、`客户交付矩阵.md` 与 `客户闭环交付验收清单.md`。目标与发布另查 server、scripts 的 deploy README 和正式回执。
+查 `scripts/qa/README.md`、`manual-acceptance-*.mjs` 的帮助与测试。以当前 `manual-acceptance-catalog.mjs --format json` 读取数量和版本。客户验收查 `docs/customers/<customer-key>/README.md`，岗位与试用核对见 `#role-verification`，交付与签收见 `#delivery-evidence`。目标与发布另查 server、scripts 的 deploy README 和正式回执。
 
 <a id="acceptance-workflow"></a>
 

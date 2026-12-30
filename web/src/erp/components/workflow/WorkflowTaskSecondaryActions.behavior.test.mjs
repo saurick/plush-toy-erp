@@ -17,6 +17,7 @@ test('task collaboration shows each action, respects disabled actions and return
   const items = [...node.querySelectorAll('[role="group"] button')]
   assert.deepEqual(items.map((item) => item.textContent.trim()), ['标记任务受阻', '指派任务'])
   assert.equal(node.querySelector('[aria-haspopup="menu"]'), null)
+  assert.deepEqual(items.map((item) => item.querySelector('.anticon[aria-hidden="true"] svg')?.dataset.icon), ['exclamation-circle', 'swap'])
   assert.equal(items[1].disabled, true)
   await act(async () => items[1].click())
   assert.deepEqual(calls, [])

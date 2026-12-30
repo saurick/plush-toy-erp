@@ -4,12 +4,15 @@ import { createElement as h } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { contractTerms, dimensionText, scenePair, topologyPair, splitQuestions, splitVerdict } from './devModelFormulas.mjs'
 import { contractGraph, dimensions } from './devContractGraph.mjs'
-import { devFlowExplorerLibraryURL } from './devRoutes.mjs'
+import { devFlowExplorerChainURL, devFlowExplorerLibraryURL } from './devRoutes.mjs'
+import { resolveDevFlowExplorerEntry } from '../pages/devFlowExplorerNavigation.mjs'
 import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
 import { registerMermaidTestRenderer } from '../../../scripts/test/mermaidRuntime.mjs'
-import { buildBusinessChainDesignLibrary, CHAIN_DESIGN_TYPES } from './devBusinessChainDesign.mjs'
+import { buildBusinessChainDesignLibrary, CHAIN_DESIGN_TYPES, emptyBusinessChainDraft } from './devBusinessChainDesign.mjs'
+import { showBusinessChainWhole } from './devBusinessChainMap.mjs'
+import { singleChainDrawing } from './devBusinessChainNotation.mjs'
 import { buildBusinessComposition, classifyBusinessNodeRole, describeBusinessNode, modelDirectoryCounts } from './devBusinessComposition.mjs'
-import { directorySelection } from './devModelWorkspace.mjs'
+import { directoryCanvasLocation, directorySelection, directoryTargetPatch, directoryUseURL, groupMemberLabel } from './devModelWorkspace.mjs'
 import { archiveDetail, archiveTabs, nodeArchive, resolveArchivePane, validArchivePaneParam } from './devNodeArchive.mjs'
 import { nodePathDiagram } from './devBusinessNodeDiagrams.mjs'
 import { describeFactBoundary } from './devChainEvidenceLabels.mjs'
@@ -109,6 +112,93 @@ test('业务对象只含单据、记录与基础资料，流程环节保留结�
   assert.equal(select('object', { search: '销售订单' }).rows.some((n) => n.id === 'node:sales_order'), true)
 })
 
+test('画布归属逐项匹配各链默认节点明细，检索变体不改变画布代表', () => {
+  const directory = modelDirectoryCounts(library)
+  const { registered, canvasNodes, splitGroups, references, variants, canvasNodeIds } = directory
+  assert.deepEqual([registered, canvasNodes, splitGroups, references, variants], [285, 213, 42, 23, 7])
+  assert.equal(registered, canvasNodes + splitGroups + references + variants)
+  const legacy = modelDirectoryCounts(library.nodes)
+  for (const key of Object.keys(legacy)) assert.deepEqual(directory[key], legacy[key])
+  const drawn = new Set()
+  const firstVisible = new Map()
+  const representatives = new Map()
+  for (const { key } of catalog.businessChains) {
+    const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, key)
+    const full = singleChainDrawing(draft, library, 'all')
+    for (const { id, sourceIds } of full.nodes) {
+      drawn.add(id)
+      for (const source of sourceIds || [id]) representatives.set(source, id)
+    }
+    for (const mode of ['mainline', 'exception', 'all']) {
+      const graph = mode === 'all' ? full : singleChainDrawing(draft, library, mode, full)
+      for (const { id } of graph.nodes) if (!firstVisible.has(id)) firstVisible.set(id, mode)
+    }
+  }
+  assert.deepEqual(canvasNodeIds, drawn)
+  for (const node of library.nodes) {
+    const { target, mode } = directoryCanvasLocation(library, node, directory)
+    const member = node.splitInto ? library.byId.get(node.splitInto[0]) : node
+    assert.equal(target.id, representatives.get(member.representedBy || member.id), node.id)
+    assert.equal(mode, firstVisible.get(target.id), node.id)
+    const url = new URL(devFlowExplorerChainURL(target.chainKey, target.id, mode), 'http://localhost')
+    assert.deepEqual(resolveDevFlowExplorerEntry(url.searchParams, catalog, library).entry,
+      { chainKey: target.chainKey, nodeId: target.id, mode },
+node.id)
+    assert.deepEqual(
+      detailOf(node.id).parents.map(({ id }) => id),
+      library.nodes.filter((group) => group.splitInto?.includes(node.id)).map(({ id }) => id),
+      node.id
+    )
+    if (node.representedBy) assert.ok(detailOf(node.representedBy).reusedBy.includes(node), node.id)
+  }
+  assert.equal(library.nodes.flatMap(({ id }) => detailOf(id).reusedBy).length, references)
+  const neighbors = new Map(library.nodes.map(({ id }) => {
+    const { portNodes, reusedBy } = detailOf(id)
+    return [id, new Set([...portNodes.flat(), ...reusedBy].map((item) => item.id))]
+  }))
+  for (const { from, to } of library.relations) {
+    assert.ok(neighbors.get(from).has(to), `${from} → ${to}`)
+    assert.ok(neighbors.get(to).has(from), `${to} ← ${from}`)
+  }
+  const select = (presence, filters) => directorySelection(library, { presence, ...filters }).rows
+  const canvas = select('canvas')
+  const groups = select('groups')
+  const related = select('related')
+  assert.deepEqual(new Set(canvas.map((n) => n.id)), drawn)
+  assert.deepEqual(groups, directorySelection(library, { kind: 'group' }).rows)
+  assert.deepEqual(select('related', { kind: 'reference' }), directorySelection(library, { kind: 'reference' }).rows)
+  assert.deepEqual([canvas.length, groups.length, related.length], [canvasNodes, splitGroups, references + variants])
+  assert.equal(new Set([...canvas, ...groups, ...related]).size, registered)
+  const folded = related.filter((n) => !n.representedBy)
+  for (const item of folded) {
+    assert.ok(item.processNode)
+    assert.deepEqual(select('related', { search: item.id, kind: 'process' }), [item])
+    assert.equal(select('canvas', { search: item.id }).length, 0)
+  }
+  const reduced = modelDirectoryCounts({ ...library, nodes: library.nodes.filter((n) => n !== folded[0]) })
+  assert.deepEqual([reduced.registered, reduced.variants, reduced.canvasNodes], [registered - 1, variants - 1, canvasNodes])
+  assert.equal(groupMemberLabel(library.byId.get('node:receivable_draft'), library), '2 个子节点')
+  assert.equal(groupMemberLabel({ type: 'group' }, library), '')
+})
+
+test('成员切换只清除排斥目标的条件并按保留范围计算页码', () => {
+  const target = library.byId.get(library.byId.get(engineering).splitInto[0])
+  const params = new URLSearchParams({
+    library: 'all',
+presence: 'groups',
+kind: 'group',
+q: engineering,
+type: 'group',
+    chain: target.chainKey,
+domain: target.domain,
+pane: 'uses',
+  })
+  const { rows } = directorySelection(library, { chain: target.chainKey, domain: target.domain })
+  assert.deepEqual(directoryTargetPatch(library, params, target.id, 10), {
+    node: target.id, pane: '', presence: '', kind: '', q: '', type: '', page: Math.floor(rows.indexOf(target) / 10) + 1,
+  })
+})
+
 test('节点库统一清单默认每页 50 项，按角色筛选和清除时复用原有分页', async (t) => {
   const ui = await createReactTestHarness(t)
   const { default: Directory } = await import('../pages/DevFlowNodeDirectory.jsx')
@@ -124,10 +214,8 @@ test('节点库统一清单默认每页 50 项，按角色筛选和清除时复�
     const rows = ui.container.querySelectorAll('tr[data-archive-id]')
     if (rows.length) {
       const heading = ui.container.querySelector('.erp-archive-heading').textContent
-      const defined = library.nodes.filter((item) => !item.representedBy)
-      assert(heading.includes(`全库登记 ${library.nodes.length}`))
-      assert(heading.includes(`排除 ${library.nodes.length - defined.length} 个引用后 ${defined.length}`))
-      assert(heading.includes(`标准概念 ${new Set(defined.map((item) => item.conceptKey || item.id)).size}`))
+      assert.equal(heading, ui.container.querySelector('.erp-archive-heading h2').textContent)
+      assert.doesNotMatch(heading, /全库登记|标准概念|节点明细/u)
     }
     assert.equal(rows.length, expected)
     for (const row of rows) {
@@ -136,23 +224,52 @@ test('节点库统一清单默认每页 50 项，按角色筛选和清除时复�
       assert.equal(row.cells[2].textContent, CHAIN_DESIGN_TYPES[node.type])
       if (node.representedBy) assert.match(row.cells[0].textContent, /引用/u)
       const duplicate = library.nodes.some((other) => node !== other && node.label === other.label)
-      assert.equal(row.cells[0].querySelector('small')?.textContent,
-        duplicate ? [node.chainLabel, node.variantLabel].filter(Boolean).join(' · ') : undefined)
+      assert.equal(row.cells[0].querySelector('small:not([data-canvas-role])')?.textContent,
+        duplicate ? [...new Set([node.chainLabel, node.variantLabel].filter((text) => text && text !== node.label))].join(' · ') || undefined : undefined)
     }
     if (query.kind) {
       for (const row of rows) assert.equal(describe(row.dataset.archiveId).nodeRole, query.kind)
     }
     return ui.container.querySelector('[aria-label="建模目录筛选"]')
   }
-  assert.match((await show()).textContent, /领域.*类型.*全部类型.*岗位/su)
+  const initialFilters = await show()
+  assert.deepEqual([...initialFilters.querySelectorAll('[aria-haspopup="dialog"]')].map((button) => button.getAttribute('aria-label')),
+    ['建模分类：全部', '画布归属：全部登记', '领域：全部', '类型：全部', '岗位：全部', '业务范围：全部'])
+  const checkStatistics = async () => {
+    const trigger = ui.container.querySelector('.erp-archive-presence [aria-label="查看统计口径说明"]')
+    await ui.act(() => trigger.click())
+    const content = document.getElementById(trigger.getAttribute('aria-controls'))
+    const defined = library.nodes.filter((item) => !item.representedBy)
+    assert.ok(content.closest('.ant-popover').textContent.includes(`全库登记 ${library.nodes.length} 项`))
+    assert.deepEqual([...content.querySelectorAll('tbody tr')].map((row) => [row.cells[0].textContent, row.cells[1].textContent]), [
+      ['上画布节点', '213'], ['聚合分组', '42'], ['引用', '23'], ['流程变体', '7'],
+    ])
+    assert.ok(content.textContent.includes(`排除 ${library.nodes.length - defined.length} 个引用后剩 ${defined.length} 项`))
+    assert.ok(content.textContent.includes(`共 ${new Set(defined.map((item) => item.conceptKey || item.id)).size} 个标准概念`))
+    await ui.act(() => trigger.click())
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false')
+  }
+  await checkStatistics()
+  assert.equal(patch, undefined)
   assert.deepEqual([...ui.container.querySelectorAll('.erp-archive-catalog thead th')].map((x) => x.textContent), ['名称', '领域', '类型', '关联岗位', '引用'])
   assert.equal(ui.container.querySelectorAll('[data-archive-id]')[36].dataset.archiveId, inbound)
-  assert.equal(ui.container.querySelector('[data-selected-node]')?.dataset.selectedNode, inbound)
+  const checkArchiveIdentity = (id) => {
+    const archives = ui.container.querySelectorAll('[data-selected-node]')
+    assert.deepEqual([...archives].map((item) => item.dataset.selectedNode), [id])
+    assert.deepEqual([...archives[0].querySelectorAll('.erp-archive-role code')].map((code) => code.textContent), [id])
+  }
+  checkArchiveIdentity(inbound)
   assert.equal(ui.container.querySelectorAll('.erp-model-plot [data-graph-node]').length, 5)
   assert.equal(ui.container.querySelectorAll('[aria-label="节点内容"] [role="tab"]').length, 6)
   const count = (label) => ui.container.querySelectorAll(`[aria-label="${label}"]`).length
   const archive = ui.container.querySelector('[data-selected-node]')
-  assert.equal(archive.textContent.split(inbound).length - 1, 1)
+  assert.deepEqual([...archive.querySelectorAll('.erp-node-references a')].map((link) => link.getAttribute('href')),
+    entries.get(inbound).uses.map(directoryUseURL))
+  assert.equal(archive.querySelectorAll('[data-erp-link-state="coordinate-only"] a').length, 0)
+  const input = archive.querySelector('[data-contract-detail="input"] [data-node-target]')
+  await ui.act(() => input.click())
+  assert.equal(patch.node, entries.get(inbound).incoming[0].from)
+  assert.equal(archive.querySelector('[aria-label="控制台建模契约"] .erp-model-bridge__code').textContent, inbound)
   const responsibility = '仅过账已检验通过且尚未入库的行。'
   assert.equal(archive.querySelector('.erp-archive-role span').textContent, responsibility)
   assert.equal(archive.querySelectorAll('[data-business-flow]').length, 0)
@@ -186,6 +303,9 @@ test('节点库统一清单默认每页 50 项，按角色筛选和清除时复�
     assert.equal(document.querySelector('[data-point], [role="dialog"][data-topic]'), null)
   }
   assert.equal(archive.querySelectorAll('svg.erp-model-plot').length, 1)
+  assert.ok(archive.querySelector('.erp-model-bridge'))
+  const bindingSwitch = archive.querySelector('[aria-label="ERP 1:1 对应视图"]')
+  await ui.act(() => [...bindingSwitch.querySelectorAll('button')].find((b) => b.textContent === '六维落点明细表').click())
   assert.equal(archive.querySelectorAll('[aria-label="ERP 系统对应落点"] tbody tr').length, 6)
   assert.ok(archive.querySelector('[data-contract-detail="output"]'))
   await show({ node: inbound, pane: 'conditions' })
@@ -195,6 +315,7 @@ test('节点库统一清单默认每页 50 项，按角色筛选和清除时复�
   for (const table of entries.get(inbound).contract.tables) {
     const toggle = [...admission.querySelectorAll('button')].find((button) => button.textContent === table.label)
     await ui.act(() => toggle.click())
+    assert.equal(new URL(admission.querySelector('a[href*="view=decisions"]').href).searchParams.get('decision'), table.key)
     const element = admission.querySelector(`[aria-label="${table.label}决策表"]`)
     assert.equal(element.querySelector('th').textContent, 'U')
     assert.equal(element.querySelectorAll('tbody tr').length, table.rows.length)
@@ -219,6 +340,12 @@ test('节点库统一清单默认每页 50 项，按角色筛选和清除时复�
   assert.equal(count('质量检验状态图'), 0)
   assert.equal(count('采购入库状态图'), 0)
   assert.equal(ui.container.querySelectorAll('.erp-model-paths [data-current]').length, 2)
+  const stateTarget = () => new URL(ui.container.querySelector('a[href*="transition="]').href).searchParams
+  assert.equal(stateTarget().get('flow'), 'fact.purchase_receipt')
+  assert.equal(stateTarget().get('transition'), 'DRAFT->POSTED')
+  await ui.act(() => [...ui.container.querySelectorAll('.erp-model-trigger')].at(-1)
+    .dispatchEvent(new window.MouseEvent('click', { bubbles: true })))
+  assert.equal(stateTarget().get('transition'), 'POSTED->POSTED')
   assert.equal(count('节点查阅方式'), 0)
   assert.match(ui.container.querySelector('[role="tabpanel"]').textContent, /局部状态切片.*规则与事实 · 状态流转.*业务事件与交接凭据/su)
   await show({ node: inbound, pane: 'roles' })
@@ -229,6 +356,9 @@ test('节点库统一清单默认每页 50 项，按角色筛选和清除时复�
   await show({ node: 'node:sales_acceptance', pane: 'roles' })
   assert.equal(count('审批'), 0)
   assert.match(ui.container.querySelector('[role="tabpanel"]').textContent, /关联审批定义.*规则与事实 · 审批流程/su)
+  const approvals = [...ui.container.querySelectorAll('a[href*="view=processes"]')].map((link) => new URL(link.href).searchParams)
+  assert.deepEqual(approvals.map((p) => p.get('process')), ['sales_order_acceptance/approval_pmc', 'sales_order_acceptance/approval_engineering_pmc'])
+  assert.ok(approvals.every((p) => p.get('process_node') === 'submit_sales_order'))
   assert.equal(count('采购入库状态图'), 0)
   await show({ node: 'node:sales_acceptance', pane: 'events' })
   const handoffs = ui.container.querySelector('[role="tabpanel"]')
@@ -239,6 +369,9 @@ test('节点库统一清单默认每页 50 项，按角色筛选和清除时复�
   const pager = ui.container.querySelector('[aria-label="建模目录分页"]')
   assert.equal(pager.querySelectorAll('[role="status"]').length, 1)
   assert.match(pager.querySelector('[role="status"]').textContent, /\/ 共 132 条/u)
+  await show({ node: 'node:purchase_lot' })
+  const payable = ui.container.querySelector('.erp-archive-note [data-node-target="step:purchase_lot:creates_fact_draft:purchase_payable_draft"]')
+  assert.equal(payable?.textContent.trim(), '生成采购应付草稿')
   await show({ kind: 'carrier', node: receipt })
   const carrierBadge = ui.container.querySelector('button[data-model-topic="carrier"]')
   assert.equal(carrierBadge.textContent, '只读红线')
@@ -269,8 +402,10 @@ test('节点库统一清单默认每页 50 项，按角色筛选和清除时复�
   assert.equal(count('任务与单据关系图'), 1)
   assert.equal(count('状态'), 0)
   await show({ node: 'node:purchase_rejected' })
+  checkArchiveIdentity('node:purchase_rejected')
   assert.match(ui.container.querySelector('[aria-label="节点内容"]').textContent, /^环节全貌/u)
   await show({ node: inbound, pane: 'version' })
+  checkArchiveIdentity(inbound)
   assert.ok(ui.container.querySelector('[data-contract-detail="execution"] [data-chart="layers"]'))
   await show({ node: inbound, pane: 'inputs' })
   assert.match(ui.container.querySelector('[role="tabpanel"]').textContent, /输入对象.*输出结果/su)
@@ -309,6 +444,44 @@ test('节点库统一清单默认每页 50 项，按角色筛选和清除时复�
   }
   await show({ page: '6' }, 35)
   await show({ chain: 'purchase_to_inventory', q: '采购' }, 30)
+  await show({ presence: 'groups', node: engineering }, 42)
+  assert.equal(ui.container.querySelector('.erp-archive-heading').textContent, '建模清单（42）')
+  await checkStatistics()
+  checkArchiveIdentity(engineering)
+  const parent = ui.container.querySelector('tr[aria-selected="true"]')
+  assert.match(parent.cells[0].textContent, /· 聚合分组（含 3 个子动作 · 画布已拆解）/u)
+  assert.ok(parent.cells[2].querySelector('.ant-tag-purple'))
+  const members = ui.container.querySelector('[aria-label="包含节点"]')
+  assert.match(members.textContent, /父级聚合分组.*L1 节点拓扑.*3 个子动作.*不重复绘制父框/su)
+  assert.equal(members.querySelectorAll('button').length, 3)
+  assert.equal(ui.container.querySelector('[data-canvas-target] a').textContent, '在节点拓扑定位拆解节点')
+  await ui.act(() => members.querySelectorAll('button')[1].click())
+  assert.equal(patch.node, library.byId.get(engineering).splitInto[1])
+  assert.equal(patch.presence, '')
+  await show({ node: patch.node })
+  const parentLinks = ui.container.querySelector('[aria-label="所属分组"]')
+  await ui.act(() => parentLinks.querySelector(`[data-node-target="${engineering}"]`).click())
+  assert.equal(patch.node, engineering)
+  const ref = library.byId.get('node:purchase_task')
+  await show({ presence: 'related', node: ref.id }, 30)
+  assert.ok(ui.container.querySelector('[data-canvas-role="variants"]').textContent.includes('流程变体'))
+  assert.equal(ui.container.querySelector('tr[aria-selected="true"] .ant-tag-purple'), null)
+  assert.match(ui.container.querySelector('[aria-label="标准定义"]').textContent, /跨处复用引用.*不重复绘制独立框/u)
+  assert.equal(ui.container.querySelector('[data-canvas-target] a').textContent, '在节点拓扑定位代表节点')
+  await ui.act(() => ui.container.querySelector('[aria-label="标准定义"] button').click())
+  assert.equal(patch.node, ref.representedBy)
+  await show({ node: patch.node })
+  const reuse = ui.container.querySelector('[aria-label="复用本定义的引用条目"]')
+  assert.match(reuse.textContent, /被以下引用条目复用（1 处）/u)
+  await ui.act(() => reuse.querySelector('button').click())
+  assert.equal(patch.node, ref.id)
+  const { canvasNodeIds } = modelDirectoryCounts(library)
+  const variant = library.nodes.find((n) => n.processNode && !canvasNodeIds.has(n.id))
+  await show({ node: variant.id })
+  const folded = ui.container.querySelector('[data-canvas-target]')
+  assert.match(folded.textContent, /默认单链画布中合并到/u)
+  assert.notEqual(folded.dataset.canvasTarget, variant.id)
+  assert.equal(new URL(folded.querySelector('a').href).searchParams.get('node'), folded.dataset.canvasTarget)
 })
 
 const detailOf = (id) => archiveDetail(catalog, library, entries, entries.get(id))
@@ -325,7 +498,12 @@ const paymentSources = [
 
 test('提交收付款审批共用执行契约，单步、技术图和流程分组各自保留所属步骤的事实边界', () => {
   const definition = entries.get(paymentSources[0].id)
-  for (const { id, parent, boundary } of paymentSources) {
+  const submissions = detailOf('node:finance_payment_process').portNodes[0].filter((item) => item.label === '提交收付款审批')
+  assert.deepEqual(new Set(submissions.map((item) => item.id)), new Set(paymentSources.map((item) => item.id)))
+  assert.equal(new Set(submissions.map((item) => item.parentLabel)).size, 3)
+  for (const { id, create, parent, boundary } of paymentSources) {
+    assert.ok(detailOf(create).portNodes[1].some((node) => node.id === id), create)
+    assert.deepEqual(detailOf(id).portNodes[0].map((node) => node.id), [create])
     const { model } = detailOf(id)
     assert.equal(model.entry.contract.fiveTuple, definition.contract.fiveTuple)
     assert.equal(model.entry.contract.boundary, boundary, id)
@@ -340,10 +518,11 @@ test('提交收付款审批共用执行契约，单步、技术图和流程分�
 test('切换提交收付款审批的适用流程，办理路径只连接本位置草稿、审批流程和审批任务', async (t) => {
   const ui = await createReactTestHarness(t)
   const { default: Reader } = await import('../pages/modeling/NodeReader.jsx')
+  const directory = modelDirectoryCounts(library)
   const variants = paymentSources.map(({ id }) => library.byId.get(id))
   const task = 'process:finance_payment_and_reversal:finance_payment_approval/approval_post:finance_payment_approval'
   for (const { id, create, draft, boundary } of [...paymentSources, paymentSources[0]]) {
-    const props = { entry: entries.get(id), detail: detailOf(id), catalog, library, variants, position: 0, total: 1 }
+    const props = { entry: entries.get(id), detail: detailOf(id), catalog, library, directory, variants, position: 0, total: 1 }
     await ui.render(h(MemoryRouter, null, h(Reader, props)))
     assert.equal(ui.container.querySelectorAll('[data-chart="contract"] [data-graph-node]').length, 5, id)
     assert.equal(ui.container.querySelectorAll('[aria-label="输入、办理与结果"]').length, 0, id)
@@ -586,6 +765,7 @@ test('拓扑侧栏保留五元组摘要或载体边界，完整契约入口跟�
   }
   await open(inbound)
   assert.equal(region('场景与履约引用').querySelectorAll('button, [role="button"], [tabindex]').length, 0)
+  assert.equal(region('场景与履约引用').querySelectorAll('a, [role="link"]').length, 0)
   assert.equal(region('五元组契约摘要').querySelectorAll('dt').length, 5)
   assert.ok(!region('载体边界'))
   for (const id of [receipt, 'node:sales_acceptance']) {

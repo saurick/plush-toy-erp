@@ -10,6 +10,10 @@ import {
 } from './businessSourceNavigation.mjs'
 
 test('business source navigation emits the query owned by each direct target page', () => {
+  assert.equal(businessSourceRouteFor(' finance_payment ', 19), '/erp/finance/payments?finance_payment_id=19')
+  for (const id of [null, true, [11], '1e2', '0x10', 1.5, -1, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(businessSourceRouteFor('FINANCE_PAYMENT', id, { keyword: 'PAY-19' }), '')
+  }
   assert.equal(
     businessSourceRouteFor('SALES_ORDER', 11),
     '/erp/sales/project-orders/sales-orders?sales_order_id=11'
@@ -46,6 +50,12 @@ test('business source navigation emits the query owned by each direct target pag
     businessSourceRouteFor('SHIPMENT', 18),
     '/erp/warehouse/shipments?shipment_id=18'
   )
+})
+
+test('异常定位保留来源 ID 并进入生产执行与异常', () => {
+  assert.equal(sourceRouteFor('PRODUCTION_EXCEPTION'), '/erp/production/progress')
+  assert.equal(businessSourceRouteFor('PRODUCTION_EXCEPTION', 13),
+    '/erp/production/progress?display=exceptions&production_exception_id=13')
 })
 
 test('business source navigation fails closed for unsupported or ambiguous source ids', () => {
@@ -108,7 +118,7 @@ test('direct source route keys are consumed by their target pages', () => {
     [
       'OutsourcingOrdersPage.jsx',
       'outsourcing_fact_id',
-      'listAllOutsourcingFacts',
+      'readOutsourcingFact',
     ],
     ['PurchaseOrdersPage.jsx', 'purchase_order_id', 'getPurchaseOrder'],
     [
@@ -140,10 +150,10 @@ test('direct source route keys are consumed by their target pages', () => {
     'utf8'
   )
   assert.match(productionFacts, /'fact_id'/u)
-  assert.match(productionFacts, /await listAllProductionFacts\(\{/u)
+  assert.match(productionFacts, /await readProductionFact\(routeFactID/u)
   assert.match(
     productionFacts,
-    /Number\(item\?\.id \|\| 0\) === exactProductionFactID/u
+    /fact\.id !== routeFactID/u
   )
 
   const purchaseReceipts = pageSource('PurchaseReceiptsPage.jsx')

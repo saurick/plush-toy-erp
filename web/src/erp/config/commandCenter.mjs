@@ -12,9 +12,9 @@ export const commandCenterGroups = Object.freeze([
       {
         key: 'business-board',
         label: '交付进度',
-        shortLabel: '业务',
+        shortLabel: '进度',
         path: '/erp/business-dashboard',
-        description: '查看各类业务数量、办理情况和需要关注的事项。',
+        description: '核对订单交付、生产进度与实际出货。',
       },
       {
         key: 'workbench',

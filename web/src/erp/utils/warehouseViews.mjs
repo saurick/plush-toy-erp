@@ -1,21 +1,20 @@
-import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import { INVENTORY_VIEWS } from '../../common/consts/inventoryViews.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { WarehouseProductionKind } from '../../common/consts/statuses.generated.mjs'
 import { hasActionPermission } from './masterDataOrderView.mjs'
 
+export const reservationReadPermissions = [PermissionCode.WAREHOUSE_INVENTORY_READ, PermissionCode.SALES_ORDER_READ]
+
 export const WAREHOUSE_HANDLING_VIEWS = {
   inbound: [
-    { key: 'purchase', label: getBusinessDocumentTitle('purchase_receipt'), permission: PermissionCode.PURCHASE_RECEIPT_READ },
-    { key: 'completion', label: '成品入库', permission: PermissionCode.PRODUCTION_FACT_READ, workKind: WarehouseProductionKind.RECEIPT },
-    { key: 'outsourcing-return', label: '委外回货', permission: PermissionCode.OUTSOURCING_FACT_READ, view: 'outsourcing', factType: 'RETURN_RECEIPT' },
-    { key: 'process-return', label: '工序回货', permission: PermissionCode.PRODUCTION_WIP_READ, workKind: WarehouseProductionKind.RETURN },
+    { key: 'purchase', label: '采购收货', permissions: [PermissionCode.PURCHASE_RECEIPT_READ, PermissionCode.WAREHOUSE_INBOUND_READ] },
+    { key: 'receipt-review', label: '收货核对', permissions: [PermissionCode.PURCHASE_RECEIPT_READ, PermissionCode.WAREHOUSE_INBOUND_READ], requires: PermissionCode.QUALITY_INSPECTION_READ },
+    { key: 'completion', label: '成品入库', permissions: [PermissionCode.PRODUCTION_FACT_READ], workKind: WarehouseProductionKind.RECEIPT },
+    { key: 'outsourcing-return', label: '委外回货', permissions: [PermissionCode.OUTSOURCING_FACT_READ], view: 'outsourcing', factType: 'RETURN_RECEIPT' },
   ],
   outbound: [
-    { key: 'shipment', label: getBusinessDocumentTitle('shipment'), permission: PermissionCode.SHIPMENT_READ },
-    { key: 'material-issue', label: '生产领料', permission: PermissionCode.PRODUCTION_FACT_READ, view: 'production', factType: 'MATERIAL_ISSUE' },
-    { key: 'outsourcing-issue', label: '委外发料', permission: PermissionCode.OUTSOURCING_FACT_READ, view: 'outsourcing', factType: 'MATERIAL_ISSUE' },
-    { key: 'reservations', label: '库存预留', permission: PermissionCode.WAREHOUSE_OUTBOUND_READ, view: 'reservations' },
+    { key: 'material-issue', label: '生产领料', permissions: [PermissionCode.PRODUCTION_FACT_READ], view: 'production', factType: 'MATERIAL_ISSUE' },
+    { key: 'outsourcing-issue', label: '委外发料', permissions: [PermissionCode.OUTSOURCING_FACT_READ], view: 'outsourcing', factType: 'MATERIAL_ISSUE' },
   ],
 }
 
@@ -23,11 +22,20 @@ export const WAREHOUSE_HANDLING_VIEWS = {
 export function resolveWarehouseView(pathname, search, adminProfile) {
   const params = new URLSearchParams(search)
   if (pathname === '/erp/warehouse/inventory') {
-    if (params.get('workspace') === 'operations') return null
+    const allowed = (permission) => hasActionPermission(adminProfile, permission)
+    const items = allowed(PermissionCode.WAREHOUSE_INVENTORY_READ) ? [...INVENTORY_VIEWS] : []
+    if (allowed(PermissionCode.WAREHOUSE_ADJUSTMENT_CREATE) || allowed(PermissionCode.WAREHOUSE_ADJUSTMENT_APPROVE)) {
+      items.push({ key: 'operations', label: '库存作业' })
+    }
+    if (allowed(PermissionCode.WAREHOUSE_OUTBOUND_READ) && reservationReadPermissions.some(allowed)) {
+      items.push({ key: 'reservations', label: '库存预留' })
+    }
+    const requested = params.get('workspace') === 'operations' || params.has('inventory_operation_id')
+      ? 'operations' : params.get('view')
     return {
-      label: '库存查询分类',
-      items: INVENTORY_VIEWS,
-      activeKey: INVENTORY_VIEWS.find(({ key }) => key === params.get('view'))?.key || 'balances',
+      label: '库存台账分类',
+      items,
+      activeKey: (items.find(({ key }) => key === requested) || items[0])?.key,
       parameter: 'view',
       pathname,
       search,
@@ -37,10 +45,10 @@ export function resolveWarehouseView(pathname, search, adminProfile) {
     : pathname === '/erp/warehouse/outbound' ? 'outbound' : ''
   if (!direction) return null
   const items = WAREHOUSE_HANDLING_VIEWS[direction]
-    .filter(({ permission }) => hasActionPermission(adminProfile, permission))
+    .filter(({ permissions, requires }) => (!requires || hasActionPermission(adminProfile, requires)) && permissions.some((code) => hasActionPermission(adminProfile, code)))
   const requested = params.get('warehouse_view') || (params.has('receipt_id') ? 'purchase' : '')
   return {
-    label: direction === 'inbound' ? '入库办理分类' : '出库办理分类',
+    label: direction === 'inbound' ? '收货入库分类' : '发料领用分类',
     items,
     activeKey: (items.find(({ key }) => key === requested) || items[0])?.key,
     parameter: 'warehouse_view',
@@ -51,7 +59,12 @@ export function resolveWarehouseView(pathname, search, adminProfile) {
 
 export function warehouseViewPath(navigation, key) {
   if (key === navigation.activeKey || !navigation.items.some((item) => item.key === key)) return null
-  const params = new URLSearchParams(navigation.parameter === 'view' ? navigation.search : '')
-  params.set(navigation.parameter, key)
+  // 只有三种台账查询可共用批次与来源定位，办理和预留各用自己的来源。
+  const isLedger = (value) => INVENTORY_VIEWS.some((item) => item.key === value)
+  const current = new URLSearchParams(navigation.search)
+  const keepSource = isLedger(key) && !current.has('workspace') &&
+    !current.has('inventory_operation_id') && (!current.has('view') || isLedger(current.get('view')))
+  const params = keepSource ? current : new URLSearchParams()
+  params.set(key === 'operations' ? 'workspace' : navigation.parameter, key)
   return `${navigation.pathname}?${params}`
 }

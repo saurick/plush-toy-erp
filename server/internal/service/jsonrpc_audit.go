@@ -136,8 +136,7 @@ func (d *jsonrpcDispatcher) auditSensitiveRead(ctx context.Context, action strin
 	return nil
 }
 
-// Only expose presentation fields. Stored markers, request context and the
-// complete policy/command payload are not part of an audit-list response.
+// Only business evidence is returned. Technical correlation stays in storage.
 func auditViewPayload(event biz.RuntimeAuditEvent) map[string]any {
 	out := map[string]any{}
 	allowed := map[string][]string{

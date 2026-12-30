@@ -53,7 +53,7 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
   const modal = useModal()
   const navigate = useBusinessNavigate()
   const location = useLocation()
-  const { taskBusiness } = useBusinessPageContext() || {}
+  const { taskBusiness, taskHistory } = useBusinessPageContext() || {}
   const screens = Grid.useBreakpoint()
   const setActionOverlayOpen = useContext(SelectionActionOverlayContext)
   const compact = screens.sm === false
@@ -172,7 +172,7 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
   const openEntry = () => {
     if (!canOpenEntry) return
     setTask(null)
-    navigate(entryPath, workflowTaskEntryNavigation(task, entryPath, `${location.pathname}${location.search}`, adminProfile?.id, source))
+    navigate(entryPath, workflowTaskEntryNavigation(task, entryPath, `${location.pathname}${location.search}`, adminProfile?.id, source, null, taskHistory))
   }
   const allowedModes = [...access.allowedModes.filter((mode) => ['complete', 'block', 'reject', 'resume', 'urge'].includes(mode)), ...(assignmentAccess.can_reassign ? ['assign'] : [])]
   const openTask = (item) => {
@@ -336,6 +336,7 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
       actionReason={actionReason}
       actionSaving={actionSaving || materialSaving}
       actionReceipt={actionReceipt}
+      businessAccess={access}
       allowedActionModes={allowedModes}
       actionAvailabilityLoading={access.loading}
       readonlyReason={access.readonlyReason}
@@ -351,13 +352,13 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
   if (!canRead) return null
   if (collaborationTask) return taskDialog
   const taskColumns = [
-    { title: '任务事项', key: 'name', width: '40%', render: (_, item) => <Button type="link" className="business-task-panel__task-name" onClick={() => openTask(item)}>{getWorkflowTaskDisplayName(item)}</Button> },
+    { title: '任务事项', key: 'name', width: '40%', render: (_, item) => <Button data-business-cell-interaction="task-identity" icon={recordActionIcons.openSource} type="link" className="erp-icon-action business-task-panel__task-name" onClick={() => openTask(item)}>{getWorkflowTaskDisplayName(item)}</Button> },
     { title: '责任岗位', key: 'role', width: '18%', render: (_, item) => getWorkflowTaskOwnerRoleLabel(item) },
     { title: '状态', key: 'state', width: '18%', render: (_, item) => <Tag>{getWorkflowTaskStatusMeta(item).label}</Tag> },
     { title: '处理时间', key: 'timing', width: '24%', render: (_, item) => <WorkflowTaskTiming task={item} includeKeys={['due', 'ended']} /> },
   ]
   const createAction = canCreate ? (
-    <Button size="small" icon={<CalendarOutlined />} data-business-action-key="create-followup" disabled={disabled || sourceLoading || !matchingSource || (!pending && !canCreateFollowupFromRecord(sourceType, record))} title={!source ? '请先选择一张单据' : !canCreateFollowupFromRecord(sourceType, record) ? '当前单据已结束，可查看已有任务' : undefined} onClick={() => openView('create')}>{pending ? '确认创建结果' : '新建跟进任务'}</Button>
+    <Button size="small" icon={<CalendarOutlined aria-hidden="true" />} data-business-action-key="create-followup" disabled={disabled || sourceLoading || !matchingSource || (!pending && !canCreateFollowupFromRecord(sourceType, record))} title={!source ? '请先选择一张单据' : !canCreateFollowupFromRecord(sourceType, record) ? '当前单据已结束，可查看已有任务' : undefined} onClick={() => openView('create')}>{pending ? '确认创建结果' : '新建跟进任务'}</Button>
   ) : null
   const Panel = compact ? AppPanel : BusinessFormModal
   const panelProps = compact ? {
@@ -383,10 +384,10 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
         maskClosable={!saving}
         footer={
           <Space wrap className="business-task-panel__footer">
-            <Button disabled={saving} onClick={closeModal}>{compact && taskBusiness ? '返回任务办理' : '关闭'}</Button>
-            {view === 'create' ? <Button disabled={saving} onClick={returnToTasks}>返回相关任务</Button> : null}
-            {view === 'create' ? <Button type="primary" loading={saving} disabled={!pending && (loading || !options?.can_create)} onClick={submit}>{pending ? '重试并确认结果' : '新建跟进任务'}</Button> : null}
-            {view === 'receipt' ? <Button type="primary" onClick={() => openView('related')}>查看相关任务</Button> : null}
+            <Button className="erp-icon-action" icon={compact && taskBusiness ? recordActionIcons.back : recordActionIcons.close} disabled={saving} onClick={closeModal}>{compact && taskBusiness ? '返回任务办理' : '关闭'}</Button>
+            {view === 'create' ? <Button className="erp-icon-action" icon={recordActionIcons.back} disabled={saving} onClick={returnToTasks}>返回相关任务</Button> : null}
+            {view === 'create' ? <Button className="erp-icon-action" icon={pending ? recordActionIcons.reload : recordActionIcons.create} type="primary" loading={saving} disabled={!pending && (loading || !options?.can_create)} onClick={submit}>{pending ? '重试并确认结果' : '新建跟进任务'}</Button> : null}
+            {view === 'receipt' ? <Button className="erp-icon-action" icon={recordActionIcons.collaborate} type="primary" onClick={() => openView('related')}>查看相关任务</Button> : null}
           </Space>
       }
       >
@@ -401,7 +402,7 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
               type="error"
               showIcon
               message={error}
-              action={!saving && !pending ? <Button size="small" onClick={retryPanelRead}>重新读取</Button> : null}
+              action={!saving && !pending ? <Button className="erp-icon-action" icon={recordActionIcons.reload} size="small" onClick={retryPanelRead}>重新读取</Button> : null}
             />
           ) : null}
           <div hidden={view !== 'create'}>
@@ -432,7 +433,7 @@ export default function BusinessTaskActions({ collaborationTask = null, collabor
               <div className="business-task-panel__mobile-list" role="list" aria-label="相关任务">
                 {visibleTasks.map((item) => (
                   <article role="listitem" key={item.id} className="business-task-panel__mobile-task">
-                    <Button type="link" className="business-task-panel__task-name" onClick={() => openTask(item)}>{getWorkflowTaskDisplayName(item)}</Button>
+                    <Button icon={recordActionIcons.openSource} type="link" className="erp-icon-action business-task-panel__task-name" onClick={() => openTask(item)}>{getWorkflowTaskDisplayName(item)}</Button>
                     <div><span>{getWorkflowTaskOwnerRoleLabel(item)}</span><Tag>{getWorkflowTaskStatusMeta(item).label}</Tag></div>
                     <WorkflowTaskTiming task={item} includeKeys={['due', 'ended']} />
                   </article>

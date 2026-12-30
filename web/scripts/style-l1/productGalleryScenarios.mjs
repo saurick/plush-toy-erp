@@ -229,7 +229,7 @@ export function createProductGalleryScenarios({ outputDir, customerRuntimeEffect
     {
       ...common, name: 'product-gallery-material-submissions', path: '/erp/dashboard?summary=materials', viewport: { width: 1440, height: 900 },
       async verify(page) {
-        const region = page.getByRole('region', { name: '工作概览汇总' })
+        const region = page.getByRole('region', { name: '业务汇总明细' })
         const row = (id) => region.locator(`tr[data-row-key="${id}"]`)
         await row(51).getByText(names.slice(0, 2).join('、'), { exact: true }).waitFor()
         await row(52).getByText(names.slice(1).join('、'), { exact: true }).waitFor()
@@ -384,7 +384,7 @@ export function createProductGalleryScenarios({ outputDir, customerRuntimeEffect
         const headers = page.locator('.erp-business-data-table-card .ant-table-thead:not([aria-hidden="true"]) .erp-module-column-header-text')
         await headers.first().waitFor()
         const leading = module === 'shipment'
-          ? ['产品图片', '出货单号', '状态', '来源单据', '实际运费']
+          ? ['产品图片', '出货单号', '状态', '销售订单', '实际运费']
           : module === 'production' ? ['生产单号', '产品与款号'] : ['产品图片']
         assert.deepEqual((await headers.allTextContents()).slice(0, leading.length), leading)
         if (module === 'production') {
@@ -420,7 +420,7 @@ export function createProductGalleryScenarios({ outputDir, customerRuntimeEffect
       verify: async (page) => {
         page.__galleryProbe.progress = true
         if (mobile) await page.getByTestId('mobile-role-nav-progress').click()
-        for (const [tab, prefix] of [['订单交付', 'SO'], ['生产执行', 'MO']]) {
+        for (const [tab, prefix] of [['订单交付', 'SO'], [mobile ? '生产执行' : '生产进度', 'MO']]) {
           await page.getByRole('tab', { name: tab, exact: true }).click()
           const trigger = page.getByRole('button', { name: `查看${prefix}-GALLERY-001的 3 款产品图片`, exact: true })
           await trigger.waitFor()

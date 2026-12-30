@@ -9,9 +9,9 @@
 | 当前任务 | 入口 |
 | --- | --- |
 | 找操作手册或专题 | [文档首页](docs/README.md) |
-| 判断当前能力和证据 | [当前真源](docs/当前真源与交接顺序.md)、[能力台账](docs/product/产品能力进度台账.md) |
+| 判断当前能力和证据 | [当前真源](docs/当前真源与交接顺序.md)、[能力核验依据](docs/README.md#capability-evidence) |
 | 开发与维护 | [前端](web/README.md)、[后端](server/README.md)、[脚本](scripts/README.md) |
-| 修改功能，查同步范围 | [项目治理地图](docs/engineering/项目治理地图.md)、[项目 Skills](.agents/skills/README.md) |
+| 修改功能，查同步范围 | [项目治理地图](docs/engineering/模块实施治理.md#governance)、[项目 Skills](.agents/skills/README.md) |
 | 部署与恢复 | [部署说明](server/deploy/README.md) |
 | 查完整文件目录 | [文档清单](docs/文档清单.md) |
 
@@ -94,7 +94,7 @@ make run
 
 ## 当前不做
 
-当前不扩展硬件/PDA/识别链路、通用客户批量导入、PDF 坐标填充、Excel 母版回写、打印自动留档或未经样本验证的自动派单。已有 BOM 与销售订单 Excel 辅助录入的范围见[字段来源规则](docs/business/业务主链路数据流向与字段来源规则.md#销售订单-excel-辅助录入--sales-order-excel-entry)。
+当前不扩展硬件/PDA/识别链路、通用客户批量导入、PDF 坐标填充、Excel 母版回写、打印自动留档或未经样本验证的自动派单。已有 BOM 与销售订单 Excel 辅助录入的范围见[字段来源规则](docs/business/页面来源生成入口规则.md#销售订单-excel-辅助录入--sales-order-excel-entry)。
 
 ## 当前推荐检查命令
 

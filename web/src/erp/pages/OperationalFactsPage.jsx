@@ -2,26 +2,28 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DownOutlined,
 } from '@ant-design/icons'
-import { Button, Dropdown, Input, Popconfirm, Tag } from 'antd'
+import { Alert, Button, Dropdown, Input, Popconfirm, Tag } from 'antd'
 import { useLocation } from 'react-router-dom'
+import { currentPageRecord } from '../utils/businessListSelection.mjs'
+import OrderQueryFeedback from '../components/business-list/OrderQueryFeedback.jsx'
+import { createVisualizationTablePagination } from '@/common/utils/pagination.mjs'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import { BusinessLineageEmptyState } from '../components/help/BusinessLineage.jsx'
+import useDesktopDocumentAccess from '../hooks/useDesktopDocumentAccess.js'
 import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useWorkflowTaskBusinessBusy from '../hooks/useWorkflowTaskBusinessBusy.js'
-import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
-import { OperationalFactStatus, ShipmentStatus, StockReservationStatus } from '../../common/consts/statuses.generated.mjs'
+import { OperationalFactStatus, StockReservationStatus } from '../../common/consts/statuses.generated.mjs'
 import BusinessTaskActions from '../components/workflow/BusinessTaskActions.jsx'
 import { operationalFactTaskContext } from '../utils/workflowFollowup.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
 import useBusinessPageState from '../hooks/useBusinessPageState.js'
-import Tabs from '@/common/components/navigation/SlidingTabs'
 import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
 import { BUSINESS_SEARCH_SCOPES } from '../utils/businessSearchScopes.mjs'
-import { canReadProductionProcess, productionFactSummary } from '../utils/productionRecordViews.mjs'
+import { canReadProductionExceptionDecisions, canReadProductionProcess, productionFactSummary } from '../utils/productionRecordViews.mjs'
 import RecordDetailLayout, { useRecordDetailLayout } from '../components/business-list/RecordDetailLayout.jsx'
 import ProductionRecordDrawer, { ProductionRecordContent } from '../components/production-records/ProductionRecordDrawer.jsx'
 import ProductionReworkHandoverModal from '../components/production-records/ProductionReworkHandoverModal.jsx'
@@ -45,7 +47,6 @@ import {
 } from '../utils/masterDataOrderView.mjs'
 
 import { createBusinessTablePagination } from '../utils/businessPagination.mjs'
-import { createVisualizationTablePagination, normalizeVisualizationPageSize } from '@/common/utils/pagination.mjs'
 import { applyBusinessColumnSorters } from '../utils/moduleTableColumns.mjs'
 import {
   BusinessActionTooltip,
@@ -72,17 +73,15 @@ import ProductionCompletionModal from '../components/production-orders/Productio
 import ProductionMaterialIssueModal from '../components/production-orders/ProductionMaterialIssueModal.jsx'
 import ProductionReworkProgressModal from '../components/production-orders/ProductionReworkProgressModal.jsx'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
-import { buildFinanceDueModel, financeDueFilterOptions, paginateVisualizationRows } from '../utils/businessVisualizationModels.mjs'
+import { buildFinanceDueModel, financeDueFilterOptions } from '../utils/businessVisualizationModels.mjs'
 import { financeDueColumns, FinanceDueQuickFilters, financeDueRowProps } from '../components/business-visualizations/FinanceDueOverview.jsx'
 import ProductionProcessProgress from '../components/business-visualizations/ProductionProcessProgress.jsx'
 import {
-  VisualizationState,
   BusinessViewSurface,
-  BusinessViewSwitch,
 } from '../components/business-visualizations/BusinessVisualizationFrame.jsx'
-import { listAllProductionOrders } from '../api/productionOrderApi.mjs'
+import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
 import { createProductionOrderAttemptStore } from '../utils/productionOrderModel.mjs'
-import { getProductionWip } from '../api/productionWipApi.mjs'
+import { getProductionWip, listReleasedProductionWip } from '../api/productionWipApi.mjs'
 import { routeWithQuery } from '../utils/routeQuery.mjs'
 import {
   relatedDocumentRoute,
@@ -117,11 +116,7 @@ import {
 } from '../components/operational-facts/OperationalFactForms.jsx'
 import { hasRequiredOperationalFactDraftSource } from '../utils/operationalFactDraftSource.mjs'
 
-import {
-  businessSourceInventoryRouteFor,
-  businessSourceRouteFor,
-  sourceRouteFor,
-} from '../utils/businessSourceNavigation.mjs'
+import { businessSourceInventoryRouteFor } from '../utils/businessSourceNavigation.mjs'
 import { resolveOperationalFactRouteRecord } from '../utils/operationalFactRelatedNavigation.mjs'
 import {
   EMPTY_VIEW_OVERRIDES,
@@ -137,6 +132,7 @@ import {
   operationalFactProductID,
   productionRecordTypes,
   payableSourceTypes,
+  factTypeLabel,
   sourceTypeLabel,
 } from '../components/operational-facts/operationalFactPageConfig.mjs'
 
@@ -146,7 +142,6 @@ export function OperationalFactWorkspace({
   initialActiveKey = 'production',
   enabledViews,
   viewOverrides = EMPTY_VIEW_OVERRIDES,
-  showTabs = true,
 }) {
   const outletContext = useBusinessPageContext()
   const productionRecordsWorkspace =
@@ -154,11 +149,6 @@ export function OperationalFactWorkspace({
   const financeWorkspace = outletContext?.financeWorkspace || null
   const navigate = useBusinessNavigate()
   const location = useLocation()
-  const [searchParams] = useBusinessSearchParams()
-  const [savedContentView, setContentView] = useBusinessPageState(
-    'contentView',
-    () => (searchParams.get('display') === 'process' ? 'process' : 'list')
-  )
 
   const [visualViewState, setVisualViewState] = useBusinessPageState(
     'visualViewState',
@@ -171,13 +161,11 @@ export function OperationalFactWorkspace({
   )
   const contentView =
     toolbarModuleKey === 'production-progress'
-      ? searchParams.get('display') === 'process' &&
-        canReadProductionProcess(adminProfile)
+      ? outletContext?.productionDisplay === 'process' && canReadProductionProcess(adminProfile)
         ? 'process'
         : 'list'
-      : financeWorkspace?.contentView || savedContentView
+      : financeWorkspace?.contentView || 'list'
   const {
-    setActiveKey,
     keyword,
     setKeyword,
     classification,
@@ -189,20 +177,22 @@ export function OperationalFactWorkspace({
     dateRangeByKey,
     setDateRangeByKey,
     loading,
-    listFailed,
-    rowsByKey,
+    blocked,
+    queryFailure,
+    activeRows,
+    dueCounts,
     setPaginationByKey,
+    paginationKey,
     selectedByKey,
     setSelectedByKey,
-    detailRecord,
     detailRecordID,
     setDetailRecord,
     routeSalesOrderID,
     routeSourceID,
     routeSourceType,
     routeFactID,
+    invalidLocation,
     linkedKeyword,
-    configs,
     currentActiveKey,
     activeConfig,
     activeTotal,
@@ -216,6 +206,8 @@ export function OperationalFactWorkspace({
     clearRouteContext,
     clearFilters,
   } = useOperationalFactQuery({
+    enabled: contentView !== 'process',
+    dueFilter: contentView === 'due' ? visualViewState.finance?.filter || 'all' : undefined,
     initialActiveKey,
     enabledViews,
     viewOverrides,
@@ -224,12 +216,16 @@ export function OperationalFactWorkspace({
 
   const canOpenRelatedPath = useRelatedDocumentAccess(adminProfile, outletContext?.allowedMenuPaths)
 
-  const activeRows = useMemo(
-    () => rowsByKey[currentActiveKey] || [],
-    [currentActiveKey, rowsByKey]
-  )
-
-  const activeSelectedRow = selectedByKey[currentActiveKey] || null
+  const activeFinanceFactType = activeConfig.listParams?.fact_type
+  const isFinanceDuePage =
+    currentActiveKey === 'finance' &&
+    ['RECEIVABLE', 'PAYABLE'].includes(activeFinanceFactType)
+  const showingFinanceDue = contentView === 'due' && isFinanceDuePage && !routeFactID
+  const dueFilter = visualViewState.finance?.filter || 'all'
+  const dueCountsUnavailable = blocked || !dueCounts
+  const visibleRows = useMemo(() => showingFinanceDue ? buildFinanceDueModel(activeRows, { ordered: true }).rows : activeRows, [showingFinanceDue, activeRows])
+  const selectionBlocked = blocked
+  const activeSelectedRow = selectionBlocked ? null : currentPageRecord(visibleRows, selectedByKey[currentActiveKey])
   const [productionReviewID, setProductionReviewID] = useState(null)
   const taskContext = operationalFactTaskContext(
     currentActiveKey,
@@ -238,6 +234,7 @@ export function OperationalFactWorkspace({
   const resolvedRouteRecord = useMemo(
     () =>
       resolveOperationalFactRouteRecord(activeRows, {
+        partyType: activeConfig.partyType,
         activeKey: currentActiveKey,
         factID: routeFactID,
         sourceType: routeSourceType,
@@ -246,6 +243,7 @@ export function OperationalFactWorkspace({
       }),
     [
       activeRows,
+      activeConfig.partyType,
       currentActiveKey,
       routeFactID,
       routeSourceID,
@@ -254,11 +252,10 @@ export function OperationalFactWorkspace({
     ]
   )
   const resolvedRouteKeyword = String(
-    resolvedRouteRecord?.fact_no || resolvedRouteRecord?.shipment_no || ''
+    resolvedRouteRecord?.fact_no || resolvedRouteRecord?.reservation_no || ''
   ).trim()
 
   const activeDateRange = dateRangeByKey[currentActiveKey] || ['', '']
-  const activeFinanceFactType = activeConfig.listParams?.fact_type
   const canWriteActive =
     currentActiveKey === 'finance'
       ? canConfirmFinanceFact(adminProfile, activeFinanceFactType)
@@ -273,6 +270,7 @@ export function OperationalFactWorkspace({
   const handoverNeeded = reworkDraft && !activeSelectedRow.handover_at
   const canHandover = hasActionPermission(adminProfile, PermissionCode.PRODUCTION_REWORK_HANDOVER)
   const [materialReturnSource, setMaterialReturnSource] = useState(null)
+  const [returnReceipt, setReturnReceipt] = useState(null)
   const materialReturnAttempts = useRef(createProductionOrderAttemptStore())
   const canRegisterMaterialReturn = hasActionPermission(adminProfile, PermissionCode.PRODUCTION_MATERIAL_ISSUE_CREATE) &&
     hasActionPermission(adminProfile, PermissionCode.PRODUCTION_FACT_READ)
@@ -291,64 +289,21 @@ export function OperationalFactWorkspace({
     currentActiveKey === 'production'
   const canUseProductionProcessView =
     isProductionRecordsPage && canViewProductionReworkProgress
-  const isFinanceDuePage =
-    currentActiveKey === 'finance' &&
-    ['RECEIVABLE', 'PAYABLE'].includes(activeFinanceFactType)
-  useEffect(() => {
-    if (
-      (contentView === 'process' && !canUseProductionProcessView) ||
-      (contentView === 'due' && !isFinanceDuePage)
-    ) {
-      setContentView('list')
-    }
-  }, [
-    canUseProductionProcessView,
-    contentView,
-    isFinanceDuePage,
-    setContentView,
-  ])
-
-  const showingFinanceDue = contentView === 'due' && isFinanceDuePage
-  const financeDueData = useBusinessVisualizationData({
-    enabled: showingFinanceDue,
-    load: loadExportRows,
-    actionLabel: '加载财务到期顺序',
-  })
-  const dueModel = useMemo(
-    () => showingFinanceDue ? buildFinanceDueModel(financeDueData.rows) : null,
-    [showingFinanceDue, financeDueData.rows]
-  )
-  const dueFilter = visualViewState.finance?.filter || 'all'
-  const dueRows = useMemo(() => {
-    const rows = dueModel?.rows || []
-    return dueFilter === 'all' ? rows : rows.filter((row) => row.dueStatus.key === dueFilter)
-  }, [dueModel, dueFilter])
-  const duePage = useMemo(
-    () => paginateVisualizationRows(dueRows, visualViewState.finance?.page, normalizeVisualizationPageSize(visualViewState.finance?.pageSize)),
-    [dueRows, visualViewState.finance?.page, visualViewState.finance?.pageSize]
-  )
-  const dueCountsUnavailable = financeDueData.loading || Boolean(financeDueData.error)
-  const dueOptions = dueModel ? financeDueFilterOptions(dueModel.counts).map((option) =>
+  const dueOptions = showingFinanceDue && dueCounts ? financeDueFilterOptions(dueCounts).map((option) =>
     dueCountsUnavailable ? { ...option, count: '—' } : option
   ) : []
   const additionalDueOptions = dueOptions.filter((option) => option.additional)
   const hasAdditionalDueFilter = additionalDueOptions.some((option) => option.value === dueFilter)
   const changeDueFilter = (filter) => {
-    setVisualViewState((current) => ({ ...current, finance: { ...current.finance, filter, page: 1 } }))
+    resetPaginationForKey()
+    setVisualViewState((current) => ({ ...current, finance: { filter } }))
   }
   const changeStatusFilter = (nextStatus) => {
     setStatusFilter(nextStatus)
     resetPaginationForKey()
     if (showingFinanceDue) changeDueFilter(dueFilter)
   }
-  const reloadFinanceDueData = financeDueData.reload
-  const refreshMutationRows = useCallback(
-    (key) => {
-      if (key === 'finance' && showingFinanceDue) reloadFinanceDueData()
-      return loadRows(key)
-    },
-    [loadRows, reloadFinanceDueData, showingFinanceDue]
-  )
+  const refreshMutationRows = loadRows
   const {
     activeCustomerKey,
     saving,
@@ -370,106 +325,50 @@ export function OperationalFactWorkspace({
   const preview = useRecordDetailLayout('plush_erp_production_detail_width')
   const productionList = currentActiveKey === 'production' && !outletContext?.taskBusiness
   const previewProduction = productionList && preview.wide
-  // 列表刷新后只从当前结果查找生产记录，避免重新显示已经筛掉的行。
+  const visibleDetailRecord = selectionBlocked ? null : currentPageRecord(visibleRows, { id: detailRecordID })
   useEffect(() => {
-    if (productionList && detailRecordID && !loading && rowsByKey.production &&
-      !activeRows.some((record) => record.id === detailRecordID)) setDetailRecord(null)
-  }, [activeRows, detailRecordID, loading, productionList, rowsByKey.production, setDetailRecord])
-  const visibleDetailRecord =
-    (!productionList && detailRecord) ||
-    (showingFinanceDue ? dueModel.rows : activeRows).find(
-      (record) => record.id === detailRecordID
-    ) ||
-    null
-
-  const loadProcessOrders = useCallback(async ({ signal }) => {
-    const data = await listAllProductionOrders(
-      {
-        lifecycle_scope: 'all',
-        sort_by: 'updated_at',
-        sort_direction: 'desc',
-      },
-      { signal }
-    )
-    return (
-      Array.isArray(data?.production_orders) ? data.production_orders : []
-    ).filter((order) => [StockReservationStatus.RELEASED, 'CLOSED'].includes(order?.status))
-  }, [])
-  const processOrdersData = useBusinessVisualizationData({
-    enabled: contentView === 'process' && canUseProductionProcessView,
-    load: loadProcessOrders,
-    actionLabel: '加载生产工序订单',
-  })
-  const preferredProcessOrderID =
-    String(routeSourceType || '').toUpperCase() === 'PRODUCTION_ORDER'
-      ? Number(routeSourceID || 0)
-      : Number(activeSelectedRow?.production_order_id || 0)
-  const [selectedProcessOrderID, setSelectedProcessOrderID] =
-    useBusinessPageState('selectedProcessOrderID', 0)
-  const lastPreferredProcessOrderID = useRef(0)
-  useEffect(() => {
-    if (
-      contentView !== 'process' ||
-      !processOrdersData.loaded ||
-      processOrdersData.loading ||
-      processOrdersData.error
-    ) {
-      return
+    if (selectionBlocked) return
+    if (detailRecordID && !visibleDetailRecord) setDetailRecord(null)
+    if (!activeSelectedRow && selectedByKey[currentActiveKey]) {
+      setSelectedByKey((previous) => ({ ...previous, [currentActiveKey]: null }))
     }
-    const availableIDs = new Set(
-      processOrdersData.rows.map((order) => Number(order?.id || 0))
-    )
-    const preferredChanged =
-      lastPreferredProcessOrderID.current !== preferredProcessOrderID
-    lastPreferredProcessOrderID.current = preferredProcessOrderID
-    setSelectedProcessOrderID((current) => {
-      if (
-        preferredChanged &&
-        preferredProcessOrderID &&
-        availableIDs.has(preferredProcessOrderID)
-      ) {
-        return preferredProcessOrderID
-      }
-      // null 表示主动清空；0 表示首次进入，只默认定位生产中的订单。
-      if (current === null) return null
-      if (current && availableIDs.has(current)) return current
-      return Number(processOrdersData.rows.find((order) => order.status === StockReservationStatus.RELEASED)?.id || 0)
-    })
-  }, [
-    contentView,
-    preferredProcessOrderID,
-    processOrdersData.loaded,
-    processOrdersData.loading,
-    processOrdersData.error,
-    processOrdersData.rows,
-    setSelectedProcessOrderID,
-  ])
-  const loadProcessAggregate = useCallback(
-    async ({ signal }) => {
-      if (!selectedProcessOrderID) return []
-      return [await getProductionWip(selectedProcessOrderID, { signal })]
-    },
-    [selectedProcessOrderID]
-  )
+  }, [activeSelectedRow, currentActiveKey, detailRecordID, selectedByKey, selectionBlocked,
+    setDetailRecord, setSelectedByKey, visibleDetailRecord])
+
+  const [processParams, setProcessParams] = useBusinessSearchParams()
+  const selectedProcessOrderID =
+    routeSourceType === 'PRODUCTION_ORDER' ? Number(routeSourceID || 0) : 0
+  const invalidProcessSource = invalidLocation || Boolean(routeSourceType && !selectedProcessOrderID)
+  const processSearch = new URLSearchParams(processParams)
+  processSearch.set('display', 'process')
+  const selectProcessOrder = (id) => {
+    const next = new URLSearchParams(processSearch)
+    if (id) {
+      next.set('source_type', 'PRODUCTION_ORDER')
+      next.set('source_id', String(id))
+    } else {
+      next.delete('source_type')
+      next.delete('source_id')
+    }
+    setProcessParams(next, { replace: true })
+  }
+  const loadProcessAggregate = useCallback(async ({ signal }) => {
+    const orders = selectedProcessOrderID
+      ? [await getProductionWip(selectedProcessOrderID, { signal })]
+      : await listReleasedProductionWip({ signal })
+    return [{ orderID: selectedProcessOrderID, orders }]
+  }, [selectedProcessOrderID])
   const processAggregateData = useBusinessVisualizationData({
-    enabled:
-      contentView === 'process' &&
-      canUseProductionProcessView &&
-      selectedProcessOrderID > 0,
+    enabled: contentView === 'process' && canUseProductionProcessView && !invalidProcessSource,
     load: loadProcessAggregate,
     actionLabel: '加载生产工序进度',
   })
-  const reloadProcessOrders = processOrdersData.reload
   const reloadProcessAggregate = processAggregateData.reload
   useEffect(() => {
     return outletContext?.registerPageRefresh?.(() => {
       if (contentView === 'process' && canUseProductionProcessView) {
-        reloadProcessOrders()
         reloadProcessAggregate()
         return false
-      }
-      if (contentView === 'due' && isFinanceDuePage) {
-        reloadFinanceDueData()
       }
       return loadRows(currentActiveKey)
     })
@@ -480,9 +379,7 @@ export function OperationalFactWorkspace({
     isFinanceDuePage,
     loadRows,
     outletContext,
-    reloadProcessOrders,
     reloadProcessAggregate,
-    reloadFinanceDueData,
   ])
   const selectedProductionDraftSaveAction =
     currentActiveKey === 'production' && activeSelectedRow?.status === OperationalFactStatus.DRAFT && !activeSelectedRow.handover_at
@@ -594,10 +491,10 @@ export function OperationalFactWorkspace({
     columns,
   })
 
-  const exportCount = showingFinanceDue ? dueRows.length : activeTotal
+  const exportCount = activeTotal
   const { exporting, exportRows } = useBusinessListExport({
     requestKey: `operational-facts-export:${currentActiveKey}`,
-    loadRows: showingFinanceDue ? () => dueRows : loadExportRows,
+    loadRows: showingFinanceDue ? async (options) => buildFinanceDueModel(await loadExportRows(options), { ordered: true }).rows : loadExportRows,
     filename: `业务记录-${currentBusinessDate()}`,
     columns: exportColumns,
     recordLabel: activeConfig.title,
@@ -629,7 +526,7 @@ export function OperationalFactWorkspace({
     isSingleFactReconciliationSource(activeSelectedRow)
   const selectedCanStartProductionRework =
     currentActiveKey === 'production' &&
-    isProductionReworkEligible(activeSelectedRow, activeRows)
+    isProductionReworkEligible(activeSelectedRow)
   const selectedCanViewProductionReworkProgress =
     currentActiveKey === 'production' &&
     String(activeSelectedRow?.fact_type || '').toUpperCase() === 'REWORK' &&
@@ -706,104 +603,26 @@ export function OperationalFactWorkspace({
   const cancelButtonLabel = cancelPresentation?.label || '取消'
   const recordKind = { production: '生产', outsourcing: '委外', finance: '财务' }[currentActiveKey]
   const lineageView = toolbarModuleKey === 'outbound'
-    ? { production: 'material-issue', outsourcing: 'outsourcing-issue', reservations: 'reservations' }[currentActiveKey]
-    : toolbarModuleKey === 'inbound' ? 'outsourcing-return' : undefined
+    ? { production: 'material-issue', outsourcing: 'outsourcing-issue' }[currentActiveKey]
+    : toolbarModuleKey === 'inbound' ? 'outsourcing-return'
+      : currentActiveKey === 'reservations' ? 'reservations' : contentView
   const nodeHint = reworkDraft
     ? handoverNeeded ? '待仓库核对实物' : '仓库已核对 · 待生产确认'
     : activeSelectedRow?.status === OperationalFactStatus.DRAFT ? postButtonLabel : undefined
-  const shipmentCancelActionLabel =
-    activeSelectedRow?.status === ShipmentStatus.DRAFT ? '作废出货草稿' : '取消发货'
-  const shipmentCancelConfirmTitle =
-    activeSelectedRow?.status === ShipmentStatus.DRAFT
-      ? '确认作废出货草稿？草稿尚未出库，不会变更库存。'
-      : '确认取消出库并恢复相应库存？'
   const activeAttachmentOwnerType =
     getOperationalFactAttachmentOwnerType(currentActiveKey)
-  const availableRelatedMenuItems = useMemo(
-    () =>
-      buildOperationalFactRelatedMenuItems({
-        activeKey: currentActiveKey,
-        activeSelectedRow,
-        canOpenPath: canOpenRelatedPath,
-      }),
-    [activeSelectedRow, canOpenRelatedPath, currentActiveKey]
-  )
-  const relatedMenuItems = useMemo(() => {
-    const availableKeys = new Set(
-      availableRelatedMenuItems.map((item) => item.key)
-    )
-    const items = []
-    const addItem = (key, label, authorized) => {
-      if (!authorized) return
-      const available = availableKeys.has(key)
-      const unavailableReason = !activeSelectedRow
-        ? '请先选择一条业务记录'
-        : key === 'sales-order'
-          ? '当前记录未关联可打开的销售订单'
-          : key === 'source'
-            ? '当前记录未关联可打开的来源单据'
-            : '当前记录暂不能打开该关联页面'
-      items.push({
-        key,
-        disabled: !available,
-        label: <span title={available ? '' : unavailableReason}>{label}</span>,
-      })
-    }
-
-    addItem(
-      'sales-order',
-      '销售订单',
-      ['shipments', 'reservations'].includes(currentActiveKey) &&
-        canOpenRelatedPath(BUSINESS_ROUTE_PATHS.salesOrders)
-    )
-    addItem(
-      'inventory',
-      '库存台账',
-      ['production', 'outsourcing', 'shipments'].includes(currentActiveKey) &&
-        canOpenRelatedPath(BUSINESS_ROUTE_PATHS.inventory)
-    )
-    addItem(
-      'receivables',
-      '应收管理',
-      currentActiveKey === 'shipments' &&
-        canOpenRelatedPath(BUSINESS_ROUTE_PATHS.receivables)
-    )
-    addItem(
-      'invoices',
-      '发票管理',
-      currentActiveKey === 'shipments' &&
-        canOpenRelatedPath(BUSINESS_ROUTE_PATHS.invoices)
-    )
-    addItem(
-      'source',
-      '来源单据',
-      ['production', 'outsourcing', 'finance'].includes(currentActiveKey) &&
-        [
-          'SALES_ORDER',
-          'PRODUCTION_ORDER',
-          'PRODUCTION_FACT',
-          'OUTSOURCING_ORDER',
-          'OUTSOURCING_FACT',
-          'PURCHASE_ORDER',
-          'PURCHASE_RECEIPT',
-          'QUALITY_INSPECTION',
-          'SHIPMENT',
-        ].some((sourceTypeValue) =>
-          canOpenRelatedPath(sourceRouteFor(sourceTypeValue))
-        )
-    )
-    return items
-  }, [
-    activeSelectedRow,
-    availableRelatedMenuItems,
-    canOpenRelatedPath,
-    currentActiveKey,
-  ])
+  const canOpenDocument = useDesktopDocumentAccess()
+  const relatedMenuItems = buildOperationalFactRelatedMenuItems({
+    activeKey: currentActiveKey,
+    factType: activeFinanceFactType,
+    canOpenInventory: canOpenDocument(BUSINESS_ROUTE_PATHS.inventory, PermissionCode.WAREHOUSE_INVENTORY_READ),
+    canOpenPayments: canOpenDocument(BUSINESS_ROUTE_PATHS.financePayments, PermissionCode.FINANCE_PAYMENT_READ),
+  })
   const hasRelatedCapability = relatedMenuItems.length > 0
   const relatedActionAvailability = resolveRelatedRecordActionAvailability({
     authorized: hasRelatedCapability,
     record: activeSelectedRow,
-    itemCount: availableRelatedMenuItems.length,
+    itemCount: relatedMenuItems.length,
   })
   const productionReworkProgressAvailability =
     resolveBusinessActionAvailability({
@@ -827,114 +646,30 @@ export function OperationalFactWorkspace({
     })
 
   const openRelatedTable = ({ key }) => {
-    if (!activeSelectedRow) return
-    const pathByKey = {
-      'sales-order': relatedDocumentRoute(
-        BUSINESS_ROUTE_PATHS.salesOrders,
-        { sales_order_id: activeSelectedRow.sales_order_id },
-        {
-          keyword: activeSelectedRow.sales_order_no,
+    if (!activeSelectedRow?.id || !relatedMenuItems.some((item) => item.key === key)) return
+    const targetPath = key === 'payments'
+      ? routeWithQuery(BUSINESS_ROUTE_PATHS.financePayments, { finance_fact_id: activeSelectedRow.id })
+      : businessSourceInventoryRouteFor(currentActiveKey, activeSelectedRow.id, {
+          keyword: activeSelectedRow.fact_no,
           source: 'operational-fact',
-          fields: ['sales_order_no'],
-        }
-      ),
-      inventory: businessSourceInventoryRouteFor(
-        currentActiveKey,
-        activeSelectedRow.id,
-        {
-          keyword:
-            activeSelectedRow.fact_no || activeSelectedRow.shipment_no || '',
-          source: 'operational-fact',
-        }
-      ),
-      receivables: relatedDocumentRoute(
-        BUSINESS_ROUTE_PATHS.receivables,
-        { source_type: 'SHIPMENT', source_id: activeSelectedRow.id },
-        {
-          keyword: activeSelectedRow.shipment_no,
-          source: 'operational-fact',
-          fields: ['source_no'],
-        }
-      ),
-      invoices: relatedDocumentRoute(
-        BUSINESS_ROUTE_PATHS.invoices,
-        { source_type: 'SHIPMENT', source_id: activeSelectedRow.id },
-        {
-          keyword: activeSelectedRow.shipment_no,
-          source: 'operational-fact',
-          fields: ['source_no'],
-        }
-      ),
-    }
-    if (key === 'source') {
-      const targetPath = businessSourceRouteFor(
-        activeSelectedRow.source_type,
-        activeSelectedRow.source_id,
-        {
-          keyword: activeSelectedRow.source_no,
-          source:
-            currentActiveKey === 'finance'
-              ? 'finance-fact'
-              : 'operational-fact',
-        }
-      )
-      if (targetPath) navigate(targetPath)
-      return
-    }
-    const targetPath = pathByKey[key]
-    if (targetPath) {
-      navigate(targetPath)
-    }
+        })
+    if (targetPath) navigate(targetPath)
   }
 
+  const hasLocation = Boolean(invalidLocation || routeFactID || routeSalesOrderID || (routeSourceType && routeSourceID))
   const activeFilterCount = [
     classification && recordFilter,
     (showingFinanceDue || !['finance', 'production', 'reservations'].includes(currentActiveKey)) && statusFilter,
     hasAdditionalDueFilter,
-    routeSalesOrderID,
-    routeFactID,
+    hasLocation,
     activeDateRange[0] || activeDateRange[1],
   ].filter(Boolean).length
 
-  const tabItems = Object.entries(configs).map(([key, config]) => ({
-    key,
-    label: config.title,
-  }))
-  const workspaceTabs =
-    showTabs && tabItems.length > 1 ? (
-      <Tabs
-        className="erp-business-view-tabs"
-        activeKey={currentActiveKey}
-        onChange={setActiveKey}
-        items={tabItems}
-      />
-    ) : null
-  const contentViewSwitch = isFinanceDuePage && !financeWorkspace ? (
-    <BusinessViewSwitch
-      value={contentView}
-      options={[
-        { value: 'list', label: '账款列表' },
-        { value: 'due', label: '到期顺序' },
-      ]}
-      onChange={setContentView}
-    />
-  ) : null
-  const visualizationHeader = workspaceTabs ? (
-    <div className="erp-operational-visual-toolbar">
-      <div className="erp-operational-visual-toolbar__primary">
-        {workspaceTabs}
-      </div>
-    </div>
-  ) : null
-  const processAggregate = selectedProcessOrderID
-    ? processAggregateData.rows[0] || null
-    : null
-  const processLoading =
-    processOrdersData.loading ||
-    Boolean(selectedProcessOrderID && processAggregateData.loading)
-  const processError =
-    processOrdersData.error ||
-    (selectedProcessOrderID ? processAggregateData.error : '')
+  const processResult = processAggregateData.rows[0]
+  const processError = processAggregateData.error
+  const processLoading = !processError && (
+    processAggregateData.loading || processResult?.orderID !== selectedProcessOrderID
+  )
   useTaskBusinessEditor({
     record: activeSelectedRow,
     enabled: reviewProductBeforePost && canPostSelected &&
@@ -971,6 +706,7 @@ export function OperationalFactWorkspace({
     : { className: 'erp-operational-fact-page', inWorkspace: true }
 
   const selectRow = (record, row) => {
+    if (selectionBlocked) return
     if (previewProduction && record) {
       openOperationalFactDetails(record)
       row?.focus({ preventScroll: true })
@@ -997,18 +733,28 @@ export function OperationalFactWorkspace({
     clearFilters('')
     setKeyword('')
     setStatusFilter('')
-    if (!routeFactID && !routeSalesOrderID && (linkedKeyword || routeSourceID)) clearRouteContext()
+    if (!hasLocation && linkedKeyword) clearRouteContext()
     if (showingFinanceDue) changeDueFilter('all')
+  }
+  const pageOptions = {
+    pagination: activePagination,
+    total: activeTotal,
+    onChange: (current, pageSize) => setPaginationByKey((prev) => ({
+      ...prev,
+      [paginationKey]: { current, pageSize },
+    })),
   }
   const renderTable = (onChange) => (
     <BusinessDataTable
+      interactionBlocked={selectionBlocked}
       rowKey="id"
       onChange={onChange}
       columns={tableColumns}
       taskDetailColumns={visibleColumns}
-      dataSource={showingFinanceDue ? (financeDueData.loading ? [] : duePage.rows) : activeRows}
-      loading={showingFinanceDue ? financeDueData.loading : loading}
+      dataSource={visibleRows}
+      loading={loading}
       rowSelection={showingFinanceDue ? undefined : {
+        getCheckboxProps: () => ({ disabled: selectionBlocked }),
         type: 'radio',
         selectedRowKeys: activeSelectedRow ? [activeSelectedRow.id] : [],
         onChange: (_keys, selectedRows) => selectRow(selectedRows[0]),
@@ -1025,8 +771,8 @@ export function OperationalFactWorkspace({
           selectRow(record, event.currentTarget)
         },
       })}
-      onOpenRecord={showingFinanceDue ? undefined : openOperationalFactDetails}
-      emptyDescription={!showingFinanceDue && listFailed ? '记录读取失败，请刷新重试' : (
+      onOpenRecord={showingFinanceDue || selectionBlocked ? undefined : openOperationalFactDetails}
+      emptyDescription={!showingFinanceDue && queryFailure ? '记录读取失败，请刷新重试' : (
         <BusinessLineageEmptyState
           pageKey={toolbarModuleKey}
           viewKey={lineageView}
@@ -1035,20 +781,9 @@ export function OperationalFactWorkspace({
           onClear={clearEmptyResult}
         />
       )}
-      pagination={showingFinanceDue ? createVisualizationTablePagination({
-        pagination: { current: duePage.page, pageSize: duePage.pageSize },
-        total: duePage.total,
-        onChange: (page, pageSize) =>
-          setVisualViewState((current) => ({ ...current, finance: { ...current.finance, page, pageSize } })),
-      }) : createBusinessTablePagination({
-        pagination: activePagination,
-        total: activeTotal,
-        onChange: (current, pageSize) =>
-          setPaginationByKey((prev) => ({
-            ...prev,
-            [currentActiveKey]: { current, pageSize },
-          })),
-      })}
+      pagination={showingFinanceDue
+        ? createVisualizationTablePagination(pageOptions)
+        : createBusinessTablePagination(pageOptions)}
       scroll={showingFinanceDue ? undefined : { x: 1320 }}
     />
   )
@@ -1069,8 +804,6 @@ export function OperationalFactWorkspace({
         <PageHeaderCard
           compact
           title={pageTitle}
-          helpKey={toolbarModuleKey}
-          viewSwitch={visualizationHeader}
         />
       )}
 
@@ -1079,9 +812,8 @@ export function OperationalFactWorkspace({
         inWorkspace
         hidden={contentView === 'process'}
         compact
-        contentSwitch={contentViewSwitch}
         onClearFilters={() => {
-          clearFilters(resolvedRouteKeyword || linkedKeyword || keyword)
+          clearFilters(hasLocation ? '' : resolvedRouteKeyword || linkedKeyword || keyword)
           if (showingFinanceDue) {
             setStatusFilter('')
             changeDueFilter(hasAdditionalDueFilter ? 'all' : dueFilter)
@@ -1101,13 +833,7 @@ export function OperationalFactWorkspace({
                 }[currentActiveKey]
               ]}
               onSearch={(value) => {
-                if (
-                  resolvedRouteKeyword ||
-                  linkedKeyword ||
-                  routeFactID ||
-                  routeSalesOrderID ||
-                  (routeSourceType && routeSourceID)
-                ) {
+                if (resolvedRouteKeyword || linkedKeyword || hasLocation) {
                   clearRouteContext()
                 }
                 setKeyword(value)
@@ -1134,7 +860,7 @@ export function OperationalFactWorkspace({
                 loading={loading}
                 value={statusFilter}
                 options={currentActiveKey === 'production' ? PRODUCTION_STATUS_OPTIONS : currentActiveKey === 'reservations' ? RESERVATION_STATUS_OPTIONS : FINANCE_STATUS_OPTIONS}
-                exact={currentActiveKey === 'production' && Boolean(routeFactID)}
+                exact={Boolean(routeFactID)}
                 onChange={changeStatusFilter}
               />
             ) : (
@@ -1177,31 +903,15 @@ export function OperationalFactWorkspace({
                 resetPaginationForKey()
               }}
             />
-            {routeSalesOrderID ? (
+            {hasLocation ? (
               <Tag
                 closable
-                color="blue"
-                onClose={() => clearRouteContext(['sales_order_id'])}
+                color={invalidLocation ? 'warning' : 'blue'}
+                onClose={() => { setKeyword(''); clearRouteContext() }}
               >
-                已按销售订单筛选
-              </Tag>
-            ) : null}
-            {routeSourceType && routeSourceID ? (
-              <Tag
-                closable
-                color="blue"
-                onClose={() => clearRouteContext(['source_type', 'source_id'])}
-              >
-                已按{sourceTypeLabel(routeSourceType)}筛选
-              </Tag>
-            ) : null}
-            {routeFactID ? (
-              <Tag
-                closable
-                color="blue"
-                onClose={() => clearRouteContext(['fact_id'])}
-              >
-                已定位生产记录
+                {invalidLocation ? '业务定位不完整，请清除定位' : routeFactID ? (
+                  <>已定位{currentActiveKey === 'finance' ? factTypeLabel(activeFinanceFactType, { emptyText: '财务' }) : '生产'}记录</>
+                ) : routeSalesOrderID ? '已按销售订单筛选' : `已按${sourceTypeLabel(routeSourceType)}筛选`}
               </Tag>
             ) : null}
           </>
@@ -1211,15 +921,7 @@ export function OperationalFactWorkspace({
             moduleTitle={pageTitle}
             onExport={exportRows}
             exportDisabled={loading || exporting || (showingFinanceDue && dueCountsUnavailable) || exportCount === 0}
-            exportDisabledReason={
-              exporting
-                ? '正在准备导出，请稍候'
-                : loading || (showingFinanceDue && dueCountsUnavailable)
-                  ? `${activeConfig.title}加载完成后可导出`
-                  : exportCount === 0
-                    ? `当前筛选没有可导出的${activeConfig.title}`
-                    : ''
-            }
+            exportState={{ exporting, blocked, loading, failed: queryFailure }}
             onOpenColumnOrder={openColumnOrder}
           />
         }
@@ -1624,11 +1326,6 @@ export function OperationalFactWorkspace({
                         adminProfile,
                         PermissionCode.OUTSOURCING_ORDER_UPDATE
                       )
-                    : activeAttachmentOwnerType === 'shipment'
-                      ? hasAnyPermission(adminProfile, [
-                          PermissionCode.SHIPMENT_UPDATE,
-                          PermissionCode.SHIPMENT_SHIP,
-                        ])
                       : hasAnyPermission(adminProfile, [
                           PermissionCode.PRODUCTION_FACT_POST,
                           PermissionCode.WAREHOUSE_OUTBOUND_CONFIRM,
@@ -1641,49 +1338,6 @@ export function OperationalFactWorkspace({
                 'data-business-action-key': `${currentActiveKey}-attachments`,
               }}
             />
-          ) : null}
-          {currentActiveKey === 'shipments' && canPostActive ? (
-            <BusinessActionTooltip
-              disabled={
-                !activeSelectedRow ||
-                activeSelectedRow.status !== OperationalFactStatus.DRAFT ||
-                saving
-              }
-              disabledReason={
-                !activeSelectedRow
-                  ? '请先选择一张出货单'
-                  : activeSelectedRow.status !== OperationalFactStatus.DRAFT
-                    ? '只有出货草稿可以发货'
-                    : saving
-                      ? '当前操作完成后可发货'
-                      : ''
-              }
-            >
-              <Popconfirm
-                title="确认发货并扣减相应库存？"
-                onConfirm={() =>
-                  runRowAction(activeConfig, activeSelectedRow, 'post', '发货')
-                }
-                okText="确认"
-                cancelText="取消"
-              >
-                <Button
-                  size="small"
-                  type="primary"
-                  className="erp-business-module-status-action"
-                  icon={recordActionIcons.confirm}
-                  data-business-action-key="shipment-post"
-                  data-business-action-role="primary"
-                  disabled={
-                    !activeSelectedRow ||
-                    activeSelectedRow.status !== OperationalFactStatus.DRAFT ||
-                    saving
-                  }
-                >
-                  发货
-                </Button>
-              </Popconfirm>
-            </BusinessActionTooltip>
           ) : null}
           {currentActiveKey === 'reservations' && canReleaseActive ? (
             <BusinessActionTooltip
@@ -1828,72 +1482,42 @@ export function OperationalFactWorkspace({
               </Button>
             </BusinessActionTooltip>
           ) : null}
-          {currentActiveKey === 'shipments' && canCancelActive ? (
-            <BusinessActionTooltip
-              disabled={
-                !activeSelectedRow ||
-                ![ShipmentStatus.DRAFT, ShipmentStatus.SHIPPED].includes(activeSelectedRow.status) ||
-                saving
-              }
-              disabledReason={
-                !activeSelectedRow
-                  ? '请先选择一张出货单'
-                  : ![ShipmentStatus.DRAFT, ShipmentStatus.SHIPPED].includes(activeSelectedRow.status)
-                    ? '当前出货状态不能取消'
-                    : saving
-                      ? '当前操作完成后可取消'
-                      : ''
-              }
-            >
-              <Popconfirm
-                title={shipmentCancelConfirmTitle}
-                onConfirm={() =>
-                  runRowAction(
-                    activeConfig,
-                    activeSelectedRow,
-                    'cancel',
-                    shipmentCancelActionLabel
-                  )
-                }
-                okText="确认"
-                cancelText="取消"
-              >
-                <Button
-                  size="small"
-                  danger
-                  className="erp-business-module-status-action"
-                  icon={recordActionIcons.cancel}
-                  data-business-action-key="shipment-cancel"
-                  data-business-action-role="danger"
-                  disabled={
-                    !activeSelectedRow ||
-                    ![ShipmentStatus.DRAFT, ShipmentStatus.SHIPPED].includes(activeSelectedRow.status) ||
-                    saving
-                  }
-                >
-                  取消出货
-                </Button>
-              </Popconfirm>
-            </BusinessActionTooltip>
-          ) : null}
         </SelectionActionBar>
       </BusinessOperationPanel>
 
+      {returnReceipt && currentActiveKey === 'production' && (
+        <Alert
+          type="success"
+          showIcon
+          closable
+          onClose={() => setReturnReceipt(null)}
+          message={`余料退仓 ${returnReceipt.fact_no} 已登记，请仓库核对并确认入库`}
+          action={canOpenRelatedPath(BUSINESS_ROUTE_PATHS.productionProgress) && (
+            <Button onClick={() => navigate(routeWithQuery(BUSINESS_ROUTE_PATHS.productionProgress, { fact_id: returnReceipt.id }))}>
+              查看退仓记录
+            </Button>
+          )}
+        />
+      )}
+      {contentView !== 'process' && <OrderQueryFeedback failure={queryFailure} loading={loading} onRetry={() => loadRows()} />}
       <BusinessViewSurface
         label={showingFinanceDue ? '财务到期顺序' : undefined}
         activeView={contentView}
-        preserveViews={isProductionRecordsPage && !outletContext?.taskBusiness ? ['list', 'process'] : undefined}
+        preserveViews={canUseProductionProcessView && hasActionPermission(adminProfile, PermissionCode.PRODUCTION_FACT_READ) && !outletContext?.taskBusiness ? ['list', 'process'] : undefined}
         loading={
           loading ||
-          financeDueData.loading ||
-          processOrdersData.loading ||
           processAggregateData.loading
         }
       >
-        {showingFinanceDue && financeDueData.error ? (
-          <VisualizationState error={financeDueData.error} onRetry={financeDueData.reload} />
-        ) : contentView === 'process' && canUseProductionProcessView ? (
-          <ProductionProcessProgress
+        {contentView === 'process' && canUseProductionProcessView ? (
+          invalidProcessSource ? (
+            <Alert
+              type="warning"
+              showIcon
+              message="生产订单定位无效，请清除定位后重新选择。"
+              action={<Button onClick={clearRouteContext}>查看全部在产订单</Button>}
+            />
+          ) : <ProductionProcessProgress
             viewState={visualViewState[selectedProcessOrderID]}
             onViewStateChange={(value) =>
               setVisualViewState((current) => ({
@@ -1901,20 +1525,18 @@ export function OperationalFactWorkspace({
                 [selectedProcessOrderID]: value,
               }))
             }
-            orders={processOrdersData.rows}
             selectedOrderID={selectedProcessOrderID}
-            aggregate={processAggregate}
+            aggregates={processLoading || processError ? [] : processResult.orders}
             loading={processLoading}
             error={processError}
-            onRetry={() => {
-              processOrdersData.reload()
-              processAggregateData.reload()
-            }}
-            onSelectOrder={setSelectedProcessOrderID}
+            onRetry={reloadProcessAggregate}
+            onSelectOrder={selectProcessOrder}
             canHandle={(matter) => matter.permissions.every((permission) => hasActionPermission(adminProfile, permission))}
             onOpenInspection={canOpenRelatedPath(BUSINESS_ROUTE_PATHS.qualityInspections) ? (inspectionID) => navigate(routeWithQuery(BUSINESS_ROUTE_PATHS.qualityInspections, { quality_inspection_id: inspectionID })) : undefined}
-            onOpenRecord={canOpenRelatedPath(BUSINESS_ROUTE_PATHS.productionProgress) ? (factID) => navigate(routeWithQuery(BUSINESS_ROUTE_PATHS.productionProgress, { fact_id: factID })) : undefined}
-            onOpenExceptions={canOpenRelatedPath(BUSINESS_ROUTE_PATHS.productionExceptions) ? () => navigate(BUSINESS_ROUTE_PATHS.productionExceptions) : undefined}
+            onOpenRecord={hasActionPermission(adminProfile, PermissionCode.PRODUCTION_FACT_READ) && canOpenRelatedPath(BUSINESS_ROUTE_PATHS.productionProgress) ? (factID) => navigate(routeWithQuery(BUSINESS_ROUTE_PATHS.productionProgress, { fact_id: factID })) : undefined}
+            onOpenExceptions={canReadProductionExceptionDecisions(adminProfile) && canOpenRelatedPath(BUSINESS_ROUTE_PATHS.productionProgress)
+              ? (orderID) => navigate(routeWithQuery(BUSINESS_ROUTE_PATHS.productionProgress, { display: 'exceptions', production_order_id: orderID }))
+              : undefined}
             onOpenOrder={canOpenRelatedPath(BUSINESS_ROUTE_PATHS.productionOrders) ? (productionOrderID, batchID, action) =>
               navigate(
                 routeWithQuery(BUSINESS_ROUTE_PATHS.productionOrders, {
@@ -1922,7 +1544,7 @@ export function OperationalFactWorkspace({
                   wip_batch_id: batchID,
                   wip_action: action,
                 }),
-                { state: { productionProcessReturn: { pathname: location.pathname, search: location.search, hash: location.hash } } }
+                { state: { productionProcessReturn: { pathname: location.pathname, search: `?${processSearch}`, hash: location.hash } } }
               ) : undefined
             }
           />
@@ -1972,8 +1594,6 @@ export function OperationalFactWorkspace({
       {currentActiveKey === 'production' ? (
         <ProductionRecordDrawer {...productionDetail} open={!previewProduction && !productionReviewOpen && productionDetail.open} />
       ) : <BusinessDetailsModal
-        documentType={currentActiveKey === 'shipments' ? 'shipment' : undefined}
-        documentNumber={visibleDetailRecord?.shipment_no}
         descriptionInHelp
         columns={visibleColumns}
         description="当前弹窗只用于查看记录；如需编辑草稿、确认、结清、取消、返工或继续办理，请使用列表上方的当前操作区。"
@@ -2021,7 +1641,8 @@ export function OperationalFactWorkspace({
           onCancel={() => setMaterialReturnSource(null)}
           onSuccess={(fact) => {
             setMaterialReturnSource(null)
-            navigate(routeWithQuery(BUSINESS_ROUTE_PATHS.productionProgress, { fact_id: fact.id }))
+            setReturnReceipt(fact)
+            loadRows()
           }}
         />
       ) : null}
@@ -2053,7 +1674,6 @@ export function OperationalFactWorkspace({
       <ProductionReworkModal
         open={Boolean(productionReworkContext)}
         source={productionReworkContext?.source}
-        facts={productionReworkContext?.facts}
         initialValues={productionReworkInitialValues}
         loading={productionReworkLoading}
         onCancel={closeProductionRework}

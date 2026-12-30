@@ -38,6 +38,10 @@ test('statistics contracts preserve exact amounts, absent values and complete fi
   const finance = statisticsFixtureData({}, { ages: true })
   requireStatisticsBoard(finance, 'receivables', 'customer')
   assert.equal(finance.totals.balance, '358100')
+  const bills = statisticsFixtureData({ group_key: finance.groups[0].key }, { ages: true, sources: true })
+  requireStatisticsSources(bills, 'receivables')
+  assert.ok(bills.rows.length)
+  assert.throws(() => requireStatisticsSources({ ...bills, rows: [{ ...bills.rows[0], source_type: 'SHIPMENT', source_id: 0 }] }, 'receivables'))
 })
 test('malformed statistics fail closed without fabricating facts', () => {
   for (const mutate of [

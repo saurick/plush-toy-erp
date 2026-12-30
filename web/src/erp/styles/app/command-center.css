@@ -178,9 +178,9 @@
 
 .erp-task-title-entry {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   justify-self: start;
-  gap: 8px;
+  gap: 6px;
   max-width: 100%;
   min-height: 24px;
   padding: 0;
@@ -202,12 +202,11 @@
 .erp-task-title-entry .anticon {
   flex: 0 0 auto;
   color: var(--erp-primary, #16774f);
-  font-size: var(--erp-font-caption);
+  font-size: 14px;
 }
 
 .erp-task-title-entry--compact {
-  display: grid;
-  gap: 2px;
+  gap: 4px;
 }
 
 .erp-task-title-entry:hover {

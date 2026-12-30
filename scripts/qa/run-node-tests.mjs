@@ -128,10 +128,21 @@ export function validateNodeTestCatalog(groups = NODE_TEST_GROUPS) {
   };
 }
 
+// Only internal DEV store tests are optional. Security, locks and production boundaries stay in fast.
+const internalWorkbenchTests = new Set([
+  "scripts/qa/dev-coverage-operation-store.test.mjs",
+  "scripts/qa/dev-data-preparation-operation-store.test.mjs",
+  "scripts/qa/dev-quality-gate-operation-store.test.mjs",
+  "scripts/qa/dev-testing-operation-store.test.mjs",
+]);
+
 export async function resolveNodeTests({
   profile = "full",
   rootDir = DEFAULT_TEST_ROOT,
+  localBusiness = false,
 } = {}) {
+  const scoped = localBusiness && profile === "fast" && !process.env.CI &&
+    !process.env.GITLAB_CI && !process.env.QA_FAST_GATE_PROFILE && !process.env.QA_FAST_SCOPE;
   const resolvedRoot = path.resolve(rootDir);
   if (resolvedRoot !== DEFAULT_TEST_ROOT) {
     if (profile !== "full") {
@@ -165,7 +176,7 @@ export async function resolveNodeTests({
     );
   }
   const tests = catalogNodeTests(profile)
-    .filter((file) => !explicitOnly.has(file))
+    .filter((file) => !explicitOnly.has(file) && !(scoped && internalWorkbenchTests.has(file)))
     .map((file) => path.resolve(DEFAULT_REPO_ROOT, file));
   const missing = [];
   for (const file of tests) {
@@ -200,6 +211,10 @@ export function parseArgs(argv) {
       if (!/^[a-z][a-z0-9_-]*$/u.test(label || ""))
         throw new Error("invalid GitLab report label");
       options.gitlabReport = label;
+      continue;
+    }
+    if (arg === "--local-business") {
+      options.localBusiness = true;
       continue;
     }
     if (arg === "--list") {
@@ -402,6 +417,7 @@ Usage:
   node scripts/qa/run-node-tests.mjs [--profile fast|database|browser|release|resource_sensitive|parallel_safe|full] [--list]
 
 Options:
+  --local-business  Local fast.sh business-only scope. CI and other profiles always retain all tests.
   --profile <name>  Run one explicit group; parallel_safe excludes the resource-sensitive group; full runs every group once.
   --list            List selected tests without running them.
   --root <dir>      Override the discovery root (used by self-tests).

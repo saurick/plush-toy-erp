@@ -7,7 +7,6 @@ import { getCommandCenterView } from './commandCenter.mjs'
 import { navigationItemRegistry } from './seedData.mjs'
 import { getBusinessPageLineage } from './businessPageLineage.mjs'
 import { ENGINEERING_MATERIAL_HELP } from './engineeringMaterialHelp.mjs'
-import { auditSources } from '../utils/auditActionFilters.mjs'
 
 export const BUSINESS_HELP_TYPES = Object.freeze({
   TERM: 'term',
@@ -56,6 +55,27 @@ function guide(definition) {
     items: Object.freeze([...definition.items]),
   })
 }
+
+const reconciliationItems = [
+  helpItem(
+    BUSINESS_HELP_TYPES.TERM,
+    'reconciliation-vs-settlement',
+    '完成核对等于结清吗',
+    '不等于。它只关闭本次核对事项，不会产生收付款或减少应收、应付余额。'
+  ),
+  helpItem(
+    BUSINESS_HELP_TYPES.SOURCE,
+    'reconciliation-source',
+    '当前核对多少笔记录',
+    '期间对账按往来方和期间汇总；单笔核对中每张记录对应一笔已过账财务来源，两者都不自动匹配银行流水。'
+  ),
+  helpItem(
+    BUSINESS_HELP_TYPES.DISABLED,
+    'reconciliation-blocked',
+    '什么时候不能完成核对',
+    '来源未过账、资料有差异或本次记录尚未满足操作条件时，先回来源核实。'
+  ),
+]
 
 const GUIDE_BY_PAGE_KEY = Object.freeze({
   customers: guide({
@@ -225,40 +245,15 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       ),
     ],
   }),
-  'production-scheduling': guide({
-    sourceHint: '生产订单发布后，计划人员收到排产确认任务。',
-    task: '核对能否按计划生产，再确认排产。',
-    completion:
-      '排产待办已完成，计划、责任人和预计日期可查；不代表已领料或完工。',
-    handoff: '可执行安排交生产；缺料找采购，资料找工程，交期变化反馈销售。',
-    requiredHelpTypes: [
-      BUSINESS_HELP_TYPES.SOURCE,
-      BUSINESS_HELP_TYPES.FLOW,
-      BUSINESS_HELP_TYPES.DISABLED,
-    ],
-    flowSteps: [
-      '打开生产订单发布后生成的排产待办，核对来源订单和交期。',
-      '核对工程资料、物料需求、库存、采购到料和生产安排。',
-      '条件满足后完成排产确认，核对计划、责任人和预计日期。',
-    ],
-    items: [
-      helpItem(
-        BUSINESS_HELP_TYPES.SOURCE,
-        'scheduling-source',
-        '排产待办从哪里来',
-        '由生产订单发布后生成，核对时从该待办打开来源生产订单。'
-      ),
-      helpItem(
-        BUSINESS_HELP_TYPES.DISABLED,
-        'scheduling-blocked',
-        '什么情况要先停下',
-        '资料、物料或产能不能支持当前交期时，记录缺口并找对应岗位协调，不把有风险的订单标为可执行。'
-      ),
-    ],
-  }),
   'production-progress': guide({
+    views: {
+      process: { viewTitle: '生产执行', sourceHint: '按生产订单的路线、批次和外发安排核对在制进度。' },
+      list: { viewTitle: '生产记录', sourceHint: '按生产订单核对领退料、返工和完工记录。' },
+      'process-return': { viewTitle: '工序回货', sourceHint: '按生产订单关联的外发在制批次核对实收后送检，不增加成品库存。' },
+      exceptions: { viewTitle: '异常处理', sourceHint: '从生产和质检发现的异常跟进处置申请、审批与执行结果。' },
+    },
     sourceHint: '生产订单下达后，领料、退料、完工和返工办理形成生产记录。',
-    task: '记录实际领料、返工和完工入库。',
+    task: '跟进在制工序和回货，查阅领退料、返工与完工记录，处理生产异常。',
     completion:
       '对应记录已过账且数量可查；成品收仓草稿须由仓库确认入库后才增加库存。',
     handoff: '成品收仓草稿交仓库；缺料找计划人员（PMC）/ 采购，数量差异找来源经办岗位核对。',
@@ -269,9 +264,15 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       BUSINESS_HELP_TYPES.DISABLED,
     ],
     flowSteps: [
+      '生产执行默认列出全部生产中订单，每页 25 行。同款按生产单号区分，先核对异常和待办，再按行办理。',
+      '可按生产单号、产品或规格搜索。选定生产订单只看该单，清空恢复全部在产订单。已关闭订单需选单查看。',
+      '在生产执行核对批次去向，按委外明细办理工序回货并交品质检验。',
       '打开来源生产订单，选择本次领料、返工或成品入库记录。',
       '核对产品或材料、单位、数量、仓库和批次；成品收仓草稿交仓库核对实收。',
       '按当前记录允许的动作确认，再查看过账状态和相关库存变化。',
+      '核对生产来源、受影响数量和原因，选择原厂返工、换厂返工、补料重做、报废、在制让步或超领申请。',
+      '补齐依据后提交申请，审批未通过前暂停受影响的办理。',
+      '批准后按允许动作执行，回来源核对数量与状态；审批通过不等于已执行。',
     ],
     items: [
       helpItem(
@@ -293,27 +294,6 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
         '什么情况不能确认',
         '库存不足、来源不符或需要超领时先停下；超领到异常处理申请，条件满足后再回原记录办理。'
       ),
-    ],
-  }),
-  'production-exceptions': guide({
-    sourceHint: '生产和质检发现的报废、超领或让步事项提交处置申请后在这里跟进。',
-    task: '由业务确定并跟进返工、补料重做、报废、在制让步或超领方案。',
-    completion:
-      '来源、原因和审批结果可查；需要执行的处置还须核对正式执行结果。',
-    handoff:
-      '质量判定找品质，缺料与计划找计划人员（PMC）/ 采购；批准后由生产按允许动作执行。',
-    requiredHelpTypes: [
-      BUSINESS_HELP_TYPES.TERM,
-      BUSINESS_HELP_TYPES.SOURCE,
-      BUSINESS_HELP_TYPES.FLOW,
-      BUSINESS_HELP_TYPES.DISABLED,
-    ],
-    flowSteps: [
-      '核对生产来源、受影响数量和原因，选择原厂返工、换厂返工、补料重做、报废、在制让步或超领申请。',
-      '补齐依据后提交申请，审批未通过前暂停受影响的办理。',
-      '批准后按允许动作执行，回来源核对数量与状态；审批通过不等于已执行。',
-    ],
-    items: [
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
         'exception-approval',
@@ -336,55 +316,33 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
   }),
   outbound: guide({
     views: {
-      reservations: { viewTitle: '库存预留', sourceHint: '销售订单占用可用库存，释放预留不改变账面数量。' },
       'material-issue': { viewTitle: '生产领料', sourceHint: '按生产订单的用料需求办理领料。' },
       'outsourcing-issue': { viewTitle: '委外发料', sourceHint: '按委外订单明细办理发料。' },
     },
-    task: '选择销售出货、生产领料、委外发料或库存预留，按原业务来源办理。',
-    completion:
-      '出货、发料与预留来源、数量和状态可查；审批放行不代表已出库，实际发货或发料过账后才减少账面库存。',
-    handoff: '实际出货按出货放行和执行权限办理；领料、外发和预留分别核对生产、委外与销售来源。',
-    requiredHelpTypes: [
-      BUSINESS_HELP_TYPES.TERM,
-      BUSINESS_HELP_TYPES.SOURCE,
-      BUSINESS_HELP_TYPES.FLOW,
-      BUSINESS_HELP_TYPES.DISABLED,
-    ],
+    task: '按生产领料或委外发料核对来源和可领用数量。',
+    completion: '发料过账后才减少账面库存，须核对实际出库数量、批次和流水。',
+    handoff: '数量或来源有差异时找生产或委外经办人复核，库存差异由仓库按原单追查。',
+    requiredHelpTypes: [BUSINESS_HELP_TYPES.SOURCE, BUSINESS_HELP_TYPES.FLOW, BUSINESS_HELP_TYPES.DISABLED],
     flowSteps: [
-      '先选择办理类别，核对来源单据、存货、规格、仓库与批次。',
-      '出货先核对放行与包装，客户要求时再核对验货结果，发料核对来源和可领用数量，预留核对占用数量与状态。',
-      '办理后刷新核对结果；释放预留不产生出库，实际出货或发料须核对正式过账及流水。',
+      '选择生产领料或委外发料，核对来源订单、材料和本次需求。',
+      '核对仓库、批次和可领用数量，实际交料后确认发料。',
+      '查看过账状态和库存变动，保存草稿不会扣减库存。',
     ],
     items: [
-      helpItem(
-        BUSINESS_HELP_TYPES.TERM,
-        'reservation-vs-shipment',
-        '预留、释放和实际出库有什么区别',
-        '预留只占用可用数量，释放只解除占用，都不改变账面库存；实际发货、生产领料或委外发料过账后才减少库存。',
-        {
-          example:
-            '库存 100 个，预留 30 个后还能安排 70 个；释放这 30 个不表示新增入库。',
-        }
-      ),
-      helpItem(
-        BUSINESS_HELP_TYPES.SOURCE,
-        'reservation-source',
-        '预留对应什么来源',
-        '对应具体销售订单和库存记录，核对时同时查看产品、仓库、单位和批次。'
-      ),
-      helpItem(
-        BUSINESS_HELP_TYPES.DISABLED,
-        'reservation-blocked',
-        '为什么不能释放',
-        '已释放或已消耗的预留不能重复释放；没有权限时请仓库责任岗位处理。'
-      ),
+      helpItem(BUSINESS_HELP_TYPES.SOURCE, 'issue-source', '领用数量从哪里来', '生产按生产订单物料需求领用，委外按委外加工单材料明细发料。'),
+      helpItem(BUSINESS_HELP_TYPES.DISABLED, 'issue-blocked', '为什么不能发料', '核查来源状态、可领用数量和超领审批，不用其他批次代替实际发出的材料。'),
     ],
   }),
   receivables: guide({
+    views: {
+      records: { viewTitle: '单笔核对', sourceHint: '按已过账的应收或发票核对客户往来。' },
+      statement: { viewTitle: '期间对账', sourceHint: '按客户、币种和期间汇总应收账款与收款记录。' },
+      credits: { viewTitle: '账款调整', sourceHint: '按原应收记录核对红冲和冲回。' },
+    },
     sourceHint: '从已出货的出货单登记应收。',
     task: '从实际出货登记应收，跟进收款结果。',
     completion:
-      '应收已过账且来源、客户、币种、金额可查；结清以正式核销或红冲结果为准。',
+      '应收已过账且来源、客户、币种、金额可查；结清以正式核销或红冲结果为准。完成核对不表示已收款或付款。',
     handoff: '收款到收付款页面核销；出货、客户或金额不符先交销售 / 仓库核对。',
     requiredHelpTypes: [
       BUSINESS_HELP_TYPES.SOURCE,
@@ -396,6 +354,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       '从“已出货”记录生成应收，核对来源单号。',
       '核对客户、币种、金额、账期和到期日期，不用手填金额掩盖来源差异。',
       '确认后过账；收到款项后到收付款页面核销，再查看结清结果。',
+      '核对客户的期间余额，按已过账的单笔记录生成核对草稿，确认后点“完成核对”。有差异先核实来源。',
     ],
     items: [
       helpItem(
@@ -422,16 +381,21 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
         '为什么不能过账或取消',
         '来源未实际出货、资料不符或已有核销、红冲、对账关联时，先核对相关记录，按当前允许动作办理。'
       ),
+      ...reconciliationItems,
     ],
   }),
   payables: guide({
     views: {
+      records: { viewTitle: '单笔核对', sourceHint: '按已过账的应付核对供应商和加工厂往来。' },
+      statement: { viewTitle: '期间对账', sourceHint: '按供应商或加工厂、币种和期间汇总应付账款与付款记录。' },
+      credits: { viewTitle: '账款调整', sourceHint: '按原应付记录核对红冲和冲回。' },
+      'invoice-checks': { viewTitle: '采购三单核对', sourceHint: '按收货单核对采购、应付与来票差异。' },
       'source-adjustments': { viewTitle: '采购待调整', sourceHint: '按已过账的采购退货和数量变更核对应付差额。' },
     },
     sourceHint: '从已入库的采购收货单、委外回货或验收完成的工序委外合同登记应付。',
     task: '从符合条件的采购入库、普通委外回货或工序委外合同办理应付。',
     completion:
-      '应付已过账且来源、往来方、币种、金额可查；结清以正式核销或红冲结果为准。',
+      '应付已过账且来源、往来方、币种、金额可查；结清以正式核销或红冲结果为准。完成核对不表示已收款或付款。',
     handoff:
       '付款到收付款页面核销；采购差异找采购 / 仓库，委外差异找委外经办岗位。',
     requiredHelpTypes: [
@@ -444,13 +408,14 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       '在采购入库或普通委外回货记录上选择“生成应付”。工序委外从委外订单的“办理明细”选择“生成合同应付”。',
       '核对往来方、币种、金额、来源冻结账期和到期日期。',
       '确认后过账；实际付款后到收付款页面核销，再查看结清结果。',
+      '核对供应商或加工厂的期间余额，按已过账的单笔记录生成核对草稿，确认后点“完成核对”。有差异先核实来源。',
     ],
     items: [
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
         'three-way-match',
         '三单核对在哪里办',
-        '在“对账 → 三单核对”或“采购入库 → 三单核对”选择已过账收货单。按采购行及净入库量分摊供应商发票。差异保留在核对记录，不改变应付或付款。'
+        '在“应付与对账 → 采购三单核对”或“收货入库 → 采购收货”选择已过账收货单。按采购行及净入库量分摊供应商发票。差异保留在核对记录，不改变应付或付款。'
       ),
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
@@ -485,54 +450,12 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
         '为什么不能过账或取消',
         '来源条件未满足时，先补齐实际入库、普通回货质检或工序验收结果。办理取消前，核对已有应付及其有效核销、红冲和单笔核对。'
       ),
-    ],
-  }),
-  reconciliation: guide({
-    views: {
-      statement: { viewTitle: '期间对账', sourceHint: '按往来方和期间汇总账款及收付款记录。' },
-      'invoice-checks': { viewTitle: '三单核对', sourceHint: '按收货单核对采购、应付与来票差异。' },
-    },
-    sourceHint: '从已确认的应收、应付或发票记录发起单笔核对。',
-    task: '核对单笔记录、往来余额或采购订单与入库、供应商发票的差异。',
-    completion:
-      '当前对账记录已完成核对，来源和核对结果可查；不表示已收款或付款。',
-    handoff: '金额或来源有差异找来源岗位；需要收付款仍到收付款页面办理。',
-    requiredHelpTypes: [
-      BUSINESS_HELP_TYPES.TERM,
-      BUSINESS_HELP_TYPES.SOURCE,
-      BUSINESS_HELP_TYPES.FLOW,
-      BUSINESS_HELP_TYPES.DISABLED,
-    ],
-    flowSteps: [
-      '期间对账选择客户或供应商、币种和日期，查询并导出本期发生与余额。',
-      '从一笔已过账应收、应付或发票记录生成对账草稿。',
-      '核对来源、往来方、币种和金额，填写必要说明后确认过账。',
-      '核对清楚后点“完成核对”；发现差异先联系来源岗位，不直接改余额。',
-    ],
-    items: [
+      ...reconciliationItems,
       helpItem(
         BUSINESS_HELP_TYPES.TERM,
         'invoice-comparison',
         '三单核对查什么',
         '按已过账采购收货单核对采购订单、净入库和供应商发票。仓库与财务查看同一份分摊记录。差异仅提示，不限制应付、付款和核销。'
-      ),
-      helpItem(
-        BUSINESS_HELP_TYPES.TERM,
-        'reconciliation-vs-settlement',
-        '完成核对等于结清吗',
-        '不等于。它只关闭本次核对事项，不会产生收付款或减少应收、应付余额。'
-      ),
-      helpItem(
-        BUSINESS_HELP_TYPES.SOURCE,
-        'reconciliation-source',
-        '当前核对多少笔记录',
-        '期间对账按往来方和期间汇总；单笔核对中每张记录对应一笔已过账财务来源，两者都不自动匹配银行流水。'
-      ),
-      helpItem(
-        BUSINESS_HELP_TYPES.DISABLED,
-        'reconciliation-blocked',
-        '什么时候不能完成核对',
-        '来源未过账、资料有差异或本次记录尚未满足操作条件时，先回来源核实。'
       ),
     ],
   }),
@@ -711,19 +634,18 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     views: {
       list: { viewTitle: '订单列表', sourceHint: '采购按供应商和材料下单，也可承接工程用料需求。' },
       followup: {
-        title: '采购跟进',
-        barHint: '自动汇总采购交期、缺价与收货卡点。',
+        title: '采购明细',
+        barHint: '自动汇总采购行的交期与缺价状态。',
         parentLabel: '订单列表',
-        sourceHint: '采购单汇集待到货和缺价明细，收货单汇集待检、拒收、待入库和待核对应付事项。',
-        task: '按交期催货、补价，或核对到货后还需谁办理。',
+        sourceHint: '采购单按行列出待到货和缺价明细，登记占用和入库结果取自收货单。',
+        task: '核对采购数量、待收数量、交期和价格状态。',
         flowSteps: [
-          '先选交期与缺价，按需打开 14 天日历。筛选中可选交期来源或指定日期。',
-          '再选收货后卡点。按收货单核对质检、拒收处置、入库和应付。',
-          '按行内提示打开原单办理，回到清单刷新核实结果。',
+          '按到货状态或缺价筛选，打开 14 天日历核对日期。',
+          '选中明细，在表格上方查看采购单，按权限维护交期或补齐条款。',
         ],
-        completion: '相应岗位已在原单办妥，刷新后核实剩余事项。',
-        handoff: '采购跟进供货或处置拒收，质检、仓库和财务分别办理对应事项。',
-        boundary: '同一明细可能有多项待办。日历只计有交期的待到货明细，待核对应付按整单列出。',
+        completion: '刷新后核对待收数量、交期和价格状态。',
+        handoff: '仓库在采购收货登记，收货后的状态在收货核对查阅。',
+        boundary: '一条明细只列一次。缺价与到货分类可重叠，日历只计有交期的待到货明细。',
         items: [],
       },
     },
@@ -741,7 +663,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     flowSteps: [
       '先选供应商，再选该厂商或通用材料，核对单位、数量、价格和预计到货日期；切换供应商后须重选不匹配的材料。',
       '保存并提交采购订单，等待审批；被退回时按原因修改。',
-      '已批准单可单独“维护交期”，缺价另用“补齐价格与交期”；通过“采购跟进”跟进，仓库在原单“登记到货”。',
+      '已批准单可单独“维护交期”，缺价另用“补齐价格与交期”；在“采购明细”核对到货和缺价，仓库在原单“登记到货”。',
       '品质逐行检验，仓库确认当前合格行入库；每行入库或拒收处置完成后，财务按实际入库来源登记应付。',
     ],
     items: [
@@ -790,17 +712,28 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
     ],
   }),
   inbound: guide({
-    sourceHint: '按来源办理采购收货、成品入库、委外回货或工序回货。',
+    sourceHint: '按来源办理采购收货、成品入库或委外回货。',
     views: {
       purchase: { viewTitle: '采购收货', sourceHint: '从已审核采购订单登记收货，按质检和拒收处置结果办理入库。' },
+      'receipt-review': {
+        title: '收货核对',
+parentLabel: '采购收货',
+        barHint: '按收货明细或整单核对。',
+        sourceHint: '收货单明细按待检、拒收和待入库核对，待核对应付按整单查看。',
+        task: '核实未完成的收货明细或尚无有效应付的收货单。',
+        flowSteps: ['选择收货状态，选中记录后在上方查看收货单或来料检验。', '待核对应付从收货单核对结算条件，按权限生成应付。'],
+        completion: '刷新核对实际检验、入库、拒收处置或应付结果。',
+        handoff: '质检、采购、仓库和财务各自办理授权事项。',
+        boundary: '待核对应付不表示价格和结算条件已满足。',
+items: [],
+      },
       completion: { viewTitle: '成品入库', sourceHint: '生产完工后，仓库按收仓单核对实收数量。' },
-      'process-return': { viewTitle: '工序回货', sourceHint: '从生产执行中的工序回仓记录核对实收。' },
       'outsourcing-return': { viewTitle: '委外回货', sourceHint: '从委外订单登记回货，按验收结果办理入库。' },
     },
     completion:
-      '选择采购收货、成品入库、委外回货或工序回货，核对来源、实收数量、仓库、批次与当前去向；成品先质检放行，再入库和查货包装。',
+      '选择采购收货、成品入库或委外回货，核对来源、实收数量、仓库、批次与当前去向；成品先质检放行，再入库和查货包装。',
     handoff:
-      '采购材料按质量关口确认入库；成品经质检放行后入库，再查货包装；工序回货只点数后交品质，不增加成品库存。',
+      '采购材料按质量关口确认入库；成品经质检放行后入库，再查货包装。',
     requiredHelpTypes: [
       BUSINESS_HELP_TYPES.TERM,
       BUSINESS_HELP_TYPES.SOURCE,
@@ -917,9 +850,11 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
   inventory: guide({
     sourceHint: '库存数据来自已过账的入库、出库和库存作业。',
     views: {
+      reservations: { viewTitle: '库存预留', sourceHint: '销售订单占用可用库存，释放预留不改变账面数量。' },
+      operations: { viewTitle: '库存作业', sourceHint: '按仓库和批次追查盘点、调拨或调整记录。' },
       balances: { viewTitle: '库存余额', sourceHint: '各仓库的账面结存来自已过账的库存变动，预留另计。' },
       lots: { viewTitle: '库存批次', sourceHint: '批次来自入库和库存作业，批次余量随出入库过账更新。' },
-      txns: { viewTitle: '库存变动记录', sourceHint: '采购、生产、委外、出货和库存作业过账后形成逐笔变动。' },
+      txns: { viewTitle: '变动流水', sourceHint: '采购、生产、委外、出货和库存作业过账后形成逐笔变动。' },
     },
     completion:
       '材料或产品、规格、仓库、单位、批次、账面数量、已预留、未预留、可领用、受限和可发货数量及来源变动都能查到；库存作业只有过账后才改变库存。',
@@ -937,6 +872,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       '核对账面、未预留、可领用、受限与可发货数量，再追溯对应变动记录。',
       '勾选一至 200 行真实余额逐行盘点；调拨和人工调整选择单行来源。',
       '盘点和人工调整经他人复核后过账；零差异盘点保留完成记录，不生成库存流水。',
+      '在库存预留核对销售订单及占用状态，按权限释放尚未消耗的数量。释放预留不产生出库。',
     ],
     items: [
       helpItem(
@@ -981,6 +917,28 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
         '为什么不能盘点、调拨或调整',
         '先选择明确的库存余额并核对仓库、单位、批次和权限；盘点期间库存发生变化，必须取消原单后重新盘点和复核。'
       ),
+      helpItem(
+        BUSINESS_HELP_TYPES.TERM,
+        'reservation-vs-shipment',
+        '预留、释放和实际出库有什么区别',
+        '预留只占用可用数量，释放只解除占用，都不改变账面库存；实际发货、生产领料或委外发料过账后才减少库存。',
+        {
+          example:
+            '库存 100 个，预留 30 个后还能安排 70 个；释放这 30 个不表示新增入库。',
+        }
+      ),
+      helpItem(
+        BUSINESS_HELP_TYPES.SOURCE,
+        'reservation-source',
+        '预留对应什么来源',
+        '对应具体销售订单和库存记录，核对时同时查看产品、仓库、单位和批次。'
+      ),
+      helpItem(
+        BUSINESS_HELP_TYPES.DISABLED,
+        'reservation-blocked',
+        '为什么不能释放',
+        '已释放或已消耗的预留不能重复释放；没有权限时请仓库责任岗位处理。'
+      ),
     ],
   }),
   'processing-contracts': guide({
@@ -1013,7 +971,7 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
       '核对加工厂、产品、工序、数量、价格和交期后保存加工合同。',
       '补齐每行数量、单价和金额后提交并确认合同；零单价须明确填写，空价不能确认。',
       '选中合同后打开“办理明细”：材料行办理“委外发料”；普通产品委外办理“登记回货”；关联生产工序的明细点击“办理工序回货”，按批次点数并送检。',
-      '普通回货按已过账回货和质量结论生成应付；工序委外全部验收后，在“办理明细”中点击“生成合同应付”，再到应付管理核对并确认。',
+      '普通回货按已过账回货和质量结论生成应付；工序委外全部验收后，在“办理明细”中点击“生成合同应付”，再到应付与对账核对并确认。',
       '普通混合合同逐行核对材料实发量和产品净回货量，发料不能抵回货。普通回货已送检的先完成检验，拒收的须全部处置，返厂后再核对净回货量。工序合同另查工序验收。足量履约且没有待办依赖时可正常关闭合同，确定不再完成的欠量按短结办理并填写原因。',
     ],
     items: [
@@ -1168,12 +1126,12 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
   'production-monthly-cost': guide({
     sourceHint: '从生产订单选取工单，按本月用料和费用试算，已保存的核对按月份查阅。',
     completion: '已纳入工单的金额和来源均补齐，可核对归集金额、期末在制、完工成本及计划差额。',
-    handoff: '让成本会计和仓库从月末检查打开同月试算，继续核对本月应纳入的工单范围。',
+    handoff: '成本会计与仓库按月份核对纳入的工单范围和保存版本。',
     requiredHelpTypes: [BUSINESS_HELP_TYPES.FORMULA, BUSINESS_HELP_TYPES.SOURCE],
     flowSteps: [
       '选核算月份，按生产订单号查找并添加已发布或已关闭的工单。',
       '录入期末进度、已核对的费用和来源。无发生额明确填 0。',
-      '应用试算后，选中工单，在表格上方点「用料核对」。在「实耗计价」确认数量和计价，核对「费用与在制」，在底部重新试算并保存核对版本。需要月末检查时，在「财务管理 → 月末检查」选择同一月份。',
+      '应用试算后，选中工单，在表格上方点「用料核对」。在「实耗计价」确认数量和计价，核对「费用与在制」，在底部重新试算并保存核对版本。',
     ],
     items: [
       helpItem(
@@ -1192,41 +1150,17 @@ const GUIDE_BY_PAGE_KEY = Object.freeze({
         '费用及来源怎么填',
         '用已过账领退料的计价依据、委外验收与确认加工单价及财务认可的分配表。正金额须填写可追溯的单据或表号。',
         {
-          effect: '应用试算只在当前页面会话保留。保存成本核对后可在所选月份的记录中查看快照，原始凭证仍由各岗位保管。',
+          effect: '保存成本核对后可在所选月份的记录中查看快照，原始凭证仍由各岗位保管。',
         }
       ),
     ],
   }),
-  'finance-month-end-check': guide({
-    sourceHint: '按月汇集应收、应付、收付款、对账和工单成本核对结果。',
-    completion: '能查到本月往来核对与出纳交接的依据、办理人和时间，查明待核原因及成本试算进度。',
-    handoff: '往来会计和出纳继续用业务列表核对。总账、折旧和申报在现有财务或税务系统办理。',
-    requiredHelpTypes: [BUSINESS_HELP_TYPES.SOURCE],
-    flowSteps: [
-      '选检查月份，查看事项、责任岗位和当前状态。',
-      '核对往来、出纳、来源与三单及工单成本，暂存差异，在业务页面处理后，返回月末检查，点页头的「刷新」。',
-      '经办人填依据并提交，另一人复核。四项通过后到月末汇交复核登记三份交接回执。',
-    ],
-    items: [
-      helpItem(
-        BUSINESS_HELP_TYPES.SOURCE,
-        'month-check-review-source',
-        '为什么需要重新核对',
-        '按本月入账、冲销和未办单据检查往来与收付款，往来还核对期初。补录或冲销后请刷新，依据变化须重核。银行流水和接收回执由出纳核实。'
-      ),
-      helpItem(
-        BUSINESS_HELP_TYPES.SOURCE,
-        'month-check-cost-source',
-        '试算就绪表示什么',
-        '当前会话在所选月份纳入的工单均已通过金额与来源完整性校验。是否已覆盖本月全部工单，由成本会计核对。'
-      ),
-    ],
-  }),
   'finance-payments': guide({
+    sourceHint: '按实际收付款登记，核对应收、应付和采购往来。',
     completion:
       '收付款单号、方向、往来方、币种、金额、核销明细和状态都能查到；只有过账后才真正减少对应应收或应付的未核销金额。',
     handoff:
-      '期间汇总和单笔核对到“对账”；账款调整到“应收 / 应付”，采购差额到“应付”的“采购待调整”。来源或金额不一致时先停止核销。',
+      '客户的期间对账、单笔核对和账款调整到“应收与对账”，供应商与加工厂的到“应付与对账”。来源或金额不一致时先停止核销。',
     requiredHelpTypes: [
       BUSINESS_HELP_TYPES.TERM,
       BUSINESS_HELP_TYPES.FORMULA,
@@ -1329,43 +1263,9 @@ export const BUSINESS_USABILITY_CATALOG = Object.freeze(
       downstreamLabels: Object.freeze(
         pageLabels(lineage?.downstreamPageKeys || [])
       ),
-      hasPageHelp: Boolean(pageGuide),
     })
   })
 )
-
-const auditPage = navigationItemRegistry['system-audit-logs']
-const auditPageHelp = Object.freeze({
-  key: auditPage.key,
-  title: auditPage.label,
-  path: auditPage.path,
-  hasPageHelp: true,
-  task: '按账号、姓名或单号查找记录，核对谁在何时做了什么、操作前后有哪些变化。可查范围取决于当前账号的权限。',
-  lookup: {
-    sources: [
-      [auditSources.security.label, '哪些登录成功或失败了？哪些访问因权限不足被拒绝？'],
-      [auditSources.masterdata.label, '谁修改了客户结算条件、供应商资料或 BOM 用料？'],
-      [auditSources.admin_manage.label, '谁调整了员工岗位、权限或仓库范围？'],
-      [auditSources.customer_config.label, '谁调整了审批责任或回滚了设置？'],
-      [auditSources.server_bootstrap.label, '系统准备是否完成？'],
-      [auditSources.sensitive_access.label, '谁读取了附件原件、导出了销售订单或 BOM 用料明细？'],
-      [auditSources.workflow.label, '谁发起了流程或转交了任务？'],
-      ['业务单据', '谁取消了订单？取消原因是什么？'],
-    ],
-    changes: [
-      ['手工取消销售订单', '已生效', '已取消'],
-      ['停用员工账号', '正常使用', '已停用'],
-    ],
-  },
-  flowTitle: '如何追查一张单据？',
-  flowSteps: [
-    '在操作来源中选择「业务单据」，再选单据类型。',
-    '在「筛选」里输入完整单号。需要时可按操作人、时间或风险等级缩小范围。',
-    '点选记录，再点「查看该单全部操作」，核对这张单的其他记录。',
-  ],
-  boundary: '「未记录」表示当时没有保存这项信息。审批通过或财务放行后，实际入库、出货和收付款仍要核对相应的业务记录。',
-  items: [],
-})
 
 export const BUSINESS_HANDBOOK_PAGES = Object.freeze([
   ...BUSINESS_USABILITY_CATALOG,
@@ -1373,7 +1273,7 @@ export const BUSINESS_HANDBOOK_PAGES = Object.freeze([
 ])
 
 const BUSINESS_USABILITY_BY_KEY = new Map(
-  [...BUSINESS_HANDBOOK_PAGES, auditPageHelp].map((entry) => [entry.key, entry])
+  BUSINESS_HANDBOOK_PAGES.map((entry) => [entry.key, entry])
 )
 
 export function getBusinessUsabilityEntry(pageKey = '', viewKey = '') {

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
+import PrintCellToolsSection from '../components/print/PrintCellToolsSection.jsx'
 import { getPrintToolbarButtonClassName,
   PrintItemOrderTools,
   PrintToolButton,
@@ -1594,43 +1595,15 @@ export default function EngineeringPrintWorkspacePage() {
               </span>
             </div>
           </PrintWorkspaceToolSection>
-          <PrintWorkspaceToolSection
-            title="单元格"
-            tool="cells"
+          <PrintCellToolsSection
             feedback={feedback?.area === 'cells' ? feedback : null}
-          >
-            <div className="erp-print-shell__toolbar-group">
-              <PrintToolButton
-                icon="cells"
-                wide
-                type="button"
-                className={getPrintToolbarButtonClassName({
-                  active: materialCellSelectionMode,
-                })}
-                onClick={toggleMaterialCellSelectionMode}
-              >
-                {materialCellSelectionMode ? '返回编辑' : '选择单元格'}
-              </PrintToolButton>
-              <PrintToolButton
-                icon="merge"
-                type="button"
-                className={getPrintToolbarButtonClassName()}
-                disabled={!canApplyMaterialMerge}
-                onClick={applyMaterialMerge}
-              >
-                合并选区
-              </PrintToolButton>
-              <PrintToolButton
-                icon="split"
-                type="button"
-                className={getPrintToolbarButtonClassName()}
-                disabled={!canSplitMaterialMerge}
-                onClick={splitMaterialMerge}
-              >
-                拆分当前
-              </PrintToolButton>
-            </div>
-          </PrintWorkspaceToolSection>
+            cellSelectionMode={materialCellSelectionMode}
+            canApplyMerge={canApplyMaterialMerge}
+            canSplitMerge={canSplitMaterialMerge}
+            onToggleSelection={toggleMaterialCellSelectionMode}
+            onApplyMerge={applyMaterialMerge}
+            onSplitMerge={splitMaterialMerge}
+          />
         </>
       )
     }

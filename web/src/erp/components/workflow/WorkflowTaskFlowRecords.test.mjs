@@ -113,13 +113,16 @@ test('flow records use the shared scope switch without replacing it across loadi
     1
   )
   scope = 'flow'
-  await render({ flow: { items: [], status: 'error', truncated: false } })
+  const retry = t.mock.fn()
+  await render({ flow: { items: [], status: 'error', truncated: false }, retry })
   assert.equal(
     container.querySelector('.workflow-task-event-trail__scope') === switchNode,
     true
   )
   assert.match(container.textContent, /处理记录加载失败/u)
   assert.match(container.textContent, /重新读取/u)
+  await act(async () => container.querySelector('[role="alert"] button').click())
+  assert.equal(retry.mock.callCount(), 1)
   assert.deepEqual(badges(), [])
   assert.equal(summary(), '读取失败')
 

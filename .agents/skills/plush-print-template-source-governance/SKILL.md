@@ -26,7 +26,7 @@ description: 项目打印模板源治理（plush-toy-erp）。Use to interpret c
 
 ## Truth Routing / 真源路由
 
-- **模板** 查 web README、[字段与编辑清单](../../../docs/design/打印模板字段与编辑行为清单.md)、[实现原理](../../../docs/design/打印模板实现原理.md)、代码与测试。交互另查 UI 设计说明的打印合同。
+- **模板** 查 web README、[字段与编辑清单](../../../docs/design/打印模板字段与编辑行为清单.md)、[实现原理](../../../docs/design/打印模板字段与编辑行为清单.md#print-implementation)、代码与测试。交互另查 UI 设计说明的打印合同。
 - **原件** 查 `scripts/import/README.md` 与 `customerSourceManifestCheck.mjs`。由 `plush-toy-erp-customer-yoyoosun-private` 显式传 `--manifest` 指向 `manifests/source-manifest.json`、`--raw-dir` 指向 `sources`。不猜路径、不遍历原件、不以截图代源。
 - **默认样本与资产** 查 `config/customers/<customer-key>/README.md`，含 `printTemplateDefaults`。客户原件、身份、图片、原始路径与私密清单留 Private，只有审过的脱敏配置、模板和公开资产进对应客户目录。
 

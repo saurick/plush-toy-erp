@@ -19,6 +19,7 @@ const repository = { commit: 'a'.repeat(40), fingerprint: 'b'.repeat(64) }
 const cases = [
   {
     name: 'testing',
+    deniedStatus: 403,
     make: createDevQaTestingMiddleware,
     base: '/__dev/api/qa/testing',
     read: '',
@@ -39,6 +40,7 @@ const cases = [
   },
   {
     name: 'quality',
+    deniedStatus: 403,
     make: createDevQualityGateMiddleware,
     base: '/__dev/api/qa/quality-gates',
     read: '',
@@ -52,6 +54,7 @@ const cases = [
   },
   {
     name: 'data',
+    deniedStatus: 403,
     make: createDevDataPreparationMiddleware,
     base: '/__dev/api/data-preparation',
     read: '/summary',
@@ -92,6 +95,7 @@ const cases = [
   },
   {
     name: 'customer',
+    deniedStatus: 403,
     make: createDevCustomerConfigMiddleware,
     base: '/__dev/api/customer-config',
     read: '/operations?customerKey=yoyoosun',
@@ -189,9 +193,13 @@ for (const transport of [
         proxy(request, response, () =>
           access(request, response, () => operations(request, response, next))
         )
-      const summary = await invoke(middleware, item.base + item.read)
+      const readPath = item.base + item.read
+      const summary = await invoke(middleware, readPath)
       assert.equal(summary.statusCode, 200)
       assert.equal(summary.headers['cache-control'], 'no-store')
+      if (item.deniedStatus === 403 && item.name !== 'migration') {
+        assert.equal((await invoke(middleware, readPath, { method: 'HEAD' })).statusCode, 200)
+      }
       const session = await invoke(middleware, `${item.base}/session`)
       if (item.deniedStatus) {
         assert.equal(session.statusCode, item.deniedStatus)
@@ -232,6 +240,10 @@ for (const transport of [
       })
       if (item.deniedStatus) {
         assert.equal(accepted.statusCode, item.deniedStatus)
+        if (item.deniedStatus === 403 && item.name !== 'migration') {
+          assert.equal(accepted.body.status, 'blocked')
+          assert.deepEqual(accepted.body, session.body)
+        }
         assert.equal(writes.length, 0)
       } else {
         assert.ok([200, 202].includes(accepted.statusCode))

@@ -130,20 +130,30 @@ export function mobileMineScenario(base, outputDir) {
       await panel.getByText('仅本次登录').waitFor()
 
       await panel.getByText('关于系统').click()
-      await sub.getByText('问题反馈').click()
-      const input = sub.getByRole('textbox', { name: '问题描述' })
-      await input.fill('更换岗位后待办数未更新')
+      await sub.getByTestId('mobile-system-version-card').waitFor()
+      assert.equal(await sub.getByText('问题反馈').count(), 0)
+      await waitForFiniteAnimations(page)
+      await page.screenshot({ path: path.join(outputDir, 'mine-about.png') })
       await page.evaluate(() => {
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('unavailable') } } })
       })
-      await sub.getByText('复制反馈内容').click()
+      await sub.getByRole('button', { name: '复制版本信息', exact: true }).click()
       const text = await sub.locator('textarea[readonly]').inputValue()
-      assert.match(text, /更换岗位后待办数未更新[\s\S]*网页构建[\s\S]*服务构建/u)
+      assert.match(text, /网页构建[\s\S]*服务构建/u)
       assert.ok(!text.includes(profile.phone) && !text.includes(profile.username))
-      await back('关于系统')
-      await back()
-      await panel.getByText('问题反馈').click()
-      assert.equal(await input.inputValue(), '')
+      // 浏览器前进到已移除的子页时，仍能在“我的”打开其他入口。
+      await page.evaluate(() => {
+        const { state } = history
+        history.replaceState({ ...state, mobileMine: { ...state.mobileMine, view: 'feedback' } }, '')
+      })
+      await page.goBack()
+      await panel.waitFor({ state: 'visible' })
+      await page.goForward()
+      await panel.waitFor({ state: 'visible' })
+      assert.equal(await panel.getByText('问题反馈').count(), 0)
+      await panel.getByText('关于系统').click()
+      await sub.getByTestId('mobile-system-version-card').waitFor()
+      assert.equal(await sub.locator('textarea[readonly]').count(), 0)
       await back()
 
       await page.route('**/rpc/auth', async (route) => {

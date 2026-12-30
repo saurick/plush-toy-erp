@@ -18,7 +18,7 @@ async function assertEditorActions(editor) {
       added: toolbar.querySelectorAll('.erp-line-items-form__add-button').length,
       total: root.querySelectorAll('.erp-line-items-form__add-button').length,
       actions: heights(toolbar.querySelectorAll('button')),
-      page: heights([...root.querySelectorAll('button')].filter((button) => /^(分栏|全屏编辑)$/u.test(button.innerText))),
+      page: heights([...root.querySelectorAll('button')].filter((button) => /^(分栏|专注编辑)$/u.test(button.innerText))),
       mobile: innerWidth < 768,
     }
   })

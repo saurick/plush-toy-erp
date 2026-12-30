@@ -165,7 +165,7 @@ export function createBusinessStatusCountsScenarios({ assert, customerRuntimeEff
           history.pushState(history.state, '', '/erp/business-dashboard')
           dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
         })
-        await page.getByRole('region', { name: '进度看板', exact: true }).waitFor()
+        await page.getByRole('region', { name: '交付进度', exact: true }).waitFor()
         await page.goBack()
         await ready(page, 2)
         assert.equal(await search.inputValue(), '指定')
@@ -183,33 +183,87 @@ export function createBusinessStatusCountsScenarios({ assert, customerRuntimeEff
       name: 'business-extra-filter-pages',
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
+        const customers = Array.from({ length: DEFAULT_BUSINESS_PAGE_SIZE + 2 }, (_, i) => ({
+          id: i + 1, code: `C-${i + 1}`, name: `筛选核对客户${i + 1}`, is_active: i <= DEFAULT_BUSINESS_PAGE_SIZE,
+        }))
+        await page.route('**/rpc/masterdata', async (route) => {
+          const { method, params, id } = route.request().postDataJSON()
+          if (method !== 'list_customers' || !params.lifecycle_scope) return route.fallback()
+          const rows = customers.filter((row) => params.lifecycle_scope === 'all' ||
+            row.is_active === (params.lifecycle_scope === 'current'))
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(stylePaginatedRpcData(rows, 'customers', params)) } })
+        })
         const cases = [
-          ['/erp/master/partners/customers', '记录范围', '历史记录'],
-          ['/erp/master/partners/suppliers', '记录范围', '历史记录'],
-          ['/erp/master/materials', '记录范围', '历史记录'],
-          ['/erp/purchase/material-bom', '记录范围', '历史记录'],
-          ['/erp/warehouse/inbound', null, null],
-          ['/erp/warehouse/inventory?view=balances', '存货类型', '材料'],
-          ['/erp/system/audit-logs', null, null],
+          ['/erp/master/partners/customers', 'customers'],
+          ['/erp/master/partners/suppliers', 'suppliers', '供应商与加工厂类型', '委外加工厂'],
+          ['/erp/master/materials', 'materials', '材料库存类别', '待分类'],
+          ['/erp/master/products?catalog=products', 'products'],
+          ['/erp/master/products?catalog=product_skus', 'product_skus'],
+          ['/erp/engineering/processes', 'processes'],
+          ['/erp/purchase/material-bom', null, '记录范围', '历史记录'],
+          ['/erp/warehouse/inbound'],
+          ['/erp/warehouse/inventory?view=balances', null, '存货类型', '材料'],
+          ['/erp/system/audit-logs'],
         ]
-        for (const [url, label, option] of cases) {
+        for (const [url, masterKey, label, option] of cases) {
           await gotoScenarioPath(page, url, { waitUntil: 'domcontentloaded' })
           const operation = page.locator('.erp-business-operation-panel')
           const trigger = operation.getByRole('button', { name: /^筛选(?:，已应用 \d+ 项)?$/u })
           const search = operation.locator('.erp-business-operation-panel__search input').first()
+          const scope = operation.getByRole('group', { name: '记录范围', exact: true })
+          const choice = (name) => scope.getByRole('button', { name, exact: true })
+          const switchScope = async (name, value) => {
+            const [request] = await Promise.all([
+              page.waitForRequest((req) => {
+                if (!req.url().endsWith('/rpc/masterdata')) return false
+                const { method, params } = req.postDataJSON()
+                return method === `list_${masterKey}` && params.lifecycle_scope === value
+              }),
+              choice(name).click(),
+            ])
+            const { keyword, offset } = request.postDataJSON().params
+            assert.equal(keyword, '筛选核对')
+            assert.equal(offset, 0)
+            assert.equal(new URL(page.url()).searchParams.get('scope'), value === 'current' ? null : value)
+            assert.equal(await choice(name).getAttribute('aria-pressed'), 'true')
+            assert.equal(await scope.locator('[aria-pressed="true"]').count(), 1)
+          }
           await search.fill('筛选核对')
           await search.press('Enter')
-          assert.equal(await trigger.getAttribute('aria-label'), '筛选', `${url} 搜索不计入额外条件`)
-          await trigger.click()
-          const filters = page.getByRole('dialog', { name: '筛选条件', exact: true })
-          if (label) await filters.getByRole('group', { name: label, exact: true }).getByRole('button', { name: option, exact: true }).click()
-          else await applyDateRange(page, filters)
-          assert.equal(await trigger.getAttribute('aria-label'), '筛选，已应用 1 项', `${url} 面板内条件按项计数`)
-          await filters.getByRole('button', { name: '清空筛选', exact: true }).click()
-          assert.equal(await search.inputValue(), '筛选核对', `${url} 面板重置保留搜索`)
-          assert.equal(await trigger.getAttribute('aria-label'), '筛选')
-          await filters.getByRole('button', { name: '收起', exact: true }).click()
-          assert.equal(await operation.getByRole('button', { name: '清空筛选', exact: true }).count(), 0)
+          if (masterKey) {
+            assert.equal(await choice('已启用').getAttribute('aria-pressed'), 'true')
+            if (masterKey === 'customers') {
+              await page.locator('.ant-pagination-item-2').click()
+              await page.getByText(customers.at(-2).name, { exact: true }).waitFor()
+            }
+            await switchScope('已停用', 'history')
+            if (masterKey === 'customers') {
+              await page.getByText(customers.at(-1).name, { exact: true }).waitFor()
+              assert.equal(await page.locator('.ant-table-tbody tr[data-row-key]').count(), 1)
+              await page.screenshot({ path: path.join(outputDir, 'master-customer-inactive.png') })
+            }
+          }
+          if (masterKey && !label) {
+            assert.equal(await trigger.count(), 0, '没有额外条件时不显示空面板')
+          } else {
+            assert.equal(await trigger.getAttribute('aria-label'), '筛选', `${url} 搜索不计入额外条件`)
+            await trigger.click()
+            const filters = page.getByRole('dialog', { name: '筛选条件', exact: true })
+            if (label) await filters.getByRole('group', { name: label, exact: true }).getByRole('button', { name: option, exact: true }).click()
+            else await applyDateRange(page, filters)
+            await operation.getByRole('button', { name: '筛选，已应用 1 项', exact: true }).waitFor()
+            await filters.getByRole('button', { name: '清空筛选', exact: true }).click()
+            await operation.getByRole('button', { name: '筛选', exact: true }).waitFor()
+            assert.equal(await search.inputValue(), '筛选核对', `${url} 面板重置保留搜索`)
+            assert.equal(await trigger.getAttribute('aria-label'), '筛选')
+            await filters.getByRole('button', { name: '收起', exact: true }).click()
+            assert.equal(await operation.getByRole('button', { name: '清空筛选', exact: true }).count(), 0)
+          }
+          if (masterKey) {
+            assert.equal(await choice('已停用').getAttribute('aria-pressed'), 'true', '清空额外条件保留快捷范围')
+            await switchScope('全部', 'all')
+            await switchScope('已启用', 'current')
+          }
           await assertNoHorizontalOverflow(page, url)
         }
       },
@@ -283,7 +337,12 @@ viewport: { width: 1440, height: 900 },
     },
     {
       ...shared,
-name: 'business-status-counts-pages',
+      name: 'business-status-counts-pages',
+      // 此场景还核对产品通用发票页。永绅实际菜单的三项财务页签由模块导航场景单独验证。
+      effectiveSession: {
+        ...customerRuntimeEffectiveSession,
+        pages: [...customerRuntimeEffectiveSession.pages, 'invoices'],
+      },
 viewport: { width: 1440, height: 900 },
       verify: async (page) => {
         await ready(page, currentCount)
@@ -297,13 +356,13 @@ viewport: { width: 1440, height: 900 },
           ['/erp/finance/receivables', '单据状态', 'list_finance_facts'],
           ['/erp/finance/payables', '单据状态', 'list_finance_facts'],
           ['/erp/finance/invoices', '单据状态', 'list_finance_facts'],
-          ['/erp/finance/reconciliation', '单据状态', 'list_finance_facts'],
+          ['/erp/finance/receivables?workspace=records', '单据状态', 'list_finance_facts'],
         ]
         for (const [url, label, method] of cases) {
           await gotoScenarioPath(page, url, { waitUntil: 'domcontentloaded' })
           await ready(page, 0, label)
           const filter = group(page, label)
-          assert(await filter.locator('..').evaluate((el) => el.classList.contains('erp-business-operation-panel__quick')), `${url} 状态应直接可见`)
+          assert(await filter.evaluate((el) => Boolean(el.closest('.erp-business-operation-panel__quick'))), `${url} 状态应直接可见`)
           assert(page.statusCountRequests.some((request) => request.method === method), `${url} 必须请求后端统计`)
           if (label === '单据状态') {
             assert.equal(await filter.getByRole('button', { name: /^(已发货|生效中|已释放|已消耗)/u }).count(), 0, '财务只能使用财务状态')
@@ -338,14 +397,23 @@ viewport: { width: 1440, height: 900 },
           await search.press('Enter')
           await ready(page, 0, label)
           if (label === '委外订单状态') {
-            for (const [choice, kind] of [['普通委外', 'ordinary'], ['工序委外', 'stage'], ['全部合同', '']]) {
+            for (const [choice, kind] of [['普通委外', 'ordinary'], ['全部合同', ''], ['工序委外', 'stage'], ['清空筛选', '']]) {
               const changed = page.waitForResponse((res) => {
                 if (!res.url().includes('/rpc/outsourcing_order')) return false
                 const body = res.request().postDataJSON()
                 return body.method === method && (body.params.contract_kind || '') === kind
               })
-              await page.getByRole('tab', { name: choice, exact: true }).click()
-              await changed
+              const kinds = operation.getByRole('group', { name: '委外合同分类', exact: true })
+              assert.equal(await page.getByRole('tablist', { name: '委外合同分类' }).count(), 0)
+              const option = kinds.getByRole('button', { name: kind ? choice : '全部合同', exact: true })
+              if (choice === '清空筛选') await operation.getByRole('button', { name: choice, exact: true }).click()
+              else await option.click()
+              const response = await changed
+              await ready(page, 0, label)
+              assert.equal(await trigger.getAttribute('aria-label'), kind ? '筛选，已应用 1 项' : '筛选')
+              assert.equal(response.request().postDataJSON().params.offset || 0, 0)
+              assert.equal(await option.getAttribute('aria-pressed'), 'true')
+              await page.getByRole('tab', { name: '委外加工单', exact: true, selected: true }).waitFor()
             }
           }
           if (url.endsWith('/payables') || label === '采购订单状态') {
@@ -376,7 +444,7 @@ viewport: { width: 1440, height: 900 },
             }
           }
           if (label === '收付款状态') {
-            await page.getByRole('tab', { name: '应收', exact: true }).click()
+            await page.getByRole('tab', { name: '应收与对账', exact: true }).click()
             await page.getByRole('tab', { name: '账款调整', exact: true }).click()
             await ready(page, 0, '账款调整状态')
           }

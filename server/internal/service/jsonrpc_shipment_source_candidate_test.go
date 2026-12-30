@@ -171,6 +171,10 @@ func TestJSONRPCListShipmentSourceCandidatesContract(t *testing.T) {
 	if !ok || len(options) != 1 || options[0].(map[string]any)["customer_code"] != "CUS-002" {
 		t.Fatalf("missing complete filter options: %#v", data["source_orders"])
 	}
+	_, only, err := dispatcher.handleOperationalFact(ctx, "list_shipment_source_candidates", "next", mustJSONRPCStruct(t, map[string]any{"include_source_orders": false, "limit": 50, "offset": 50}))
+	if err != nil || only.Code != errcode.OK.Code || repo.optionCalls != 1 || len(only.Data.AsMap()["source_orders"].([]any)) != 0 {
+		t.Fatalf("unnecessary option scan %d: %v", repo.optionCalls, err)
+	}
 	if data["total"] != float64(1) || data["limit"] != float64(200) || data["offset"] != float64(50) {
 		t.Fatalf("candidate page metadata=%#v", data)
 	}

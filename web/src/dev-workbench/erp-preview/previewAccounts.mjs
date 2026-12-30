@@ -1,8 +1,5 @@
 import { mobileRoleDefinitions } from '../../erp/config/appRegistry.mjs'
-import {
-  getNavigationSections,
-  getUtilityNavigationSections,
-} from '../../erp/config/seedData.mjs'
+import { getNavigationSections } from '../../erp/config/seedData.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { RpcErrorCode } from '../../common/consts/errorCodes.generated.js'
 import { createMockAdminSessionToken } from '../../../scripts/mockAdminSessionToken.mjs'
@@ -13,10 +10,7 @@ const roleKeys = mobileRoleDefinitions.map(({ roleKey }) => roleKey)
 const roleMatrix = new Map(
   yoyoosunRoleFlowMatrix.roles.map((role) => [role.roleKey, role])
 )
-const menus = [
-  ...getNavigationSections(),
-  ...getUtilityNavigationSections(),
-].flatMap(({ items }) => items)
+const menus = getNavigationSections().flatMap(({ items }) => items)
 export const previewPassword = 'demo123456'
 export const previewPhone = '19900000000'
 const previewSMSCode = '123456'

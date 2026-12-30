@@ -136,7 +136,7 @@ export async function createProductionMaterialIssueFromOrder(params = {}) {
 export async function createProductionMaterialReturn(params) {
   const result = await operationalFactRpc.call(RpcMethod.operational_fact.CREATE_PRODUCTION_MATERIAL_RETURN, params)
   const fact = dataOf(result)?.production_fact
-  if (!Number.isSafeInteger(fact?.id) || fact.id <= 0 || fact.fact_type !== 'MATERIAL_RETURN' || fact.source_id !== params.source_issue_id || fact.idempotency_key !== params.idempotency_key) {
+  if (!Number.isSafeInteger(fact?.id) || fact.id <= 0 || fact.fact_type !== 'MATERIAL_RETURN' || !fact.fact_no?.trim() || fact.source_id !== params.source_issue_id || fact.idempotency_key !== params.idempotency_key) {
     throw Object.assign(new Error('退仓登记结果待核对，请保持内容不变后重试'), { isInvalidResponse: true })
   }
   return fact
@@ -809,3 +809,16 @@ export async function saveFinanceMonthReview(params) {
   const result = await operationalFactRpc.call(RpcMethod.operational_fact.SAVE_FINANCE_MONTH_REVIEW, params)
   return requireMonthReview(dataOf(result)?.review, params)
 }
+
+async function exactFact(list, key, id, options) {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('请选择有效的业务记录')
+  const data = await list({ id, limit: 1, offset: 0 }, options)
+  const rows = data?.[key]
+  if (data?.total !== 1 || rows?.length !== 1 || rows[0]?.id !== id) {
+    throw Object.assign(new Error('业务记录不存在或已不在可读范围内'), { isInvalidResponse: true })
+  }
+  return rows[0]
+}
+
+export const readProductionFact = (id, options) => exactFact(listProductionFacts, 'production_facts', id, options)
+export const readOutsourcingFact = (id, options) => exactFact(listOutsourcingFacts, 'outsourcing_facts', id, options)

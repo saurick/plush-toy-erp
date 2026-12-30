@@ -66,6 +66,7 @@ restore_database=plush_restore_synthetic
 postgres_cid=synthetic-postgres
 stage=fresh_backup_and_restore_check
 migration_apply_started=0
+migration_decided=0
 env_changed=0
 runtime_stop_started=0
 credential_cleanup_proven=true

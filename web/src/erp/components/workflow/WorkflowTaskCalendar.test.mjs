@@ -113,6 +113,8 @@ for (const mobile of [false, true]) {
     const h = await calendarHarness(t, mobile)
     await act(async () => window.dispatchEvent(new window.Event(WORKFLOW_TASKS_CHANGED)))
     await h.render('undated', 1)
+    const card = document.querySelector('.workflow-task-calendar__task')
+    assert.equal(card.classList.contains('erp-business-card--mobile'), mobile)
     assert.equal(h.calls.length, 3)
     assert.deepEqual(h.notices, [], 'initial and automatic reads remain quiet')
     const held = h.defer()

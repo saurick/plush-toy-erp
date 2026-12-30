@@ -59,29 +59,21 @@ function routerLiteralPaths() {
   };
 }
 
-test("manual acceptance catalog covers the 50 fixed dataset targets", () => {
+test("manual acceptance catalog covers the 51 fixed dataset targets", () => {
   const catalog = buildManualAcceptanceCatalog();
-  const expectedDesktopItems = getNavigationSections({
-    ...yoyoosunMenuConfig,
-    desktopMenu: {
-      ...yoyoosunMenuConfig.desktopMenu,
-      hiddenItemKeys: [],
-    },
-  }).flatMap((section) => section.items);
-  const sessionTrialPages = ["production-monthly-cost", "finance-month-end-check"];
-  for (const key of sessionTrialPages) {
-    assert(expectedDesktopItems.some((item) => item.key === key), key);
-  }
-
+  const expectedDesktopItems = getNavigationSections(yoyoosunMenuConfig)
+    .flatMap((section) => section.items);
+  assert.equal(catalog.summary.desktopRoutes, 25);
+  assert.equal(new Set(catalog.technicalManifest.desktopPages.map(({ route }) => route)).size, 30);
   assert.equal(catalog.summary.entryPages, 2);
-  assert.equal(catalog.summary.desktopPages, 29);
+  assert.equal(catalog.summary.desktopPages, 30);
   assert.equal(catalog.summary.mobileRolePages, 9);
   assert.equal(catalog.summary.printPreviewPages, 5);
   assert.equal(catalog.summary.printWorkspacePages, 5);
-  assert.equal(catalog.summary.totalScenarios, 50);
+  assert.equal(catalog.summary.totalScenarios, 51);
   assert.deepEqual(
-    catalog.technicalManifest.desktopPages.map((item) => item.key),
-    expectedDesktopItems.filter(({ key }) => !sessionTrialPages.includes(key)).map(({ key }) => key),
+    catalog.technicalManifest.desktopPages.filter((item) => item.key === item.pageKey).map(({ key }) => key),
+    expectedDesktopItems.map(({ key }) => key),
   );
   assert.deepEqual(
     new Set(catalog.technicalManifest.mobileRolePages.map((item) => item.key)),
@@ -97,40 +89,37 @@ test("manual acceptance catalog covers the 50 fixed dataset targets", () => {
   );
 });
 
-test("manual acceptance catalog keeps route-only pages formal and out of the sidebar", () => {
+test("独立验收场景只引用当前业务页，冻结页排除在试用目录之外", () => {
   const catalog = buildManualAcceptanceCatalog();
   const allTechnical = flattenTechnicalManifest(catalog);
   const serialized = JSON.stringify(allTechnical);
 
-  assert.deepEqual(yoyoosunMenuConfig.desktopMenu.hiddenItemKeys, []);
-  assert.deepEqual(yoyoosunMenuConfig.desktopMenu.routeOnlyItemKeys, [
-    "production-scheduling",
-    "production-exceptions",
-  ]);
-  for (const pageKey of ["business-dashboard"]) {
-    const item = catalog.technicalManifest.desktopPages.find(
-      (candidate) => candidate.key === pageKey,
-    );
-    assert(item, `${pageKey} must stay in the formal route inventory`);
-    assert.equal(item.menuHidden, false);
+  assert.deepEqual(yoyoosunMenuConfig.desktopMenu.hiddenItemKeys, ["production-monthly-cost", "invoices"]);
+  assert.equal(catalog.summary.hiddenDesktopPagesCovered, 0);
+  assert.deepEqual(catalog.technicalManifest.hiddenDesktopKeys, []);
+  assert.deepEqual(catalog.technicalManifest.routeOnlyDesktopKeys, []);
+  assert.deepEqual(catalog.technicalManifest.excludedDesktopKeys, yoyoosunMenuConfig.desktopMenu.hiddenItemKeys);
+  const targets = new Map(catalog.technicalManifest.desktopPages.map((item) => [item.key, item]));
+  for (const key of catalog.technicalManifest.excludedDesktopKeys) assert(!targets.has(key));
+  assert.equal(targets.get("global-dashboard").route, "/erp/dashboard?summary=sales-orders");
+  assert.equal(targets.get("business-dashboard").route, "/erp/business-dashboard?view=orders&scope=all");
+  assert.equal(targets.get("accessories-purchase").section, "采购管理");
+  assert.equal(targets.get("processing-contracts").section, "委外管理");
+  assert(!targets.get("accessories-purchase").roleKeys.includes("production"));
+  assert(targets.get("processing-contracts").roleKeys.includes("production"));
+  for (const [scenario, pageKey, search, role] of [
+    ["business-dashboard", "business-dashboard", "?view=orders&scope=all", "boss"],
+    ["scheduling-tasks", "task-board", "?mode=all&q=source-production-scheduling-", "pmc"],
+    ["exception-decisions", "production-progress", "?display=exceptions", "boss"],
+    ["inventory-reservations", "inventory", "?view=reservations", "warehouse"],
+    ["customer-checks", "receivables", "?workspace=records", "finance"],
+    ["supplier-checks", "payables", "?workspace=records", "finance"],
+  ]) {
+    const item = targets.get(scenario);
+    assert.equal(item.pageKey, pageKey);
+    assert.equal(item.route, targets.get(pageKey).route.split("?")[0] + search);
+    assert.deepEqual(item.roleKeys, [role]);
   }
-  for (const pageKey of yoyoosunMenuConfig.desktopMenu.routeOnlyItemKeys) {
-    const item = catalog.technicalManifest.desktopPages.find(
-      (candidate) => candidate.key === pageKey,
-    );
-    assert(item, `${pageKey} must stay in the formal route inventory`);
-    assert.equal(item.menuHidden, true);
-  }
-  assert.equal(catalog.summary.hiddenDesktopPagesCovered, 2);
-  assert.deepEqual(catalog.technicalManifest.hiddenDesktopKeys, [
-    "production-scheduling",
-    "production-exceptions",
-  ]);
-  assert.deepEqual(catalog.technicalManifest.routeOnlyDesktopKeys, [
-    "production-scheduling",
-    "production-exceptions",
-  ]);
-  assert.deepEqual(catalog.technicalManifest.excludedDesktopKeys, []);
   assert(!serialized.includes("__dev"));
   assert(!serialized.includes("/erp/__dev"));
 });
@@ -146,7 +135,7 @@ test("manual acceptance catalog is independently backed by the current router", 
     );
   }
   for (const page of catalog.technicalManifest.desktopPages) {
-    const nestedPath = page.route.replace(/^\/erp\//u, "");
+    const nestedPath = page.route.split("?")[0].replace(/^\/erp\//u, "");
     assert.notEqual(nestedPath, page.route, `${page.key} must stay under /erp`);
     assert(
       router.paths.has(nestedPath),
@@ -160,7 +149,7 @@ test("manual acceptance catalog is independently backed by the current router", 
   assert.match(router.source, /<Route path="\/erp"/u);
   assert.match(
     router.source,
-    /path="business-dashboard"[\s\S]*?element=\{<BusinessDashboardPage\s*\/>\}/u,
+    /path="dashboard"[\s\S]*?element=\{<WorkbenchPage\s*\/>\}/u,
   );
   assert.doesNotMatch(router.source, /path="operations\/exceptions"/u);
   assert.doesNotMatch(router.source, /path="warehouse\/shipping-release"/u);
@@ -233,16 +222,17 @@ test("manual acceptance catalog locks the current deliverable data quantity for 
       inventory: 45,
       "processing-contracts": 45,
       "production-orders": 45,
-      "production-scheduling": 45,
+      "scheduling-tasks": 45,
       "production-progress": 45,
-      "production-exceptions": 73,
+      "exception-decisions": 73,
       outbound: 45,
       shipments: 51,
-      reconciliation: 45,
+      "customer-checks": 45,
+      "supplier-checks": 45,
       payables: 45,
       receivables: 45,
       "finance-payments": 148,
-      invoices: 45,
+      "inventory-reservations": 45,
       "print-center": 5,
       "permission-center": 10,
       "system-audit-logs": 30,
@@ -297,8 +287,10 @@ test("manual acceptance catalog treats production and outbound pages as source-g
     production.whatToDo.join("\n"),
     /正式生产任务.*已准备的试用记录/u,
   );
-  assert.match(outbound.whatToDo.join("\n"), /出货单处理.*已准备的试用记录/u);
-  assert.match(outbound.whatToDo.join("\n"), /选择“库存预留”页签/u);
+  assert.match(outbound.whatToDo.join(""), /生产领料.*委外发料/u);
+  const reservations = guideForPage("inventory-reservations");
+  assert.match(reservations.whatToDo.join(""), /库存台账选择“库存预留”.*销售订单.*已准备的试用记录/u);
+  assert.match(reservations.whatToSee.join(""), /不提供无来源的新建入口/u);
   assert.match(production.whatToSee.join("\n"), /不提供无来源的新建入口/u);
   assert.match(outbound.whatToSee.join("\n"), /不提供无来源的新建入口/u);
   assert.doesNotMatch(
@@ -425,11 +417,11 @@ test("mobile acceptance copy only asks each role to use supported task actions",
     catalog.technicalManifest.desktopPages.map((item) => [item.key, item]),
   );
   assert.equal(
-    desktopByKey.get("production-scheduling")?.requiredTaskScenarios,
+    desktopByKey.get("scheduling-tasks")?.requiredTaskScenarios,
     undefined,
   );
   assert.equal(
-    desktopByKey.get("production-exceptions")?.requiredTaskScenarios,
+    desktopByKey.get("exception-decisions")?.requiredTaskScenarios,
     undefined,
   );
   assert.equal(desktopByKey.get("shipping-release"), undefined);
@@ -510,7 +502,7 @@ test("manual acceptance catalog default run stays stdout-only and never calls a 
     );
     assert.equal(fetchCalled, false);
     assert.deepEqual(result.writtenPaths, []);
-    assert.equal(JSON.parse(stdout).summary.totalScenarios, 50);
+    assert.equal(JSON.parse(stdout).summary.totalScenarios, 51);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -522,7 +514,7 @@ test("manual acceptance catalog renders Chinese Markdown and JSON", () => {
   const json = renderManualAcceptanceJson(catalog);
 
   assert.match(markdown, /# 东莞市永绅玩具有限公司全页面手动验收目录/);
-  assert.match(markdown, /\| 桌面后台 \| 29 \|/);
+  assert.match(markdown, /\| 桌面后台场景 \| 30 \|/);
   assert.match(markdown, /你要做什么/);
   assert.match(markdown, /应看到什么/);
   assert.match(markdown, /采购合同预览/);
@@ -530,8 +522,8 @@ test("manual acceptance catalog renders Chinese Markdown and JSON", () => {
   assert.doesNotMatch(markdown, /Workflow|Fact|JSON-RPC|RBAC|raw\s*id|甲方/i);
 
   const parsed = JSON.parse(json);
-  assert.equal(parsed.summary.totalScenarios, 50);
-  assert.equal(parsed.technicalManifest.desktopPages.length, 29);
+  assert.equal(parsed.summary.totalScenarios, 51);
+  assert.equal(parsed.technicalManifest.desktopPages.length, 30);
 });
 
 test("manual acceptance catalog CLI parses formats and writes local report artifacts", () => {

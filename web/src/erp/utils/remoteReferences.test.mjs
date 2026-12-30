@@ -46,3 +46,33 @@ test('inventory distribution accepts an empty result and rejects inconsistent co
   warehouses = [{ warehouse_id: 1, record_count: 2, stock_count: 1, available_record_count: 1, unavailable_record_count: 0 }]
   await assert.rejects(getInventoryDistribution(), (error) => error.isInvalidResponse === true)
 })
+
+test('凭证精确读取拒绝同号或相近编号错配，建议号仅传业务种类', async (t) => {
+  await createReactTestHarness(t)
+  const { readProductionFact, readOutsourcingFact } = await import('../api/operationalFactApi.mjs')
+  const { suggestBusinessNumber } = await import('../api/masterDataOrderApi.mjs')
+  const handler = installRpcCallHarness((cleanup) => t.after(cleanup))
+  const calls = []
+  handler((method, params) => {
+    calls.push([method, params])
+    if (method === 'suggest_business_number') return { data: { suggested_no: 'PO-20261230-023' } }
+    return { data: { total: 1, production_facts: [{ id: 71 }], outsourcing_facts: [{ id: 710 }] } }
+  })
+  assert.equal((await readProductionFact(71)).id, 71)
+  await assert.rejects(readOutsourcingFact(71), { isInvalidResponse: true })
+  assert.equal(await suggestBusinessNumber('purchase_orders'), 'PO-20261230-023')
+  assert.deepEqual(calls, [
+    ['list_production_facts', { id: 71, limit: 1, offset: 0 }],
+    ['list_outsourcing_facts', { id: 71, limit: 1, offset: 0 }],
+    ['suggest_business_number', { kind: 'purchase_orders' }],
+  ])
+})
+
+test('各类档案读权互不替代', async () => {
+  const { canReadReference } = await import('./remoteReferences.mjs')
+  const profile = { permissions: ['product.read'], effective_session: { actions: ['product.read'] } }
+  assert.equal(canReadReference(profile, 'products'), true)
+  for (const type of ['product_skus', 'bom_versions', 'materials', 'processes', 'customers', 'suppliers']) {
+    assert.equal(canReadReference(profile, type), false)
+  }
+})

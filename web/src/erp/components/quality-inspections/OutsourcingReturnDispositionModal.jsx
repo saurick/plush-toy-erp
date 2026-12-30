@@ -1,8 +1,11 @@
-import { RollbackOutlined } from '@ant-design/icons'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Button, Form, Input, Space, Tag } from 'antd'
+import { Alert, Button, Form, Input, Popconfirm, Space, Tag } from 'antd'
+import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE, getBusinessPaginationParams } from '../../utils/businessPagination.mjs'
 import { OperationalFactStatus } from '../../../common/consts/statuses.generated.mjs'
 import {
+  quantityUnitName,
   unitQuantityRule,
   unitPrecisionFromOptions,
 } from '../../utils/unitQuantity.mjs'
@@ -46,8 +49,18 @@ function OutsourcingReturnDispositionSource({
 }) {
   const [form] = Form.useForm()
   const quantityUnitOptions = useQuantityUnits(open && !!fact?.unit_id)
+  const [total, setTotal] = useState(0)
+  const [pagination, setPagination] = useState({ current: 1, pageSize: DEFAULT_BUSINESS_PAGE_SIZE })
   const [rows, setRows] = useState([])
+  const createdID = useRef(null)
   const [selected, setSelected] = useState(null)
+  const unitName = quantityUnitName(inspection || fact, quantityUnitOptions)
+  const targetKey = selected ? `${selected.id}:${selected.version}` : 'none'
+  const cancelReason = Form.useWatch('cancel_reason', form)?.trim() || ''
+  const posted = selected?.status === OperationalFactStatus.POSTED
+  React.useLayoutEffect(() => {
+    if (open) form.setFieldValue('cancel_reason', '')
+  }, [form, open, targetKey])
   const [loading, setLoading] = useState(false)
   const [sourceReady, setSourceReady] = useState(false)
   const readOnly = !canCreate && !canPost && !canCancel
@@ -64,34 +77,38 @@ function OutsourcingReturnDispositionSource({
         ...(sourceInspectionID
           ? { quality_inspection_id: sourceInspectionID }
           : { outsourcing_return_fact_id: sourceFactID }),
-        limit: 50,
-        offset: 0,
+        ...getBusinessPaginationParams(pagination),
       }, { signal: request.signal })
       if (!request.isCurrent()) return null
-      if (!Array.isArray(data?.outsourcing_return_dispositions)) {
+      if (!Array.isArray(data?.outsourcing_return_dispositions) || !Number.isSafeInteger(data.total) || data.total < 0) {
         throw Object.assign(new Error('委外处置记录返回不完整'), {
           isInvalidResponse: true,
         })
       }
+      if (data.outsourcing_return_dispositions.some((row) => sourceInspectionID
+        ? row.quality_inspection_id !== sourceInspectionID : row.outsourcing_return_fact_id !== sourceFactID)) {
+        throw new Error('委外处置记录与当前来源不一致')
+      }
+      const created = createdID.current
+      createdID.current = null
+      setTotal(data.total)
       setRows(data.outsourcing_return_dispositions)
       setSourceReady(true)
-      setSelected(
-        (current) =>
-          data.outsourcing_return_dispositions.find(
-            (item) => item.id === current?.id
-          ) ||
-          data.outsourcing_return_dispositions[0] ||
-          null
-      )
+      setSelected((current) => {
+        if (created) return data.outsourcing_return_dispositions.find((item) => item.id === created) || null
+        const latest = data.outsourcing_return_dispositions.find((item) => item.id === current?.id)
+        return latest && latest.version >= current.version ? latest : null
+      })
       return data.outsourcing_return_dispositions
     } catch (error) {
+      if (request.isCurrent()) { setSelected(null); setRows([]); setTotal(0) }
       if (request.isCurrent()) message.error(getActionErrorMessage(error, '读取委外不合格处置'))
       return null
     } finally {
       if (request.isCurrent()) setLoading(false)
       request.finish()
     }
-  }, [beginRequest, sourceFactID, sourceInspectionID])
+  }, [beginRequest, sourceFactID, sourceInspectionID, pagination])
   useEffect(() => {
     if (!open) return
     form.resetFields()
@@ -105,8 +122,21 @@ function OutsourcingReturnDispositionSource({
       reason: '委外回货检验不合格',
       cancel_reason: '',
     })
-    load()
-  }, [form, inspection?.inspection_no, load, open])
+    createdID.current = null
+    setSelected(null)
+    setRows([])
+    setTotal(0)
+    setSourceReady(false)
+    setPagination((page) => page.current === 1 ? page : { ...page, current: 1 })
+  }, [form, inspection?.inspection_no, sourceInspectionID, sourceFactID, open])
+  useEffect(() => {
+    if (open) load()
+    return () => beginRequest('dispositions').finish()
+  }, [beginRequest, open, load])
+
+  useEffect(() => () => {
+    beginRequest('mutation').finish()
+  }, [beginRequest, open, sourceFactID, sourceInspectionID])
 
   const create = async () => {
     if (!canCreate || !sourceInspectionID || !sourceReady || loading) return
@@ -149,9 +179,14 @@ function OutsourcingReturnDispositionSource({
         null
       )
       if (!request.isCurrent()) return
-      const fresh = await load()
+      createdID.current = next.id
+      if (pagination.current === 1) await load()
+      else {
+        setSourceReady(false)
+        setSelected(null)
+        setPagination({ ...pagination, current: 1 })
+      }
       if (!request.isCurrent()) return
-      if (fresh) setSelected(fresh.find((item) => item.id === next.id) || fresh[0] || null)
       onChanged?.()
       message.success('委外处置草稿已生成')
     } catch (error) {
@@ -192,7 +227,7 @@ function OutsourcingReturnDispositionSource({
               expected_version: selected.version,
               reason,
             })
-      if (!next?.id || Number(next.version) <= Number(selected.version)) {
+      if (next?.id !== selected.id || Number(next.version) <= Number(selected.version)) {
         throw Object.assign(new Error('委外处置结果暂时无法确认'), {
           isInvalidResponse: true,
         })
@@ -201,9 +236,7 @@ function OutsourcingReturnDispositionSource({
       await load()
       if (!request.isCurrent()) return
       onChanged?.()
-      message.success(
-        mode === 'post' ? '委外返厂已确认' : '委外处置已取消'
-      )
+      message.success(mode === 'post' ? '委外返厂已确认' : posted ? '委外处置已冲正' : '委外处置已取消')
     } catch (error) {
       if (!request.isCurrent()) return
       const refreshed = await load()
@@ -238,15 +271,16 @@ function OutsourcingReturnDispositionSource({
             关闭
           </Button>
           {!sourceReady && !loading && (sourceInspectionID || sourceFactID) ? (
-            <Button onClick={load}>重试读取</Button>
+            <Button icon={recordActionIcons.reload} onClick={load}>重试读取</Button>
           ) : null}
           {canCreate && sourceInspectionID ? (
-            <Button type="primary" onClick={create} loading={loading} disabled={!sourceReady}>
+            <Button icon={recordActionIcons.createBill} type="primary" onClick={create} loading={loading} disabled={!sourceReady}>
               生成处置草稿
             </Button>
           ) : null}
           {selected?.status === OperationalFactStatus.DRAFT && selected.disposition_type === 'RETURN_TO_VENDOR' && canPost ? (
             <Button
+              icon={recordActionIcons.confirm}
               type="primary"
               onClick={() => transition('post')}
               loading={loading}
@@ -256,15 +290,31 @@ function OutsourcingReturnDispositionSource({
             </Button>
           ) : null}
           {selected && selected.status !== OperationalFactStatus.CANCELLED && canCancel ? (
-            <Button
-              icon={<RollbackOutlined aria-hidden="true" />}
-              className="erp-action-button"
-              danger
-              onClick={() => transition('cancel')}
-              disabled={loading || !sourceReady}
+            <Popconfirm
+              key={targetKey}
+              title={posted ? '确认冲正已执行处置？' : '确认取消处置草稿？'}
+              description={
+                <div>
+                  <p>{selected.disposition_no || '未记录处置单号'} · {selected.quantity} {unitName}</p>
+                  <p>原因：{cancelReason || '请先填写取消或冲正原因'}</p>
+                  {posted && (selected.disposition_type === 'REWORK'
+                    ? '将撤销本次返工并回退对应在制批次，已有后续办理时不能冲正。'
+                    : '将生成反向库存流水，恢复本次退厂扣减的库存。')}
+                </div>
+              }
+              okText={posted ? '确认冲正' : '确认取消'}
+              cancelText="返回"
+              onConfirm={() => transition('cancel')}
             >
-              取消 / 冲正
-            </Button>
+              <Button
+                icon={posted ? recordActionIcons.reverse : recordActionIcons.cancel}
+                className="erp-action-button"
+                danger
+                disabled={loading || !sourceReady}
+              >
+                {posted ? '冲正处置' : '取消处置'}
+              </Button>
+            </Popconfirm>
           ) : null}
         </Space>
       }
@@ -314,7 +364,7 @@ function OutsourcingReturnDispositionSource({
                   { required: true },
                 ]}
               >
-                <Input inputMode="decimal" />
+                <Input inputMode="decimal" suffix={unitName} />
               </Form.Item>
             </Space>
             <Form.Item
@@ -334,21 +384,32 @@ function OutsourcingReturnDispositionSource({
         size="small"
         rowKey="id"
         loading={loading}
-        pagination={false}
+        pagination={createBusinessTablePagination({
+          pagination,
+          total,
+          onChange: (current, pageSize) => {
+            if (loading) return
+            setSelected(null)
+            setRows([])
+            setSourceReady(false)
+            setPagination({ current, pageSize })
+          },
+        })}
         dataSource={rows}
         rowSelection={{
           type: 'radio',
+          getCheckboxProps: () => ({ disabled: loading }),
           selectedRowKeys: selected?.id ? [selected.id] : [],
           onChange: (_, selectedRows) => setSelected(selectedRows[0] || null),
         }}
         columns={[
-          { title: '处置单号', dataIndex: 'disposition_no' },
+          { title: '处置单号', dataIndex: 'disposition_no', render: (value) => <BusinessCopyField label="处置单号" value={value} /> },
           {
             title: '方式',
             dataIndex: 'disposition_type',
             render: (value) => (value === 'REWORK' ? '返工' : '返厂'),
           },
-          { align: 'right', title: '数量', dataIndex: 'quantity' },
+          { align: 'right', title: `数量（${unitName}）`, dataIndex: 'quantity' },
           {
             title: '状态',
             dataIndex: 'status',

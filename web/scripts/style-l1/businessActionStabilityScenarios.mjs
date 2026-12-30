@@ -6,6 +6,7 @@ import { openBusinessTableTool } from './businessTableTools.mjs'
 import { yoyoosunRoleFlowMatrix } from '../../../config/customers/yoyoosun/roleFlowMatrix.mjs'
 import { installAdminRpcMocks } from './adminRpcMocks.mjs'
 import { assertButtonSpacing } from './buttonSpacingAssertions.mjs'
+import { assertBusinessToolbarSpacing } from './businessTableAssertions.mjs'
 import { assertBusinessModalViewport } from './modalAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { expectHeading } from './pageAssertions.mjs'
@@ -16,7 +17,7 @@ const PURCHASE_RECEIPT_PATH = '/erp/warehouse/inbound'
 const QUALITY_INSPECTION_PATH = '/erp/production/quality-inspections'
 const SHIPMENT_PATH = '/erp/warehouse/shipments'
 const FINANCE_PAYMENT_PATH = '/erp/finance/payments'
-const PRODUCTION_EXCEPTION_PATH = '/erp/production/exceptions'
+const PRODUCTION_EXCEPTION_PATH = '/erp/production/progress?display=exceptions'
 
 const SALES_ORDER_STATUSES = [
   ['draft', '草稿'],
@@ -1140,7 +1141,7 @@ export function createBusinessActionStabilityScenarios(deps) {
         await installActionStabilityRpcRows(page, { includeSales: false, includeShipments: true })
       },
       verify: async (page) => {
-        await waitForBusinessPage(page, '出货单')
+        await waitForBusinessPage(page, '成品出货')
         await assertUnselectedActions(page, assert)
         for (const suffix of ['DRAFT', 'DRAFT-APPROVED', 'SHIPPED', 'CANCELLED']) {
           await page.setViewportSize({ width: 1920, height: 1080 })
@@ -1212,7 +1213,7 @@ export function createBusinessActionStabilityScenarios(deps) {
         await installActionStabilityRpcRows(page, { includeSales: false, includeShipments: true })
       },
       verify: async (page) => {
-        await waitForBusinessPage(page, '出货单')
+        await waitForBusinessPage(page, '成品出货')
         for (const suffix of ['DRAFT', 'SHIPPED', 'CANCELLED']) {
           await selectBusinessRow(page, `SHIP-ACTION-${suffix}`)
           for (const width of [1280, 768, 390, 320, 1280]) {
@@ -2001,6 +2002,7 @@ export function createBusinessActionStabilityScenarios(deps) {
           1,
           '只读账号仍应看到已授权的查看入口'
         )
+        await assertBusinessToolbarSpacing(page, '销售只读账号')
         await assertNoHorizontalOverflow(
           page,
           'business-action-stability-sales-no-capability-desktop'
@@ -2192,7 +2194,7 @@ export function createBusinessActionStabilityScenarios(deps) {
           await assertNoHorizontalOverflow(page, `采购订单 ${status}`)
         }
         await gotoScenarioPath(page, PURCHASE_RECEIPT_PATH)
-        await page.getByRole('tab', { name: '采购收货单', exact: true, selected: true }).waitFor()
+        await page.getByRole('tab', { name: '采购收货', exact: true, selected: true }).waitFor()
         await assertUnselectedActions(page, assert)
         await selectBusinessRow(page, 'PR-STYLE-L1-DRAFT')
         await assertDesktopActionState(page, assert, 'post', {
@@ -2244,10 +2246,10 @@ export function createBusinessActionStabilityScenarios(deps) {
         }
         await selectBusinessRow(page, 'QI-ACTION-PRODUCTION-WIP')
         await assertDesktopActionState(page, assert, 'related-records', {
-          visible: true, disabled: true,
+          visible: false,
         })
         await gotoScenarioPath(page, SHIPMENT_PATH)
-        await waitForBusinessPage(page, '出货单')
+        await waitForBusinessPage(page, '成品出货')
         await assertUnselectedActions(page, assert)
         await selectBusinessRow(page, 'SHIP-ACTION-CANCELLED')
         for (const key of [
@@ -2451,7 +2453,7 @@ export function createBusinessActionStabilityScenarios(deps) {
         })
       },
       verify: async (page) => {
-        await waitForBusinessPage(page, '出货单')
+        await waitForBusinessPage(page, '成品出货')
         await assertUnselectedActions(page, assert)
         for (const [suffix, visible, disabled] of [
           ['DRAFT', true, true],
@@ -2482,6 +2484,7 @@ export function createBusinessActionStabilityScenarios(deps) {
               visible: false,
             })
           }
+          await assertBusinessToolbarSpacing(page, `仓库出货 ${suffix}`)
           await assertNoHorizontalOverflow(page, `仓库出货 ${suffix}`)
         }
         await screenshot(

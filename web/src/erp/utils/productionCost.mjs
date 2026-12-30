@@ -62,6 +62,15 @@ export function updateCostTrial(previous, next) {
   return { ...next, costInput: input, savedResult: undefined }
 }
 
+export function costTrialReviewState({ latestRevision, costReceipt, sourceChanged }) {
+  const newer = latestRevision > (costReceipt?.revision ?? 0)
+  if (newer) {
+    const next = `请先从「成本核对记录」带回第 ${latestRevision} 版`
+    return { newer, hint: sourceChanged ? `来源已变化，${next}，再进入「用料核对」重核。` : `已有新版，${next}。` }
+  }
+  return { newer, hint: sourceChanged ? '来源已变化，请进入「用料核对」重新试算并保存新版。' : '' }
+}
+
 export function costStatus(record, { preview = false } = {}) {
   if (record.source_changed || record.problems.length || record.finished == null) return '待核'
   if (record.estimated) return '含暂估'

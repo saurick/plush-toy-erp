@@ -303,7 +303,17 @@ test('trial demo account browser smoke CLI input template is no-write', () => {
   )
   assert.equal(template.menuProjectionPlan.mobileAccounts.length, 9)
   assert.equal(template.routeAccessPlan.accountCount, 9)
-  assert(template.routeAccessPlan.formalPageCount > 20)
+  assert.equal(template.routeAccessPlan.formalPageCount, 25)
+  for (const account of template.routeAccessPlan.accounts) {
+    const overview = account.allowedPages.some((item) => item.key === 'global-dashboard')
+    const progress = account.allowedPages.some((item) => item.key === 'business-dashboard')
+    assert.equal(progress, ['demo_sales', 'demo_pmc', 'demo_boss'].includes(account.username), account.username)
+    if (account.username === 'demo_production') {
+      assert(account.allowedPages.some((item) => item.sidebarLabel === '委外管理'))
+      assert(account.forbiddenPages.some((item) => item.sidebarLabel === '采购管理'))
+    }
+    assert.equal(overview, !['demo_production', 'demo_purchase'].includes(account.username), account.username)
+  }
   for (const account of template.routeAccessPlan.accounts) {
     const allowedKeys = account.allowedPages.map((page) => page.key)
     const forbiddenKeys = account.forbiddenPages.map((page) => page.key)
@@ -420,37 +430,37 @@ test('trial demo account browser smoke CLI input template is no-write', () => {
     (account) => account.username === 'demo_admin'
   )
   assert.deepEqual(adminPlan.visibleExpectedMenus, ['权限管理', '操作审计日志'])
-  for (const label of ['业务汇总', '任务管理', '交付进度']) {
+  for (const label of ['任务管理', '交付进度', '业务汇总']) {
     assert(adminPlan.forbiddenMenus.includes(label))
   }
-  for (const label of ['工作概览', '任务看板', '进度看板']) {
+  for (const label of ['工作概览', '采购与委外', '任务看板', '进度看板', '业务历史查询', '排产确认', '月末检查', '对账管理', '出货管理']) {
     assert(template.menuProjectionPlan.forbiddenLegacyMenuLabels.includes(label))
   }
   assert(
     template.desktopAccounts
       .find((account) => account.username === 'demo_boss')
-      ?.expectedMenus.includes('交付进度')
+      ?.expectedMenus.includes('业务汇总')
   )
   assert(
     template.desktopAccounts
       .find((account) => account.username === 'demo_finance')
-      ?.expectedMenus.includes('出货单')
+      ?.expectedMenus.includes('成品出货')
   )
   assert.equal(
     template.desktopAccounts
       .find((account) => account.username === 'demo_warehouse')
-      ?.expectedMenus.includes('出货单'),
+      ?.expectedMenus.includes('成品出货'),
     true
   )
   assert(
     template.desktopAccounts
       .find((account) => account.username === 'demo_production')
-      ?.expectedMenus.includes('生产记录')
+      ?.expectedMenus.includes('生产执行与异常')
   )
-  assert.match(
-    adminPlan.forbiddenMenus.join('\n'),
-    /交付进度.*出货放行.*异常处理.*排产确认/su
-  )
+  for (const label of ['交付进度', '出货放行', '异常处理', '排产确认']) {
+    assert(adminPlan.forbiddenMenus.includes(label), label)
+  }
+  assert.deepEqual(template.menuProjectionPlan.customerHiddenMenuLabels, ['月度成本', '发票管理'])
   const engineeringPlan = template.menuProjectionPlan.desktopAccounts.find(
     (account) => account.username === 'demo_engineering'
   )
@@ -462,7 +472,6 @@ test('trial demo account browser smoke CLI input template is no-write', () => {
     '物料清单（BOM）',
     '任务管理',
     '模板打印中心',
-    '业务历史查询',
   ])
   assert.match(
     template.commands.join('\n'),
@@ -563,23 +572,23 @@ test('trial demo account browser smoke CLI preflight writes sanitized report', (
   assert(
     report.menuProjectionPlan.desktopAccounts
       .find((account) => account.username === 'demo_boss')
-      ?.configuredExpectedMenus.includes('交付进度')
+      ?.configuredExpectedMenus.includes('业务汇总')
   )
   assert(
     report.menuProjectionPlan.desktopAccounts
       .find((account) => account.username === 'demo_finance')
-      ?.configuredExpectedMenus.includes('出货单')
+      ?.configuredExpectedMenus.includes('成品出货')
   )
   assert.equal(
     report.menuProjectionPlan.desktopAccounts
       .find((account) => account.username === 'demo_warehouse')
-      ?.configuredExpectedMenus.includes('出货单'),
+      ?.configuredExpectedMenus.includes('成品出货'),
     true
   )
   assert(
     report.menuProjectionPlan.desktopAccounts
       .find((account) => account.username === 'demo_production')
-      ?.configuredExpectedMenus.includes('生产记录')
+      ?.configuredExpectedMenus.includes('生产执行与异常')
   )
   assert(
     report.menuProjectionPlan.mobileAccounts.some(

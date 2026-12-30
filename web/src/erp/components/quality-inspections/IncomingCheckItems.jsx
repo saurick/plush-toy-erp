@@ -36,7 +36,7 @@ export function IncomingCheckItemsForm() {
                   scrollControls
                   description="全检与抽检分别记录，未检不视为合格。"
                 >
-                  <BusinessLineItemsAddButton addLabel="添加检查项" addDisabled={fields.length >= 50} onAdd={() => appendCheckItem(add, fields.length)} />
+                  <BusinessLineItemsAddButton addLabel="添加检查项" addDisabled={fields.length >= 50} disabledReason="单次最多 50 项，请先移除不需要的检查项" onAdd={() => appendCheckItem(add, fields.length)} />
                 </BusinessLineItemsHeader>
               )}
               label="质检检查项"

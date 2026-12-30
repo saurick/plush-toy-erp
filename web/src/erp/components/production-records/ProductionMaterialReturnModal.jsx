@@ -21,12 +21,8 @@ export default function ProductionMaterialReturnModal({ source, customerKey, att
       ...(customerKey ? { customer_key: customerKey } : {}),
     })
     try {
-      const fact = await createProductionMaterialReturn({
-        ...attempt.params,
-        fact_no: `PRT-${attempt.params.idempotency_key}`,
-      })
+      const fact = await createProductionMaterialReturn(attempt.params)
       attempts.finish(scope, attempt)
-      message.success('余料退仓已登记，请仓库核对并确认入库')
       onSuccess(fact)
     } catch (error) {
       if (isProductionOrderResultUnknown(error)) {

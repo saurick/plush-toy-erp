@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export GIT_OPTIONAL_LOCKS=0
 
 print_help() {
   cat <<'USAGE'
 用法:
-  bash scripts/qa/fast.sh
+  bash scripts/qa/fast.sh [--file <仓库相对路径> ...]
+  本地明确限定为 ERP 页面、移动页面或服务端数据实现时，省略控制台内部自检。
 
 作用:
   执行开发期高频检查。scripts/ 下的 Node 测试按显式 fast/database/
@@ -27,11 +29,23 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   exit 0
 fi
 
-if [[ $# -gt 0 ]]; then
-  echo "[qa:fast] 不支持的参数: $*"
-  print_help
-  exit 1
+# 只接受明确的业务实现范围。未知路径、混合范围、CI 和完整门禁保留全集。
+business_only=0
+if (($# > 0)) && [[ -z "${CI:-}${GITLAB_CI:-}${QA_FAST_GATE_PROFILE:-}" && "${QA_FAST_SCOPE:-complete}" == complete ]]; then
+  business_only=1
 fi
+while (($#)); do
+  if [[ "$1" != --file || -z "${2:-}" || "$2" == /* || "$2" == -* || "/$2/" == */../* ]]; then
+    print_help >&2
+    exit 2
+  fi
+  case "$2" in
+  server/internal/data/model/* | *generated* | *[Cc]ontract* | *[Mm]igration* | *[Ss]chema*) business_only=0 ;;
+  web/src/erp/pages/*.jsx | web/src/erp/mobile/*.jsx | server/internal/data/*.go | server/pkg/*.go) ;;
+  *) business_only=0 ;;
+  esac
+  shift 2
+done
 
 fast_scope="${QA_FAST_SCOPE:-complete}"
 node_test_profile="${QA_NODE_TEST_PROFILE:-fast}"
@@ -133,7 +147,12 @@ qa_fast_node_tests() {
       --dir output/ci/node-lanes
   else
     echo "[qa:fast] 运行 scripts Node 显式测试组 profile=$node_test_profile"
-    node "$ROOT_DIR/scripts/qa/run-node-tests.mjs" --profile "$node_test_profile"
+    if ((business_only)); then
+      echo "[qa:fast] 本地业务范围，保留生产隔离和安全检查"
+      node "$ROOT_DIR/scripts/qa/run-node-tests.mjs" --profile "$node_test_profile" --local-business
+    else
+      node "$ROOT_DIR/scripts/qa/run-node-tests.mjs" --profile "$node_test_profile"
+    fi
   fi
 }
 
@@ -202,16 +221,6 @@ web_tests=(
   "$ROOT_DIR/web/src/erp/config/menuPermissions.test.mjs"
   "$ROOT_DIR/web/src/erp/config/seedData.test.mjs"
   "$ROOT_DIR/web/src/erp/config/workflowStatus.test.mjs"
-  "$ROOT_DIR/web/src/dev-workbench/config/devWorkspaceTools.test.mjs"
-  "$ROOT_DIR/web/src/dev-workbench/config/devCoverageOperation.test.mjs"
-  "$ROOT_DIR/web/src/dev-workbench/config/devTestingOperation.test.mjs"
-  "$ROOT_DIR/web/src/dev-workbench/config/devTesting.test.mjs"
-  "$ROOT_DIR/web/src/dev-workbench/config/devDocs.test.mjs"
-  "$ROOT_DIR/web/src/dev-workbench/config/devUIDesign.test.mjs"
-  "$ROOT_DIR/web/src/dev-workbench/config/devCustomerConfig.test.mjs"
-  "$ROOT_DIR/web/src/dev-workbench/config/devDataPreparation.test.mjs"
-  "$ROOT_DIR/web/src/dev-workbench/config/devDatabaseMigration.test.mjs"
-  "$ROOT_DIR/web/src/dev-workbench/config/devDelivery.test.mjs"
   "$ROOT_DIR/web/src/erp/config/printTemplates.test.mjs"
   "$ROOT_DIR/web/scripts/trialDemoAccountBrowserSmoke.test.mjs"
   "$ROOT_DIR/web/scripts/realLoginSmokeShared.test.mjs"
@@ -219,15 +228,29 @@ web_tests=(
   "$ROOT_DIR/web/scripts/purchaseReceiptRealWriteBrowserE2E.test.mjs"
   "$ROOT_DIR/web/scripts/startWebDev.test.mjs"
   "$ROOT_DIR/web/dev-server/devServerSecurity.test.mjs"
-  "$ROOT_DIR/web/dev-server/devWorkbenchPlugins.test.mjs"
-  "$ROOT_DIR/web/dev-server/devQaCoveragePlugin.test.mjs"
-  "$ROOT_DIR/web/dev-server/devQaTestingPlugin.test.mjs"
-  "$ROOT_DIR/web/dev-server/devDataPreparationPlugin.test.mjs"
-  "$ROOT_DIR/web/dev-server/devDatabaseMigrationRuntime.test.mjs"
-  "$ROOT_DIR/web/dev-server/devDatabaseMigrationPlugin.test.mjs"
-  "$ROOT_DIR/web/dev-server/devDeliveryBridgePlugin.test.mjs"
-  "$ROOT_DIR/web/src/dev-workbench/styles/dev-version-center.test.mjs"
 )
+if ((! business_only)); then
+  web_tests+=(
+    "$ROOT_DIR/web/src/dev-workbench/config/devWorkspaceTools.test.mjs"
+    "$ROOT_DIR/web/src/dev-workbench/config/devCoverageOperation.test.mjs"
+    "$ROOT_DIR/web/src/dev-workbench/config/devTestingOperation.test.mjs"
+    "$ROOT_DIR/web/src/dev-workbench/config/devTesting.test.mjs"
+    "$ROOT_DIR/web/src/dev-workbench/config/devDocs.test.mjs"
+    "$ROOT_DIR/web/src/dev-workbench/config/devUIDesign.test.mjs"
+    "$ROOT_DIR/web/src/dev-workbench/config/devCustomerConfig.test.mjs"
+    "$ROOT_DIR/web/src/dev-workbench/config/devDataPreparation.test.mjs"
+    "$ROOT_DIR/web/src/dev-workbench/config/devDatabaseMigration.test.mjs"
+    "$ROOT_DIR/web/src/dev-workbench/config/devDelivery.test.mjs"
+    "$ROOT_DIR/web/dev-server/devWorkbenchPlugins.test.mjs"
+    "$ROOT_DIR/web/dev-server/devQaCoveragePlugin.test.mjs"
+    "$ROOT_DIR/web/dev-server/devQaTestingPlugin.test.mjs"
+    "$ROOT_DIR/web/dev-server/devDataPreparationPlugin.test.mjs"
+    "$ROOT_DIR/web/dev-server/devDatabaseMigrationRuntime.test.mjs"
+    "$ROOT_DIR/web/dev-server/devDatabaseMigrationPlugin.test.mjs"
+    "$ROOT_DIR/web/dev-server/devDeliveryBridgePlugin.test.mjs"
+    "$ROOT_DIR/web/src/dev-workbench/styles/dev-version-center.test.mjs"
+  )
+fi
 node "$ROOT_DIR/scripts/qa/run-test-gate.mjs" \
   --kind node --label web-contracts -- \
   node --test --test-reporter=tap "${web_tests[@]}"

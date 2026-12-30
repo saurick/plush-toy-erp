@@ -2,10 +2,12 @@ import {
   DEV_FLOW_DEFAULT_SCENE,
   DEV_FLOW_EXPLORER_ROUTE,
 } from './devRoutes.mjs'
-import { CHAIN_DESIGN_DOMAINS } from './devBusinessChainDesign.mjs'
+import { businessChainCanvasTargets, CHAIN_DESIGN_DOMAINS } from './devBusinessChainDesign.mjs'
+import { fulfillmentTarget } from './devBusinessScenes.mjs'
 import { filterBusinessChainEntries } from './devBusinessChainNodeCatalog.mjs'
-import { modelDirectoryCounts, modelEntryKind, standardActionKey, classifyBusinessNodeRole } from './devBusinessComposition.mjs'
-import { businessChainHandoffs } from './devBusinessChainReading.mjs'
+import { isSplitGroup } from './devBusinessChainMap.mjs'
+import { modelCanvasRole, modelDirectoryCounts, modelEntryKind, standardActionKey, classifyBusinessNodeRole } from './devBusinessComposition.mjs'
+import { businessChainHandoffs, minimumChainLayer } from './devBusinessChainReading.mjs'
 import { modelSubprocesses } from './devBusinessModeling.mjs'
 import { PURCHASE_CHAIN_KEY } from './devPurchaseChainContracts.mjs'
 
@@ -45,6 +47,24 @@ export function sceneURL(chain, stage, at, display) {
   if (at) params.set('at', at)
   if (display) params.set('display', display)
   return `${DEV_FLOW_EXPLORER_ROUTE}?${params}`
+}
+
+export function directoryUseURL(use) {
+  return use.scene
+    ? sceneURL(use.scene, use.stage, use.at)
+    : fulfillmentTarget(use.fulfillment, use.substep, use.action)
+}
+
+// 先解开分组和引用，再按默认单链的折叠结果定位。档案仍保留原登记身份。
+export function directoryCanvasLocation(library, node, directory) {
+  const [member] = businessChainCanvasTargets(library, node)
+  const target = library.byId.get(directory.canvasTargets.get(member.id))
+  if (!target) throw new Error(`未找到登记项对应的画布节点：${node.id}`)
+  return {
+    role: modelCanvasRole(node, directory.canvasNodeIds),
+    target,
+    mode: minimumChainLayer(target, library),
+  }
 }
 
 export function resolveModelWorkspace(params, catalog) {
@@ -94,7 +114,7 @@ export const directoryKinds = {
 const legacyKinds = {
   direct: (node) => modelEntryKind(node) === 'action',
   process: (node) => !!node.processNode && !node.representedBy,
-  group: (node) => !node.representedBy && !!(node.splitInto?.length || node.type === 'group'),
+  group: isSplitGroup,
   reference: (node) => !!node.representedBy,
   rule: (node) => node.type === 'rule',
   action: (node) => classifyBusinessNodeRole(node) === 'action',
@@ -104,13 +124,30 @@ const legacyKinds = {
 export const validDirectoryKind = (kind) =>
   (kind !== 'all' && Object.hasOwn(directoryKinds, kind)) || Object.hasOwn(legacyKinds, kind)
 
-export function directorySelection(library, filters) {
-  const { chain, search, type, role, kind, domain, selectedId } = filters
-  const hits = chain || search || role || domain
+const presenceRoles = {
+  canvas: ['canvasNodes'],
+  groups: ['splitGroups'],
+  related: ['references', 'variants'],
+}
+export const validDirectoryPresence = (value) => Object.hasOwn(presenceRoles, value)
+
+// 应收、发票等分组也可包含单据和结果，不能把它们算作可执行动作。
+export function groupMemberLabel(node, library) {
+  if (!node.splitInto?.length) return ''
+  const actions = node.splitInto.every((id) => classifyBusinessNodeRole(library.byId.get(id)) === 'action')
+  return `${node.splitInto.length} 个${actions ? '子动作' : '子节点'}`
+}
+
+export function directorySelection(library, filters, directory = modelDirectoryCounts(library)) {
+  const { chain, search, type, role, kind, domain, selectedId, presence } = filters
+  const candidates = chain || search || role || domain
     ? filterBusinessChainEntries(library, { view: 'directory', chain, search, role, domain })
         .flatMap((group) => group.nodes)
     : library.nodes
-  const { entries, roles, standard } = modelDirectoryCounts(hits, library.byId)
+  const hits = presence
+    ? candidates.filter((node) => presenceRoles[presence].includes(modelCanvasRole(node, directory.canvasNodeIds)))
+    : candidates
+  const { entries, roles, standard } = hits === library.nodes ? directory : modelDirectoryCounts(hits, library.byId)
   const counts = { all: roles.all, standard, object: entries.object, flow: entries.flow }
   const matches = kind === 'standard' ? legacyKinds.action
     : Object.hasOwn(legacyKinds, kind) ? legacyKinds[kind]
@@ -130,4 +167,21 @@ export function directorySelection(library, filters) {
     )
   }
   return { rows, counts, variants, types }
+}
+
+// 关联跳转只移除排斥目标的条件。标准动作先按目标位置选代表，再计算所在页。
+export function directoryTargetPatch(library, params, node, pageSize, directory = modelDirectoryCounts(library)) {
+  const patch = { node, pane: '' }
+  const filters = { selectedId: node }
+  const locate = (options) => directorySelection(library, options, directory).rows.findIndex((item) => item.id === node)
+  for (const key of ['presence', 'kind', 'type', 'domain', 'role', 'chain', 'q']) {
+    const value = params.get(key)
+    if (!value || (key === 'chain' && value === 'all')) continue
+    const field = key === 'q' ? 'search' : key
+    if (locate({ selectedId: node, [field]: value }) < 0) patch[key] = ''
+    else filters[field] = value
+  }
+  const index = locate(filters)
+  if (index < 0) throw new Error(`无法定位关联登记项：${node}`)
+  return { ...patch, page: Math.floor(index / pageSize) + 1 }
 }

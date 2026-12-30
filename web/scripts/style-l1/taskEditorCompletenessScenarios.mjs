@@ -5,6 +5,7 @@ import { installBOMMaterialMatchingMocks } from './bomMaterialMatchingScenarios.
 import { stylePaginatedRpcData } from './rpcMockResult.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { describeVisibleEditor } from './businessEditorWorkspaceTools.mjs'
+import { assertTaskFormFrame } from './businessFormCornerAssertions.mjs'
 import { assertBusinessFormNavigationSurface, assertBusinessFormScrollTracking } from './businessFormSectionAssertions.mjs'
 import { setERPFormDisplay } from './themeAssertions.mjs'
 
@@ -39,7 +40,7 @@ async function assertTaskStepWidth(page, assert, step) {
     const divider = layout.querySelector(':scope > .app-split-divider')
     const available = layout.getBoundingClientRect().width - divider.getBoundingClientRect().width
     const strip = root.querySelector('[aria-label="任务处理步骤"]')
-    const target = strip.querySelectorAll('[role="tab"]')[nextStep]
+    const target = strip.querySelector(`[data-step-key="${nextStep}"]`)
     const read = () => {
       const box = wrapper.getBoundingClientRect()
       return { width: box.width, right: box.right, mounted: strip.isConnected && wrapper.isConnected }
@@ -57,17 +58,14 @@ async function assertTaskStepWidth(page, assert, step) {
       }
       requestAnimationFrame(sample)
     })
-    return { before, frames, reduced, expected: Math.round(available * (nextStep === 1 ? 0.6 : 0.45)), selected: target.getAttribute('aria-selected') }
+    const list = layout.querySelector(':scope > .app-side-source')
+    return { before, frames, reduced, expected: Math.min(Math.round(available * 0.48), available - 480), selected: target.getAttribute('aria-selected'), listVisible: list.clientWidth > 0 && !list.inert }
   }, step)
   assert.equal(result.selected, 'true')
+  assert.equal(result.listVisible, true, '打开重度编辑器后左侧清单仍可操作')
   assert.ok(result.frames.every((frame) => frame.mounted && Math.abs(frame.right - result.before.right) <= 1), 'resizing retains the drawer and navigation with a fixed right edge')
-  assert.ok(Math.abs(result.frames.at(-1).width - result.expected) <= 1, `step ${step + 1} uses its intended width: ${JSON.stringify(result)}`)
-  const low = Math.min(result.before.width, result.expected)
-  const high = Math.max(result.before.width, result.expected)
-  if (high - low > 2) {
-    const intermediate = result.frames.some((frame) => frame.width > low + 1 && frame.width < high - 1)
-    assert.equal(intermediate, false, '分栏按用途直接切换到约定比例，避免中间宽度反复挤压表单')
-  }
+  assert.ok(Math.abs(result.frames.at(-1).width - result.expected) <= 1, `tab ${step} uses its intended width: ${JSON.stringify(result)}`)
+  assert.ok(result.frames.every((frame) => frame.width === result.before.width), '任务详情与处理记录切换期间分栏宽度保持不变')
   return result
 }
 
@@ -98,9 +96,11 @@ async function openEditor(page, { entry, task }, assert) {
     if (entry === 'mobile') await page.getByTestId('mobile-role-nav-tasks').click()
     await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
     if (entry === 'task') {
-      await assertTaskStepWidth(page, assert, 0)
-      await assertTaskStepWidth(page, assert, 1)
-    } else await page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab').nth(1).click()
+      await page.locator('.erp-task-action-drawer .erp-bom-editor:visible').waitFor()
+      assert.equal(await page.locator('.erp-task-action-drawer .workflow-task-progress:visible').count(), 0)
+      await assertTaskStepWidth(page, assert, 'history')
+      await assertTaskStepWidth(page, assert, 'context')
+    } else await page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab', { name: '任务详情' }).click()
     const workspace = page.locator('[data-business-editor-workspace]:visible')
     await workspace.locator('.erp-bom-editor:visible').getByLabel('物料清单（BOM）版本', { exact: true }).waitFor()
     assert.equal(await workspace.locator('[role="tablist"]').evaluateAll((nodes) => nodes.filter((node) => !node.closest('[data-business-form-page]')).length), 0, 'related business objects are not a permanent second tab strip')
@@ -135,6 +135,7 @@ async function visibleAttachments(editor) {
 async function assertTaskFormTabNavigation(page, editor, outputDir, path, assert) {
   const tabs = editor.getByRole('tablist', { name: '表单页签', exact: true })
   await tabs.getByRole('tab', { name: '备注与附件', exact: true }).click()
+  await assertTaskFormFrame(editor, path.join(outputDir, 'task-editor-bom-frame.png'))
   const note = editor.getByLabel('备注', { exact: true })
   const original = await note.inputValue()
   await note.fill('任务内长备注的阅读与恢复\n'.repeat(60))
@@ -200,6 +201,7 @@ export function createTaskEditorCompletenessScenarios(deps, taskScenarios) {
     return {
       ...base,
       name: `task-editor-bom-${definition.key}`,
+      ...(definition.navigationOnly ? { deviceScaleFactor: 2 } : {}),
       themeMode: definition.themeMode || base.themeMode,
       path: definition.entry === 'business' ? '/erp/purchase/material-bom?product_id=1' : definition.ownerComplete ? '/m/engineering/tasks' : base.path,
       ...(definition.denyUpdate || definition.ownerComplete ? {
@@ -312,7 +314,7 @@ menus: [
             const workspaceNavigation = node.closest('[data-business-editor-workspace]').querySelector('[data-business-editor-navigation]')
             const picker = node.closest('[data-business-form-page]').querySelector('.erp-business-form-page__section-picker')
             const r = node.getBoundingClientRect()
-            const footer = document.querySelector('.mobile-task-action-footer, .app-panel-footer')
+            const footer = scroller.closest('.mobile-task-screen, .erp-task-action-drawer')?.querySelector(':scope > footer')
             return { top: r.top, bottom: r.bottom, fixedBottom: workspaceNavigation.getBoundingClientRect().bottom + (picker.getClientRects().length ? picker.closest('nav').offsetHeight : 0), height: innerHeight, footerTop: footer?.getBoundingClientRect().top ?? innerHeight, scrollTop: scroller.scrollTop }
           })
           assert.ok(position.scrollTop > 0 && position.top >= position.fixedBottom && position.bottom <= position.height, 'the original section navigation reaches actual fields below the fixed controls')
@@ -321,20 +323,21 @@ menus: [
           await assertBusinessFormNavigationSurface(page, editor)
           const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
           if (definition.entry === 'task') {
-            const compact = await assertTaskStepWidth(page, assert, 0)
-            const expanded = await assertTaskStepWidth(page, assert, 1)
+            const history = await assertTaskStepWidth(page, assert, 'history')
+            const detail = await assertTaskStepWidth(page, assert, 'context')
             const restoredScroll = await page.locator('.erp-task-action-drawer .app-panel-body').evaluate((node) => node.scrollTop)
             assert.ok(Math.abs(restoredScroll - position.scrollTop) <= 1, 'returning to the full editor restores its section position')
-            await writeFile(path.join(outputDir, `task-editor-bom-${definition.key}-width-motion.json`), JSON.stringify({ compact, expanded, restoredScroll }, null, 2))
+            await writeFile(path.join(outputDir, `task-editor-bom-${definition.key}-width-motion.json`), JSON.stringify({ history, detail, restoredScroll }, null, 2))
             if (definition.key === 'task') {
               await page.emulateMedia({ reducedMotion: 'reduce' })
-              await assertTaskStepWidth(page, assert, 0)
-              await assertTaskStepWidth(page, assert, 1)
+              assert.equal(await page.locator('.erp-task-action-drawer .workflow-task-progress:visible').count(), 0)
+      await assertTaskStepWidth(page, assert, 'history')
+              await assertTaskStepWidth(page, assert, 'context')
               await page.emulateMedia({ reducedMotion: 'no-preference' })
             }
           } else {
-            await steps.getByRole('tab').nth(0).click()
-            await steps.getByRole('tab').nth(1).click()
+            await steps.getByRole('tab', { name: '处理记录' }).click()
+            await steps.getByRole('tab', { name: '任务详情' }).click()
           }
           assert.equal(await editor.evaluate((node, previous) => node === previous, instance), true, 'task steps preserve the complete editor instance')
           assert.equal(await readBOMVersion(editor), HEADERS.version)
@@ -408,7 +411,7 @@ menus: [
             assert.equal(uploads, 0, 'failed aggregate save retains pending attachments without uploading')
             assert.equal(await editor.getByLabel('备注', { exact: true }).inputValue(), '')
             assert.equal(await editor.locator('tr[data-bom-part-index]').count(), 2)
-            assert.equal(await page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab').nth(2).isEnabled(), false)
+            assert.equal(await page.getByTestId('workflow-task-action-receipt').count(), 0)
           }
           await save()
           if (definition.retryUpload) {
@@ -445,16 +448,16 @@ menus: [
             assert.equal(await editor.isVisible(), true, 'saving retains the complete task editor')
             assert.equal(await page.getByRole('button', { name: '返回办理', exact: true }).filter({ visible: true }).count(), 0)
             const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
-            await steps.getByRole('tab').nth(2).click()
+            await steps.getByRole('tab', { name: '任务详情', selected: true }).waitFor()
             const receipt = page.getByTestId('workflow-task-action-receipt').filter({ visible: true })
             await receipt.getByText('BOM 草稿已保存', { exact: false }).first().waitFor()
-            await assertTaskStepWidth(page, assert, 2)
+            await assertTaskStepWidth(page, assert, 'context')
             assert.match(await receipt.innerText(), new RegExp(HEADERS.version, 'u'))
             assert.doesNotMatch(await receipt.innerText(), /任务已完成|已入账|已发货/u)
-            await steps.getByRole('tab').nth(1).click()
+            await steps.getByRole('tab', { name: '任务详情' }).click()
             await page.locator('.erp-task-action-drawer').getByRole('button', { name: '返回列表', exact: true }).click()
             await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
-            await page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab').nth(1).click()
+            await page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab', { name: '任务详情' }).click()
           }
           editor = page.locator('.erp-bom-editor:visible')
           await editor.getByLabel('物料清单（BOM）版本', { exact: true }).waitFor()
@@ -479,36 +482,34 @@ menus: [
           await attachmentToolbar.scrollIntoViewIfNeeded()
           await page.waitForFunction(() => document.querySelector('.erp-bom-editor:not([hidden]) .erp-business-form-page__section-picker .ant-select-selection-item')?.textContent.trim() === '备注与附件')
           assert.equal(await page.getByTestId('mobile-back-to-top').count(), 0, 'the full source editor uses its own section navigation without a floating action over the attachment tools')
-          const footer = page.getByTestId('mobile-task-action-screen').locator(':scope > .mobile-role-action-bar')
-          const sizes = await footer.getByRole('button').evaluateAll((nodes) => nodes.map((node) => ({ label: node.textContent, width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height, top: node.getBoundingClientRect().top, bottom: node.getBoundingClientRect().bottom })))
-          assert.ok(sizes.every((item) => item.height >= 44 && item.height <= 54), 'phone footer actions retain their touch size without narrow text columns')
-          const caption = await footer.locator('.mobile-task-device-scope').boundingBox()
-          assert.equal(await footer.getByRole('note', { name: '编辑方式', exact: true }).innerText(), 'BOM 仅供查看，请在电脑端编辑。')
-          assert.ok(caption.y + caption.height <= Math.min(...sizes.map((item) => item.top)) + 1, 'the device scope stays above the actions in its own row')
-          assert.ok(await footer.locator('.mobile-task-device-scope').evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize) >= 14), 'the editing restriction uses readable body text')
-          const noticeAlignment = await footer.locator('.mobile-task-device-scope').evaluate((node) => {
-            const read = () => ({
-              icon: node.querySelector('.mobile-task-device-scope__icon svg').getBoundingClientRect().toJSON(),
-              text: node.lastElementChild.getBoundingClientRect().toJSON(),
-              lineHeight: Number.parseFloat(getComputedStyle(node).lineHeight),
-              alignItems: getComputedStyle(node).alignItems,
-              iconMarginTop: getComputedStyle(node.firstElementChild).marginTop,
+          const detail = page.getByTestId('mobile-task-detail-screen')
+          const notice = detail.getByTestId('workflow-task-business-information').locator('.workflow-task-section-summary__status')
+          assert.equal(await notice.innerText(), '电脑办理 · 手机可看资料')
+          const attachment = detail.getByRole('region', { name: '任务信息' }).getByTestId('mobile-task-attachment-action')
+          assert.ok((await attachment.boundingBox()).height >= 44)
+          assert.equal(await detail.getByTestId('workflow-task-processing-section').locator('button[type="submit"]').count(), 0)
+          const alignment = await notice.evaluate((node) => {
+            const measure = () => ({
+              width: node.clientWidth,
+              scroll: node.scrollWidth,
+              height: node.getBoundingClientRect().height,
+              header: node.closest('.workflow-task-section-heading').getBoundingClientRect().toJSON(),
+              box: node.getBoundingClientRect().toJSON(),
             })
-            const normal = read()
-            const originalFontSize = node.style.fontSize
+            const normal = measure()
+            const original = node.style.fontSize
             try {
               node.style.fontSize = `${Number.parseFloat(getComputedStyle(node).fontSize) * 1.5}px`
-              return { normal, enlargedText: read() }
+              return { normal, enlarged: measure() }
             } finally {
-              node.style.fontSize = originalFontSize
+              node.style.fontSize = original
             }
           })
-          await writeFile(path.join(outputDir, `task-editor-bom-${definition.key}-footer-geometry.json`), JSON.stringify({ sizes, caption, noticeAlignment }, null, 2))
-          assert.ok(noticeAlignment.enlargedText.text.height > noticeAlignment.enlargedText.lineHeight, 'enlarged notice text exercises wrapping')
-          for (const [state, { icon, text }] of Object.entries(noticeAlignment)) {
-            assert.ok(Math.abs(icon.y + icon.height / 2 - text.y - text.height / 2) <= 1, `the notice icon stays vertically centered with ${state} text: ${JSON.stringify({ icon, text })}`)
+          for (const item of Object.values(alignment)) {
+            assert.ok(item.height > 0 && item.scroll <= item.width + 1 && item.box.bottom <= item.header.bottom + 1 && item.box.left >= item.header.left - 1 && item.box.right <= item.header.right + 1, JSON.stringify(item))
           }
-          if (definition.themeMode === 'dark') await deps.assertDarkThemeContrast(page, { scenarioName: `task-editor-bom-${definition.key}-device-notice`, selector: '.mobile-task-device-scope' })
+          await writeFile(path.join(outputDir, `task-editor-bom-${definition.key}-notice-geometry.json`), JSON.stringify(alignment, null, 2))
+          if (definition.themeMode === 'dark') await deps.assertDarkThemeContrast(page, { scenarioName: `task-editor-bom-${definition.key}-device-notice`, selector: '.workflow-task-section-summary__status' })
         }
         await writeFile(path.join(outputDir, `task-editor-bom-${definition.key}-data.json`), JSON.stringify({ entry: definition.entry, readonly: Boolean(definition.readonly), fields: fieldset, record, saves: calls, uploads, attachments: files.map((file) => ({ id: file.id, owner_type: file.owner_type, owner_id: file.owner_id, file_name: file.file_name, file_size: file.file_size, sha256: file.sha256 })) }, null, 2))
         await waitForFiniteAnimations(page)

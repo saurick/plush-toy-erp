@@ -5,7 +5,7 @@ import { mockRpc } from '../../../../scripts/test/rpcApiTestHarness.mjs'
 import { auditSources, getAuditActionOptions } from '../../utils/auditActionFilters.mjs'
 import { auditResultFields } from '../../utils/auditEvidence.mjs'
 import { isMutationResultUnknown } from '../../utils/mutationAttempt.mjs'
-import { accountFeedbackText, loginCountSummary, loginPhoneSummary } from './mobileAccount.mjs'
+import { loginCountSummary, loginPhoneSummary } from './mobileAccount.mjs'
 
 registerJSXTestLoader()
 const { listMySessions, revokeOtherSessions } = await import('../../../common/api/accountSessions.mjs')
@@ -16,8 +16,6 @@ test('本人资料仅展示脱敏号码，清空、缺值和异常不混用', ()
   for (const raw of [undefined, null, 'abc', '***', '123', 13800002680]) {
     assert.equal(loginPhoneSummary(raw), '暂未获取')
   }
-  assert.equal(accountFeedbackText('  页面卡住  ', '版本信息'), '问题描述\n页面卡住\n\n版本信息')
-  assert.equal(accountFeedbackText(' ', '版本信息'), '版本信息')
 })
 
 test('登录列表只接受本次登录在首位的有效结构，失败不能误报为单设备', async (t) => {

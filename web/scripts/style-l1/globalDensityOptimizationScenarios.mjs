@@ -197,14 +197,14 @@ export function createGlobalDensityOptimizationScenarios(scenarios, { assert, ou
   add(business, 'details', async page => {
     for (const [key, route] of [
       ['receivables', '/erp/finance/receivables'], ['payables', '/erp/finance/payables'], ['invoices', '/erp/finance/invoices'],
-      ['reconciliation', '/erp/finance/reconciliation'], ['payments', '/erp/finance/payments'], ['receipts', '/erp/warehouse/inbound'],
-      ['outbound', '/erp/warehouse/outbound'], ['workflow', '/erp/production/scheduling'],
+      ['reconciliation', '/erp/finance/receivables?workspace=records'], ['payments', '/erp/finance/payments'], ['receipts', '/erp/warehouse/inbound'],
+      ['reservations', '/erp/warehouse/inventory?view=reservations'],
     ]) {
       await goto(page, route)
       const row = page.locator('.ant-table-tbody tr[data-row-key]').first()
       await row.waitFor()
       await row.click()
-      const actionPattern = key === 'workflow' ? /查看任务$/u : /查看(详情)?$/u
+      const actionPattern = /查看(详情)?$/u
       let action = page.getByRole('button', { name: actionPattern }).filter({ visible: true })
       if (!await action.count()) {
         await page.getByRole('button', { name: /^更多操作/u }).first().click()
@@ -215,7 +215,7 @@ export function createGlobalDensityOptimizationScenarios(scenarios, { assert, ou
       await dialog.waitFor()
       await dialog.getByRole('button', { name: /^关\s*闭$/u }).waitFor()
       await capture(page, `${key}-detail`, dialog)
-      await help(page, dialog.locator('.ant-modal-title .erp-business-inline-help-trigger'), key === 'workflow' ? '查看任务来源' : key === 'payments' ? '系统最新记录' : '查看', `${key}-detail-help`, dialog)
+      await help(page, dialog.locator('.ant-modal-title .erp-business-inline-help-trigger'), key === 'payments' ? '系统最新记录' : '查看', `${key}-detail-help`, dialog)
       if (key === 'payments' && !baseline) {
         assert.equal(await dialog.locator('.ant-pagination').count(), 0, '空明细不应显示分页')
         assert.equal(await dialog.getByText(/共 0 条/u).count(), 0, '空明细不应重复零条统计')
@@ -296,10 +296,8 @@ export function createGlobalDensityOptimizationScenarios(scenarios, { assert, ou
 
   for (const [key, base, width] of [['desktop', 'desktop', 1920], ['390', 'narrow', 390], ['320', 'small', 320], ['readonly', 'readonly', 1920]]) {
     add(find(`business-attachment-manager-${base}`), `attachments-${key}`, async page => {
-      await page.getByText('style-l1-attachment-review', { exact: true }).first().click()
-      let trigger = page.locator('[data-business-action-key="workflow-task-attachments"]:visible')
-      if (!await trigger.count()) await page.getByRole('button', { name: /^更多操作，共/u }).click()
-      await page.locator('[data-business-action-key="workflow-task-attachments"]:visible').click()
+      await page.getByRole('button', { name: '查看附件交互验收详情', exact: true }).click()
+      await page.getByTestId('workflow-task-attachment-action').click()
       const dialog = page.getByRole('dialog', { name: '任务附件', exact: true })
       await dialog.getByText('产品正面图.png', { exact: true }).waitFor()
       await dialog.getByText('已撤销', { exact: true }).waitFor()

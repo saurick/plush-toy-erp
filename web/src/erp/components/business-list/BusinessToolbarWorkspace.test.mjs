@@ -1,4 +1,4 @@
-import { act, createElement as h } from 'react'
+import { act, createElement as h, Fragment } from 'react'
 import { createRoot } from 'react-dom/client'
 import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
@@ -56,6 +56,32 @@ test('切换整块业务内容时，分类节点与工具栏保留，旧查询�
   assert.equal(command.querySelector('input').getAttribute('aria-label'), '成品查询')
   assert.doesNotMatch(container.textContent, /采购工具|采购新建/u)
   assert.match(container.textContent, /成品工具|成品新建/u)
+})
+
+test('搜索由工作区或页面提供时共用分组顺序，切换工具保留共用输入和焦点', async (t) => {
+  const { BusinessToolbarWorkspace, BusinessOperationPanel } = await import('./BusinessListLayout.jsx')
+  const field = h(SearchField, { primarySearch: true, 'aria-label': '查询' })
+  const quick = h(() => h('button', null, '状态'), { inline: true })
+  const page = (shared, name) => h(BusinessToolbarWorkspace, {
+    contentSwitch: h('button', null, '视图'),
+    search: shared ? field : null,
+  }, h(BusinessOperationPanel, {
+    key: name,
+    inWorkspace: true,
+    filters: h(Fragment, null, quick, !shared && field),
+    actions: h('button', null, name),
+  }))
+  const { container, render } = await mount(t, page(true, '合同行'))
+  const order = () => [...container.querySelectorAll('[data-toolbar-group]')].map((node) => node.dataset.toolbarGroup)
+  const input = container.querySelector('input')
+  input.focus()
+  assert.deepEqual(order(), ['quick', 'search', 'tools'])
+  await render(page(true, '明细行'))
+  assert.equal(document.activeElement === input, true)
+  assert.equal(container.querySelector('input') === input, true)
+  assert.equal(container.querySelector('[data-toolbar-group="tools"]').textContent, '明细行')
+  await render(page(false, '普通列表'))
+  assert.deepEqual(order(), ['quick', 'search', 'tools'])
 })
 
 test('左右工作区和未声明接入的局部操作栏各自隔离', async (t) => {

@@ -3,6 +3,7 @@ import { Alert, Button } from 'antd'
 import {
   DesktopOutlined, GlobalOutlined, KeyOutlined, MobileOutlined, ReloadOutlined,
 } from '@ant-design/icons'
+import { recordActionIcons } from '../../components/business-list/recordActionIcons.jsx'
 import MobileMenuItem from '@/common/components/navigation/MobileMenuItem.jsx'
 import AccountIdentity from '../../components/AccountIdentity.jsx'
 import BusinessModal from '../../components/business-list/BusinessModal.jsx'
@@ -113,7 +114,7 @@ export function MobileLoginDevices({ navigation, logins }) {
       {sessions && <p className="mobile-account-note">{!verified && '上次核对结果，'}{sessions.length} 个有效登录，同一设备可有多个登录。发现陌生登录时，建议退出其他登录并修改密码。</p>}
       <Button block icon={<ReloadOutlined aria-hidden="true" />} aria-disabled={saving || loading} onClick={() => { if (!saving && !loading) refresh() }}>重新核对登录</Button>
       {sessions?.length > 1 && (
-        <Button block danger disabled={!verified} loading={saving} onClick={navigation.open('revoke')}>退出其他设备</Button>
+        <Button className="erp-icon-action" icon={recordActionIcons.logout} block danger disabled={!verified} loading={saving} onClick={navigation.open('revoke')}>退出其他设备</Button>
       )}
       {sessions && (
         <section className="mobile-mine-card mobile-account-details">
@@ -129,7 +130,8 @@ export function MobileLoginDevices({ navigation, logins }) {
           confirmLoading={saving}
           okText="确认退出"
           onOk={confirm}
-          okButtonProps={{ danger: true, disabled: !verified || !(sessions?.length > 1) }}
+          cancelButtonProps={{ icon: recordActionIcons.close }}
+          okButtonProps={{ icon: recordActionIcons.logout, danger: true, disabled: !verified || !(sessions?.length > 1) }}
         >
           除本次登录外，此账号的其他有效登录都将退出，包括同一设备的其他浏览器。
         </BusinessModal>

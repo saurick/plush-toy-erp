@@ -20,6 +20,7 @@ export {
   verifyGitlabReleaseCredential,
 } from "./gitlab-release-credentials.mjs";
 import { createDevDeliveryService } from "../../web/dev-server/devDeliveryBridgePlugin.mjs";
+import { readReleaseDocuments, requireReleaseDocuments } from "./release-documents.mjs";
 import { projectGitlabCiEvidence, readCurrentReleaseCI } from "./gitlab-ci-evidence.mjs";
 import {
   readRepositoryIdentity,
@@ -90,6 +91,7 @@ export async function runGitlabReleaseCLI(
     projectRoot = ROOT,
     env = process.env,
     readRepository = readRepositoryIdentity,
+    readDocuments = readReleaseDocuments,
     readWriteCredential = resolveGitlabReleaseCredential,
     readCredential = resolveDevGitlabCredential,
     verifyCredential = verifyGitlabReleaseCredential,
@@ -123,6 +125,7 @@ export async function runGitlabReleaseCLI(
   ) {
     return {
       mode: "plan",
+      documentSync: await readDocuments(projectRoot),
       provider: "gitlab",
       project: GITLAB_DELIVERY_PROJECT,
       sha,
@@ -193,6 +196,15 @@ export async function runGitlabReleaseCLI(
   ) {
     reject("source_changed", "发布准备期间源码发生变化，请重新核对");
   }
+  // 先挡住已知缺项，避免占用固定发布意图。服务在实际派发前独立复查。
+  if (state.status !== "published") {
+    const documents = await readDocuments(projectRoot);
+    try {
+      requireReleaseDocuments(documents);
+    } catch (error) {
+      reject(error.code, error.message);
+    }
+  }
   const service = createService({
     projectRoot,
     readProvider,
@@ -213,7 +225,10 @@ export async function runGitlabReleaseCLI(
         idempotencyKey,
       },
     });
-  } catch {
+  } catch (cause) {
+    if (cause?.code === "release_documents_not_ready") {
+      reject(cause.code, "文档预检未通过，请重新核对发布检查与操作记录");
+    }
     const error = new GitlabReleaseCLIError(
       "dispatch_not_proven",
       "发布请求未完成，请核对 operation 与 GitLab 状态；不会自动重试",

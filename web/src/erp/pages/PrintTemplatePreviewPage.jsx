@@ -1,10 +1,12 @@
 import React from 'react'
-import { Button, Card, Space, Typography } from 'antd'
+import { Alert, Button, Card, Space, Typography } from 'antd'
 import { PrinterOutlined } from '@ant-design/icons'
 import { Link, Navigate, useParams, useOutletContext } from 'react-router-dom'
+import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import PrintTemplateRenderer from '../components/print/PrintTemplateRenderer.jsx'
 import { printTemplateCatalog } from '../config/printTemplates.mjs'
 import {
+  buildPrintCenterPath,
   isSupportedPrintWorkspaceTemplate,
   openPrintWorkspaceWindow,
 } from '../utils/printWorkspace.js'
@@ -19,12 +21,22 @@ export default function PrintTemplatePreviewPage() {
     configRevision: adminProfile?.effective_session?.config_revision || '',
   }
   const { templateKey } = useParams()
+  const [failure, setFailure] = React.useState(null)
   const template = printTemplateCatalog.find((item) => item.key === templateKey)
 
   if (!template) {
     return <Navigate to="/erp/print-center" replace />
   }
 
+  const openWorkspace = () => {
+    setFailure(null)
+    try {
+      openPrintWorkspaceWindow(template.key, draftScope)
+    } catch (error) {
+      const message = getActionErrorMessage(error, '打开打印窗口', { fallback: '打印窗口未打开，请允许本站弹窗后重试' })
+      setFailure({ key: template.key, message })
+    }
+  }
   const supportsWorkspace = isSupportedPrintWorkspaceTemplate(template.key)
 
   return (
@@ -50,17 +62,23 @@ export default function PrintTemplatePreviewPage() {
 
         {supportsWorkspace ? (
           <>
+            {failure?.key === template.key && (
+              <Alert
+                type="error"
+                showIcon
+                message={failure.message}
+                action={<Button onClick={openWorkspace}>重试打开打印窗口</Button>}
+              />
+            )}
             <Space wrap>
               <Button
                 type="primary"
                 icon={<PrinterOutlined />}
-                onClick={() =>
-                  openPrintWorkspaceWindow(template.key, draftScope)
-                }
+                onClick={openWorkspace}
               >
                 打开可编辑打印窗口
               </Button>
-              <Link to="/erp/print-center">返回打印中心</Link>
+              <Link to={buildPrintCenterPath(template.key)}>返回打印中心</Link>
             </Space>
             <PrintTemplateRenderer template={template} />
           </>
@@ -70,7 +88,7 @@ export default function PrintTemplatePreviewPage() {
               当前模板支持固定预览和浏览器打印；如需业务数据，请从对应业务页面打开模板。
             </div>
             <PrintTemplateRenderer template={template} />
-            <Link to="/erp/print-center">返回打印中心</Link>
+            <Link to={buildPrintCenterPath(template.key)}>返回打印中心</Link>
           </>
         )}
       </Space>

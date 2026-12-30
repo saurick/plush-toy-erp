@@ -67,7 +67,7 @@ node scripts/qa/run-test-gate.mjs --kind node --label focused -- node --test --t
 | --- | --- |
 | 文档与 Skill | 锚点、真实消费者，执行图的分支、回接和终点 |
 | [面向人的信息](../../../docs/design/可视化表达规范.md#information-audience) | 同一案例先从默认画面或报告判断，再查明细，独立按标识核对原证。覆盖改名、零与缺失、失败与未完成、换批和返回。核对脱敏、错误分类、计数与退出码。 |
-| [业务建模](../../../docs/architecture/各类流程建模边界评审.md#modeling-responsibilities) | 用领域边界用例核对输出、流程分支、状态守卫与不变事实。唯一命中表遍历声明的有限取值，查漏项、重叠、冲突和无法单独命中的行。查依赖缺失或回环、越权、返回恢复及只读边界 |
+| [业务建模](../../../docs/architecture/业务节点驱动规范.md#modeling-responsibilities) | 用领域边界用例核对输出、流程分支、状态守卫与不变事实。唯一命中表遍历声明的有限取值，查漏项、重叠、冲突和无法单独命中的行。查依赖缺失或回环、越权、返回恢复及只读边界 |
 | Workflow / ProcessRuntime | 状态、原因、版本、幂等、责任人、终态。任务完成不代写 Fact |
 | 来源单与事实 | 非法状态、重复提交、回滚、取消或冲正，核对余额与流水 |
 | API / RBAC | 未登录、停用、越权、角色与超级管理员。核对后端权限 |
@@ -82,7 +82,7 @@ node scripts/qa/run-test-gate.mjs --kind node --label focused -- node --test --t
 
 长列表、矩阵与报告用[首屏测量](../../../web/scripts/README.md#first-screen-checks)覆盖真实增长、阻断和窄屏，不以 DOM 存在或自动滚动后的可见性代替首屏。反例包括祖先裁剪、覆盖层、缺少同级入口和切换来源残留。
 
-页面增长测实际交互。查询、导出、批量或并发风险按[压力测试](../../../scripts/qa/README.md#核心业务压力测试--pressure)与[控制台入口](../../../docs/engineering/研发效能工作台设计.md#pressure-workbench)选档。固定版本、环境与负载，分清总量、单次范围和并发。对照延迟、吞吐、错误、资源、业务对账与恢复清理。仅报告实测范围和阈值，列出外推缺口。
+页面增长测实际交互。查询、导出、批量或并发风险按[压力测试](../../../scripts/qa/README.md#核心业务压力测试--pressure)与[控制台入口](../../../docs/engineering/模块实施治理.md#pressure-workbench)选档。固定版本、环境与负载，分清总量、单次范围和并发。对照延迟、吞吐、错误、资源、业务对账与恢复清理。仅报告实测范围和阈值，列出外推缺口。
 
 <a id="test-output"></a>
 

@@ -2,9 +2,12 @@ import React from 'react'
 import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import { statusTagColor } from '../../utils/businessStatusTone.mjs'
 import SearchMatch from '@/common/components/SearchMatch'
-import { ProcessStatus, WorkflowTaskStatus } from '@/common/consts/statuses.generated.mjs'
+import { ProcessNodeStatus, ProcessStatus, WorkflowTaskStatus } from '@/common/consts/statuses.generated.mjs'
 import { getWorkflowTaskSourceNo } from '../../utils/dashboardTaskDisplay.mjs'
-import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
+import WorkflowDuration from './WorkflowDuration.jsx'
+import { getWorkflowTaskDueStatus } from '../../utils/workflowDashboardStats.mjs'
+import { elapsedSeconds } from './workflowDurations.mjs'
+import { getProcessNodeLabel, getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
 import { formatWorkflowTaskEventTime, getWorkflowTaskEventStatusLabel } from '../../utils/workflowTaskEventPresentation.mjs'
 import { getWorkflowResponsibilityParts } from '../../utils/workflowTaskLabels.mjs'
 import { isFlowTracking, trackingHandoff, trackingResponsibilityParts, trackingStatus, trackingStatusColor, trackingTitle } from '../../utils/workflowTracking.mjs'
@@ -36,7 +39,9 @@ export function WorkflowTrackingDocument({ entry, keyword, copyable = true }) {
   )
 }
 
-function WorkflowTrackingCurrentTask({ task, standalone }) {
+function WorkflowTrackingCurrentTask({ task, standalone, entry }) {
+  const node = entry.current_nodes?.find((item) => item.id === task.node_instance_id)
+  const seconds = elapsedSeconds(task.node_instance_id ? node?.started_at : task.created_at, entry.snapshot_at)
   const blocked = task.status === WorkflowTaskStatus.BLOCKED
   const responsibility = blocked || standalone
     ? getWorkflowResponsibilityParts({ roleKey: task.owner_role_key, assigneeName: task.assignee_name })
@@ -45,6 +50,7 @@ function WorkflowTrackingCurrentTask({ task, standalone }) {
     <div className="erp-workflow-tracking-progress-line">
       {!standalone && <strong><SearchMatch>{getWorkflowTaskDisplayName(task)}</SearchMatch></strong>}
       <WorkflowResponsibilities items={[responsibility]} />
+      <WorkflowDuration seconds={seconds} overdue={getWorkflowTaskDueStatus({ task_status_key: task.status, due_at: task.due_at }, entry.snapshot_at * 1000) === 'overdue'} />
       {blocked && !standalone && <BusinessStatusTag color={statusTagColor('task', task.status)}>{getWorkflowTaskEventStatusLabel(task.status)}</BusinessStatusTag>}
     </div>
   )
@@ -52,13 +58,21 @@ function WorkflowTrackingCurrentTask({ task, standalone }) {
 
 export function WorkflowTrackingProgress({ entry, concise = false }) {
   const tasks = entry.current_tasks
+  const unattended = (entry.current_nodes || []).filter((node) => !tasks.some((task) => task.node_instance_id === node.id))
   const processBlocked = isFlowTracking(entry) && entry.status === ProcessStatus.BLOCKED &&
-    !tasks.some((task) => task.status === WorkflowTaskStatus.BLOCKED)
+    !unattended.some((node) => node.status === ProcessNodeStatus.BLOCKED) && !tasks.some((task) => task.status === WorkflowTaskStatus.BLOCKED)
   return (
     <div className="erp-workflow-tracking-progress">
-      {tasks.length ? (
+      {tasks.length || unattended.length ? (
         <>
-          {tasks.map((task) => <WorkflowTrackingCurrentTask key={task.task_id} task={task} standalone={concise && entry.kind === 'task'} />)}
+          {tasks.map((task) => <WorkflowTrackingCurrentTask key={task.task_id} task={task} entry={entry} standalone={concise && entry.kind === 'task'} />)}
+          {unattended.map((node) => (
+            <div key={node.id} className="erp-workflow-tracking-progress-line">
+              <strong>{getProcessNodeLabel(node)}</strong>
+              {node.status === ProcessNodeStatus.BLOCKED && <BusinessStatusTag color={trackingStatusColor(entry)}>受阻</BusinessStatusTag>}
+              <WorkflowDuration seconds={elapsedSeconds(node.started_at, entry.snapshot_at)} />
+            </div>
+          ))}
           {processBlocked ? <BusinessStatusTag color={trackingStatusColor(entry)}>{trackingStatus(entry)}</BusinessStatusTag> : null}
         </>
       ) : (

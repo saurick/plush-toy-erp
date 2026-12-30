@@ -1,7 +1,7 @@
+import { writeFile } from 'node:fs/promises'
 import { assertMobileBackToTop } from './mobileBackToTopAssertions.mjs'
 import { assertFormInputsExposed } from './businessFormPageAssertions.mjs'
 import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
-import { writeFile } from 'node:fs/promises'
 import { createTaskBusinessReturnScenarios } from './taskBusinessReturnScenarios.mjs'
 import { createProductionTaskHandlingScenarios } from './productionTaskHandlingScenarios.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
@@ -26,7 +26,7 @@ export function createMobileTaskBusinessScenarios(deps) {
     await clickTaskCardContent(card, card.getByText(taskName, { exact: true }))
     await beforeEnter()
     const detail = page.getByTestId('mobile-task-detail-screen')
-    await detail.locator('.mobile-role-action-bar').getByRole('button', { name: /^(任务办理|查看办理资料)$/u }).click()
+    await detail.getByRole('region', { name: '任务信息' }).waitFor()
     await page.getByTestId('mobile-task-fact-form').filter({ visible: true }).waitFor()
     assert.match(new URL(page.url()).pathname, /^\/m\/[a-z_]+\/tasks$/u)
     assert.equal(await page.locator('.erp-admin-layout').count(), 0)
@@ -62,9 +62,16 @@ export function createMobileTaskBusinessScenarios(deps) {
             }
             if (method === 'list_task_events' && params.task_id === current.id) {
               const event = {
-                id: 701, task_id: current.id, task_version: current.version, event_type: 'status_changed',
-                actor_display_name: '生产核对员', actor_role_key: 'production', created_at: current.completed_at,
-                from_status_key: 'ready', to_status_key: 'done', reason: '返工处理结论已记录',
+                id: 701,
+task_id: current.id,
+task_version: current.version,
+event_type: 'status_changed',
+                actor_display_name: '生产核对员',
+actor_role_key: 'production',
+created_at: current.completed_at,
+                from_status_key: 'ready',
+to_status_key: 'done',
+reason: '返工处理结论已记录',
                 ...(params.scope === 'flow' ? { task: current } : {}),
               }
               return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: { items: [event], truncated: false } } } })
@@ -87,9 +94,12 @@ export function createMobileTaskBusinessScenarios(deps) {
           await openHistory()
           // 来源关系和记录在任务信息中就地核对，手机办理页不重复打开来源面板。
           const detail = page.getByTestId('mobile-task-detail-screen')
+          const steps = page.getByTestId('mobile-task-flow-steps')
+          await steps.getByRole('tab', { name: '处理记录' }).click()
           const trail = detail.getByTestId('workflow-task-event-trail')
           await trail.getByText('任务已完成', { exact: true }).waitFor()
           await trail.getByText(/返工处理结论已记录/u).first().waitFor()
+          await steps.getByRole('tab', { name: '同单关联' }).click()
           const chain = detail.getByRole('region', { name: '相关工作', exact: true })
           const retry = chain.getByRole('button', { name: '重试关联任务', exact: true })
           await retry.waitFor()
@@ -102,6 +112,7 @@ export function createMobileTaskBusinessScenarios(deps) {
           await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
           page.chainState = 'ready'
           await openHistory()
+          await steps.getByRole('tab', { name: '同单关联' }).click()
           const tabs = chain.getByRole('tablist', { name: '相关工作分类' })
           await tabs.waitFor()
           assert.equal(await chain.locator(`[data-task-row="${current.id}"]`).count(), 0)
@@ -113,17 +124,18 @@ export function createMobileTaskBusinessScenarios(deps) {
           await waitForFiniteAnimations(page)
           const geometry = await chain.evaluate((node) => {
             const main = node.closest('main')
-            const footer = node.closest('.mobile-task-screen').querySelector('.mobile-role-action-bar').getBoundingClientRect()
-            return [main.clientWidth, main.scrollWidth, node.scrollWidth - node.clientWidth, footer.bottom, innerWidth, innerHeight]
+            const { bottom } = main.getBoundingClientRect()
+            if (main.querySelector('.workflow-task-processing__actions')?.getClientRects().length) throw new Error('同单关联不显示办理操作')
+            return [main.clientWidth, main.scrollWidth, node.scrollWidth - node.clientWidth, bottom, innerWidth, innerHeight]
           })
           const [bodyWidth, contentWidth, overflow, bottom, viewportWidth, height] = geometry
           assert.ok(bodyWidth === viewportWidth && contentWidth <= bodyWidth + 1 && overflow <= 1 && Math.abs(bottom - height) <= 1, JSON.stringify(geometry))
           await page.screenshot({ path: path.join(outputDir, `mobile-related-tasks-${width}.png`) })
-          await page.getByRole('tab', { name: '任务办理', exact: true }).click()
-          const action = page.getByTestId('mobile-task-action-screen')
-          await action.getByText('本次任务已结束。', { exact: true }).waitFor()
+          await page.getByRole('tab', { name: '任务详情', exact: true }).click()
+          const action = detail
+          await action.getByTestId('workflow-task-action-receipt').waitFor()
           assert.equal(await action.locator('[data-business-action-key="related-tasks"], a[href^="/erp/"]').count(), 0)
-          await page.getByRole('tab', { name: '任务信息', exact: true }).click()
+          await steps.getByRole('tab', { name: '同单关联' }).click()
           await tabs.getByRole('tab', { name: /^已处理/u, selected: true }).waitFor()
           assert.deepEqual([...new Set(page.relatedReads)].sort(), ['order', 'task'])
           assert.equal(await page.getByRole('dialog').count(), 0)
@@ -162,8 +174,7 @@ export function createMobileTaskBusinessScenarios(deps) {
           }),
           page.getByRole('button', { name: '确认办理', exact: true }).click(),
         ])
-        await page.getByTestId('mobile-task-flow-steps').getByRole('tab', { name: '结果回执', exact: true }).click()
-        const receipt = page.getByTestId('mobile-task-receipt-screen')
+        const receipt = page.getByTestId('workflow-task-action-receipt')
         await receipt.getByText('包材要求已确认', { exact: true }).waitFor()
         await receipt.getByText('已完成', { exact: true }).first().waitFor()
         assert.equal(new URL(page.url()).pathname, '/m/sales/tasks')
@@ -190,19 +201,18 @@ export function createMobileTaskBusinessScenarios(deps) {
       },
       verify: async (page) => {
         await open(page, task.task_name, () => { page.substituteTaskSource = true })
-        await page.getByText('暂时无法确认任务办理资料或权限，请重新读取。', { exact: true }).waitFor()
+        await page.getByText('任务关联单据已变化，请返回任务列表重新打开。', { exact: true }).waitFor()
         assert.equal(await page.locator('.erp-production-orders-page').count(), 0)
         assert.equal(await page.getByRole('dialog').count(), 0)
         assert.equal(new URL(page.url()).pathname, '/m/sales/tasks')
         await assertNoHorizontalOverflow(page, 'mobile-task-source-mismatch')
         page.substituteTaskSource = false
-        await page.getByTestId('mobile-task-fact-form').getByRole('button', { name: '重新读取', exact: true }).click()
+        await page.getByRole('button', { name: '返回任务列表', exact: true }).click()
+        await open(page)
         const form = page.getByTestId('mobile-task-fact-form').filter({ visible: true })
-        await form.getByText(task.source_no, { exact: true }).waitFor()
         assert.equal(await form.getAttribute('data-source-id'), String(task.source_id))
         assert.equal(await form.getAttribute('data-readonly'), 'true')
-        assert.equal(await page.getByTestId('mobile-task-action-screen').getByRole('button', { name: '确认办理', exact: true }).count(), 0)
-        await page.getByRole('tab', { name: '任务信息', exact: true }).click()
+        assert.equal(await page.getByRole('button', { name: '确认办理', exact: true }).count(), 0)
         await checkPackagingSource(page)
       },
     },
@@ -237,50 +247,41 @@ export function createMobileTaskBusinessScenarios(deps) {
         const steps = page.getByTestId('mobile-task-flow-steps')
         const chooseStep = (label) => steps.getByRole('tab', { name: label, exact: true }).click()
         const verifyCompleted = async () => {
-          await chooseStep('任务办理')
-          const form = page.getByTestId('mobile-task-fact-form').filter({ visible: true })
-          await form.getByRole('heading', { name: '查看本次生产资料', exact: true }).waitFor()
-          await form.getByText(task.source_no, { exact: true }).waitFor()
-          assert.equal(await form.getAttribute('data-source-id'), String(task.source_id))
-          assert.equal(await form.getAttribute('data-readonly'), 'true')
-          const action = page.getByTestId('mobile-task-action-screen')
-          assert.equal(await action.locator('input:enabled,textarea:enabled,[data-business-action-role="primary"]:enabled').filter({ visible: true }).count(), 0)
-          assert.equal(await action.getByRole('button', { name: '确认办理', exact: true }).count(), 0)
+          await chooseStep('任务详情')
+          const form = detail.getByTestId('mobile-task-business-source')
+          await form.waitFor()
+          assert.equal(await form.getAttribute('data-record-id'), String(task.source_id))
+          assert.equal(await detail.locator('input:enabled,textarea:enabled,[data-business-action-role="primary"]:enabled').filter({ visible: true }).count(), 0)
+          assert.equal(await detail.getByRole('button', { name: '确认办理', exact: true }).count(), 0)
           assert.equal(await page.getByRole('dialog').count(), 0)
         }
         await verifyCompleted()
         page.recordedHistoryFailure = true
-        await chooseStep('结果回执')
-        const receipt = page.getByTestId('mobile-task-receipt-screen')
-        assert.equal(await receipt.getAttribute('data-outcome'), 'recorded')
-        await receipt.getByTestId('workflow-task-action-receipt').getByText('办理结果暂时无法读取', { exact: true }).waitFor()
-        await receipt.getByText('办理记录暂时无法读取，请重新读取。', { exact: true }).waitFor()
-        assert.equal(await receipt.locator('[data-outcome="confirmed"]').count(), 0)
-        page.recordedHistoryFailure = false
-        await receipt.getByRole('button', { name: '重新读取办理记录', exact: true }).click()
-        await receipt.getByTestId('workflow-task-action-receipt').getByText('包装核对员（业务）', { exact: true }).waitFor()
-        await receipt.getByTestId('workflow-task-event-trail').getByText(/包装版本已核对，移交生产。/u).first().waitFor()
-        await receipt.getByTestId('workflow-task-event-trail-truncated').waitFor()
-        await page.screenshot({ path: path.join(outputDir, 'mobile-task-recorded-result.png') })
         await page.reload()
-        await receipt.getByTestId('workflow-task-action-receipt').getByText('包装核对员（业务）', { exact: true }).waitFor()
+        const receipt = detail.getByTestId('workflow-task-action-receipt')
+        await receipt.getByText('办理结果暂时无法读取', { exact: true }).waitFor()
+        await chooseStep('处理记录')
+        const trail = detail.getByTestId('workflow-task-event-trail')
+        await trail.getByText(/加载失败/u).waitFor()
+        page.recordedHistoryFailure = false
+        await trail.getByRole('button', { name: '重新读取', exact: true }).click()
+        await trail.getByText(/包装版本已核对，移交生产。/u).first().waitFor()
+        await verifyCompleted()
+        await receipt.getByText('包装核对员（业务）', { exact: true }).waitFor()
+        await page.screenshot({ path: path.join(outputDir, 'mobile-task-recorded-result.png') })
         const receiptHistoryLength = await page.evaluate(() => window.history.length)
         for (let revisit = 0; revisit < 2; revisit += 1) {
+          await chooseStep('处理记录')
+          await trail.getByRole('button', { name: '再显示更多', exact: true }).waitFor()
           await verifyCompleted()
-          await chooseStep('结果回执')
-          await receipt.getByTestId('workflow-task-action-receipt').getByText('包装核对员（业务）', { exact: true }).waitFor()
-          assert.equal(await receipt.getAttribute('data-outcome'), 'recorded', '往返后保留历史回执身份')
-          assert.equal(await page.evaluate(() => window.history.length), receiptHistoryLength, '步骤往返不堆积回执历史')
+          await receipt.getByText('包装核对员（业务）', { exact: true }).waitFor()
+          assert.equal(await page.evaluate(() => window.history.length), receiptHistoryLength, '切换页签不堆积历史')
         }
-        await chooseStep('任务信息')
-        await detail.waitFor()
         page.recordedHistoryEmpty = true
-        await chooseStep('结果回执')
-        // 步骤切换仍复用同版回执，刷新才重新读取记录。
-        await receipt.getByTestId('workflow-task-event-trail-truncated').waitFor()
         await page.reload()
-        await receipt.getByText('暂无本任务处理记录', { exact: true }).waitFor()
-        assert.equal(await receipt.getByText('包装核对员（业务）', { exact: true }).count(), 0)
+        await chooseStep('处理记录')
+        await trail.getByText('暂无本任务处理记录', { exact: true }).waitFor()
+        assert.equal(await detail.getByText('包装核对员（业务）', { exact: true }).count(), 0)
         await assertNoHorizontalOverflow(page, 'mobile-completed-source-access')
       },
     },
@@ -302,7 +303,7 @@ function createMobileQualityScenario(deps, open) {
   }
   const openDecision = async (page) => {
     await open(page, task.task_name)
-    const action = page.getByTestId('mobile-task-action-screen')
+    const action = page.getByTestId('mobile-task-detail-screen')
     await action.getByRole('region', { name: '办理本次质检', exact: true }).waitFor()
     await action.getByRole('button', { name: '提交质检', exact: true }).click()
     await action.getByRole('button', { name: '判定不合格', exact: true }).click()
@@ -367,12 +368,12 @@ function createMobileQualityScenario(deps, open) {
       const body = action.locator('main')
       const geometry = await editor.evaluate((node) => {
         const main = node.closest('main')
-        const footer = main.parentElement.querySelector('.mobile-role-action-bar').getBoundingClientRect()
+        const actions = main.querySelector('.workflow-task-processing__actions').getBoundingClientRect()
         const area = main.getBoundingClientRect()
         const form = node.querySelector('.erp-business-form-page__body')
         return {
           overlay: Boolean(node.closest('[role="dialog"]') || document.querySelector('.ant-modal-mask')),
-          fits: area.left >= 0 && area.right <= innerWidth + 1 && area.bottom <= footer.top + 1 && footer.bottom <= innerHeight + 1,
+          fits: area.left >= 0 && area.right <= innerWidth + 1 && area.bottom <= innerHeight + 1 && actions.bottom <= node.getBoundingClientRect().top + 1 && actions.right <= area.right + 1,
           overflow: Math.max(form.scrollWidth - form.clientWidth, main.scrollWidth - main.clientWidth),
           nested: form.scrollHeight > form.clientHeight + 1,
         }
@@ -403,13 +404,13 @@ function createMobileQualityScenario(deps, open) {
         window.__styleL1DiscardDialogs = { dialogs, observer }
       })
       const step = (name) => page.getByRole('tab', { name, exact: true })
-      await step('任务信息').click()
+      await step('处理记录').click()
       const back = page.getByRole('button', { name: '返回任务列表', exact: true })
       await back.click()
       await page.getByRole('button', { name: '继续编辑', exact: true }).click()
-      await step('任务办理').click()
+      await step('任务详情').click()
       deps.assert.equal(await notes.inputValue(), draft)
-      await step('任务信息').click()
+      await step('处理记录').click()
       await back.click()
       await page.getByRole('button', { name: '放弃修改', exact: true }).click()
       await page.waitForFunction(() => !Array.from(document.querySelectorAll('.ant-modal-confirm')).some((node) => node.getClientRects().length > 0))

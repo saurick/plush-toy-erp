@@ -18,7 +18,7 @@ export default function MobileTaskListSkeleton() {
       aria-hidden="true"
     >
       {ROWS.map((row) => (
-        <BusinessCard key={row} compact className="mobile-task-list-row mobile-role-skeleton__row">
+        <BusinessCard key={row} mobile compact className="mobile-task-list-row mobile-role-skeleton__row">
           <div className="erp-task-identity erp-task-identity--compact erp-task-identity--card">
             <BusinessCard.Body className="erp-task-identity__card-body">
               <SkeletonBlock className="mobile-role-skeleton__image" />

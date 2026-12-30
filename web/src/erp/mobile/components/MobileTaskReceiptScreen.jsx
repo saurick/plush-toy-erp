@@ -7,7 +7,12 @@ import {
   LoadingOutlined,
   ReloadOutlined,
 } from '@ant-design/icons'
-import { taskNeedsDesktop } from '../../utils/taskHandlingPolicy.mjs'
+import { recordActionIcons } from '../../components/business-list/recordActionIcons.jsx'
+import { WorkflowTaskBusiness, WorkflowTaskProcessing, workflowTaskSourceNotice } from '../../components/workflow/WorkflowTaskInformation.jsx'
+import WorkflowTaskInfoCard from '../../components/workflow/WorkflowTaskInfoCard.jsx'
+import WorkflowTaskCurrentSummary from '../../components/workflow/WorkflowTaskCurrentSummary.jsx'
+import { getWorkflowTaskOwnerRoleLabel, getWorkflowTaskReasonMeta } from '../../utils/workflowTaskBoard.mjs'
+import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
 import MobileTaskFlowHeader, { MobileTaskHeaderContext } from './MobileTaskFlowHeader.jsx'
 import WorkflowTaskReceipt from '../../components/workflow/WorkflowTaskReceipt.jsx'
 import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
@@ -19,12 +24,11 @@ import {
   resolveMobileTaskStatusLabel,
 } from '../utils/mobileRoleTaskModel.mjs'
 import MobileTaskAttachments from './MobileTaskAttachments.jsx'
-import { WorkflowTaskCopySummary } from '../../components/workflow/WorkflowTaskCopy.jsx'
+import { WorkflowTaskCopySummary, WorkflowTaskSource } from '../../components/workflow/WorkflowTaskCopy.jsx'
 import { isWorkflowApprovalTask } from '../../utils/workflowTaskActionContract.mjs'
 import { listWorkflowTaskEvents } from '../../api/workflowApi.mjs'
 import WorkflowTaskHandlingChain from '../../components/workflow/WorkflowTaskHandlingChain.jsx'
 import useWorkflowTaskProcessContext from '../../hooks/useWorkflowTaskProcessContext.js'
-import DocumentStatusHistory from '../../components/business-list/DocumentStatusHistory.jsx'
 import WorkflowTaskEventTrail from '../../components/workflow/WorkflowTaskEventTrail.jsx'
 import useWorkflowTaskBusinessReadback from '../../hooks/useWorkflowTaskBusinessReadback.js'
 
@@ -102,6 +106,7 @@ export default function MobileTaskReceiptScreen({
   businessReceipt = null,
   canManageAttachments = false,
 }) {
+  const taskReason = getWorkflowTaskReasonMeta(task || {})
   const outcomeMeta = OUTCOME_META[outcome] || OUTCOME_META.unknown
   const OutcomeIcon = outcomeMeta.icon
   const taskStatus =
@@ -120,7 +125,6 @@ export default function MobileTaskReceiptScreen({
   const sourceReadback = useWorkflowTaskBusinessReadback({ task, profile, enabled: recorded })
   const feedbackText = String(feedback || '').trim()
   const reasonText = String(reason || '').trim()
-  const canOpenBusinessForm = (confirmed || recorded) && typeof onOpenTaskForm === 'function'
   const canContinueBusiness = confirmed && (!businessReceipt?.taskReadState || businessReceipt.taskReadState === 'ready') && !isTerminalWorkflowTask(task || {}) && typeof onOpenTaskForm === 'function'
   const canRetry =
     outcome !== WORKFLOW_TASK_RECEIPT_OUTCOMES.CONFIRMED && onRetryConfirm
@@ -128,7 +132,7 @@ export default function MobileTaskReceiptScreen({
   const canReload = Boolean(taskRecoveryError && onRetryTaskLoad)
   const [localReading, setReading] = React.useState('context')
   const reading = React.useContext(MobileTaskHeaderContext)?.reading || localReading
-  const showProgress = (confirmed || recorded) && Boolean(task?.id)
+  const showProgress = Boolean(task?.id && reading === 'related')
   const process = useWorkflowTaskProcessContext(showProgress ? task : null, profile)
   const [history, setHistory] = React.useState({ state: 'loading', items: [], truncated: false })
   const [historyRetry, setHistoryRetry] = React.useState(0)
@@ -157,90 +161,153 @@ export default function MobileTaskReceiptScreen({
       <MobileTaskFlowHeader
         backLabel={backLabel || '返回任务列表'}
         busy={busy}
-        canOpenProcess={Boolean(task && !isTerminalWorkflowTask(task) && !taskNeedsDesktop(task) && (canOpenBusinessForm || typeof onOpenProcess === 'function'))}
-        canOpenReceipt
-        currentStep="result"
         reading={reading}
         setReading={setReading}
         onBack={onBackToList}
-        onOpenDetail={onViewTask}
-        onOpenProcess={canOpenBusinessForm ? onOpenTaskForm : onOpenProcess}
-        processUnavailableLabel="结果已确认"
         title="任务详情"
-        trailing={task ? <WorkflowTaskCopySummary task={task} assigneeLabel={getWorkflowTaskAssigneeLabel(task)} compact disabled={busy} /> : null}
       />
 
       <main className="mobile-role-tasks-page__detail-main mobile-detail-content">
-        {!recorded && !confirmed ? (
-          <section
-            className="mobile-task-receipt-outcome erp-mobile-card mobile-detail-section"
-            data-outcome={outcome}
-            role={
-            outcome === WORKFLOW_TASK_RECEIPT_OUTCOMES.FAILED ? 'alert' : 'status'
-          }
-          >
-            <span
-              className={`mobile-task-receipt-outcome__icon ${outcomeMeta.iconClass}`}
-            >
-              <OutcomeIcon aria-hidden="true" />
-            </span>
-            <h2 className="text-base font-semibold text-slate-950">
-              {approvalAction && confirmed ? '审批办理已确认' : outcomeMeta.title}
-            </h2>
-            {message || outcomeMeta.description ? (
-              <p className="break-words text-sm leading-6 text-slate-600 [overflow-wrap:anywhere]">
-                {message || outcomeMeta.description}
-              </p>
-          ) : null}
-          </section>
-        ) : null}
+        {reading === 'context' && (
+          <div className="workflow-task-information">
+            {task && (
+              <WorkflowTaskInfoCard
+                task={task}
+                tools={<WorkflowTaskCopySummary task={task} assigneeLabel={getWorkflowTaskAssigneeLabel(task)} compact disabled={busy} />}
+                attachments={task.id ? <MobileTaskAttachments task={task} canManage={canManageAttachments} busy={busy} /> : null}
+                title={getWorkflowTaskDisplayName(task)}
+                status={taskStatus}
+                events={history.items}
+                source={<WorkflowTaskSource task={task} />}
+                summary={<WorkflowTaskCurrentSummary appearance="facts" task={task} roleLabel={getWorkflowTaskOwnerRoleLabel(task)} assigneeLabel={getWorkflowTaskAssigneeLabel(task)} reason={taskReason.value} reasonLabel={taskReason.label} events={history.items} />}
+              />
+            )}
+            <WorkflowTaskProcessing
+              receipt={(
+                <>
+                  {!recorded && !confirmed ? (
+                    <section
+                      className="mobile-task-receipt-outcome erp-mobile-card mobile-detail-section"
+                      data-outcome={outcome}
+                      role={
+                      outcome === WORKFLOW_TASK_RECEIPT_OUTCOMES.FAILED ? 'alert' : 'status'
+                    }
+                    >
+                      <span
+                        className={`mobile-task-receipt-outcome__icon ${outcomeMeta.iconClass}`}
+                      >
+                        <OutcomeIcon aria-hidden="true" />
+                      </span>
+                      <h2 className="text-base font-semibold text-slate-950">
+                        {approvalAction && confirmed ? '审批办理已确认' : outcomeMeta.title}
+                      </h2>
+                      {message || outcomeMeta.description ? (
+                        <p className="break-words text-sm leading-6 text-slate-600 [overflow-wrap:anywhere]">
+                          {message || outcomeMeta.description}
+                        </p>
+                    ) : null}
+                    </section>
+                  ) : null}
 
-        {taskRecoveryPending ? (
-          <section
-            className={`rounded-2xl border px-4 py-4 text-sm leading-6 ${
-              taskRecoveryError
-                ? 'border-red-200 bg-red-50 text-red-700'
-                : 'border-blue-200 bg-blue-50 text-blue-700'
-            }`}
-            role={taskRecoveryError ? 'alert' : 'status'}
-          >
-            <div className="flex items-start gap-3">
-              {taskRecoveryBusy ? (
-                <LoadingOutlined className="mt-1 shrink-0" spin />
-              ) : (
-                <ReloadOutlined className="mt-1 shrink-0" />
+                  {taskRecoveryPending ? (
+                    <section
+                      className={`rounded-2xl border px-4 py-4 text-sm leading-6 ${
+                        taskRecoveryError
+                          ? 'border-red-200 bg-red-50 text-red-700'
+                          : 'border-blue-200 bg-blue-50 text-blue-700'
+                      }`}
+                      role={taskRecoveryError ? 'alert' : 'status'}
+                    >
+                      <div className="flex items-start gap-3">
+                        {taskRecoveryBusy ? (
+                          <LoadingOutlined className="mt-1 shrink-0" spin />
+                        ) : (
+                          <ReloadOutlined className="mt-1 shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="font-semibold">
+                            {taskRecoveryError
+                              ? '任务重新载入失败'
+                              : '正在恢复可重试任务'}
+                          </div>
+                          <div className="mt-1 break-words [overflow-wrap:anywhere]">
+                            {taskRecoveryError ||
+                              '正在重新载入这条任务；回执和已填写内容会继续保留。'}
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+                  ) : null}
+
+                  <WorkflowTaskReceipt task={task} events={history.items} state={recorded ? history.state : 'ready'} receipt={!recorded ? { ...businessReceipt, actionTitle: actionLabel, recordNo, successMessage: confirmed ? message : '', statusLabel: confirmed || recorded ? taskStatus : `已知状态：${taskStatus}`, reasonLabel: approvalAction ? '审批意见' : '办理说明', reason: feedbackText || reasonText, additionalReason: reasonText } : null} />
+                </>
               )}
-              <div className="min-w-0">
-                <div className="font-semibold">
-                  {taskRecoveryError
-                    ? '任务重新载入失败'
-                    : '正在恢复可重试任务'}
-                </div>
-                <div className="mt-1 break-words [overflow-wrap:anywhere]">
-                  {taskRecoveryError ||
-                    '正在重新载入这条任务；回执和已填写内容会继续保留。'}
-                </div>
-              </div>
-            </div>
-          </section>
-        ) : null}
+              actions={(
+                <>
+                  {!confirmed && !recorded && onOpenProcess && <button type="button" className="erp-icon-action mobile-detail-secondary" disabled={busy} onClick={onOpenProcess}>{recordActionIcons.back}返回核对</button>}
+                  {onViewTask && <button type="button" className="erp-icon-action mobile-detail-primary" onClick={onViewTask}>{recordActionIcons.view}查看完整任务资料</button>}
+                  {!canRetry && !canReload && !canContinueBusiness ? (
+                    <button
+                      type="button"
+                      className="erp-icon-action mobile-detail-primary"
+                      disabled={busy}
+                      onClick={onBackToList}
+                    >
+                      {recordActionIcons.back}
+                      {backLabel || (confirmed ? '返回任务列表' : '返回列表')}
+                    </button>
+                  ) : null}
+                  {canContinueBusiness ? (
+                    <button type="button" className="erp-icon-action mobile-detail-primary" disabled={busy} onClick={onOpenTaskForm}>
+                      {recordActionIcons.handle}
+                      继续办理
+                    </button>
+                  ) : null}
+                  {canReload ? (
+                    <button
+                      type="button"
+                      aria-label={taskRecoveryBusy ? '正在重新载入' : '重新载入任务'}
+                      className="erp-icon-action mobile-detail-primary"
+                      disabled={taskRecoveryBusy}
+                      onClick={onRetryTaskLoad}
+                    >
+                      {taskRecoveryBusy ? <LoadingOutlined spin aria-hidden="true" /> : <ReloadOutlined aria-hidden="true" />}
+                      {taskRecoveryBusy ? '正在重新载入' : '重新载入任务'}
+                    </button>
+                  ) : null}
+                  {canRetry && !canReload ? (
+                    <button
+                      type="button"
+                      aria-label={retryLabel}
+                      className="erp-icon-action mobile-detail-primary"
+                      disabled={busy}
+                      onClick={onRetryConfirm}
+                    >
+                      {busy ? <LoadingOutlined spin aria-hidden="true" /> : <ReloadOutlined aria-hidden="true" />}
+                      {retryLabel}
+                    </button>
+                  ) : null}
+                </>
+              )}
+            />
+            <WorkflowTaskBusiness sourceReadback={sourceReadback} notice={workflowTaskSourceNotice(task, null, sourceReadable)}>
+              {Array.isArray(evidenceRefs) && evidenceRefs.length > 0 ? (
+                <section className="mobile-detail-section"><h3>办理凭据</h3>{evidenceRefs.map((reference) => <p key={reference}>{reference}</p>)}</section>
+              ) : null}
+            </WorkflowTaskBusiness>
+          </div>
+        )}
 
-        <WorkflowTaskReceipt task={task} events={history.items} state={recorded ? history.state : 'ready'} sourceReadback={sourceReadback} receipt={!recorded ? { ...businessReceipt, actionTitle: actionLabel, recordNo, successMessage: confirmed ? message : '', statusLabel: confirmed || recorded ? taskStatus : `已知状态：${taskStatus}`, reasonLabel: approvalAction ? '审批意见' : '办理说明', reason: feedbackText || reasonText, additionalReason: reasonText } : null} />
-        {reading === 'context' && onViewTask && <button type="button" className="mobile-detail-primary" onClick={onViewTask}>查看完整任务资料</button>}
-        {(!recorded && confirmed && sourceReadable) || (recorded && sourceReadback?.summary) ? (
-          <DocumentStatusHistory type={task?.source_type} id={task?.source_id} profile={profile} inline />
-        ) : null}
-        {Array.isArray(evidenceRefs) && evidenceRefs.length > 0 ? <section className="mobile-detail-section"><h3>办理凭据</h3>{evidenceRefs.map((reference) => <p key={reference}>{reference}</p>)}</section> : null}
-
-        {showProgress && reading !== 'context' ? (
+        {showProgress ? (
           <div data-testid="mobile-task-receipt-handoff">
             <WorkflowTaskHandlingChain task={task} profile={profile} variant="mobile" reading={reading} {...process} />
           </div>
         ) : null}
         {reading === 'history' ? (
-          <>
+          <div className="workflow-task-history">
             <WorkflowTaskEventTrail
-              className="mobile-detail-section"
+              className="workflow-task-info-card workflow-task-info-card--records"
+              documentProfile={(!recorded && confirmed && sourceReadable) || (recorded && sourceReadback?.summary) ? profile : null}
               task={task}
               approvalTask={isWorkflowApprovalTask(task)}
               events={history.items}
@@ -249,59 +316,13 @@ export default function MobileTaskReceiptScreen({
               variant="mobile"
               compact
               showResponsibility={false}
-              errorMessage="办理记录暂时无法读取，请重新读取。"
+              onRetry={() => setHistoryRetry((value) => value + 1)}
             />
-            {history.state === 'error' ? <button type="button" className="mobile-detail-primary" onClick={() => setHistoryRetry((value) => value + 1)}>重新读取办理记录</button> : null}
-          </>
+          </div>
         ) : null}
 
         <MobileBackToTop />
       </main>
-
-      <div
-        className={`mobile-role-action-bar ${canRetry || canReload ? 'mobile-task-receipt-footer' : ''}`}
-      >
-        <MobileTaskAttachments task={task} canManage={canManageAttachments} busy={busy} />
-        {!canRetry && !canReload && !canContinueBusiness ? (
-          <button
-            type="button"
-            className="mobile-detail-primary"
-            disabled={busy}
-            onClick={onBackToList}
-          >
-            {backLabel || (confirmed ? '返回任务列表' : '返回列表')}
-          </button>
-        ) : null}
-        {canContinueBusiness ? (
-          <button type="button" className="mobile-detail-primary min-h-12 rounded-xl px-4 py-3 text-base font-semibold" disabled={busy} onClick={onOpenTaskForm}>
-            继续办理
-          </button>
-        ) : null}
-        {canReload ? (
-          <button
-            type="button"
-            aria-label={taskRecoveryBusy ? '正在重新载入' : '重新载入任务'}
-            className="mobile-detail-primary inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-base font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:bg-slate-300"
-            disabled={taskRecoveryBusy}
-            onClick={onRetryTaskLoad}
-          >
-            {taskRecoveryBusy ? <LoadingOutlined spin /> : <ReloadOutlined />}
-            {taskRecoveryBusy ? '正在重新载入' : '重新载入任务'}
-          </button>
-        ) : null}
-        {canRetry && !canReload ? (
-          <button
-            type="button"
-            aria-label={retryLabel}
-            className="mobile-detail-primary inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-base font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:bg-slate-300"
-            disabled={busy}
-            onClick={onRetryConfirm}
-          >
-            {busy ? <LoadingOutlined spin /> : <ReloadOutlined />}
-            {retryLabel}
-          </button>
-        ) : null}
-      </div>
     </div>
   )
 }

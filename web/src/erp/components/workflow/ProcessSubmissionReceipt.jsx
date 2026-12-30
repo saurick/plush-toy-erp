@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Button, Space } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 
 import useWorkflowTaskBusinessResult from '../../hooks/useWorkflowTaskBusinessResult.js'
@@ -46,7 +47,7 @@ function ReceiptContent({ result, loadProcess, noticeKey }) {
   return (
     <Space direction="vertical" size={8}>
       <span role="status">{!state ? '正在读取实际去向…' : state.failed ? '提交已成功，流转进度暂时无法读取。' : <>当前去向：{state.summary.current_tasks.length ? <WorkflowResponsibilities items={state.summary.current_tasks.map(trackingResponsibilityParts)} /> : trackingHandoff(state.summary)}</>}</span>
-      {state?.failed && <Button size="small" onClick={() => setReload((value) => value + 1)}>重新读取进度</Button>}
+      {state?.failed && <Button className="erp-icon-action" icon={recordActionIcons.reload} size="small" onClick={() => setReload((value) => value + 1)}>重新读取进度</Button>}
     </Space>
   )
 }

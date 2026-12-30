@@ -60,8 +60,8 @@ export function createPurchaseReceiptScenarios(deps) {
   }
 
   const expectReceiptList = async (page) => {
-    await expectHeading(page, '入库办理')
-    await page.getByRole('tab', { name: '采购收货单', exact: true, selected: true }).waitFor()
+    await expectHeading(page, '收货入库')
+    await page.getByRole('tab', { name: '采购收货', exact: true, selected: true }).waitFor()
   }
 
   const assertPurchaseReceiptToolbarShell = async (page, scenarioName) => {
@@ -458,7 +458,7 @@ export function createPurchaseReceiptScenarios(deps) {
         })
         await verifyBusinessModuleColumnOrderDialog(page, {
           moduleKey: 'inbound',
-          heading: '入库办理',
+          heading: '收货入库',
         })
       },
     },
@@ -483,16 +483,17 @@ export function createPurchaseReceiptScenarios(deps) {
         await page.setViewportSize({ width: 1024, height: 900 })
         await waitForFiniteAnimations(page)
         await clickSelectionAction(page, /相关单据/u)
-        const purchaseOrderMenuItem = page.getByRole('menuitem', {
-          name: '采购订单',
+        assert.equal(await page.getByRole('menuitem', { name: '采购订单', exact: true }).count(), 0)
+        const receiptHistoryItem = page.getByRole('menuitem', {
+          name: '退货与调整记录',
           exact: true,
         })
-        await purchaseOrderMenuItem.waitFor({
+        await receiptHistoryItem.waitFor({
           state: 'visible',
           timeout: 10_000,
         })
         await page.keyboard.press('Escape')
-        await purchaseOrderMenuItem.waitFor({
+        await receiptHistoryItem.waitFor({
           state: 'hidden',
           timeout: 10_000,
         })
@@ -508,7 +509,7 @@ export function createPurchaseReceiptScenarios(deps) {
           .innerText()
         const discardDraftButton = await getSelectionActionButton(
           page,
-          /作废材料入库草稿$/u
+          /取消入库$/u
         )
         assert.equal(
           await discardDraftButton.isDisabled(),
@@ -571,6 +572,7 @@ export function createPurchaseReceiptScenarios(deps) {
         })
         await page.setViewportSize({ width: 1440, height: 900 })
 
+        await modal.getByRole('row').filter({ hasText: 'PRT-STYLE-L1' }).getByRole('radio').check()
         const returnPostButton = modal.getByRole('button', { name: '确认采购退货', exact: true })
         assert.equal(
           await returnPostButton.count(),
@@ -588,6 +590,7 @@ export function createPurchaseReceiptScenarios(deps) {
         await assertTaskCopy(page, modal.getByRole('button', { name: '复制调整单号', exact: true }), 'PRA-STYLE-L1', { keyboard: true })
         await page.getByRole('button', { name: '关闭「调整单号已复制」提示', exact: true }).click()
         await modal.getByText('草稿可直接作废且不更新库存；确认草稿后库存会同步更新；撤销已确认记录只撤销该笔记录对库存的影响，原记录仍保留。').waitFor()
+        await modal.getByRole('row').filter({ hasText: 'PRA-STYLE-L1' }).getByRole('radio').check()
         await modal.getByRole('button', { name: '撤销入库调整', exact: true }).click()
         await page
           .locator('.ant-popover:visible')

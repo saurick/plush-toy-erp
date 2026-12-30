@@ -151,3 +151,50 @@ test('quality copy uses the recorded source and batch without copying associatio
   assert.equal(resolveBusinessDetailCopyText(batch, { inventory_lot_id: 9 }), '')
   assert.equal(resolveBusinessDetailCopyText(batch, { source_type: 'PRODUCTION_WIP', wip_batch_no: 'WIP-001' }), 'WIP-001')
 })
+
+test('检验来源优先显示，按真实订单或单据 ID 跳转，快照只复制', async (t) => {
+  const ui = await businessFormHarness(t)
+  const { MemoryRouter } = await import('react-router-dom')
+  const { BusinessPageContext } = await import('../../hooks/useBusinessPageContext.js')
+  const { getBusinessModule } = await import('../../config/businessModules.mjs')
+  const { PermissionCode: codes } = await import('../../../common/consts/permissions.generated.mjs')
+  const { buildQualityInspectionDataColumns } = await import('./qualityInspectionColumns.jsx')
+  const options = { purchaseReceiptOptions: [{ value: 8, label: 'PR-8' }], allPurchaseReceiptItemOptions: [{ value: 5, label: '行 5' }] }
+  const column = buildQualityInspectionDataColumns(options).find((item) => item.dataIndex === 'inspection_type')
+  assert.equal(column.defaultPriority, 35)
+  const pages = ['inbound', 'processing-contracts', 'shipments', 'production-orders']
+  const permissions = [codes.PURCHASE_RECEIPT_READ, codes.OUTSOURCING_ORDER_READ, codes.OUTSOURCING_FACT_READ, codes.SHIPMENT_READ, codes.PRODUCTION_WIP_READ]
+  const value = {
+    adminProfile: { permissions, effective_session: { pages, actions: permissions } },
+    allowedMenuPaths: pages.map((key) => getBusinessModule(key).path),
+  }
+  const stage = { inspection_type: 'PRODUCTION_STAGE',
+source_type: 'PRODUCTION_WIP',
+source_id: 33,
+    production_order_no: 'MO12',
+operation_name: '车缝',
+gate_code: 'SHELL' }
+  for (const [record, query, number] of [
+    [{ source_type: 'PURCHASE_RECEIPT', purchase_receipt_id: 8, purchase_receipt_item_id: 5 }, 'receipt_id=8', 'PR-8'],
+    [{ source_type: 'SHIPMENT', source_id: 17, source_no: 'SH17' }, 'shipment_id=17', 'SH17'],
+    [{ source_type: 'OUTSOURCING_FACT', source_id: 7, source_no: 'OS7' }, 'outsourcing_fact_id=7', 'OS7'],
+    [{ ...stage, production_order_id: 12 }, 'production_order_id=12', 'MO12'],
+    [stage, '', 'MO12'],
+  ]) {
+    await ui.render(createElement(MemoryRouter, null, createElement(BusinessPageContext.Provider,
+      { value },
+column.render(null, record))))
+    const link = document.querySelector('a.erp-source-document-link')
+    if (query) {
+      assert.equal(link?.textContent, number)
+      assert.ok(link.getAttribute('href').includes(`?${query}&`))
+    } else {
+      assert.equal(Boolean(link), false)
+      assert.ok(document.body.textContent.includes(number))
+    }
+    const copy = resolveBusinessDetailCopyText(column, record)
+    assert.ok(copy.includes(number) && column.exportValue(record).includes(number))
+    if (record.source_type === 'PRODUCTION_WIP') assert.match(copy, /生产工序：车缝\n质量关口：皮套检验/u)
+    if (record.source_type === 'PURCHASE_RECEIPT') assert.equal(copy, 'PR-8\n行 5')
+  }
+})

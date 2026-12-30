@@ -359,7 +359,9 @@ test('exact linked-record routes use a one-record page instead of injecting into
       source,
       title === '生产订单'
         ? /setListResult\(\{\s*orders: exactPage\.records,\s*total: exactPage\.total,\s*query,?\s*\}\)/u
-        : /setTotal\(exactPage\.total\)/u
+        : title === '加工合同'
+          ? /const nextRows = exactPage\.records\s+commit\(\{ records: nextRows, total: exactPage\.total \}\)/u
+          : /setTotal\(exactPage\.total\)/u
     )
     assert.doesNotMatch(
       source,

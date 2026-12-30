@@ -121,7 +121,7 @@ export function AssetsPanel({ menuSummary, fieldNumberingSummary, printTemplateS
                 <SupplementalHelp
                   label="菜单代码"
                   placement="bottomRight"
-                  content={<p>在配置文件里用代码指定菜单项。例如 <code>global-dashboard</code> 是「工作概览」的代码。</p>}
+                  content={<p>在配置文件里用代码指定菜单项。例如 <code>global-dashboard</code> 是「业务汇总」的代码。</p>}
                 />
               </Space>
             ) : null}

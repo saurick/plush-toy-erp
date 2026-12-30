@@ -31,9 +31,11 @@ async function setup(t, { modalHasChanges = true } = {}) {
   const nativeAbortController = globalThis.AbortController
   const ui = await createReactTestHarness(t)
   globalThis.AbortController = nativeAbortController
-  const { createMemoryRouter, RouterProvider, Routes, Route, Outlet, useLocation, useNavigate, useOutletContext, useSearchParams } = await import('react-router-dom')
+  const { createMemoryRouter, RouterProvider, Routes, Route, Outlet, useLocation, useNavigate, useOutletContext } = await import('react-router-dom')
   const { Form, Input } = await import('antd')
   const { default: Workspace } = await import('./BusinessSplitWorkspace.jsx')
+  const { default: usePaneSearchParams } = await import('../hooks/usePaneSearchParams.js')
+  const paneQueries = {}
   const { useBusinessSplit } = await import('./business-list/BusinessSplitContext.jsx')
   const { default: FormPage } = await import('./business-list/BusinessFormPage.jsx')
   const { default: BusinessModal } = await import('./business-list/BusinessModal.jsx')
@@ -58,7 +60,8 @@ async function setup(t, { modalHasChanges = true } = {}) {
     splitContexts[name] = useBusinessSplit()
     renders[name] += 1
     const context = useOutletContext()
-    const [query, setQuery] = useSearchParams()
+    const [query, setQuery, read] = usePaneSearchParams()
+    paneQueries[name] = { query, setQuery, read }
     const [open, changeOpen] = useState(false)
     const [modalOpen, setModalOpen] = useState(false)
     modals[name] = setModalOpen
@@ -114,6 +117,7 @@ forms,
 reads,
 renders,
 events,
+    paneQueries,
     get workspace() { return workspace.current },
     open: () => ui.act(async () => setOpen(true)),
     openModal: (name) => ui.act(async () => modals[name](true)),
@@ -720,4 +724,20 @@ test('双栏手动刷新成功只提示一次，取消静默，失败显示一�
   await ui.settle()
   assert.equal(warnings(), 0)
   assert.equal(notices.length, 1)
+})
+
+test('右栏连续写入保留本栏参数，不继承左栏筛选', async (t) => {
+  const ui = await setup(t)
+  await ui.act(async () => ui.paneQueries.one.setQuery({ q: 'left' }))
+  await ui.open()
+  await ui.navigate('/erp/two?q=right')
+  await ui.act(async () => {
+    const { setQuery, read } = ui.paneQueries.two
+    setQuery((params) => { params.set('scope', 'production'); return params })
+    const next = read()
+    next.set('page', '2')
+    setQuery(next)
+  })
+  assert.deepEqual(Object.fromEntries(ui.paneQueries.two.query), { q: 'right', scope: 'production', page: '2' })
+  assert.equal(ui.router.state.location.search, '?q=left')
 })

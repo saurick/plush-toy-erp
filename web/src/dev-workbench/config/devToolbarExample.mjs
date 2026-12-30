@@ -37,7 +37,7 @@ const views = {
   inventory: INVENTORY_VIEWS.map(({ key, label }) => ({ value: key, label })),
   purchase: [
     { value: 'orders', label: '订单列表' },
-    { value: 'followup', label: '采购跟进' },
+    { value: 'followup', label: '采购明细' },
   ],
   tasks: [
     { value: '', label: '全部待办' },

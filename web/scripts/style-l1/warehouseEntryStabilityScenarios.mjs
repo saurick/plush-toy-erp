@@ -9,7 +9,7 @@ export function createWarehouseEntryStabilityScenarios({
   return [
     {
       name: 'warehouse-outbound-cold-entry-stability',
-      path: '/erp/warehouse/outbound?warehouse_view=shipment',
+      path: '/erp/warehouse/shipments',
       auth: 'admin',
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 1920, height: 1080 },
@@ -164,13 +164,13 @@ export function createWarehouseEntryStabilityScenarios({
         assert.equal(
           await page.locator('.erp-business-module-tabs [role=tab]').count(),
           4,
-          '四个主入口与子分类分别呈现'
+          '成品出货与收发货、库存平级'
         )
         assert.equal(
           await page
-            .getByRole('tablist', { name: '出库办理分类', exact: true })
+            .getByRole('tablist', { name: '发料领用分类', exact: true })
             .count(),
-          1
+          0
         )
         for (const key of ['header', 'command', 'nav', 'actions', 'table'])
           { assert.ok(
@@ -179,11 +179,11 @@ export function createWarehouseEntryStabilityScenarios({
           ) }
         await page.locator('.erp-admin-content').evaluate((element) => { element.scrollTop = 600 })
         await page.waitForFunction(() => {
-          const toolbar = document.querySelector('.erp-business-toolbar-workspace > .erp-business-operation-panel')
+          const toolbar = document.querySelector('.erp-shipments-page > .erp-business-operation-panel')
           const header = document.querySelector('.erp-business-data-table-card--sticky .ant-table-sticky-holder')
           return toolbar && header && Math.abs(toolbar.getBoundingClientRect().bottom - header.getBoundingClientRect().top) <= 1
         })
-        const sticky = await page.locator('.erp-business-toolbar-workspace').evaluate((workspace) => {
+        const sticky = await page.locator('.erp-shipments-page').evaluate((workspace) => {
           const toolbar = workspace.querySelector('.erp-business-operation-panel')
           const header = workspace.querySelector('.ant-table-sticky-holder')
           return { toolbar: toolbar.getBoundingClientRect().toJSON(), header: header.getBoundingClientRect().toJSON() }

@@ -15,29 +15,36 @@ export function workflowTaskBusinessReceipt(message, record = {}, metadata = {})
   }
 }
 
-export function workflowTaskEntryNavigation(task, entryPath, returnPath, adminID, returnSource = null) {
+export function taskScrollContainer(scope) {
+  return scope?.closest?.('.erp-split-pane[data-erp-split-pane], .erp-admin-content')
+}
+
+export function taskHistoryState(history) {
+  return history ? history.read() : typeof window !== 'undefined' ? window.history.state?.usr : null
+}
+
+function replaceTaskState(history, state) {
+  if (history) history.write(state)
+  else if (typeof window !== 'undefined') window.history.replaceState({ ...window.history.state, usr: state }, '')
+}
+
+export function workflowTaskEntryNavigation(task, entryPath, returnPath, adminID, returnSource = null, scope = null, history = null) {
   if (!Number.isSafeInteger(task?.id) || task.id <= 0 || !localBusinessPath(entryPath) || !localBusinessPath(returnPath)) return {}
-  const container = typeof document === 'undefined' ? null : document.querySelector('.erp-admin-content')
-  const row = container?.querySelector(`[data-task-id="${task.id}"]`)
+  const container = taskScrollContainer(scope)
+  const row = scope?.querySelector(`[data-task-id="${task.id}"]`)
   const returnPosition = container ? {
     scrollTop: container.scrollTop,
     rowIndex: row ? Array.from(row.parentElement.querySelectorAll(':scope > [data-task-id]')).indexOf(row) : 0,
     rowOffset: row ? row.getBoundingClientRect().top - container.getBoundingClientRect().top : null,
   } : null
-  const returnListState = typeof window === 'undefined' ? null : Object.fromEntries(
+  const returnListState = history || typeof window === 'undefined' ? null : Object.fromEntries(
     Object.entries(window.history.state || {}).filter(([key]) => key.startsWith('mobileRoleTasks') && !/(Draft|Reason|Quantity)$/u.test(key))
   )
-  const progressOrigin = typeof window !== 'undefined' && window.history.state?.usr?.progressOrigin
-  const origin = progressOrigin && progressOrigin.adminID === adminID && returnPath.startsWith('/erp/task-board?') ? { progressOrigin } : {}
+  const progressOrigin = taskHistoryState(history)?.progressOrigin
+  const fromWorkCenter = ['/erp/task-board', '/erp/business-dashboard', '/erp/dashboard'].includes(returnPath.split(/[?#]/u)[0])
+  const origin = progressOrigin && progressOrigin.adminID === adminID && fromWorkCenter ? { progressOrigin } : {}
   const returnContext = { taskID: task.id, adminID, returnSource, returnPath, returnPosition, returnListState }
-  if (typeof window !== 'undefined') {
-    const state = window.history.state || {}
-    window.history.replaceState({ ...state,
-usr: {
-      ...state.usr,
-      workflowTaskReturn: returnContext,
-    } }, '')
-  }
+  replaceTaskState(history, { ...taskHistoryState(history), workflowTaskReturn: returnContext })
   return { state: { workflowTaskNavigation: {
     taskID: task.id,
     taskName: getWorkflowTaskDisplayName({ task_name: task.task_name || task.title || '办理任务' }).slice(0, 128),
@@ -49,7 +56,7 @@ usr: {
     returnPosition,
     returnListState,
     productionHandling: productionTaskHandling(task, entryPath),
-    returnHistoryIndex: typeof window === 'undefined' ? null : window.history.state?.idx ?? null,
+    returnHistoryIndex: history || typeof window === 'undefined' ? null : window.history.state?.idx ?? null,
   } } }
 }
 
@@ -86,12 +93,11 @@ state: {
     } } }
 }
 
-export function consumeWorkflowTaskReturn(taskID, adminID) {
-  if (typeof window === 'undefined') return
-  const state = window.history.state || {}
-  if (state.usr?.workflowTaskReturn?.taskID !== taskID || state.usr?.workflowTaskReturn?.adminID !== adminID) return
-  const { workflowTaskReturn: _consumed, ...usr } = state.usr
-  window.history.replaceState({ ...state, usr }, '')
+export function consumeWorkflowTaskReturn(taskID, adminID, history = null) {
+  const state = taskHistoryState(history)
+  if (state?.workflowTaskReturn?.taskID !== taskID || state.workflowTaskReturn.adminID !== adminID) return
+  const { workflowTaskReturn: _consumed, ...usr } = state
+  replaceTaskState(history, usr)
 }
 
 export function readWorkflowTaskReturn(state, adminID, source = null) {

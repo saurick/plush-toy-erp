@@ -11,8 +11,10 @@ import { arrangeBusinessChainOverview, arrangeBusinessChainReading, businessChai
 
 const pair = ({ from, to }) => JSON.stringify([from, to])
 const unique = (values) => [...new Set(values)]
+export const isSplitGroup = (node) =>
+  !node.representedBy && Boolean(node.splitInto?.length || node.type === 'group')
 const currentNodes = (library) =>
-  library.nodes.filter((node) => !node.representedBy && !node.splitInto)
+  library.nodes.filter((node) => !node.representedBy && !isSplitGroup(node))
 const wholeScopeIds = (library, chainKey) =>
   currentNodes(library)
     .filter((node) => chainKey === 'all' || node.chainKey === chainKey)
@@ -384,13 +386,17 @@ function projectVisibleBusinessChainMap(draft, library, map, mode, overviewView)
   }
 }
 
-// Only the whole-chain reading combines variants. Draft IDs, edits and source paths stay concrete.
-function projectSalesAcceptance(graph, library, autoLayout = false) {
+// 目录只需要默认明细的节点身份，和画布共用变体归并顺序，不执行布局和走线。
+export function defaultChainCanvasTargets(library) {
+  return projectSalesAcceptanceNodes(currentNodes(library), library, true).visibleId
+}
+
+function projectSalesAcceptanceNodes(items, library, autoLayout) {
   const definitions = new Set(library.salesAcceptanceVariants.map(({ key }) => key))
   const groups = new Map()
   const visibleId = new Map()
   const nodes = []
-  for (const node of graph.nodes) {
+  for (const node of items) {
     const item = library.byId.get(node.id)
     const definition = item?.processNode?.definitionKey
     if (!definitions.has(definition)) {
@@ -411,6 +417,12 @@ function projectSalesAcceptance(graph, library, autoLayout = false) {
     group.sourceIds.push(node.id)
     visibleId.set(node.id, group.id)
   }
+  return { groups, visibleId, nodes }
+}
+
+// Only the whole-chain reading combines variants. Draft IDs, edits and source paths stay concrete.
+function projectSalesAcceptance(graph, library, autoLayout = false) {
+  const { groups, visibleId, nodes } = projectSalesAcceptanceNodes(graph.nodes, library, autoLayout)
   const edges = new Map()
   for (const edge of graph.edges) {
     const from = visibleId.get(edge.from)

@@ -188,7 +188,7 @@ func productionExceptionSourceIdentityToAny(item *biz.ProductionExceptionSourceI
 	}
 	return map[string]any{
 		"subject_type": item.SubjectType, "subject_id": item.SubjectID, "name": item.Name, "code": item.Code,
-		"sku_code": item.SKUCode, "batch_no": item.BatchNo,
+		"sku_code": item.SKUCode, "batch_no": item.BatchNo, "unit_name": item.UnitName,
 	}
 }
 
@@ -250,7 +250,7 @@ func (d *jsonrpcDispatcher) handleOutsourcingReturnDisposition(ctx context.Conte
 		for _, current := range items {
 			out = append(out, outsourcingDispositionToAny(current))
 		}
-		return id, okData(map[string]any{"outsourcing_return_dispositions": out, "total": total}), nil
+		return id, okData(map[string]any{"outsourcing_return_dispositions": out, "limit": normalizedBusinessListLimit(pm), "offset": normalizedOffset(pm), "total": total}), nil
 	}
 	if err != nil {
 		return id, d.mapOperationalFactError(ctx, err), nil

@@ -164,6 +164,7 @@ export function WorkflowTaskAssociation({ task, keyword = '', copyable = false, 
               <SearchMatch>{first.name || `${first.kind === 'material' ? '物料' : '产品'}名称未填写`}</SearchMatch>
               {identity.items.length > 1 ? (
                 <button
+                  data-business-cell-interaction="expand"
                   type="button"
                   className="erp-task-identity__association-open erp-task-identity__count-label erp-task-identity__count-label--link"
                   aria-label={`查看${identity.associationCountLabel.replace(/^共\s*/u, '')}`}
@@ -272,7 +273,7 @@ export default function WorkflowTaskIdentity({
             copyable={false}
             codeCopyable={copyable}
             source={source}
-            count={identity.items.length > 1 ? <Button type="link" aria-label={identity.associationCountLabel} data-count={`${identity.associationCount} 项`} className="erp-task-identity__count" aria-haspopup="dialog" aria-expanded={openedSourceKey === sourceKey} onClick={(event) => { event.stopPropagation(); event.currentTarget.focus({ preventScroll: true }); setOpenedSourceKey(sourceKey) }}>{identity.associationCountLabel}<RightOutlined aria-hidden="true" /></Button> : null}
+            count={identity.items.length > 1 ? <Button data-business-cell-interaction="expand" type="link" aria-label={identity.associationCountLabel} data-count={`${identity.associationCount} 项`} className="erp-task-identity__count" aria-haspopup="dialog" aria-expanded={openedSourceKey === sourceKey} onClick={(event) => { event.stopPropagation(); event.currentTarget.focus({ preventScroll: true }); setOpenedSourceKey(sourceKey) }}>{identity.associationCountLabel}<RightOutlined aria-hidden="true" /></Button> : null}
           />
         </div>
         <BusinessModal key={sourceKey} title={identity.associationTitle} open={openedSourceKey === sourceKey} onCancel={() => setOpenedSourceKey(null)} footer={null} size="recordDetails" destroyOnHidden className="erp-task-linked-items-modal">

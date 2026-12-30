@@ -208,12 +208,6 @@
   justify-content: space-between;
 }
 
-@container purchase-followup (max-width: 1149px) {
-  .erp-arrival-calendar__followup-toolbar .erp-lineage-bar {
-    order: 1;
-    flex-basis: 100%;
-  }
-}
 
 .erp-arrival-calendar__toolbar {
   display: grid;
@@ -325,19 +319,6 @@
   outline-offset: -3px;
 }
 
-.erp-arrival-calendar__next {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.erp-arrival-calendar__next > a {
-  white-space: nowrap;
-}
-
 .erp-arrival-calendar__date {
   display: flex;
   flex-direction: column;
@@ -407,30 +388,6 @@
   white-space: nowrap;
 }
 
-.erp-operational-visual-toolbar {
-  display: grid;
-  min-width: 0;
-}
-
-.erp-operational-visual-toolbar__primary {
-  min-width: 0;
-}
-
-.erp-business-view-tabs {
-  box-sizing: border-box;
-  min-width: 0;
-  padding-inline: 14px;
-}
-
-.erp-business-view-tabs > .ant-tabs-nav {
-  min-height: 38px;
-  margin: 0;
-}
-
-.erp-business-visual-frame > .erp-operational-visual-toolbar {
-  margin: 10px 12px 0;
-}
-
 .erp-production-process {
   display: flex;
   min-width: 0;
@@ -470,27 +427,28 @@
 }
 
 .erp-production-process__current th:first-child {
-  width: 24%;
+  width: 52px;
 }
 
 .erp-production-process__current th:nth-child(2) {
-  width: 11%;
+  width: 23%;
 }
 
 .erp-production-process__current th:nth-child(3) {
-  width: 13%;
+  width: 18%;
+}
+
+.erp-production-process__current th:nth-child(4),
+.erp-production-process__current th:nth-child(5) {
+  width: 12%;
 }
 
 .erp-production-process__current .erp-production-process__quantity {
   text-align: right;
 }
 
-.erp-production-process__current th:nth-child(4) {
-  width: 12%;
-}
-
-.erp-production-process__current th:nth-child(5) {
-  width: 24%;
+.erp-production-process__current th:nth-child(6) {
+  width: 10%;
 }
 
 .erp-production-process__current small {
@@ -499,7 +457,6 @@
   font-size: var(--erp-font-caption);
 }
 
-.erp-production-process__current .erp-product-identity__text > .ant-btn,
 .erp-production-process__identity .erp-product-identity__text > .ant-btn {
   height: auto;
   max-width: 100%;
@@ -510,6 +467,7 @@
 }
 
 .erp-production-process__product-name {
+  display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -682,7 +640,8 @@
 
   .erp-production-process__current td:first-child,
   .erp-production-process__current td:nth-child(2),
-  .erp-production-process__current td:nth-child(5),
+  .erp-production-process__current td:nth-child(3),
+  .erp-production-process__current td:nth-child(6),
   .erp-production-process__current td:last-child {
     grid-column: 1 / -1;
   }

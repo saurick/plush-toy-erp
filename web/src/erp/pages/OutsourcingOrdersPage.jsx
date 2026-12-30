@@ -3,11 +3,14 @@ import {
   PlusOutlined,
 } from '@ant-design/icons'
 import { Button, Space } from 'antd'
+import OrderQueryFeedback from '../components/business-list/OrderQueryFeedback.jsx'
+import RemoteReferenceSelect, { ReferenceRecordsProvider } from '../components/RemoteReferenceSelect.jsx'
 import { manufacturingExports } from '../components/business-list/orderWorkbookActions.mjs'
 import SupplierDraftImport from '../components/business-list/SupplierDraftImport.jsx'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { filterColumnsByEffectiveFieldPolicy, resolveDefaultFieldPolicySurface } from '../utils/adminProfileSync.mjs'
-import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
+import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
+import { getBusinessDocumentTitle, getBusinessModule } from '../config/businessModules.mjs'
 import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useTaskBusinessEditor from '../hooks/useTaskBusinessEditor.js'
@@ -152,6 +155,8 @@ export default function OutsourcingOrdersPage() {
     total,
     statusCounts,
     loading,
+    blocked,
+    queryFailure,
     keyword,
     setKeyword,
     lifecycleScope,
@@ -218,6 +223,7 @@ export default function OutsourcingOrdersPage() {
     processingPrintTemplateDefaults,
     openCreate,
     importReferences,
+    referenceHandlers,
     openEdit,
     openOutsourcingOrderDetails,
     openOutsourcingOrderRecord,
@@ -233,6 +239,7 @@ export default function OutsourcingOrdersPage() {
     handleSupplierContactSelect,
     submitForm,
   } = useOutsourcingOrderEditor({
+    blocked,
     beginLatestRequest,
     adminProfile,
     rows,
@@ -338,6 +345,7 @@ export default function OutsourcingOrdersPage() {
     loadRelatedOutsourcingQualityInspections,
     submitOutsourcingSourceFact,
   } = useOutsourcingSourceFacts({
+    canReadInventory: hasActionPermission(adminProfile, PermissionCode.WAREHOUSE_INVENTORY_READ),
     canCreateStagePayable,
     canReadWIP,
     taskBusiness: outletContext?.taskBusiness,
@@ -680,6 +688,7 @@ export default function OutsourcingOrdersPage() {
   const orderTable = useMemo(
     () => (
       <BusinessDataTable
+        interactionBlocked={blocked}
         rowKey="id"
         columns={columns}
         taskDetailColumns={taskDetailColumns}
@@ -687,6 +696,7 @@ export default function OutsourcingOrdersPage() {
         loading={loading}
         rowSelection={{
           type: 'radio',
+          getCheckboxProps: () => ({ disabled: blocked }),
           selectedRowKeys: selectedRow ? [selectedRow.id] : [],
           onChange: (_keys, selectedRows) =>
             setSelectedRow(selectedRows[0] || null),
@@ -697,7 +707,7 @@ export default function OutsourcingOrdersPage() {
         onRow={(record) => ({
           onClick: () => setSelectedRow(record),
         })}
-        onOpenRecord={(record) => openOutsourcingOrderRecordRef.current(record)}
+        onOpenRecord={blocked ? undefined : (record) => openOutsourcingOrderRecordRef.current(record)}
         emptyDescription="暂无加工合同"
         pagination={createBusinessTablePagination({
           pagination,
@@ -708,7 +718,7 @@ export default function OutsourcingOrdersPage() {
         scroll={{ x: 1220 }}
       />
     ),
-    [columns, taskDetailColumns, rows, loading, selectedRow, setSelectedRow, pagination, total, setPagination]
+    [columns, taskDetailColumns, rows, loading, blocked, selectedRow, setSelectedRow, pagination, total, setPagination]
   )
 
   const changeOrderView = (view) => {
@@ -718,12 +728,13 @@ export default function OutsourcingOrdersPage() {
     setSearchParams(next, { replace: true })
   }
   const showContracts = () => changeOrderView('contracts')
+  const moduleItem = getBusinessModule('processing-contracts')
   const outsourcingViewSwitch = (
     <BusinessViewSwitch
       aria-label="委外订单内容分类"
       value={activeView}
       options={[
-        { value: 'contracts', label: getBusinessDocumentTitle('outsourcing_order') },
+        { value: 'contracts', label: moduleItem.title },
         ...(canRead ? [{ value: 'items', label: '加工明细' }] : []),
       ]}
       onChange={changeOrderView}
@@ -731,13 +742,10 @@ export default function OutsourcingOrdersPage() {
   )
 
   return (
-    <BusinessPageLayout className="erp-outsourcing-orders-page">
+    <ReferenceRecordsProvider component={BusinessPageLayout} className="erp-outsourcing-orders-page" adminProfile={adminProfile} handlers={referenceHandlers}>
       <PageHeaderCard
         compact
-        helpKey="processing-contracts"
-        helpViewKey={activeView}
-        onHelpParent={showContracts}
-        title={getBusinessDocumentTitle('outsourcing_order')}
+        title={moduleItem.sectionTitle}
       />
       <BusinessToolbarWorkspace
         contentSwitch={outsourcingViewSwitch}
@@ -764,29 +772,31 @@ export default function OutsourcingOrdersPage() {
         }
       >
         <BusinessOperationPanel
+          lineage={{ pageKey: 'processing-contracts', viewKey: 'contracts' }}
           hidden={summaryVisible}
           inWorkspace
           compact
-          viewSwitch={!routeOutsourcingOrderID && !routeOutsourcingFactID && !outletContext?.taskBusiness && (
-            <BusinessViewSwitch
-              aria-label="委外合同分类"
-              value={contractKind || 'all'}
-              options={[
-                { value: 'all', label: '全部合同' },
-                { value: 'ordinary', label: '普通委外' },
-                { value: 'stage', label: '工序委外' },
-              ]}
-              onChange={(kind) => {
-                setContractKind(kind === 'all' ? '' : kind)
-                setSelectedRow(null)
-                setPagination((current) => ({ ...current, current: 1 }))
-              }}
-            />
-          )}
           onClearFilters={clearFilters}
           activeFilterCount={activeFilterCount}
           filters={
             <>
+              {!routeOutsourcingOrderID && !routeOutsourcingFactID && !outletContext?.taskBusiness && (
+                <FilterChipGroup
+                  inline
+                  aria-label="委外合同分类"
+                  value={contractKind}
+                  options={[
+                    { value: '', label: '全部合同' },
+                    { value: 'ordinary', label: '普通委外' },
+                    { value: 'stage', label: '工序委外' },
+                  ]}
+                  onChange={(kind) => {
+                    setContractKind(kind)
+                    setSelectedRow(null)
+                    setPagination((current) => ({ ...current, current: 1 }))
+                  }}
+                />
+              )}
               <LifecycleScopeFilter
                 value={lifecycleScope}
                 onChange={(nextScope) => {
@@ -825,7 +835,10 @@ export default function OutsourcingOrdersPage() {
                   setPagination(DEFAULT_OUTSOURCING_ORDER_PAGINATION)
                 }}
               />
-              <SelectFilter
+              <RemoteReferenceSelect
+                component={SelectFilter}
+                referenceType="suppliers"
+                params={{ supplier_types: ['outsourcing', 'mixed'] }}
                 aria-label="加工厂"
                 className="erp-business-filter-control--status"
                 value={supplierFilter}
@@ -883,7 +896,7 @@ export default function OutsourcingOrdersPage() {
                   facts: canReadOutsourcingFacts,
                 }) : []}
                 exportDisabled={loading || exporting || total === 0}
-                exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
+                exportState={{ exporting, loading, blocked, failed: queryFailure }}
                 onOpenColumnOrder={openColumnOrder}
               />
             </Space>
@@ -1078,6 +1091,7 @@ export default function OutsourcingOrdersPage() {
             <BusinessTaskActions sourceType="outsourcing_order" record={selectedRow} adminProfile={adminProfile} disabled={saving} />
           </SelectionActionBar>
         </BusinessOperationPanel>
+        {!summaryVisible && !outletContext?.taskBusiness && <OrderQueryFeedback failure={queryFailure} loading={loading} onRetry={loadOrders} />}
         <BusinessViewPanels
           key={adminAccessRequestIdentity(adminProfile)}
           activeView={activeView}
@@ -1208,6 +1222,7 @@ export default function OutsourcingOrdersPage() {
       />
 
       <OutsourcingReturnRecordsModal
+        unitOptions={unitOptions}
         open={returnRecordsOpen}
         order={returnRecordsOrder}
         facts={relatedReturnFacts}
@@ -1316,6 +1331,6 @@ export default function OutsourcingOrdersPage() {
           }
         />
       </BusinessFormPage>
-    </BusinessPageLayout>
+    </ReferenceRecordsProvider>
   )
 }

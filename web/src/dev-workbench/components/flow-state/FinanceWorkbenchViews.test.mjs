@@ -322,6 +322,8 @@ test('事实目录给出协同和入账边界，点选节点可查约束', async
     await harness.act(() => [...buttons].find((button) => button.textContent.trim() === name).click())
   }
   const table = harness.container.querySelector('.erp-business-data-table-card')
+  assert(table.closest('[data-workbench-area="content"]'))
+  assert.deepEqual([...harness.container.querySelectorAll('[data-workbench-area]')].map((node) => node.dataset.workbenchArea), ['operations', 'content'])
   const rows = table.querySelectorAll('tr[data-row-action]')
   const panel = harness.container.querySelector('.app-side-target')
   assert(panel.hidden)

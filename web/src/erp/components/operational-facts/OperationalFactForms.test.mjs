@@ -87,10 +87,8 @@ test('finance labels keep advances separate from receivable facts and preserve e
   })
 })
 
-test('OperationalFactForms preserves existing business source navigation', () => {
-  assert.match(source, /businessSourceNavigation\.mjs/u)
-  assert.match(source, /businessSourceRouteFor/u)
-  assert.match(source, /sourceRouteFor/u)
+test('OperationalFactForms leaves navigation to the source column', () => {
+  assert.doesNotMatch(source, /businessSourceNavigation\.mjs|businessSourceRouteFor|sourceRouteFor/u)
   assert.doesNotMatch(source, /return\s+record\.(?:source_id|counterparty_id)/u)
 })
 

@@ -90,7 +90,7 @@ export function DocumentStatusTimeline({ events, label = '单据状态记录', r
 }
 
 // 查阅页可在右栏和弹窗之间切换，读取与分页跟随单据和权限，不跟随容器挂载。
-export function useDocumentStatusHistory({ type, id, number, inline = false, profile }) {
+export function useDocumentStatusHistory({ type, id, number, inline = false, profile, renderSection }) {
   const context = useBusinessPageContext()
   const identity = adminAccessRequestIdentity(profile || context?.adminProfile)
   const scope = Number.isSafeInteger(id) && id > 0 && isHistoryDocumentType(type)
@@ -125,7 +125,7 @@ export function useDocumentStatusHistory({ type, id, number, inline = false, pro
   }, [scope, type, id, offset, attempt])
   if (!scope) return null
   const page = result?.offset === offset ? result : null
-  return (
+  const history = (
     <div className="erp-status-history" ref={ref}>
       {inline && <h3>单据状态记录</h3>}
       <div id={bodyID}>
@@ -170,6 +170,7 @@ export function useDocumentStatusHistory({ type, id, number, inline = false, pro
       </div>
     </div>
   )
+  return renderSection ? renderSection(history, page?.total) : history
 }
 
 export default function DocumentStatusHistory(props) {

@@ -1,13 +1,13 @@
-import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
-import { DEFAULT_DIAGRAM_ZOOM_MODE, DIAGRAM_READING_MODE, fitNativeDiagramZoom, MERMAID_ZOOM, normalizeMermaidZoom, preferredDiagramDirection } from '@/common/components/diagram/mermaidViewport.mjs'
+import React, { useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import useDiagramFullscreen from '@/common/components/diagram/useDiagramFullscreen.js'
+import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom, MERMAID_ZOOM, normalizeMermaidZoom, preferredDiagramDirection, stepDiagramZoom } from '@/common/components/diagram/mermaidViewport.mjs'
 import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagramCanvas.js'
 import { ConnectionSurface } from '@/common/components/diagram/DiagramConnections.jsx'
-import useDiagramReadingZoom from '@/common/components/diagram/useDiagramReadingZoom.js'
 import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
 
 const initialView = { mode: DEFAULT_DIAGRAM_ZOOM_MODE, zoom: 1 }
 
-export function WorkbenchDiagramCanvas({ ViewControls, title, heading, formulaSlot, legendItems, layout, layoutSizes, directionBreakpoint = 0, fixedLayoutReason, download = downloadDiagramCanvas, exportTriggerRef, back, initialViewport, viewportRef, onMeasured, selectedEdgeKey, children }) {
+export function WorkbenchDiagramCanvas({ ViewControls, title, heading, formulaSlot, legendItems, layout, layoutSizes, directionBreakpoint = 0, fixedLayoutReason, download = downloadDiagramCanvas, exportTriggerRef, back, initialViewport, viewportRef, onMeasured, onZoomChange, selectedEdgeKey, children }) {
   const surface = useRef(null)
   const viewport = useRef(null)
   const sheet = useRef(null)
@@ -19,9 +19,27 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, formulaSl
   const [direction, setDirection] = useState(initialViewport?.direction)
   const [exportFailed, setExportFailed] = useState(false)
   const [size, setSize] = useState(null)
-  const [fullscreen, setFullscreen] = useState(false)
-  const [fullscreenError, setFullscreenError] = useState(false)
   const { panning, resetPan, pointerHandlers } = useDiagramPan()
+  const fullscreenControl = useDiagramFullscreen(surface, {
+    button: fullscreenButton,
+    beforeEnter() {
+      resetPan()
+      inlineViewport.current = readViewport()
+    },
+    onRejected() { inlineViewport.current = null },
+    onChange(expanded) {
+      resetPan()
+      if (expanded) setView(initialView)
+      else if (inlineViewport.current) {
+        const previous = inlineViewport.current
+        pendingPosition.current = previous
+        inlineViewport.current = null
+        setDirection(previous.direction)
+        setView(previous.view)
+      }
+    },
+  })
+  const fullscreen = fullscreenControl.active
 
   useLayoutEffect(() => {
     onMeasured?.(Boolean(size?.width && size?.height))
@@ -53,7 +71,7 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, formulaSl
     observer.observe(drawing)
     measure()
     return () => observer.disconnect()
-  }, [children])
+  }, [children, fullscreen])
 
   useLayoutEffect(() => {
     const position = pendingPosition.current
@@ -62,33 +80,28 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, formulaSl
     viewport.current.scrollTo(position.left, position.top)
   }, [size, fullscreen, view])
 
-  useEffect(() => {
-    const handleFullscreen = () => {
-      const expanded = Boolean(document.fullscreenElement && document.fullscreenElement === surface.current)
-      const previous = inlineViewport.current
-      if (!expanded && !previous) return
-      setFullscreen(expanded)
-      if (expanded) setView(initialView)
-      else {
-        pendingPosition.current = previous
-        inlineViewport.current = null
-        setDirection(previous.direction)
-        setView(previous.view)
-      }
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body || surface.current?.contains(document.activeElement)) {
-          fullscreenButton.current?.focus({ preventScroll: true })
-        }
-      })
-    }
-    document.addEventListener('fullscreenchange', handleFullscreen)
-    return () => document.removeEventListener('fullscreenchange', handleFullscreen)
-  }, [])
-
-  const requested = size && (view.mode === DIAGRAM_READING_MODE || view.mode === DEFAULT_DIAGRAM_ZOOM_MODE) ? fitNativeDiagramZoom(size)
+  const zoom = size && view.mode === DEFAULT_DIAGRAM_ZOOM_MODE ? fitNativeDiagramZoom(size)
     : size && view.mode === 'fit-width' ? fitNativeDiagramZoom({ ...size, viewportHeight: Infinity })
       : view.zoom
-  const zoom = useDiagramReadingZoom(view.mode, requested, sheet, children, fullscreen)
+  const measured = Boolean(size)
+  useLayoutEffect(() => {
+    if (measured) onZoomChange?.(zoom, view.mode)
+  }, [measured, onZoomChange, zoom, view.mode])
+
+  useLayoutEffect(() => {
+    if (!onZoomChange) return undefined
+    const area = viewport.current
+    const wheel = (event) => {
+      if ((!event.ctrlKey && !event.metaKey) || !event.deltaY) return
+      event.preventDefault()
+      if (view.mode === DEFAULT_DIAGRAM_ZOOM_MODE) return
+      resetPan()
+      setView({ mode: 'manual', zoom: normalizeMermaidZoom(stepDiagramZoom(zoom, event.deltaY < 0 ? 1 : -1, MERMAID_ZOOM)) })
+    }
+    area.addEventListener('wheel', wheel, { passive: false })
+    return () => area.removeEventListener('wheel', wheel)
+  }, [resetPan, onZoomChange, zoom, view.mode])
+
   const automaticDirection = size && layoutSizes && Number.isFinite(size.viewportHeight)
     ? preferredDiagramDirection({
         LR: fitNativeDiagramZoom({ ...size, width: layoutSizes.LR.width, height: layoutSizes.LR.height }),
@@ -115,21 +128,7 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, formulaSl
       setExportFailed(true)
     }
   }
-  const toggleFullscreen = async () => {
-    setFullscreenError(false)
-    resetPan()
-    try {
-      if (fullscreen) await document.exitFullscreen()
-      else {
-        inlineViewport.current = readViewport()
-        await surface.current.requestFullscreen()
-      }
-    } catch {
-      if (!fullscreen) inlineViewport.current = null
-      setFullscreenError(true)
-    }
-  }
-
+  const zoomTo = (scale) => changeView('manual', scale)
   useImperativeHandle(viewportRef, () => ({ readViewport }))
 
   const tools = (
@@ -138,7 +137,6 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, formulaSl
       heading={heading}
       zoom={zoom}
       zoomMode={view.mode}
-      readingCanvas={sheet}
       readingViewport={viewport}
       drawing={children}
       minZoom={MERMAID_ZOOM.min}
@@ -148,11 +146,10 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, formulaSl
       fixedLayoutReason={fixedLayoutReason}
       onSwitchLayout={switchLayout}
       exportAction={{ onClick: exportDrawing, disabled: !size, buttonRef: exportTriggerRef, opensDialog: Boolean(exportTriggerRef) }}
-      onZoom={(scale) => changeView('manual', scale)}
+      onZoom={zoomTo}
       onReset={() => changeView('reset')}
-      fullscreen={fullscreen}
+      fullscreenControl={fullscreenControl}
       fullscreenButtonRef={fullscreenButton}
-      onFullscreen={toggleFullscreen}
     />
   )
 
@@ -172,7 +169,6 @@ export function WorkbenchDiagramCanvas({ ViewControls, title, heading, formulaSl
         </div>
       ) : toolbar}
       {exportFailed && <p role="alert">SVG 导出失败，请重试。</p>}
-      {fullscreenError && <p role="alert">当前浏览器无法切换全屏。</p>}
       <ConnectionSurface
         selectedEdgeKey={selectedEdgeKey}
         legendItems={legendItems}

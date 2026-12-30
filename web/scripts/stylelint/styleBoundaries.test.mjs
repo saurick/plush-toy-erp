@@ -6,7 +6,7 @@ import stylelint from 'stylelint'
 import postcss from 'postcss'
 import tailwindcss from 'tailwindcss'
 import tailwindConfig from '../../tailwind.config.js'
-import boundaries from './styleBoundaries.mjs'
+import boundaries, { collectControlLayout, readControlLayout } from './styleBoundaries.mjs'
 
 async function warnings(code, file = 'src/erp/styles/app/example.css') {
   const result = await stylelint.lint({
@@ -21,6 +21,109 @@ async function warnings(code, file = 'src/erp/styles/app/example.css') {
     item.warnings.map((warning) => warning.text)
   )
 }
+
+test('工具组按内容占宽，组件本身和业务页都不能固定预留或强制换行', async () => {
+  for (const code of [
+    '.erp-business-operation-panel__toolbar--shared { width: 460px }',
+    '.erp-business-operation-panel__view-controls { flex: 1 0 100% }',
+    '.erp-business-operation-panel__tools { min-inline-size: 23rem }',
+    '.page .erp-workbench-toolbar__tools { flex: 1 1 32rem }',
+    '.page :is(.erp-workbench-toolbar__actions, .other) { width: 460px }',
+    '.page :is(.erp-business-operation-panel__quick, .other) { flex-basis: 100% }',
+    '[data-toolbar-group="quick"] { order: 1 }',
+    '@container (width > 800px) { .page [data-toolbar-group="tools"] { inline-size: var(--reserve) } }',
+  ]) {
+    for (const file of ['src/erp/styles/app/business-tables.css', 'src/erp/styles/app/example.css']) {
+      assert.match((await warnings(code, file))[0], /按内容占宽/u, code)
+    }
+  }
+  assert.deepEqual(await warnings('.erp-business-operation-panel__toolbar { min-width: 0; flex: 0 1 auto }'), [])
+  assert.deepEqual(await warnings('[data-toolbar-group="tools"] > button { width: 36px }'), [])
+  assert.deepEqual(await warnings('.erp-summary .erp-workbench-section__actions { flex: 1 1 28em }'), [])
+  assert.deepEqual(await warnings('[data-wrap-quick] > [data-toolbar-group="quick"] { order: 1 }', 'src/common/components/layout/toolbarGroups.css'), [])
+})
+
+test('任务表单的外框裁切与圆角归共享表单，正文可跟随任务滚动', async () => {
+  const task = '.workflow-task-business-workspace .erp-business-form-page:not([hidden]), .workflow-task-business-workspace .erp-business-form-page__body { overflow: visible; }'
+  for (const css of [
+    task,
+    '.mobile-task-business :is([data-business-form-page], .other) { overflow-y: auto; }',
+    '.erp-task :where(.erp-business-form-page) { border-start-end-radius: 0; }',
+    '.erp-business-form-page { border-radius: 0; overflow-clip-margin: 6px; }',
+  ]) {
+    assert.match((await warnings(css))[0], /表单外框/u)
+  }
+  assert.deepEqual(await warnings('.erp-business-form-page { overflow: clip; border-radius: 10px; }', 'src/erp/styles/app/business-form-page.css'), [])
+  assert.deepEqual(await warnings('.erp-business-form-page .erp-business-form-page__body { overflow: visible; }'), [])
+  assert.deepEqual(await warnings('.erp-task > :not(.erp-business-form-page) { overflow: auto; }'), [])
+})
+
+test('搜索宽度检查区分独占外层、相邻操作和即时过滤，覆盖行内固定宽度', () => {
+  const layout = { classes: new Set(), inline: [], tabLists: new Set(), tabItems: new Set() }
+  collectControlLayout(`import Lookup from '@/common/components/SearchInput'
+    const a = <div className="slot" style={{ flex: '0 1 156px' }}>{/* 查询 */}<Lookup onSearch={go} /></div>
+    const b = <div className="toolbar"><Lookup className="query" style={{ maxWidth: 152 }} /><button /></div>
+    const c = <Lookup className="local" style={{ width: 150 }} onFilter={filter} />`, 'example.jsx', layout)
+  assert.deepEqual([...layout.classes], ['slot', 'query'])
+  assert.deepEqual(layout.inline, ['example.jsx:2 flex', 'example.jsx:3 maxWidth'])
+  assert.deepEqual(readControlLayout().inline, [])
+})
+
+test('搜索宽度沿块内常量、条件类和展开属性检查，动态即时过滤不误伤相邻控件', () => {
+  const layout = { classes: new Set(), inline: [], tabLists: new Set(), tabItems: new Set() }
+  collectControlLayout(`import Lookup from '@/common/components/SearchInput'
+    const small = { maxWidth: 120 }
+    const props = { style: { ...small }, onFilter: undefined }
+    const slot = short ? 'small-slot' : 'wide-slot'
+    const a = <div className={slot}><Lookup {...props} className={active ? 'query' : 'alternate'} /></div>
+    const b = <Lookup style={{ width: narrow ? 120 : 320 }} onFilter={filtering ? filter : null} />
+    const c = <Lookup {...{ style: small, onFilter: filter }} />
+    function Other() { const small = { width: 300 }; return <Lookup style={small} /> }
+  `, 'example.jsx', layout)
+  assert.deepEqual([...layout.classes].sort(), ['alternate', 'query', 'small-slot', 'wide-slot'])
+  assert.deepEqual(layout.inline, ['example.jsx:2 maxWidth', 'example.jsx:6 width'])
+})
+
+test('搜索样式对象中的宽度按声明处取值，嵌套引用和展开不受调用处遮蔽', () => {
+  for (const [width, local] of [[120], [120, 300], [300, 120], [300]]) {
+    for (const props of ['style={style}', '{...props}']) {
+      const layout = { classes: new Set(), inline: [], tabLists: new Set(), tabItems: new Set() }
+      collectControlLayout(`const width = ${width}
+        const style = { width }
+        const props = { style: { ...style } }
+        function Demo() {
+          ${local ? `const width = ${local}` : ''}
+          return <SearchInput onSearch={go} data-x={width} ${props} />
+        }`, 'example.jsx', layout)
+      assert.deepEqual(layout.inline, width === 120 ? ['example.jsx:1 width'] : [], `${width}/${local} ${props}`)
+    }
+  }
+})
+
+test('提交式搜索及其独占容器不能把输入区挤到可用下限以下', async () => {
+  for (const code of [
+    '.erp-dev-quality-view-search { flex: 0 1 156px; }',
+    '.erp-dev-operation-history-filter-field--keyword { width: min(100%, 124px); }',
+    '.erp-dev-docs-search { min-inline-size: 144px; }',
+    '.panel :is(.erp-search-input, .other) { max-inline-size: 12rem; }',
+    '.erp-search-input--submitted { flex-basis: clamp(140px, 50%, 280px); }',
+    '.page [class~="erp-search-input--submitted"] { width: 120px }',
+    '.erp-search-input { min-width: 0; }',
+    '.panel { --erp-search-min-width: 144px; }',
+    '.panel { --erp-business-search-min-width: 180px; }',
+    '.page .erp-business-operation-panel__search { max-width: 120px }',
+    '.page :where([data-toolbar-group="search"], .other) { flex: 0 1 176px }',
+  ]) {
+    assert.ok((await warnings(code)).some((text) => text.includes('248px')), code)
+  }
+  for (const code of [
+    '.erp-search-input--filter { width: 156px; }',
+    '.erp-search-input .erp-search-submit { width: 72px; }',
+    '.panel:not(.erp-search-input) { width: 156px; }',
+    '.erp-search-input { flex: 1; width: min(100%, 248px); }',
+    '.erp-dev-quality-view-search { flex: 1 1 var(--erp-search-min-width); max-width: 100%; }',
+  ]) assert.deepEqual(await warnings(code), [], code)
+})
 
 test('page emphasis uses subtle surfaces instead of thick side accents', async () => {
   for (const declaration of [
@@ -114,9 +217,43 @@ test('module scope must cover every selector and positive alternative', async ()
   }
 })
 
+test('别名页签区分局部类、按钮和外层容器', () => {
+  const layout = { classes: new Set(), inline: [], tabLists: new Set(), tabItems: new Set() }
+  collectControlLayout(`import Strip from '@/common/components/navigation/SlidingTabList'
+    const views = <div className="toolbar"><Strip className={mobile ? 'narrow' : 'wide'}>
+      <button role="tab" className="entry" />
+    </Strip></div>`, 'example.jsx', layout)
+  assert.deepEqual([...layout.tabLists], ['narrow', 'wide'])
+  assert.deepEqual([...layout.tabItems], ['entry'])
+})
+
+test('页签条控制相邻按钮间距，页面只决定布局和按钮内部图文间距', async () => {
+  for (const css of [
+    '.page .erp-sliding-tab-list { gap: 4px }',
+    '.page :is(.erp-navigation-tabs--fit, .other) { column-gap: 0 }',
+    '.page .ant-tabs-nav-list { grid-column-gap: 4px }',
+    '.page [role="tablist"] { justify-content: space-between }',
+    '@media (max-width: 350px) { .mobile-task-flow-steps { gap: 2px } }',
+    '.erp-task-board-scope-filter { gap: 0 }',
+    '.erp-dev-task-nav--compact { gap: 0 }',
+    '.workflow-task-document-filter__modules { gap: 2px 6px }',
+    '.page .ant-tabs-tab + .ant-tabs-tab { margin-left: 2px }',
+    '.page :where([role="tab"]) { margin-inline: 4px }',
+    '.mobile-task-flow-step { margin: 2px }',
+  ]) assert.match((await warnings(css))[0], /页签按钮间距/u, css)
+  const owner = 'src/erp/styles/app/control-affordance.css'
+  assert.match((await warnings('.erp-navigation-tabs--boxed { gap: 0 }', owner))[0], /页签按钮间距/u)
+  assert.deepEqual(await warnings('.erp-sliding-tab-list, .erp-sliding-tabs.ant-tabs > .ant-tabs-nav .ant-tabs-nav-list { gap: 8px }', owner), [])
+  assert.deepEqual(await warnings('.page { gap: 6px } .page .erp-sliding-tab-list { margin: 8px; flex-wrap: wrap } .page [role="tab"] { gap: 4px }'), [])
+})
+
 test('shared tabs and filter chips keep one appearance owner while allowing page geometry', async () => {
+  assert.deepEqual(await warnings('.mobile-role-tasks-page--tabs { background: white; } .detail-tabs .body { color: red; }'), [])
   for (const css of [
     '.erp-page .erp-sliding-segmented { background: white; }',
+    '.erp-progress-detail-tabs { border-bottom: 1px solid gray; }',
+    '.detail [role="tablist"] { box-shadow: 0 1px red; }',
+    '.detail .erp-navigation-tabs--boxed { border-block-end: solid; }',
     '.erp-page .erp-filter-chip[aria-pressed="true"] { border: 0; }',
     '.erp-page .ant-tabs-tab-active { color: #ddd; }',
     '.erp-page .ant-segmented-item-selected { background: white; }',

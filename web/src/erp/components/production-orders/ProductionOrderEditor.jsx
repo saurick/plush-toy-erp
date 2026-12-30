@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react'
 import { Alert, Button, Form, Input, Space, Switch, Tag } from 'antd'
+import { BusinessActionTooltip, SelectionActionBar, SelectionClearAction } from '../business-list/BusinessListLayout.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { PRODUCT_SKU_LABEL } from '../../utils/referenceSelectOptions.mjs'
 import DocumentStatusHistoryButton from '../business-list/DocumentStatusHistoryButton.jsx'
 import { BusinessHelpLabel } from '../help/BusinessContextHelp.jsx'
@@ -10,7 +12,7 @@ import { unitQuantityRuleFromOptions } from '../../utils/unitQuantity.mjs'
 import useQuantityUnits from '../../hooks/useQuantityUnits.mjs'
 import Table from '@/common/components/table/AppTable'
 import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
-import BusinessCopyButton from '../business-list/BusinessCopyButton.jsx'
+import BusinessCopyButton, { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
 import BusinessLineFields from '../business-list/BusinessLineFields.jsx'
 import BusinessGroupedLineItems from '../business-list/BusinessGroupedLineItems.jsx'
 import BusinessCompactFieldTable, {
@@ -57,8 +59,14 @@ function ProductionMaterialRequirementsPanel({
   onRequestOverIssue,
   materialActions,
 }) {
+  const [choice, choose] = React.useState(null)
+  const requirement = requirements.includes(choice) ? choice : null
   if (order?.status !== PRODUCTION_ORDER_STATUS.RELEASED) return null
 
+  const issueDisabled = loading || !requirement || !isProductionMaterialIssueEligible(order, state, requirement)
+  const requestDisabled = loading || !requirement || state !== PRODUCTION_MATERIAL_REQUIREMENTS_STATE.READY
+  const disabledReason = loading ? '请等待当前操作完成' : !requirement ? '请先选择需求物料' :
+    state !== PRODUCTION_MATERIAL_REQUIREMENTS_STATE.READY ? '物料需求需要复核' : '当前物料没有可领额度'
   const alert =
     state === PRODUCTION_MATERIAL_REQUIREMENTS_STATE.READY
       ? {
@@ -83,14 +91,19 @@ function ProductionMaterialRequirementsPanel({
       title: '需求物料',
       key: 'material',
       width: 220,
-      render: (_, requirement) => requirement.original_material_name ? (
-        <span title={`原物料 ${requirement.original_material_code || ''} ${requirement.original_material_name}`}>
-          {materialRequirementLabel(requirement)} · 已换料
-        </span>
-      ) : materialRequirementLabel(requirement),
+      render: (_, requirement) => (
+        <BusinessCopyField label="材料编码" value={requirement.material_code_snapshot}>
+          {requirement.original_material_name ? (
+            <span title={`原物料 ${requirement.original_material_code || ''} ${requirement.original_material_name}`}>
+              {materialRequirementLabel(requirement)} · 已换料
+            </span>
+          ) : materialRequirementLabel(requirement)}
+        </BusinessCopyField>
+      ),
     },
     {
-      title: '单位',
+      align: 'center',
+title: '单位',
       key: 'unit',
       width: 120,
       render: (_, requirement) => materialUnitLabel(requirement),
@@ -130,54 +143,6 @@ function ProductionMaterialRequirementsPanel({
         </Tag>
       ),
     },
-    {
-      align: 'center',
-      title: '操作',
-      key: 'action',
-      width: 190,
-      fixed: 'right',
-      render: (_, requirement) => {
-        const canIssue = isProductionMaterialIssueEligible(
-          order,
-          state,
-          requirement
-        )
-        return (
-          <Space size={6}>
-            {/* 只读表单会禁用未声明 disabled 的控件；来源动作只由自身加载态控制。 */}
-            {canIssue && canCreateMaterialIssue ? (
-              <Button
-                size="small"
-                type="primary"
-                loading={loading}
-                disabled={loading}
-                onClick={() => onCreateMaterialIssue?.(requirement)}
-              >
-                领料
-              </Button>
-            ) : null}
-            {canRequestOverIssue &&
-            state === PRODUCTION_MATERIAL_REQUIREMENTS_STATE.READY ? (
-              <Button
-                size="small"
-                disabled={loading}
-                onClick={() => onRequestOverIssue?.(requirement)}
-              >
-                申请超领
-              </Button>
-            ) : null}
-            {!canIssue && !canRequestOverIssue
-              ? state === PRODUCTION_MATERIAL_REQUIREMENTS_STATE.NEEDS_REVIEW
-                ? '待复核'
-                : '已领完'
-              : null}
-            {canIssue && !canCreateMaterialIssue && !canRequestOverIssue
-              ? '仅查看'
-              : null}
-          </Space>
-        )
-      },
-    },
   ]
 
   return (
@@ -190,14 +155,57 @@ function ProductionMaterialRequirementsPanel({
           <div className="erp-business-inline-note" role="status">{alert.message}</div>
         )}
         {requirements.length > 0 ? (
-          <Table
-            rowKey="id"
-            size="small"
-            pagination={false}
-            columns={columns}
-            dataSource={requirements}
-            scroll={{ x: 1150 }}
-          />
+          <>
+            {(canCreateMaterialIssue || canRequestOverIssue) && (
+            <SelectionActionBar embedded selectedCount={requirement ? 1 : 0} selectedLabel={requirement && materialRequirementLabel(requirement)}>
+              <SelectionClearAction selectedCount={requirement ? 1 : 0} onClear={() => choose(null)} />
+              {canCreateMaterialIssue && (
+                <BusinessActionTooltip disabled={issueDisabled} disabledReason={disabledReason}>
+                  <Button
+                    size="small"
+                    type="primary"
+                    data-business-action-key="material-issue"
+                    icon={recordActionIcons.materials}
+                    loading={loading}
+                    disabled={issueDisabled}
+                    onClick={() => onCreateMaterialIssue?.(requirement)}
+                  >领料
+                  </Button>
+                </BusinessActionTooltip>
+              )}
+              {canRequestOverIssue && (
+                <BusinessActionTooltip disabled={requestDisabled} disabledReason={disabledReason}>
+                  <Button
+                    size="small"
+                    data-business-action-key="over-issue"
+                    icon={recordActionIcons.submit}
+                    disabled={requestDisabled}
+                    onClick={() => onRequestOverIssue?.(requirement)}
+                  >申请超领
+                  </Button>
+                </BusinessActionTooltip>
+              )}
+            </SelectionActionBar>
+          )}
+            <Table
+              data-business-record-table=""
+              rowSelection={canCreateMaterialIssue || canRequestOverIssue ? {
+              type: 'radio',
+selectedRowKeys: requirement ? [requirement.id] : [],
+              getCheckboxProps: () => ({ disabled: loading }),
+onChange: (_, rows) => choose(rows[0]),
+            } : undefined}
+              onRow={(row) => ({ onClick: (event) => {
+              if (!loading && (canCreateMaterialIssue || canRequestOverIssue) && !event.target.closest('button, input, label')) choose(row)
+            } })}
+              rowKey="id"
+              size="small"
+              pagination={false}
+              columns={columns}
+              dataSource={requirements}
+              scroll={{ x: 1012 }}
+            />
+          </>
         ) : null}
       </Space>
     </BusinessFormSection>

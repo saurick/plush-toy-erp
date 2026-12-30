@@ -3,7 +3,6 @@ import { verifyColumnDivider } from './splitDividerAssertions.mjs'
 import { assertBusinessTextContrast } from './businessViewDetailAssertions.mjs'
 import { dateFilterButton, manualDateInputs, openDateFilter } from './dateFilterActions.mjs'
 import { currentBusinessDate } from '../../src/erp/utils/businessDate.mjs'
-import { auditSources } from '../../src/erp/utils/auditActionFilters.mjs'
 import { openBusinessTableTool, readListWorkbook } from './businessTableTools.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
 
@@ -210,6 +209,8 @@ export async function installAuditRoute(page) {
 }
 
 export function createAuditLogScenarios({
+  openControlledAntSelectDropdown,
+  selectVirtualizedAntOption,
   path,
   outputDir,
   expectHeading,
@@ -217,51 +218,11 @@ export function createAuditLogScenarios({
   assertNoHorizontalOverflow,
   assert,
 }) {
-  const verifyPageHelp = async (page) => {
+  const verifyAuditHeader = async (page) => {
     const header = page.locator('.erp-audit-records-page .erp-business-page-header-card')
-    const trigger = header.getByRole('button', { name: '查看操作审计日志页面说明' })
-    const compact = page.viewportSize().width < 768
-    const requests = page.auditRequests.length
-    const hint = page.locator('.erp-supplemental-help-popover:visible')
-    assert.equal(await trigger.locator('[data-icon="info-circle"]').count(), 1)
-    assert.equal(await trigger.getAttribute('aria-haspopup'), 'dialog')
-    const bounds = await trigger.boundingBox()
-    assert(bounds && bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width)
-    if (compact) {
-      assert(bounds.width >= 44 && bounds.height >= 44)
-      await trigger.click()
-    } else {
-      await trigger.hover()
-      assert.equal(await hint.count(), 0)
-      await trigger.press('Enter')
-    }
-    const guide = page.getByRole('dialog', { name: '操作审计日志怎么用' })
-    const sources = guide.getByRole('table', { name: '这里可以查什么？' })
-    const changes = guide.getByRole('table', { name: '变更前后对照示例' })
-    await sources.waitFor()
-    await guide.getByText(/按账号、姓名或单号查找记录/u).waitFor()
-    const backgroundTrigger = header.getByRole('button', {
-      name: '查看操作审计日志页面说明', exact: true, includeHidden: true,
-    })
-    assert.equal(await backgroundTrigger.getAttribute('aria-expanded'), 'true')
-    await hint.waitFor({ state: 'hidden' })
-    await page.waitForFunction(() => Boolean(document.activeElement?.closest('.erp-business-page-help-modal')))
-    assert.deepEqual(
-      await sources.locator('tbody tr > :first-child').allTextContents(),
-      [...Object.values(auditSources).map(({ label }) => label), '业务单据']
-    )
-    await guide.getByText(/查看该单全部操作/u).waitFor()
-    assert.deepEqual(await changes.locator('tbody tr').first().locator('th, td').allTextContents(), ['手工取消销售订单', '已生效', '已取消'])
-    assert.equal(await guide.getByText('完成后交给谁').count(), 0)
-    await guide.getByText(/「未记录」/u).scrollIntoViewIfNeeded()
-    assert(await guide.locator('.ant-modal-body, table').evaluateAll((nodes) => nodes.every((el) => el.scrollWidth <= el.clientWidth + 1)))
-    if (compact) await guide.getByRole('button', { name: '我知道了' }).click()
-    else await page.keyboard.press('Escape')
-    await guide.waitFor({ state: 'hidden', timeout: 5000 })
-    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '查看操作审计日志页面说明')
-    assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
-    assert.equal(await hint.count(), 0)
-    assert.equal(page.auditRequests.length, requests, '打开和关闭帮助不重新查询操作记录')
+    await header.waitFor()
+    assert.equal(await header.getByRole('button', { name: /页面说明$/u }).count(), 0)
+    assert.equal(await page.getByRole('button', { name: '数据来源', exact: true }).count(), 0)
   }
 
   const verifyDetailSections = async (drawer) => {
@@ -288,7 +249,7 @@ export function createAuditLogScenarios({
   const detailRegion = (page) => page.locator(page.viewportSize().width >= 1440
     ? '.erp-audit-records-page .erp-record-preview'
     : '.erp-audit-detail-drawer')
-  const verifyDetail = async (page, width) => {
+  const verifyDetail = async (page) => {
     const firstRow = page.locator('.ant-table-tbody tr[data-row-key]').first()
     const trigger = firstRow
     const selectedRows = page.locator('tr[data-row-key].ant-table-row-selected')
@@ -339,7 +300,34 @@ export function createAuditLogScenarios({
       await page.screenshot({ path: path.join(outputDir, `audit-preview-${theme}.png`), animations: 'disabled' })
     } else {
       const panel = drawer.locator('.app-panel-frame')
-      assert(Math.abs((await panel.boundingBox()).width - width) < 2)
+      const size = await panel.evaluate((node) => {
+        const content = node.closest('.app-side-content')
+        const layout = content.closest('.app-side-layout')
+        const target = content.closest('.app-side-target')
+        const source = layout.querySelector(':scope > .app-side-source')
+        return {
+          mode: layout.dataset.splitLayout,
+          layout: layout.getBoundingClientRect().toJSON(),
+          target: target.getBoundingClientRect().toJSON(),
+          source: source.getBoundingClientRect().toJSON(),
+          inside: content.getBoundingClientRect().toJSON(),
+          frame: node.getBoundingClientRect().toJSON(),
+          overflow: node.scrollWidth - node.clientWidth,
+        }
+      })
+      assert(size.inside.width > 0 && size.overflow <= 1, JSON.stringify(size))
+      for (const side of ['left', 'right']) {
+        assert(Math.abs(size.frame[side] - size.inside[side]) <= 1, JSON.stringify(size))
+      }
+      assert(size.target.left >= 0 && size.target.right <= page.viewportSize().width + 1)
+      if (page.viewportSize().width === 390) assert.equal(size.mode, 'stack')
+      if (size.mode === 'stack') {
+        assert.equal(size.source.width, 0)
+        assert(Math.abs(size.target.width - size.layout.width) <= 1, JSON.stringify(size))
+      } else {
+        assert.equal(size.mode, 'right')
+        assert(size.source.width >= 420 && size.target.width >= 360 && size.source.right <= size.target.left, JSON.stringify(size))
+      }
     }
     const body = drawer.locator('.app-panel-body, .erp-record-preview__body')
     assert(await body.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
@@ -359,8 +347,9 @@ export function createAuditLogScenarios({
   }
   const selectOption = async (page, name, label) => {
     const combo = page.getByRole('combobox', { name, exact: true })
-    await page.locator('.ant-select-selector').filter({ has: combo }).click()
-    await page.locator('.ant-select-dropdown:visible').getByText(label, { exact: true }).click()
+    const select = page.locator('.ant-select').filter({ has: combo })
+    const dropdown = await openControlledAntSelectDropdown(page, select, name)
+    await selectVirtualizedAntOption(page, dropdown, { label: name, optionLabel: label })
   }
   const selectSource = async (page, label) => {
     if (page.viewportSize().width >= 768) {
@@ -587,7 +576,7 @@ export function createAuditLogScenarios({
       await page.setViewportSize(originalViewport)
       await page.locator('.ant-pagination-next button').click()
       await rows.getByText('历史员工101', { exact: false }).first().waitFor()
-      await verifyPageHelp(page)
+      await verifyAuditHeader(page)
       assert.equal(await page.locator('.ant-pagination-item-active').innerText(), '2')
       assert.equal(await sourceButton('系统管理').getAttribute('aria-pressed'), 'true')
       await typeButton('员工岗位变更').press('Enter')
@@ -652,7 +641,7 @@ export function createAuditLogScenarios({
         await page.waitForFunction((expected) => document.querySelectorAll('.ant-table-tbody tr[data-row-key]').length === expected, size)
         assert.equal(await pager.locator('.ant-pagination-prev button').isDisabled(), true)
       }
-      await verifyDetail(page, 640)
+      await verifyDetail(page)
       // Full filtered export must read beyond the first server page.
       const downloadPromise = page.waitForEvent('download')
       await openBusinessTableTool(page, '导出筛选结果')
@@ -779,8 +768,8 @@ export function createAuditLogScenarios({
           .locator('.ant-table-tbody tr[data-row-key]')
           .first()
           .waitFor()
-        await verifyDetail(page, width >= 768 ? 640 : width)
-        await verifyPageHelp(page)
+        await verifyAuditHeader(page)
+        await verifyDetail(page)
         await selectSource(page, '系统管理')
         const types = page.getByRole('group', { name: '操作类型' })
         if (width < 768) {

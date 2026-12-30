@@ -1,6 +1,7 @@
 import { act, createElement } from 'react'
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { DEFAULT_BUSINESS_PAGE_SIZE } from '../../utils/businessPagination.mjs'
 import { businessFormHarness } from '../../../../scripts/test/businessFormHarness.mjs'
 
 test('收付款筛选传到服务端，失败时不保留上一筛选的金额与行', async (t) => {
@@ -74,7 +75,15 @@ test('账款调整独立加载和刷新，候选账款按读取权限查询', as
   const calls = []
   const ui = await businessFormHarness(t, { rpc(method, params) {
     calls.push({ method, params })
-    if (method === 'list_finance_credit_notes') return { data: { credit_notes: [], total: 0 } }
+    if (method === 'list_finance_credit_notes') { return { data: {
+      credit_notes: [
+        { id: 1, finance_fact_type: 'RECEIVABLE', status: 'POSTED' },
+        { id: 2, finance_fact_type: 'PAYABLE', status: 'POSTED' },
+      ],
+      total: 2,
+limit: params.limit,
+offset: params.offset,
+    } } }
     assert.equal(method, 'list_finance_facts')
     return { data: { finance_facts: [], total: 0 } }
   } })
@@ -90,7 +99,13 @@ test('账款调整独立加载和刷新，候选账款按读取权限查询', as
   await ui.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(Records)))
   await act(async () => controls.loadReferences())
   assert.deepEqual(calls.map((call) => call.method), ['list_finance_credit_notes', 'list_finance_credit_notes'])
-  await act(async () => controls.loadFinanceFactReferences())
+  assert.deepEqual(controls.creditNotes.map((row) => row.id), [2])
+  assert.deepEqual(controls.creditStatusCounts, { POSTED: 1 })
+  assert.equal(controls.creditTotal, 1)
+  await act(async () => { await controls.loadFinanceFactReferences(9) })
+  assert.equal(calls.at(-1).params.credit_eligible, true)
+  assert.equal(calls.at(-1).params.id, 9)
+  assert.equal(calls.at(-1).params.limit, 1)
   assert.equal(calls.at(-1).params.fact_type, 'PAYABLE')
   assert.equal(calls.filter((call) => call.method === 'list_finance_facts').length, 1)
 })
@@ -302,4 +317,113 @@ test('点读与列表先后返回时同单版本不倒退，退出页面后迟�
     assert.equal(await read, null)
   })
   assert.equal(window.sessionStorage.getItem('review-versions'), '18')
+})
+
+for (const recordType of ['payments', 'credits']) {
+  test(`${recordType} 换页未命中或读取失败时普通选择失效`, async (t) => {
+    const payment = recordType === 'payments'
+    const pageSize = DEFAULT_BUSINESS_PAGE_SIZE
+    const rows = Array.from({ length: pageSize + 1 }, (_, index) => ({
+      id: index + 1, version: 1, ...(payment ? {} : { finance_fact_type: 'PAYABLE' }),
+    }))
+    let fail = false
+    const ui = await businessFormHarness(t, { rpc(method, params) {
+      if (method === 'list_finance_payments' || method === 'list_finance_credit_notes') {
+        if (fail) throw new Error('offline')
+        const { offset, limit } = params
+        const key = payment ? 'payments' : 'credit_notes'
+        return { data: { [key]: rows.slice(offset, offset + limit), total: rows.length, offset, limit } }
+      }
+      return { data: { customers: [], suppliers: [], total: 0, limit: 200, offset: 0 } }
+    } })
+    const [{ MemoryRouter }, { default: useRecords }, { default: useLatest }] = await Promise.all([
+      import('react-router-dom'), import('./useFinancePaymentRecords.mjs'), import('../../hooks/useLatestRequestCoordinator.js'),
+    ])
+    let controls
+    function View() {
+      controls = useRecords({ beginLatestRequest: useLatest(), storageKey: 'selection-test', recordType })
+      return null
+    }
+    await ui.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(View)))
+    const current = () => payment ? controls.currentPayment : controls.currentCredit
+    const records = () => payment ? controls.payments : controls.creditNotes
+    const turn = (current) => act(async () => {
+      const setPage = payment ? controls.setPaymentPagination : controls.setCreditPagination
+      setPage({ current, pageSize })
+    })
+    const selectFirst = async (id) => {
+      const row = records()[0]
+      assert.equal(row?.id, id, '当前页应有对应首行')
+      await act(async () => {
+        if (payment) controls.rememberPayment(row)
+        else controls.setCurrentCredit(row)
+      })
+      assert.equal(current()?.id, id)
+    }
+    await selectFirst(1)
+    await turn(2)
+    assert.equal(current(), null)
+    await selectFirst(pageSize + 1)
+    await turn(3)
+    assert.deepEqual(records(), [])
+    assert.equal(controls.listFailed, false)
+    assert.equal(current(), null)
+    await turn(2)
+    await selectFirst(pageSize + 1)
+    fail = true
+    await act(async () => { await controls.loadReferences() })
+    assert.equal(controls.listFailed, true)
+    assert.equal(current(), null)
+    assert.deepEqual(records(), [])
+    if (payment) assert.equal(window.sessionStorage.getItem('selection-test'), null)
+  })
+}
+
+test('收付款深链点读可恢复页外单据，改选普通行后不再豁免', async (t) => {
+  let rows = [{ id: 8, version: 1 }]
+  const ui = await businessFormHarness(t, { rpc(method) {
+    if (method === 'get_finance_payment') return { data: { payment: { id: 7, version: 2 } } }
+    return { data: { payments: rows, customers: [], suppliers: [], total: method === 'list_finance_payments' ? rows.length : 0 } }
+  } })
+  const [{ MemoryRouter }, { default: useRecords }, { default: useLatest }] = await Promise.all([
+    import('react-router-dom'), import('./useFinancePaymentRecords.mjs'), import('../../hooks/useLatestRequestCoordinator.js'),
+  ])
+  let records
+  function View() {
+    records = useRecords({ beginLatestRequest: useLatest(), linkedFinancePaymentID: 7 })
+    return null
+  }
+  await ui.render(createElement(MemoryRouter, { future: { v7_startTransition: true, v7_relativeSplatPath: true } }, createElement(View)))
+  await act(async () => { await records.loadReferences() })
+  assert.equal(records.currentPayment.id, 7)
+  await act(async () => records.rememberPayment(rows[0]))
+  rows = []
+  await act(async () => { await records.loadReferences() })
+  assert.equal(records.currentPayment, null)
+})
+
+test('切换关联账款时重查收付款和汇总，清空后解除精确条件', async (t) => {
+  const requests = []
+  const ui = await businessFormHarness(t, { rpc(method, params) {
+    assert.equal(method, 'list_finance_payments')
+    requests.push(params)
+    return { data: { payments: [{ id: 12 }], total: 1 } }
+  } })
+  const { MemoryRouter } = await import('react-router-dom')
+  const { default: useRecords } = await import('./useFinancePaymentRecords.mjs')
+  const { default: useLatest } = await import('../../hooks/useLatestRequestCoordinator.js')
+  let records
+  function Records({ id }) {
+    records = useRecords({ beginLatestRequest: useLatest(), linkedFinanceFactID: id })
+    return null
+  }
+  const render = (id) => ui.render(createElement(MemoryRouter, null, createElement(Records, { id })))
+  await render(87)
+  await act(async () => records.rememberPayment({ id: 12 }))
+  await render(91)
+  assert.equal(records.currentPayment, null)
+  await render(0)
+  assert.deepEqual(requests.map((item) => item.finance_fact_id), [87, 91, undefined])
+  assert.equal(Object.hasOwn(requests.at(-1), 'finance_fact_id'), false)
+  assert.ok(requests.every((item) => item.include_totals && item.include_status_counts && item.offset === 0))
 })

@@ -25,7 +25,6 @@ export default function ProductionReworkModal({
   open,
   mode = 'create',
   source,
-  facts = [],
   initialValues,
   loading = false,
   onCancel,
@@ -35,7 +34,7 @@ export default function ProductionReworkModal({
   const quantityUnitOptions = useQuantityUnits(open)
   const editing = mode === 'edit'
   const Editor = editing ? BusinessFormPage : BusinessModal
-  const summary = productionReworkQuantitySummary(source, facts)
+  const summary = productionReworkQuantitySummary(source)
 
   useEffect(() => {
     if (!open) return

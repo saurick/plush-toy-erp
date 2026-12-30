@@ -162,7 +162,7 @@ export function createBusinessColumnPriorityScenarios({
           ],
           [
             '/erp/production/quality-inspections',
-            ['质检单号', '状态', '判定', '记录效力', '检验对象'],
+            ['质检单号', '状态', '判定', '记录效力', '检验来源'],
           ],
           [
             '/erp/warehouse/inbound',
@@ -186,7 +186,7 @@ export function createBusinessColumnPriorityScenarios({
             ['发生时间', '存货', '产品规格（SKU）', '方向'],
           ],
           [
-            '/erp/warehouse/outbound',
+            '/erp/warehouse/inventory?view=reservations',
             ['单号', '状态', '产品与规格', '预留数量'],
           ],
           [
@@ -201,7 +201,7 @@ export function createBusinessColumnPriorityScenarios({
           ],
           ['/erp/finance/invoices', ['单号', '状态', '客户', '金额'], ['币种']],
           [
-            '/erp/finance/reconciliation',
+            '/erp/finance/receivables?workspace=records',
             ['单号', '状态', '往来方', '金额'],
             ['币种'],
           ],
@@ -221,7 +221,7 @@ export function createBusinessColumnPriorityScenarios({
             ['生产单号', '状态', '计划开始', '计划结束'],
           ],
           [
-            '/erp/production/exceptions',
+            '/erp/production/progress?display=exceptions',
             ['异常单号', '异常类型', '审批状态', '业务状态'],
             [],
             '异常处理',

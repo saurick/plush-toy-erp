@@ -5,7 +5,7 @@ import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import AppModal from '@/common/components/modal/AppModal'
 import AppSelect from '@/common/components/select/AppSelect'
 import DevTaskNav from '../../components/DevTaskNav.jsx'
-import { WorkbenchNotice, WorkbenchSection, WorkbenchSurface, WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
+import { WorkbenchNotice, WorkbenchSection, WorkbenchSectionHeading, WorkbenchSurface, WorkbenchToolbar } from '../../components/WorkbenchPattern.jsx'
 import { AssetsPanel } from './AssetsPanel.jsx'
 import CustomerConfigDeclarationPanel from './CustomerConfigDeclarationPanel.jsx'
 import { CustomerExtensionRegistry } from './CustomerExtensionRegistry.jsx'
@@ -150,10 +150,26 @@ export function CustomerConfigReview({
       }}
     />
   )
+  const tableQuery = fields || declarations
   const navigation = (
     <WorkbenchToolbar
-      surface
       className="erp-dev-customer-review-tools"
+      view={(
+        <>
+          {scope}
+          {!extensions && (
+            <DevTaskNav
+              boxed
+              horizontalScroll
+              idPrefix="dev-customer-review"
+              ariaLabel="配置核对内容"
+              items={CUSTOMER_CONFIG_REVIEW_TABS}
+              value={activeSection}
+              onChange={route.selectSection}
+            />
+          )}
+        </>
+      )}
       tools={(
         <Space wrap>
           <Tag color={hasIssues ? 'error' : 'success'}>{hasIssues ? '包结构受阻' : '包结构检查通过'}</Tag>
@@ -165,24 +181,14 @@ export function CustomerConfigReview({
         </Space>
       )}
     >
-      {scope}
-      {!extensions && (
-        <DevTaskNav
-          boxed
-          horizontalScroll
-          idPrefix="dev-customer-review"
-          ariaLabel="配置核对内容"
-          items={CUSTOMER_CONFIG_REVIEW_TABS}
-          value={activeSection}
-          onChange={route.selectSection}
+      {!tableQuery && (
+        <div
+          className="erp-workbench-toolbar__controls"
+          ref={setTableTools}
+          role="group"
+          aria-label={activeSection === REVIEW_FLOW ? '流程核对条件' : '核对条件'}
         />
       )}
-      <div
-        className="erp-workbench-toolbar__controls"
-        ref={setTableTools}
-        role={fields || declarations ? 'region' : 'group'}
-        aria-label={fields ? '配置字段对照' : declarations ? '配置声明查询' : activeSection === REVIEW_FLOW ? '流程核对条件' : '核对条件'}
-      />
     </WorkbenchToolbar>
   )
   const fieldProps = {
@@ -214,7 +220,19 @@ export function CustomerConfigReview({
         aria-label={extensions ? '扩展与 SDK 边界' : '对照与证据'}
         className={impact ? 'erp-dev-customer-review erp-customer-impact' : 'erp-dev-customer-review'}
       >
-        {navigation}
+        <WorkbenchSurface kind="operations">
+          {navigation}
+          {tableQuery && blockers}
+          {declarations && <WorkbenchSectionHeading title="配置声明" titleId="dev-customer-declaration-title" description={overview.customerPackageSummary.label} />}
+          {tableQuery && (
+            <div
+              className="erp-dev-customer-table-query"
+              ref={setTableTools}
+              role="region"
+              aria-label={fields ? '配置字段对照' : '配置声明查询'}
+            />
+          )}
+        </WorkbenchSurface>
         {impact || task ? (
           <div {...panelProps}>
             {blockers}
@@ -226,7 +244,7 @@ export function CustomerConfigReview({
           </div>
         ) : (
           <WorkbenchSurface as="section" flush={fields || declarations} {...panelProps}>
-            {blockers}
+            {!tableQuery && blockers}
             {declarations && <CustomerConfigDeclarationPanel key={overview.customerKey} overview={overview} controlsHost={tableTools} />}
             {fields && (
               <DiffPanel {...fieldProps} controlsHost={tableTools} baselineSelect={baselineSelect} />

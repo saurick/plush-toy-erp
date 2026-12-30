@@ -1,5 +1,4 @@
 import React from 'react'
-import { Button } from 'antd'
 import { purchasePurposeLabel } from './purchasePurpose.mjs'
 
 import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
@@ -32,7 +31,7 @@ function statusTag(status) {
   )
 }
 
-export function buildPurchaseOrderReceiptProgressColumn(onOpen) {
+export function buildPurchaseOrderReceiptProgressColumn() {
   return {
     defaultPriority: 35,
     title: '收货进度',
@@ -40,27 +39,7 @@ export function buildPurchaseOrderReceiptProgressColumn(onOpen) {
     width: 272,
     sortable: false,
     exportable: false,
-    render: (_value, order) => {
-      const label = purchaseOrderReceiptProgressText(order)
-      if (!label) return '—'
-      return (
-        <Button
-          type="link"
-          size="small"
-          className="erp-purchase-receipt-progress-trigger"
-          title={label}
-          aria-label={`${order.purchase_order_no} 收货进度，${label}`}
-          aria-haspopup="dialog"
-          onClick={(event) => {
-            event.stopPropagation()
-            onOpen(order)
-          }}
-          onDoubleClick={(event) => event.stopPropagation()}
-        >
-          {label}
-        </Button>
-      )
-    },
+    render: (_, order) => <span className="erp-purchase-receipt-progress-value">{purchaseOrderReceiptProgressText(order) || '—'}</span>,
   }
 }
 
@@ -97,6 +76,7 @@ export function buildPurchaseOrderColumns({ resolveSupplierName }) {
     },
     {
       defaultPriority: 30,
+      align: 'center',
       title: '状态',
       exportTitle: '状态',
       dataIndex: 'lifecycle_status',
@@ -109,6 +89,7 @@ export function buildPurchaseOrderColumns({ resolveSupplierName }) {
     },
     {
       defaultPriority: 70,
+      align: 'center',
       title: '币种',
       exportTitle: '币种',
       dataIndex: 'currency',
@@ -155,6 +136,7 @@ export function buildPurchaseOrderColumns({ resolveSupplierName }) {
     },
     {
       defaultPriority: 60,
+      align: 'center',
       title: '下单日期',
       exportTitle: '下单日期',
       dataIndex: 'purchase_date',
@@ -165,6 +147,7 @@ export function buildPurchaseOrderColumns({ resolveSupplierName }) {
     },
     {
       defaultPriority: 40,
+      align: 'center',
       title: '预计到货日期',
       exportTitle: '预计到货日期',
       dataIndex: 'expected_arrival_date',
@@ -176,6 +159,7 @@ export function buildPurchaseOrderColumns({ resolveSupplierName }) {
     },
     {
       defaultPriority: 50,
+      align: 'center',
       title: '供应商确认到货日期',
       exportTitle: '供应商确认到货日期',
       dataIndex: 'supplier_confirmed_arrival_date',
@@ -190,6 +174,7 @@ export function buildPurchaseOrderColumns({ resolveSupplierName }) {
         formatUnixDate(record?.supplier_confirmed_arrival_date, { emptyText: '' }),
     },
     {
+      align: 'center',
       title: '采购用途',
       dataIndex: 'purchase_purpose',
       width: 108,

@@ -5,8 +5,7 @@ import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { hasActionPermission } from '../utils/masterDataOrderView.mjs'
 import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
 import { BusinessPageStateScopeProvider } from '../hooks/useBusinessPageState.js'
-import PurchaseReceiptsPage from './PurchaseReceiptsPage.jsx'
-import ShipmentsPage from './ShipmentsPage.jsx'
+import PurchaseReceiptsPage, { ReceiptReview } from './PurchaseReceiptsPage.jsx'
 import { OperationalFactWorkspace } from './OperationalFactsPage.jsx'
 import { PurchaseSourceActions } from '../../common/consts/purchaseSourceActions.mjs'
 import { sourceActionAccess } from '../utils/sourceActionAccess.mjs'
@@ -38,9 +37,9 @@ export default function WarehouseHandlingPage({ direction }) {
         <BusinessToolbarWorkspace contentSwitch={<BusinessModuleViewTabs navigation={navigation} />}>
           <BusinessPageStateScopeProvider key={active.key} value={`warehouse-${active.key}`}>
             {active.workKind ? <WarehouseProductionWorkPage kind={active.workKind} />
+            : active.key === 'receipt-review' ? <ReceiptReview />
             : active.key === 'purchase' ? <PurchaseReceiptsPage />
-            : active.key === 'shipment' ? <ShipmentsPage />
-              : <OperationalFactWorkspace pageTitle={active.label} toolbarModuleKey={direction} initialActiveKey={active.view} enabledViews={enabledViews} viewOverrides={viewOverrides} showTabs={false} />}
+              : <OperationalFactWorkspace pageTitle={active.label} toolbarModuleKey={direction} initialActiveKey={active.view} enabledViews={enabledViews} viewOverrides={viewOverrides} />}
           </BusinessPageStateScopeProvider>
         </BusinessToolbarWorkspace>
       ) : <Empty description="当前账号没有可办理的仓库业务" />}

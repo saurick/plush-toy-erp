@@ -5,8 +5,11 @@ import {
   desktopSummaryOptions,
   getWorkbenchSummaryOptions,
   postedPaymentRows,
+  postedPaymentQuery,
+  postedPaymentDetails,
   readPaymentSummaryPeriod,
   readSalesSummaryFilters,
+  salesSummarySortFields,
   summaryPage,
   updateSummarySearch,
 } from './workbenchSummary.mjs'
@@ -242,4 +245,33 @@ test('统计独立于传统汇总授权，移动端不自动继承统计', () =>
   }
   assert.deepEqual(options(rights), ['statistics'])
   for (const key of rights) assert.deepEqual(options(rights.filter((value) => value !== key)), [])
+})
+
+test('撤去单价列立即拒绝旧排序，保留关键词并从第一页查询', () => {
+  const params = new URLSearchParams('sales.q=toy&sales.sort_by=unit_price&sales.sort_direction=desc&sales.page=4')
+  const price = { dataIndex: 'unit_price' }
+  const before = readSalesSummaryFilters(params, salesSummarySortFields([price]))
+  assert.equal(before.sort_by, 'unit_price')
+  assert.equal(before.offset, 3 * before.limit)
+  for (const columns of [[], [{ ...price, hiddenByEffectiveFieldPolicy: true }], [{ ...price, hidden: true }]]) {
+    const after = readSalesSummaryFilters(params, salesSummarySortFields(columns))
+    assert.equal(after.keyword, 'toy')
+    assert.equal(after.offset, 0)
+    assert.equal(after.sort_by, undefined)
+    assert.equal(after.sort_direction, undefined)
+  }
+})
+
+test('两端收付款汇总与明细同期间，全部历史省略日期，异常分组拒绝展示', () => {
+  const range = { dateFrom: '2026-12-01', dateTo: '2026-12-13' }
+  const group = { currency: 'CNY', direction: 'RECEIPT' }
+  assert.deepEqual(postedPaymentQuery(range), {
+    status: 'POSTED', date_from: range.dateFrom, date_to: range.dateTo, include_totals: true, limit: 1,
+  })
+  assert.deepEqual(postedPaymentQuery({}, group, 20, 20), { ...group, status: 'POSTED', limit: 20, offset: 20 })
+  const item = { ...group, status: 'POSTED', amount: '125.01' }
+  assert.deepEqual(postedPaymentDetails({ payments: [item] }, group).payments, [item])
+  for (const patch of [{ amount: null }, { direction: 'DISBURSEMENT' }, { currency: 'USD' }, { status: 'DRAFT' }]) {
+    assert.throws(() => postedPaymentDetails({ payments: [{ ...item, ...patch }] }, group))
+  }
 })

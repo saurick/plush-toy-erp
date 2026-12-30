@@ -5,6 +5,7 @@ import {
   formatWorkflowTaskTime,
   getWorkflowTaskBlockedAt,
   getWorkflowTaskTiming,
+  workflowTaskElapsedHint,
 } from './workflowTaskTiming.mjs'
 
 const seconds = (year, month, day, hour = 9, minute = 0) =>
@@ -257,4 +258,11 @@ test('truncated, missing, mismatched and stale events do not fabricate a blockag
     getWorkflowTaskBlockedAt({ ...blocked, version: 1 }, [createdBlocked]),
     createdBlocked.created_at
   )
+})
+
+test('任务停留从进入岗位算起，逾期改从截止算，缺值和终态不虚构时长', () => {
+  assert.equal(workflowTaskElapsedHint({ ...task, updated_at: nowMs / 1000 }, nowMs), '已停留18小时40分钟')
+  assert.equal(workflowTaskElapsedHint({ ...task, due_at: nowMs / 1000 - 90 }, nowMs), '逾期1分钟')
+  assert.equal(workflowTaskElapsedHint({ ...task, created_at: null }, nowMs), '')
+  assert.equal(workflowTaskElapsedHint({ ...task, task_status_key: 'done' }, nowMs), '')
 })

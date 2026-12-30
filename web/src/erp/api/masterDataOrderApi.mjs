@@ -108,6 +108,13 @@ function validateSourceDocumentMutationResult(
   return data
 }
 
+export async function suggestBusinessNumber(kind, options = {}) {
+  const result = await masterDataRpc.call(RpcMethod.masterdata.SUGGEST_BUSINESS_NUMBER, { kind }, options)
+  const number = dataOf(result)?.suggested_no
+  if (typeof number !== 'string' || !number.trim()) throw new Error('没有取得有效建议编号')
+  return number
+}
+
 export async function listCustomers(params = {}, options = {}) {
   const result = await masterDataRpc.call(RpcMethod.masterdata.LIST_CUSTOMERS, params, options)
   return dataOf(result)
@@ -590,7 +597,7 @@ export async function listPurchaseFollowups(params = {}, options = {}) {
   const result = await purchaseOrderRpc.call(RpcMethod.purchase_order.LIST_PURCHASE_FOLLOWUPS, params, options)
   const data = dataOf(result)
   if (!Array.isArray(data?.rows) || !Number.isSafeInteger(data.total) || !data.counts || !data.days || !data.access || !data.as_of_date) {
-    throw Object.assign(new Error('采购跟进结果不完整'), { isInvalidResponse: true })
+    throw Object.assign(new Error('采购或收货查询结果不完整'), { isInvalidResponse: true })
   }
   return data
 }
@@ -598,7 +605,7 @@ export async function listPurchaseFollowups(params = {}, options = {}) {
 export async function listAllPurchaseFollowups(params = {}, options = {}) {
   return listAllPaginatedRecords(listPurchaseFollowups, params, 'rows', options, {
     recordIdentityKey: (row) => row.key,
-    invalidResponseMessage: '采购跟进清单已变化或返回不完整，请刷新后重试',
+    invalidResponseMessage: '采购或收货清单已变化或返回不完整，请刷新后重试',
   })
 }
 

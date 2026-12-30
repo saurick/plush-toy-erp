@@ -477,6 +477,7 @@ viewport: { width: viewport.width, height: viewport.height },
       }
       return {
         name: production ? 'quality-production-whole-batch-context' : 'quality-outsourcing-positive-quantity',
+        inspection,
         path: '/erp/production/quality-inspections',
         auth: 'admin',
         effectiveSession: customerRuntimeEffectiveSession,
@@ -497,6 +498,9 @@ viewport: { width: viewport.width, height: viewport.height },
           })
           await page.route('**/rpc/quality', async (route) => {
             const { id, method, params = {} } = route.request().postDataJSON()
+            if (method === 'get_quality_inspection' && params.id === inspection.id) {
+              return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ quality_inspection: inspection }) } })
+            }
             if (method !== 'list_quality_worklist') return route.fallback()
             await route.fulfill({
               status: 200,
@@ -1761,7 +1765,7 @@ viewport: { width: viewport.width, height: viewport.height },
           })
         },
         verify: async (page) => {
-          await expectHeading(page, '委外订单')
+          await expectHeading(page, '委外管理')
           await selectRow(page, 'SIM-OUTSOURCE-CONTRACT-L1')
           await clickSelectionAction(page, getBusinessDocumentTitle('outsourcing_fact'))
 
@@ -2144,7 +2148,7 @@ viewport: { width: viewport.width, height: viewport.height },
           })
         },
         verify: async (page) => {
-          await expectHeading(page, '出货单')
+          await expectHeading(page, '成品出货')
           await selectRow(page, shipment.shipment_no)
           await clickSelectionAction(page, '发起客户出货验货')
 

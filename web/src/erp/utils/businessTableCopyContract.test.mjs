@@ -111,9 +111,7 @@ test('formal business main tables register useful text columns explicitly', () =
     ],
     ['pages/PurchaseReceiptsPage.jsx', "dataIndex: 'receipt_no'"],
     ['components/finance/useFinancePaymentColumns.jsx', "dataIndex: 'payment_no'"],
-    ['pages/WorkflowBusinessModulePage.jsx', "dataIndex: 'task_code'"],
     ['pages/ProductionOrdersPage.jsx', "dataIndex: 'order_no'"],
-    ['pages/HistoryRecordsPage.jsx', "dataIndex: 'primary'"],
     ['components/inventory/inventoryLedgerPresentation.jsx', "dataIndex: 'lot_no'"],
   ]
 
@@ -236,4 +234,42 @@ test('copy whitelist avoids routine dates, amounts, quantities and statuses', ()
       }
     }
   }
+})
+
+test('明细卡片只复制声明的原值，换源时清除原值并保留查看入口', async (t) => {
+  const { act, container, render } = await createReactTestHarness(t)
+  const { default: Cards } = await import('../components/business-list/BusinessRowItemCards.jsx')
+  const writes = []
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (text) => { writes.push(text) } },
+  })
+  let opened = 0
+  const show = (code) => render(createElement(Cards, {
+    items: [{ id: 1, code }],
+    getItemFields: (item) => [
+      { label: '产品编号', value: createElement('button', { onClick: () => { opened++ } }, '查看'), copyable: true, copyValue: item.code },
+      { label: '备注', value: '不复制' },
+      { label: '订单号', value: '未编号记录', copyable: true },
+    ],
+  }))
+  await show('P-03')
+  const copy = container.querySelector('[aria-label="复制产品编号"]')
+  assert.ok(Boolean(copy))
+  await act(async () => copy.click())
+  assert.deepEqual(writes, ['P-03'])
+  assert.equal(opened, 0)
+  await show(null)
+  assert.equal(container.querySelectorAll('button').length, 1)
+  await act(async () => container.querySelector('button').click())
+  assert.equal(opened, 1)
+})
+
+test('工序进度缺单号时不复制占位也不向读屏暴露主键', async () => {
+  const { ProgressProductionOrders } = await import('../components/business-visualizations/ProgressDetailRecords.jsx')
+  const markup = renderToStaticMarkup(createElement(ProgressProductionOrders, {
+    records: [{ id: 48127, status: 'DRAFT' }], onOpen() {},
+  }))
+  assert.match(markup, /aria-label="生产单 未记录生产单号"/u)
+  assert.doesNotMatch(markup, /aria-label="[^"]*(?:48127|复制生产单号)/u)
 })

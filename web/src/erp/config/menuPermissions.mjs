@@ -1,22 +1,10 @@
+import { businessNavigationSections } from './businessModules.mjs'
 import { getNavigationSections } from './seedData.mjs'
 import { mobileRoleDefinitions } from './appRegistry.mjs'
 import { getRoleDisplayName, normalizeRoleKey } from '../utils/roleKeys.mjs'
 
 export const PERMISSION_CENTER_PATH = '/erp/system/permissions'
 export const SYSTEM_AUDIT_LOGS_PATH = '/erp/system/audit-logs'
-
-const BUSINESS_SECTION_KEYS = Object.freeze([
-  'master',
-  'sales',
-  'engineering',
-  'purchase',
-  'quality',
-  'warehouse',
-  'outsourcing',
-  'production',
-  'shipment',
-  'finance',
-])
 
 const rawPermissionGroups = getNavigationSections()
   .map((section) => ({
@@ -42,13 +30,9 @@ export const ERP_MOBILE_ROLE_PERMISSION_OPTIONS = Object.freeze(
   }))
 )
 
-const sectionPathMap = Object.freeze(
-  Object.fromEntries(
-    ERP_MENU_PERMISSION_GROUPS.map((section) => [
-      section.key,
-      section.items.map((item) => item.key),
-    ])
-  )
+// 客户可跨模块编排侧栏。岗位预设按正式页面归属选择，再与已开放的菜单取交集。
+const sectionPathMap = new Map(
+  businessNavigationSections.map(({ key, items }) => [key, items.map(({ path }) => path)])
 )
 
 function uniquePaths(paths = []) {
@@ -57,7 +41,7 @@ function uniquePaths(paths = []) {
 
 function collectSectionPaths(sectionKeys = []) {
   return uniquePaths(
-    sectionKeys.flatMap((key) => sectionPathMap[key] || [])
+    sectionKeys.flatMap((key) => sectionPathMap.get(key) || [])
   )
 }
 
@@ -69,9 +53,9 @@ const qualityModulePaths = collectSectionPaths(['quality'])
 const warehouseModulePaths = collectSectionPaths(['warehouse'])
 const outsourcingModulePaths = collectSectionPaths(['outsourcing'])
 const productionModulePaths = collectSectionPaths(['production'])
-const shipmentModulePaths = collectSectionPaths(['shipment'])
+const shipmentModulePaths = ['/erp/warehouse/shipments']
 const financeModulePaths = collectSectionPaths(['finance'])
-const businessModulePaths = collectSectionPaths(BUSINESS_SECTION_KEYS)
+const businessModulePaths = collectSectionPaths([...sectionPathMap.keys()])
 
 function buildPreset(paths = []) {
   return uniquePaths(paths).filter((path) =>
@@ -132,10 +116,9 @@ export const ERP_PERMISSION_PRESETS = Object.freeze([
       ...masterModulePaths,
       ...engineeringModulePaths,
       ...purchaseModulePaths,
-      ...warehouseModulePaths,
       ...outsourcingModulePaths,
+      ...warehouseModulePaths,
       ...productionModulePaths,
-      ...shipmentModulePaths,
     ]),
   },
   {
@@ -167,9 +150,9 @@ export const ERP_PERMISSION_PRESETS = Object.freeze([
       ...masterModulePaths,
       ...engineeringModulePaths,
       ...purchaseModulePaths,
+      ...outsourcingModulePaths,
       '/erp/warehouse/inbound',
       ...qualityModulePaths,
-      ...outsourcingModulePaths,
     ]),
   },
   {
@@ -189,22 +172,22 @@ export const ERP_PERMISSION_PRESETS = Object.freeze([
     key: 'warehouse',
     label: '仓库',
     description:
-      '可使用业务汇总、任务管理、基础资料、入库、库存、出货、出库和来料质检。',
+      '可使用业务汇总、任务管理、基础资料、收货入库、库存台账、发料领用、成品出货、工序回货和来料质检。',
     mobileRolePermissions: buildMobileRolePreset(['warehouse']),
     permissions: buildPreset([
       '/erp/dashboard',
       '/erp/task-board',
       ...masterModulePaths,
       ...qualityModulePaths,
+      '/erp/production/progress',
       ...warehouseModulePaths,
-      ...shipmentModulePaths,
     ]),
   },
   {
     key: 'quality',
     label: '品质',
     description:
-      '可使用业务汇总、任务管理、基础资料、入库、来料质检、生产记录内的异常处理和出货放行。',
+      '可使用业务汇总、任务管理、基础资料、入库、来料质检、生产执行与异常中的异常处理和出货放行。',
     mobileRolePermissions: buildMobileRolePreset(['quality']),
     permissions: buildPreset([
       '/erp/dashboard',
@@ -212,7 +195,7 @@ export const ERP_PERMISSION_PRESETS = Object.freeze([
       ...masterModulePaths,
       '/erp/warehouse/inbound',
       ...qualityModulePaths,
-      '/erp/production/exceptions',
+      '/erp/production/progress',
     ]),
   },
   {

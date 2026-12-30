@@ -117,7 +117,15 @@ export function BusinessMapNavigation() {
       focusTarget={focusTarget}
       aria-label="建模内容"
       value={section}
-      options={group.map((value) => ({ value, label: sectionLabels[value] || modelWorkspaceViews[value] }))}
+      options={group.map((value) => {
+        const label = sectionLabels[value] || modelWorkspaceViews[value]
+        const count = label.match(/^\d+ (?:环节|链)/u)?.[0] || ''
+        return {
+          value,
+          'aria-label': label,
+          label: count ? <span title={label}><span className="erp-map-count">{count}</span>{label.slice(count.length)}</span> : label,
+        }
+      })}
       onChange={(value) => active.change(value, true)}
       onReselect={section !== active.section ? () => active.change(section, true) : undefined}
     />
@@ -133,9 +141,10 @@ export function BusinessMapNavigation() {
 }
 
 // 专题与当前视图共用导航状态，和该专题的筛选、操作排在一起。
-export function BusinessMapToolbar({ view, ...props }) {
+export function BusinessMapToolbar({ view, lenses, ...props }) {
   const { modelTopic } = useOutletContext() || {}
-  return <WorkbenchToolbar {...props} view={modelTopic || view} />
+  const topics = modelTopic || view
+  return <WorkbenchToolbar {...props} compactCanvas={Boolean(lenses)} view={lenses ? <>{topics}{lenses.lensControls}</> : topics} />
 }
 
 export default function BusinessMapViewSwitch({ id, value, chain, node }) {

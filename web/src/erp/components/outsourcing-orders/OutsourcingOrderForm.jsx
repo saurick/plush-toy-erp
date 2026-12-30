@@ -2,6 +2,7 @@ import React, { useCallback } from 'react'
 import './outsourcingContractForm.css'
 
 import { AutoComplete, Form, Input, InputNumber, Space } from 'antd'
+import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
 import { getNextLineNo, createDuplicatedDraftLineItem } from '../../utils/businessLineItems.mjs'
 import BusinessLineItemActionButton from '../business-list/BusinessLineItemActionButton.jsx'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
@@ -211,7 +212,9 @@ export default function OutsourcingOrderForm({
           label="加工厂（乙方）"
           rules={[{ required: true, message: '请选择加工厂' }]}
         >
-          <Select
+          <RemoteReferenceSelect
+            referenceType="suppliers"
+            params={{ supplier_types: ['outsourcing', 'mixed'] }}
             placeholder="选择加工厂"
             showSearch
             options={supplierOptions}
@@ -447,14 +450,14 @@ export default function OutsourcingOrderForm({
                           label="材料"
                           rules={[{ required: true, message: '请选择材料' }]}
                         >
-                          <Select
+                          <RemoteReferenceSelect
+                            referenceType="materials"
                             placeholder="请选择材料"
                             allowClear
                             showSearch
                             options={materialOptions}
                             optionFilterProp="label"
-                            onChange={(value) =>
-                              onMaterialChange(field.name, value)
+                            onChange={(value, option) => onMaterialChange(field.name, value, option)
                             }
                           />
                         </Form.Item>
@@ -470,6 +473,8 @@ export default function OutsourcingOrderForm({
                         rules={[{ required: true, message: '请选择产品或半成品' }]}
                       >
                         <ProductFieldControl
+                          as={RemoteReferenceSelect}
+                          referenceType="products"
                           thumbnail={productID ? (
                             <ProductThumbnail
                               productId={productID}
@@ -483,7 +488,7 @@ export default function OutsourcingOrderForm({
                           listItemHeight={48}
                           optionRender={renderProductOption}
                           optionFilterProp="searchText"
-                          onChange={(value) => onProductChange(field.name, value)}
+                          onChange={(value, option) => onProductChange(field.name, value, option)}
                         />
                       </Form.Item>
                     )
@@ -509,13 +514,14 @@ export default function OutsourcingOrderForm({
                     label="工序"
                     rules={[{ required: true, message: '请选择工序' }]}
                   >
-                    <Select
+                    <RemoteReferenceSelect
+                      referenceType="processes"
                       placeholder="请选择工序"
                       allowClear
                       showSearch
                       options={processOptions}
                       optionFilterProp="searchText"
-                      onChange={(value) => onProcessChange(field.name, value)}
+                      onChange={(value, option) => onProcessChange(field.name, value, option)}
                     />
                   </Form.Item>
                 </div>,
@@ -692,15 +698,17 @@ export default function OutsourcingOrderForm({
                         name={[field.name, 'product_sku_id']}
                         label={PRODUCT_SKU_LABEL}
                       >
-                        <Select
+                        <RemoteReferenceSelect
+                          referenceType="product_skus"
+                          params={{ product_id: productID }}
+                          mapOption={(item) => ({ ...productSKUOption(item), label: productSKULabel(item), disabled: item.is_active === false || !item.default_unit_id })}
                           placeholder={productID ? '选择产品规格' : '请先选择产品'}
                           allowClear
                           showSearch
                           disabled={taskReadOnly || !productID}
                           options={options}
                           optionFilterProp="label"
-                          onChange={(value) =>
-                            onProductSKUChange(field.name, value)
+                          onChange={(value, option) => onProductSKUChange(field.name, value, option)
                           }
                         />
                       </Form.Item>

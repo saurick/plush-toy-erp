@@ -271,14 +271,18 @@ test("docs and MR Gate require producer completion for the same pipeline, SHA an
   }
 });
 
-test("browser lanes wait for database and Bootstrap Docker network cleanup", () => {
+test("browser lanes wait for database network cleanup and run independently of mocked Bootstrap", () => {
+  const bootstrap = readFileSync(new URL("../deploy/bootstrap-production-admin.test-support.mjs", import.meta.url), "utf8");
+  assert.match(bootstrap, /const dockerPath = path.join\(binDir, "docker"\)/u);
+  assert.match(bootstrap, /PATH: .\$\{fixture.binDir\}:\$\{process.env.PATH/u);
+  assert.match(yamlJobBlock("quality_aggregate"), /job: quality_resource\n      artifacts: true/u);
   for (const { job } of Object.values(CI_BROWSER_QUALITY_LANES)) {
     const block = yamlJobBlock(job);
+    assert.doesNotMatch(block, /job: quality_resource/u);
     for (const dependency of [
       "quality_server_schema",
       "quality_server_upgrade",
       "quality_server_critical_postgres",
-      "quality_resource",
     ]) {
       assert.match(
         block,
@@ -311,7 +315,7 @@ test("server test/build follows database cleanup without waiting for Browser", (
     assert.doesNotMatch(
       yamlJobBlock(job),
       /job: quality_server(?:_test_build)?\n/u,
-      "Browser uses the resource cleanup fan-in instead of duplicating server dependencies",
+      "Browser must not wait for Go tests or the server fan-in",
     );
   }
 });
@@ -527,13 +531,12 @@ test("GitLab is the canonical CI with one fixed exact-SHA DAG and stable gate", 
       assert.match(workflow, new RegExp(`^quality_${shard}_${lane}:`, "mu"));
       if (shard === "server") {
         const resourceGroup =
-          lane === "upgrade"
-            ? "quality-server-upgrade"
-            : "quality-server-heavy";
+          ({ upgrade: "quality-server-upgrade", test_build: "quality-server-test-build" })[lane] ??
+          "quality-server-heavy";
         assert.match(
           yamlJobBlock(`quality_${shard}_${lane}`),
           new RegExp(`^  resource_group: ${resourceGroup}$`, "mu"),
-          "Upgrade has one exclusive slot; all other server lanes share the second slot",
+          "Only schema and critical PostgreSQL share a Docker resource group",
         );
       }
       assert.match(
@@ -753,7 +756,7 @@ test("GitLab is the canonical CI with one fixed exact-SHA DAG and stable gate", 
   assert.match(
     workflow,
     new RegExp(
-      `^[.]pnpm_cache_pull: &pnpm_cache_pull\\n  cache:\\n    - &pnpm_cache_entry\\n      key:\\n        prefix: plush-ci-node-${nodeVersion}-pnpm-v1\\n        files:\\n          - web/pnpm-lock[.]yaml\\n      paths:\\n        - output/cache/gitlab/pnpm-store/\\n      policy: pull`,
+      `^[.]pnpm_cache_pull: &pnpm_cache_pull\\n  cache:\\n    - &pnpm_cache_entry\\n      key:\\n        prefix: plush-ci-node-${nodeVersion}-pnpm-v1[$]PLUSH_PNPM_STORE_MODE\\n        files:\\n          - web/pnpm-lock[.]yaml\\n      paths:\\n        - output/cache/gitlab/pnpm-store/\\n      policy: pull`,
       "mu",
     ),
   );
@@ -770,9 +773,11 @@ test("GitLab is the canonical CI with one fixed exact-SHA DAG and stable gate", 
   );
   assert.match(
     workflow,
-    /prepare:[\s\S]+?cache:\n    - <<: \*pnpm_cache_entry\n      policy: pull-push\n    - <<: \*playwright_cache_entry\n      policy: pull-push/u,
+    /prepare:[\s\S]+?cache:\n    - <<: \*pnpm_cache_entry\n      key:\n        prefix: plush-ci-node-[0-9.]+-pnpm-v1\n        files:\n          - web\/pnpm-lock[.]yaml\n      policy: pull-push\n    - <<: \*playwright_cache_entry\n      policy: pull-push/u,
   );
-  assert.match(workflow, /policy: pull-push/u);
+  assert.match(yamlJobBlock("prepare"), /ci-pnpm-install[.]sh --seed/u);
+  assert.equal(workflow.match(/policy: pull-push/gu).length, 3, "only prepare and the Release PDF writer upload caches");
+  assert.doesNotMatch(workflow, /policy: push/u);
   assert.match(workflow, /policy: pull/u);
   for (const shard of [
     "node_release_preflight_a",
@@ -873,6 +878,7 @@ test("GitLab release reuses push CI, builds one candidate and freezes rehearsal 
   assert.match(workflow, /CI_COMMIT_REF_PROTECTED/u);
   assert.match(workflow, /gitlab-strict-terminal-reuse[.]mjs/u);
   assert.match(workflow, /gitlab-release-candidate[.]mjs recover/u);
+  assert.match(publish, /release=already-published[\s\S]*?exit 0[\s\S]*?case "\$candidate_status" in\s*(?:#[^\n]*\s*)?0\) node scripts\/deploy\/release-documents[.]mjs ;;\s*3\)[\s\S]*?release-artifact-bundle[.]mjs/u);
   assert.match(workflow, /gitlab-release-candidate[.]mjs prepare/u);
   assert.match(workflow, /release-version-catalog[.]mjs verify/u);
   assert.match(workflow, /test -n "\$RELEASE_VERSION_REFERENCE"/u);

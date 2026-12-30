@@ -26,7 +26,7 @@ import {
   buildBusinessChainNodeEntries,
 } from './devBusinessChainNodeCatalog.mjs'
 import { parseBusinessChainMap } from './devBusinessChainMap.mjs'
-import { businessChainSourceEdgeKind, CHAIN_RELATION_LAYERS } from './devBusinessChainReading.mjs'
+import { businessChainSourceEdgeKind, CHAIN_DISPLAY_MODES } from './devBusinessChainReading.mjs'
 
 export { CHAIN_DESIGN_NODE_SIZE } from './devBusinessChainDesignView.mjs'
 
@@ -91,6 +91,12 @@ const LAYER_TYPES = {
 const unique = (items) => [...new Set(items)]
 const objectId = (key) => `node:${key}`
 export const businessChainActionId = (key) => `step:${key}`
+
+// 拆分后的动作也可能由流程节点代办。搜索、链接和接续定位共用实际画布目标。
+export function businessChainCanvasTargets(library, node) {
+  const targets = (node.splitInto || [node.id]).map((id) => library.byId.get(id).representedBy || id)
+  return unique(targets).map((id) => library.byId.get(id))
+}
 const pairKey = (from, to) => JSON.stringify([from, to])
 
 function domainFor(node, chain) {
@@ -561,9 +567,9 @@ export function parseBusinessChainDraft(raw, library) {
   }
   if (
     draft.presentation &&
-    (!['overview', 'mainline', 'all'].includes(draft.presentation.mode) ||
+    (!CHAIN_DISPLAY_MODES.includes(draft.presentation.mode) ||
       (draft.presentation.layout !== undefined && !['flow', 'lanes'].includes(draft.presentation.layout)) ||
-      (draft.presentation.relationLayer !== undefined && !CHAIN_RELATION_LAYERS.some(({ value }) => value === draft.presentation.relationLayer)) ||
+      (draft.presentation.relationLayer !== undefined && (!CHAIN_DISPLAY_MODES.includes(draft.presentation.relationLayer) || draft.presentation.relationLayer === 'overview')) ||
       (draft.presentation.direction !== undefined && !['LR', 'TB'].includes(draft.presentation.direction)))
   ) {
     throw new Error('Invalid exploration presentation')
@@ -583,8 +589,8 @@ export function parseBusinessChainDraft(raw, library) {
     ...(draft.presentation
       ? {
           presentation: {
-            mode: draft.presentation.mode,
-            ...(draft.presentation.relationLayer ? { relationLayer: draft.presentation.relationLayer } : {}),
+            // 旧书签中 layer 指定实际阅读范围，概览不继承上次收起的范围。
+            mode: draft.presentation.mode === 'overview' ? 'overview' : draft.presentation.relationLayer ?? draft.presentation.mode,
             ...(draft.presentation.layout ? { layout: draft.presentation.layout } : {}),
             ...(draft.presentation.direction ? { direction: draft.presentation.direction } : {}),
           },

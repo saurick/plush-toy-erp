@@ -3,6 +3,30 @@ import test from 'node:test'
 import { createElement as h, createRef, useState } from 'react'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 
+test('内嵌表单挂载和加载结束时沿用任务面板的当前阅读位置', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const [{ default: Body }, { default: Section }] = await Promise.all([
+    import('./BusinessFormBody.jsx'), import('./BusinessFormSection.jsx'),
+  ])
+  const host = ui.container
+  host.style.overflowY = 'auto'
+  host.scrollTop = 180
+  const ref = createRef()
+  const form = (loading) => h(
+    Body,
+    { ref, open: true, formDisplay: 'section', loading },
+    h(Section, { title: '基本资料' }, '数量'),
+    h(Section, { title: '处理依据' }, '原因')
+  )
+  await ui.render(form(true))
+  assert.equal(ref.current.getScroller() === host, true)
+  assert.equal(host.scrollTop, 180)
+  host.scrollTop = 260
+  await ui.render(form(false))
+  assert.equal(host.scrollTop, 260)
+  assert.equal(ui.container.querySelectorAll('nav [role="tab"]').length, 2)
+})
+
 test('section focus follows fields and their portals without remounting draft values', async (t) => {
   const ui = await createReactTestHarness(t)
   const [{ default: Body }, { default: Section }, { createPortal }] = await Promise.all([

@@ -1,8 +1,10 @@
+import { parse } from '@babel/parser'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { globSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { isBusinessActionColumn, isBusinessCommandCell } from './businessMainTableColumns.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const pagesRoot = resolve(__dirname, '../pages')
@@ -15,9 +17,7 @@ const expectedBusinessDataTablePages = [
   'ApprovalResponsibilityPanel.jsx',
   'AuditLogsPage.jsx',
   'BOMVersionsPage.jsx',
-  'FinanceMonthEndCheckPage.jsx',
   'FinancePaymentsPage.jsx',
-  'HistoryRecordsPage.jsx',
   'MasterDataPage.jsx',
   'OperationalFactsPage.jsx',
   'OutsourcingOrdersPage.jsx',
@@ -29,7 +29,6 @@ const expectedBusinessDataTablePages = [
   'SalesOrdersPage.jsx',
   'ShipmentsPage.jsx',
   'WarehouseProductionWorkPage.jsx',
-  'WorkflowBusinessModulePage.jsx',
 ]
 
 function sliceBetween(source, startMarker, endMarker) {
@@ -183,7 +182,7 @@ test('BusinessDataTable 双击打开前过滤表格内交互元素', () => {
   )
 })
 
-test('正式主表双击打开记录，操作审计日志与业务历史查询通过行查阅只读详情', () => {
+test('正式主表双击打开记录，操作审计日志通过行查阅只读详情', () => {
   const pages = readBusinessDataTablePages()
   assert.deepEqual(
     pages.map(({ fileName }) => fileName),
@@ -194,7 +193,7 @@ test('正式主表双击打开记录，操作审计日志与业务历史查询�
     const tags = extractSelfClosingTags(source, 'BusinessDataTable')
     assert(tags.length > 0, `${fileName} must render BusinessDataTable`)
     for (const [index, tag] of tags.entries()) {
-      if (['AuditLogsPage.jsx', 'HistoryRecordsPage.jsx'].includes(fileName)) {
+      if (fileName === 'AuditLogsPage.jsx') {
         const handler = fileName === 'AuditLogsPage.jsx' ? 'openDetailFromRow' : 'onRecordRow'
         assert.ok(tag.includes(`onRow={${handler}}`))
         assert.ok(source.includes(`const ${handler} = (record) => recordDetailRow(`))
@@ -224,9 +223,100 @@ test('库存台账主表双击打开当前记录主操作面', () => {
   )
   assert.match(source, /taskBusiness \? BusinessDataTable : InventoryListTable/u)
   assert.match(source, /function InventoryListTable\(props\) \{\s*useBusinessSelectionAvailability\(props\)\s*return <Table \{\.\.\.props\} \/>/u)
-  assert.match(source, /onDoubleClickCapture=\{inventoryRecordOpen\.onDoubleClickCapture\}/u)
+  assert.match(source, /const blocked = loading \|\| listFailed \|\| listResult\?\.source !== loadInventoryList/u)
+  assert.match(source, /onDoubleClickCapture=\{blocked \? undefined : inventoryRecordOpen\.onDoubleClickCapture\}/u)
   assert.match(source, /const inventoryRecordOpen = useBusinessTableRecordOpen\(\{/u)
   assert.match(source, /onOpenRecord: openInventoryDetails/u)
-  assert.match(tags[0], /onRow=\{inventoryRecordOpen\.onRow\}/u)
-  assert.match(source, /onClickCapture=\{inventoryRecordOpen\.onClickCapture\}/u)
+  assert.match(tags[0], /onRow=\{blocked \? undefined : inventoryRecordOpen\.onRow\}/u)
+  assert.match(source, /onClickCapture=\{blocked \? undefined : inventoryRecordOpen\.onClickCapture\}/u)
+})
+
+test('手型由可用行的动作标记控制，收付款合计只允许按金额查看', () => {
+  const styles = readFileSync(resolve(__dirname, '../styles/app/business-tables.css'), 'utf8')
+  const affordance = readFileSync(resolve(__dirname, '../styles/app/control-affordance.css'), 'utf8')
+  assert.doesNotMatch(styles, /\.erp-business-module-table-card\s+\.ant-table-row\s*\{[^}]*cursor:\s*pointer/u)
+  assert.match(affordance, /tr\[data-row-action\]:not\(\[aria-disabled='true'\]\)[^{]*\{[^}]*cursor:\s*pointer/u)
+  const payments = readFileSync(resolve(__dirname, '../components/workbench/FinancePaymentSummaryPanel.jsx'), 'utf8')
+  assert.doesNotMatch(payments, /onRow=|onOpenRecord=|rowSelection=/u)
+})
+
+test('销售和材料汇总按权限与有效来源绑定单击，销售详情只接受最新同单响应', () => {
+  const panel = (name) => readFileSync(resolve(__dirname, '../components/workbench', name), 'utf8')
+  const sales = panel('SalesOrderSummaryPanel.jsx')
+  const material = panel('EngineeringMaterialSummaryPanel.jsx')
+  for (const source of [sales, material]) {
+    assert.match(source, /data-task-entry/u)
+    assert.match(source, /onRow=\{\(row\) => canOpen && has(?:Order|MaterialRequest)\(row\) \? \{\s*onClick: \(event\) => openWorkflowTaskRow\(event,/u)
+    assert.match(source, /Number\.isSafeInteger\(row\.sales_order_id\) && row\.sales_order_id > 0/u)
+    assert.match(source, /const canOpen = canRead && !loading/u)
+    assert.doesNotMatch(source, /rowSelection|SelectionActionBar|onOpenRecord=|useBusinessSingleSelection/u)
+  }
+  assert.match(sales, /const canRead = hasActionPermission\(adminProfile, PermissionCode\.SALES_ORDER_READ\)/u)
+  assert.match(sales, /getSalesOrder\(\{ id: row\.sales_order_id \}, \{ signal: request\.signal \}\)/u)
+  assert.match(sales, /if \(request\.isCurrent\(\)\) setDetail\(requireSourceReadRecord\(order, row\.sales_order_id\)\)/u)
+  assert.match(sales, /detailRequests\.abortAll\(\)/u)
+  assert.match(sales, /compare \? sheetColumns : tableColumns/u)
+  assert.match(material, /const canRead = canListEngineeringMaterial\(adminProfile\)/u)
+  assert.match(material, /Number\.isSafeInteger\(row\?\.id\) && row\.id > 0/u)
+  assert.match(material, /<EngineeringMaterialRequestModal[\s\S]*?orderID=\{current\.sales_order_id\}\s+requestID=\{current\.id\}\s+readOnly/u)
+})
+
+test('经营统计仅在授权的来源明细行绑定查阅，沿用订单进度与应收定位', () => {
+  const source = readFileSync(resolve(__dirname, '../components/business-visualizations/useBusinessStatistics.jsx'), 'utf8')
+  assert.match(source, /const canFinance =\s*canOpen\('\/erp\/finance\/receivables'\) &&/u)
+  assert.match(source, /const allowed = ages \? canFinance : canSales/u)
+  assert.match(source, /const canOpenSource = \(row\) => allowed && Number\.isSafeInteger\(row\.id\) && row\.id > 0/u)
+  assert.match(source, /onRow=\{groupKey \? sourceRow : undefined\}/u)
+  assert.match(source, /canOpenSource\(row\) \? \{\s*onClick: \(event\) => openWorkflowTaskRow\(event, \(\) => openSource\(row\)\)/u)
+  assert.match(source, /!canOpenSource\(row\) \? row\.number : \([\s\S]*?data-task-entry\s+onClick=\{\(\) => openSource\(row\)\}/u)
+  assert.match(source, /navigate\(relatedDocumentRoute\('\/erp\/finance\/receivables', \{\s*fact_id: row\.id, source_type: row\.source_type .* source_id: row\.source_id/u)
+  assert.match(source, /onOpenOrder\(\{ id: row\.id, view: 'orders', order_no: row\.number \}\)/u)
+})
+
+test('页面、子视图和列工厂的主表不含操作标题或未声明用途的行内控件', () => {
+  const root = resolve(__dirname, '..')
+  const files = globSync('{pages,components}/**/*.{jsx,mjs,js}', { cwd: root, exclude: ['**/*.test.*'] })
+  const violations = []
+  const approvedControls = new Map([
+    ['identity', ['PurchaseFollowupPanel', 'MonthlyCostOrderPicker', 'ProductionMonthlyCostPage', 'SalesOrderSummaryPanel',
+      'EngineeringMaterialSummaryPanel', 'OutsourcingOrderSummaryPanel', 'OutsourcingReturnProgress', 'PermissionAccessOverview',
+      'WorkflowExceptionBoard', 'WorkflowTrackingPanel', 'useBusinessStatistics']],
+    ['report-drilldown', ['useBusinessStatistics', 'FinancePaymentSummaryPanel', 'EngineeringMaterialSummarySheet']],
+    ['task-identity', ['BusinessTaskActions', 'TrackingRelatedWork', 'WorkflowExceptionBoard']],
+    ['expand', ['ProgressCompactContent', 'ProgressDetailRecords', 'BusinessLineItemsTable']],
+  ])
+  const walk = (node, inCell, file) => {
+    if (!node?.type) return
+    const reject = () => violations.push(`${file}:${node.loc.start.line}`)
+    if (node.type === 'ObjectExpression') {
+      const fields = Object.fromEntries(node.properties.map((prop) => [prop.key?.name, prop.value?.value]))
+      if (fields.title && isBusinessActionColumn(fields)) reject()
+    }
+    if ((node.type === 'ObjectProperty' || node.type === 'ObjectMethod') && node.key.name === 'render') inCell = true
+    if (node.type === 'JSXElement') {
+      const tag = node.openingElement
+      const { name } = tag.name
+      if (name === 'th' && isBusinessActionColumn({ title: node.children.map((child) => child.value).join('') })) reject()
+      if (name === 'td') inCell = true
+      if (inCell && ['Button', 'button', 'BusinessLink', 'a'].includes(name)) {
+        const purpose = tag.attributes.find((attr) => attr.name?.name === 'data-business-cell-interaction')?.value?.value
+        const action = tag.attributes.some((attr) => attr.name?.name?.startsWith('data-business-action-'))
+        if (!approvedControls.get(purpose)?.includes(basename(file, '.jsx'))) reject()
+        const label = node.children.map((child) => child.value).join('').trim()
+        if (isBusinessCommandCell({ controls: [{ interaction: purpose, action, label }] })) reject()
+      }
+    }
+    for (const child of Object.values(node)) {
+      if (Array.isArray(child)) child.forEach((item) => walk(item, inCell, file))
+      else if (child?.type) walk(child, inCell, file)
+    }
+  }
+  for (const file of files) {
+    const source = readFileSync(resolve(root, file), 'utf8')
+    // 编辑草稿中的分票、物料分组与行资料开合由明细编辑合同校验。
+    if (['components/bom/BOMMaterialGroupsForm.jsx', 'components/purchase-receipts/PurchaseInvoiceCheckEditor.jsx'].includes(file)) continue
+    if (!/render:|<th\b|<td\b|<BusinessDataTable/u.test(source)) continue
+    walk(parse(source, { sourceType: 'module', plugins: ['jsx'] }), false, file)
+  }
+  assert.deepEqual(violations, [])
 })

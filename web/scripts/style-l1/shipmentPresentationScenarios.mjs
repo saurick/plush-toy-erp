@@ -813,7 +813,7 @@ id: body.id,
             shipmentWrites.push(body.method)
           }
         })
-        await expectHeading(page, '出货单')
+        await expectHeading(page, '成品出货')
         await verifyBusinessActionFormModal(page, {
           buttonName: '新建出货单',
           titleText: '新建出货单',
@@ -974,7 +974,7 @@ id: body.id,
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await expectHeading(page, '出货单')
+        await expectHeading(page, '成品出货')
         await expectButton(page, '新建出货单')
         const shipmentSourceContract =
           await installShipmentSourceCandidateContract(page)

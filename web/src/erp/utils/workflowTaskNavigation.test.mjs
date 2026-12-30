@@ -89,7 +89,7 @@ test('mobile document targets stay in task management and recover without a hist
 })
 
 test('object navigation drops document filters on the phone and preserves desktop targets', () => {
-  const target = { pathname: '/erp/production/progress', search: '?view=exceptions&source_id=7', hash: '#details' }
+  const target = { pathname: '/erp/production/progress', search: '?display=exceptions&production_order_id=7', hash: '#details' }
   assert.deepEqual(mobileBusinessPath(target, 'production'), { pathname: '/m/production/tasks', search: '', hash: '' })
   assert.equal(mobileBusinessPath(target, ''), target)
   assert.deepEqual(mobileBusinessPath({ pathname: '/erp/task-board', search: '?tracking=visible&track_source_id=7' }, 'sales'), { pathname: '/m/sales/tasks', search: '?tracking=visible&track_source_id=7', hash: '' })
@@ -117,4 +117,43 @@ test('document handoff uses the same readable task name as the task information 
   }
   const { state } = workflowTaskEntryNavigation({ id: 9, title: '核对客户规格' }, '/m/sales/handle/sales/project-orders/sales-orders', '/m/sales/tasks', 1)
   assert.equal(state.workflowTaskNavigation.taskName, '核对客户规格')
+})
+
+test('同任务双栏分别记录位置和消费标记，不读写另一栏的浏览器历史', () => {
+  const capture = (scrollTop) => {
+    const row = {
+      getBoundingClientRect: () => ({ top: scrollTop + 10 }),
+      parentElement: { querySelectorAll: () => [row] },
+    }
+    const pane = { scrollTop, getBoundingClientRect: () => ({ top: 10 }) }
+    const scope = {
+      closest: (selector) => selector.includes('.erp-split-pane') ? pane : null,
+      querySelector: (selector) => selector === '[data-task-id="9"]' ? row : null,
+    }
+    let state = {}
+    const history = { read: () => state, write: (next) => { state = next } }
+    const { state: navigation } = workflowTaskEntryNavigation({ id: 9 }, '/erp/warehouse/shipments', '/erp/task-board', 1, null, scope, history)
+    assert.equal(navigation.workflowTaskNavigation.returnHistoryIndex, null)
+    assert.equal(navigation.workflowTaskNavigation.returnPosition.rowOffset, scrollTop)
+    return history
+  }
+  const left = capture(17)
+  const right = capture(258)
+  assert.equal(readWorkflowTaskReturn(right.read(), 1).returnPosition.scrollTop, 258)
+  consumeWorkflowTaskReturn(9, 1, right)
+  assert.equal(readWorkflowTaskReturn(right.read(), 1), null)
+  assert.equal(readWorkflowTaskReturn(left.read(), 1).returnPosition.scrollTop, 17)
+})
+
+test('交付进度、业务汇总和任务管理返回时只保留当前账号的进度定位', () => {
+  const progressOrigin = { adminID: 7, rowID: 32 }
+  const history = { read: () => ({ progressOrigin }), write: () => {} }
+  const entry = (path, adminID) => workflowTaskEntryNavigation(
+    { id: 3 }, '/erp/production/orders', path, adminID, null, null, history
+  ).state.workflowTaskNavigation
+  for (const path of ['/erp/business-dashboard?view=production', '/erp/dashboard?summary=statistics', '/erp/task-board?mode=todo']) {
+    assert.equal(entry(path, 7).progressOrigin, progressOrigin)
+    assert.equal(entry(path, 8).progressOrigin, undefined)
+  }
+  assert.equal(entry('/erp/master/products', 7).progressOrigin, undefined)
 })

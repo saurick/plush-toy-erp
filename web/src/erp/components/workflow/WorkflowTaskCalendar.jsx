@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
 import { DownOutlined, LeftOutlined, RightOutlined, ReloadOutlined } from '@ant-design/icons'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import WorkflowTaskRouteTag from './WorkflowTaskRouteTag.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
@@ -64,7 +65,7 @@ function CalendarMonth({ state, today, children }) {
             type="text"
             className="workflow-task-calendar__previous"
             aria-label="上个月"
-            icon={<LeftOutlined />}
+            icon={<LeftOutlined aria-hidden="true" />}
             disabled={state.month === `${TASK_CALENDAR_MIN_YEAR}-01`}
             onClick={() => changeMonth(-1)}
           />
@@ -83,13 +84,14 @@ function CalendarMonth({ state, today, children }) {
             <Button
               type="text"
               aria-label="下个月"
-              icon={<RightOutlined />}
+              icon={<RightOutlined aria-hidden="true" />}
               disabled={state.month === `${TASK_CALENDAR_MAX_YEAR}-12`}
               onClick={() => changeMonth(1)}
             />
             <Button
               type="text"
-              className="workflow-task-calendar__today"
+              className="erp-icon-action workflow-task-calendar__today"
+              icon={recordActionIcons.delivery}
               onClick={() => state.change({ month: today.slice(0, 7), selection: today })}
             >
               今天
@@ -111,7 +113,7 @@ function CalendarMonth({ state, today, children }) {
         >
           <div className="workflow-task-calendar__year-heading">
             <strong>选择年份</strong>
-            <Button type="text" autoInsertSpace={false} onClick={() => setYears(null)}>取消</Button>
+            <Button className="erp-icon-action" icon={recordActionIcons.close} type="text" autoInsertSpace={false} onClick={() => setYears(null)}>取消</Button>
           </div>
           <div className="workflow-task-calendar__years">
             {years.map((value) => (
@@ -251,7 +253,7 @@ export function WorkflowTaskCalendarContent({
             <Button
               aria-label="刷新待办日历"
               aria-busy={loading}
-              icon={<ReloadOutlined />}
+              icon={<ReloadOutlined aria-hidden="true" />}
               onClick={async () => {
                 if (await handleRefresh()) {
                   message.success({ key: 'workflow-task-calendar-refresh', content: '待办日历已刷新' })
@@ -269,6 +271,8 @@ export function WorkflowTaskCalendarContent({
             message={error}
             action={
               <Button
+                className="erp-icon-action"
+                icon={recordActionIcons.reload}
                 loading={loading || loadFeedback.retrying}
                 onClick={loadFeedback.retry}
               >
@@ -287,6 +291,7 @@ export function WorkflowTaskCalendarContent({
             <div className="workflow-task-calendar__items">
               {items.map((task) => (
                 <BusinessCard
+                  mobile={mobile}
                   key={task.id}
                   className="workflow-task-calendar__task"
                   label={`查看${getWorkflowTaskDisplayName(task)}详情`}
@@ -330,6 +335,8 @@ export function WorkflowTaskCalendarContent({
             ) : hasMore ? (
               <div className="workflow-task-calendar__tail">
                 <Button
+                  className="erp-icon-action"
+                  icon={recordActionIcons.more}
                   onClick={() => load(true)}
                   aria-label={moreLabel}
                   aria-busy={appending}

@@ -17,26 +17,30 @@ const PaymentEntry = lazyWithDynamicImportRetry(() => import('../../mobile/compo
 const PAGES = new Map([
   ...sharedPageByPath,
   [BUSINESS_ROUTE_PATHS.purchaseReceipts, Receipts],
-  [BUSINESS_ROUTE_PATHS.productionExceptions, ProductionExceptions],
 ])
 
 export default function WorkflowTaskBusinessPage() {
   const context = useBusinessPageContext()
-  const { information, sourceOnly, mode, task } = context.taskBusiness
-  const Page = PAGES.get(context.taskFormPath)
-  const moduleKey = factModuleByPath.get(context.taskFormPath)
-  const loading = sourceOnly && information?.host
-    ? createPortal(<AppEmpty variant="inline" state="loading" description="正在读取来源单据…" />, information.host)
-    : <Spin />
-  if (sourceOnly && !Page && information?.host) {
-    return createPortal(<AppEmpty variant="inline" description="此来源单据的详情入口暂不可用" />, information.host)
-  }
+  const { sourceOnly, mode, task, actionHost, readOnly } = context.taskBusiness
+  const exception = context.taskFormPath === BUSINESS_ROUTE_PATHS.productionProgress &&
+    context.taskSourceParams?.has('production_exception_id')
+  const Page = exception ? ProductionExceptions : PAGES.get(context.taskFormPath)
+  const moduleKey = !exception && factModuleByPath.get(context.taskFormPath)
+  const loading = sourceOnly ? <AppEmpty variant="inline" state="loading" description="正在读取来源单据…" /> : <Spin />
+  if (sourceOnly && !Page) return <AppEmpty variant="inline" description="此来源单据的详情入口暂不可用" />
   if (!sourceOnly && isEngineeringMaterialTask(task) && mode === 'source') return <WorkflowTaskMaterialForm />
   if (!sourceOnly && task.task_group === 'handoff_receipt_replacement' && mode === 'source') return <WorkflowTaskReceiptReplacementForm />
+  if (mode === 'payment' && !readOnly) {
+    return (
+      <React.Suspense fallback={loading}>
+        <span>{task.source_no ? `关联单据：${task.source_no}` : '无'}</span>
+        {actionHost && createPortal(<PaymentEntry task={task} profile={context.adminProfile} />, actionHost)}
+      </React.Suspense>
+    )
+  }
   return (
     <React.Suspense fallback={loading}>
-      {mode === 'payment' ? <PaymentEntry task={task} profile={context.adminProfile} />
-        : Page ? <Page key={context.taskFormScope} {...(moduleKey ? { moduleKey } : {})} {...(Page === ProductionExceptions ? { adminProfile: context.adminProfile } : {})} /> : <p>当前任务的业务资料暂不可用，请重新读取任务。</p>}
+      {Page ? <Page key={context.taskFormScope} {...(moduleKey ? { moduleKey } : {})} {...(Page === ProductionExceptions ? { adminProfile: context.adminProfile } : {})} /> : <p>当前任务的业务资料暂不可用，请重新读取任务。</p>}
     </React.Suspense>
   )
 }

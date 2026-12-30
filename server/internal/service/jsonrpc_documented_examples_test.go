@@ -137,7 +137,7 @@ func documentedRPCFixture(t *testing.T, key string) (*jsonrpcDispatcher, context
 	}
 	repo.admins[1] = actor
 	at := time.Date(2026, 10, 19, 15, 16, 22, 0, time.FixedZone("CST", 8*60*60))
-	repo.auditLogs = []biz.RuntimeAuditEvent{{ID: 1, EventType: "admin_control_plane", EventKey: "admin_user.password.reset", Source: "admin_manage", Payload: map[string]any{"action": "admin_user.password.reset", "actor": map[string]any{"username": "admin"}, "target": map[string]any{"type": "admin_user", "key": "demo_debug"}, "before": map[string]any{"password_reset": false}, "after": map[string]any{"password_reset": true}}, CreatedAt: at}}
+	repo.auditLogs = []biz.RuntimeAuditEvent{{ID: 1, RequestID: "req-demo-audit", TraceID: "0123456789abcdef0123456789abcdef", EventType: "admin_control_plane", EventKey: "admin_user.password.reset", Source: "admin_manage", Payload: map[string]any{"action": "admin_user.password.reset", "actor": map[string]any{"username": "admin"}, "target": map[string]any{"type": "admin_user", "key": "demo_debug"}, "before": map[string]any{"password_reset": false}, "after": map[string]any{"password_reset": true}}, CreatedAt: at}}
 	return &jsonrpcDispatcher{log: log.NewHelper(logger), adminReader: repo, adminManageUC: biz.NewAdminManageUsecase(repo, logger, nil)}, biz.NewContextWithClaims(context.Background(), &biz.AuthClaims{UserID: 1, Username: actor.Username, Role: biz.RoleAdmin})
 }
 

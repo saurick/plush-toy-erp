@@ -11,11 +11,15 @@ import useBusinessNavigate from '../../hooks/useBusinessNavigate.js'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator.js'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import { canReadProductionExceptionDecisions } from '../../utils/productionRecordViews.mjs'
-import { businessSourceRouteFor } from '../../utils/businessSourceNavigation.mjs'
+import { businessSourceRouteFor, normalizedSourceType } from '../../utils/businessSourceNavigation.mjs'
 import { relatedDocumentRoute } from '../../utils/relatedDocumentNavigation.mjs'
 import { BusinessSourceDocument } from '../help/BusinessContextHelp.jsx'
 
 const sourcePermissions = {
+  SALES_ORDER: PermissionCode.SALES_ORDER_READ,
+  PURCHASE_ORDER: PermissionCode.PURCHASE_ORDER_READ,
+  QUALITY_INSPECTION: PermissionCode.QUALITY_INSPECTION_READ,
+  FINANCE_PAYMENT: PermissionCode.FINANCE_PAYMENT_READ,
   SHIPMENT: PermissionCode.SHIPMENT_READ,
   PURCHASE_RECEIPT: PermissionCode.PURCHASE_RECEIPT_READ,
   PRODUCTION_FACT: PermissionCode.PRODUCTION_FACT_READ,
@@ -62,23 +66,30 @@ function FinanceSource({ id, children }) {
       request.finish()
     }
   }
-  return <Button type="link" size="small" loading={loading} onClick={open}>{children}</Button>
+  return <Button data-business-cell-interaction="identity" type="link" size="small" loading={loading} onClick={open}>{children}</Button>
 }
 
 export default function RelatedSourceDocument(props) {
   const inRouter = useInRouterContext()
-  const { label, number, fallback } = props
+  const { showType = true, number, fallback, label: sourceLabel, type } = props
+  const label = showType ? sourceLabel : null
   if (!inRouter) return <BusinessSourceDocument label={label} number={number || fallback} />
-  return <SourceNumber {...props} />
+  return <SourceNumber {...props} type={normalizedSourceType(type)} label={label} />
 }
 
-function SourceNumber({ type, id, label, number, source, fallback }) {
+function SourceNumber({ type, id, label, number, source, fallback, factType }) {
   const canOpen = useDesktopDocumentAccess()
+  if (type === 'FINANCE_FACT' && number && Number.isSafeInteger(id) && id > 0) {
+    if (!factType) {
+      return <BusinessSourceDocument label={label} number={<FinanceSource id={id}>{number}</FinanceSource>} />
+    }
+    const ledger = Object.hasOwn(financeTargets, factType) && financeTargets[factType]
+    const to = ledger && canOpen(...ledger) ? relatedDocumentRoute(ledger[0], { fact_id: id }) : ''
+    return <BusinessSourceDocument label={label} number={number} to={to} />
+  }
   const path = businessSourceRouteFor(type, id, { keyword: number, source })
   const permission = sourcePermissions[type]
-  const target = number && path && canOpen(path, permission) ? path : ''
-  const content = number && type === 'FINANCE_FACT' && Number.isSafeInteger(id) && id > 0
-    ? <FinanceSource id={id}>{number}</FinanceSource>
-    : number || fallback
+  const target = number && path && permission && canOpen(path, permission) ? path : ''
+  const content = number || fallback
   return <BusinessSourceDocument label={label} number={content} to={target} />
 }

@@ -74,13 +74,7 @@ export function contractGraph(node) {
 }
 
 // 跨链引用、派生结果和同组对象不构成办理动作。
-export function carrierRelations(entry, library) {
-  const actions = (ids) =>
-    [...new Set(ids)]
-      .map((id) => library.byId.get(id))
-      .filter((node) => node && classifyBusinessNodeRole(node) === 'action')
-  return {
-    input: actions(entry.incoming.map((edge) => edge.from)),
-    output: actions(entry.outgoing.map((edge) => edge.to)),
-  }
+export function carrierRelations([incoming, outgoing]) {
+  const actions = (nodes) => nodes.filter((node) => classifyBusinessNodeRole(node) === 'action')
+  return { input: actions(incoming), output: actions(outgoing) }
 }

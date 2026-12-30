@@ -160,8 +160,6 @@ export const businessPageFlowDefinitions = Object.freeze(
           '客户要求出货验货时，从出货草稿按产品、规格、仓库和批次发起，品质登记客户验货结果。',
         ],
         ['outbound', 'inventory'],
-        ['outbound', 'shipments'],
-        ['shipments', 'outbound'],
         ['receivables', 'finance-payments'],
         ['payables', 'finance-payments'],
       ].map(
@@ -201,10 +199,10 @@ export const businessPageFlowDefinitions = Object.freeze(
           'get_purchase_order_receipt_progress',
         ],
         ['sales-orders', 'shipments', 'list_shipment_source_candidates'],
-        ['receivables', 'finance-payments', 'get_finance_statement'],
-        ['payables', 'finance-payments', 'get_finance_statement'],
-        ['inbound', 'finance-payments', 'list_finance_source_adjustments'],
-        ['inbound', 'reconciliation', 'get_purchase_invoice_check'],
+        ['receivables', 'receivables', 'get_finance_statement'],
+        ['payables', 'payables', 'get_finance_statement'],
+        ['inbound', 'payables', 'list_finance_source_adjustments'],
+        ['inbound', 'payables', 'get_purchase_invoice_check'],
         ['inbound', 'quality-inspections', 'get_quality_inspection'],
         ['inbound', 'quality-inspections', 'list_quality_inspections'],
         [
@@ -219,12 +217,12 @@ export const businessPageFlowDefinitions = Object.freeze(
         ],
         [
           'quality-inspections',
-          'production-exceptions',
+          'production-progress',
           'get_production_exception_context',
         ],
         [
           'production-orders',
-          'production-exceptions',
+          'production-progress',
           'get_production_exception_context',
         ],
         ['material-bom', 'sales-orders', 'get_engineering_material_request'],
@@ -295,7 +293,7 @@ export const businessPageFlowDefinitions = Object.freeze(
         ],
         ['accessories-purchase', 'inventory', 'add_purchase_receipt_item'],
         ['inbound', 'inbound', 'create_purchase_return_from_receipt'],
-        ['inbound', 'finance-payments', 'create_finance_source_adjustment'],
+        ['inbound', 'payables', 'create_finance_source_adjustment'],
         [
           'quality-inspections',
           'inbound',
@@ -312,6 +310,7 @@ export const businessPageFlowDefinitions = Object.freeze(
           'quality-inspections',
           'create_quality_inspection_from_outsourcing_return',
         ],
+        ['production-orders', 'outbound', 'create_production_material_issue_from_order'],
         [
           'production-orders',
           'production-progress',
@@ -342,6 +341,7 @@ export const businessPageFlowDefinitions = Object.freeze(
           'quality-inspections',
           'execute_production_wip_action',
         ],
+        ['processing-contracts', 'outbound', 'create_outsourcing_material_issue_from_order'],
         [
           'processing-contracts',
           'processing-contracts',
@@ -359,22 +359,17 @@ export const businessPageFlowDefinitions = Object.freeze(
         ],
         [
           'production-orders',
-          'production-scheduling',
-          'release_production_order',
-        ],
-        [
-          'production-orders',
           'production-progress',
           'release_production_order',
         ],
         [
           'production-progress',
-          'production-exceptions',
+          'production-progress',
           'post_production_fact',
         ],
         [
           'sales-orders',
-          'outbound',
+          'inventory',
           'create_stock_reservation_from_sales_order',
         ],
         ['inbound', 'payables', 'create_payable_from_purchase_receipt'],
@@ -392,17 +387,17 @@ export const businessPageFlowDefinitions = Object.freeze(
         ['shipments', 'invoices', 'create_invoice_from_shipment'],
         [
           'payables',
-          'reconciliation',
+          'payables',
           'create_reconciliation_from_finance_fact',
         ],
         [
           'receivables',
-          'reconciliation',
+          'receivables',
           'create_reconciliation_from_finance_fact',
         ],
         [
           'invoices',
-          'reconciliation',
+          'receivables',
           'create_reconciliation_from_finance_fact',
         ],
       ].map(([fromPageKey, toPageKey, action]) =>
@@ -438,7 +433,6 @@ export const businessPageFlowDefinitions = Object.freeze(
         ['payables', 'payables', 'post_finance_fact'],
         ['receivables', 'receivables', 'post_finance_fact'],
         ['invoices', 'invoices', 'post_finance_fact'],
-        ['reconciliation', 'reconciliation', 'post_finance_fact'],
       ].map(([fromPageKey, toPageKey, action]) =>
         businessFlow({
           flowType: BUSINESS_FLOW_TYPES.POST_FACT,
@@ -532,17 +526,7 @@ export const businessPageFlowDefinitions = Object.freeze(
         ],
         ['production-orders', 'production-orders', 'release_production_order'],
         ['production-orders', 'production-orders', 'close_production_order'],
-        [
-          'production-orders',
-          'production-scheduling',
-          'close_production_order',
-        ],
         ['production-orders', 'production-orders', 'cancel_production_order'],
-        [
-          'production-orders',
-          'production-scheduling',
-          'cancel_production_order',
-        ],
         ['inbound', 'inbound', 'cancel_purchase_receipt'],
         ['inbound', 'inbound', 'cancel_purchase_receipt_draft'],
         ['inbound', 'inbound', 'cancel_purchase_return'],
@@ -601,15 +585,15 @@ export const businessPageFlowDefinitions = Object.freeze(
           'processing-contracts',
           'cancel_outsourcing_fact',
         ],
-        ['outbound', 'outbound', 'release_stock_reservation'],
+        ['inventory', 'inventory', 'release_stock_reservation'],
         ['shipments', 'shipments', 'ship_shipment'],
         ['shipments', 'shipments', 'cancel_shipment'],
         ['payables', 'payables', 'cancel_finance_fact'],
         ['receivables', 'receivables', 'cancel_finance_fact'],
         ['invoices', 'invoices', 'cancel_finance_fact'],
-        ['reconciliation', 'reconciliation', 'settle_finance_fact'],
-        ['reconciliation', 'reconciliation', 'cancel_finance_fact'],
-        ['inbound', 'reconciliation', 'save_purchase_invoice_check'],
+        ['receivables', 'receivables', 'settle_finance_fact'],
+        ['payables', 'payables', 'settle_finance_fact'],
+        ['inbound', 'payables', 'save_purchase_invoice_check'],
         ['finance-payments', 'finance-payments', 'cancel_finance_payment'],
         ['inventory', 'inventory', 'execute_inventory_adjustment_submit'],
         ['inventory', 'inventory', 'cancel_inventory_operation'],
@@ -634,17 +618,16 @@ export const businessPageFlowDefinitions = Object.freeze(
           'cancel_outsourcing_return_disposition',
         ],
         [
-          'production-exceptions',
-          'production-exceptions',
+          'production-progress',
+          'production-progress',
           'cancel_production_exception',
         ],
         [
-          'production-exceptions',
+          'production-progress',
           'production-progress',
           'reverse_production_exception',
         ],
         ['production-monthly-cost', 'production-monthly-cost', 'save_production_cost_review'],
-        ['finance-month-end-check', 'finance-month-end-check', 'save_finance_month_review'],
       ].map(([fromPageKey, toPageKey, action]) =>
         businessFlow({
           flowType: BUSINESS_FLOW_TYPES.LIFECYCLE_TRANSITION,
@@ -658,12 +641,12 @@ export const businessPageFlowDefinitions = Object.freeze(
       [
         [
           'quality-inspections',
-          'production-exceptions',
+          'production-progress',
           'submit_production_exception',
         ],
         [
           'production-orders',
-          'production-exceptions',
+          'production-progress',
           'submit_production_exception',
         ],
       ].map(([fromPageKey, toPageKey, action]) =>
@@ -708,7 +691,8 @@ export const businessPageFlowDefinitions = Object.freeze(
           'save_outsourcing_return_receipt_draft',
         ],
         ['finance-payments', 'finance-payments', 'create_finance_payment'],
-        ['finance-payments', 'finance-payments', 'create_finance_credit_note'],
+        ['receivables', 'receivables', 'create_finance_credit_note'],
+        ['payables', 'payables', 'create_finance_credit_note'],
         [
           'quality-inspections',
           'quality-inspections',
@@ -739,7 +723,7 @@ export const businessPageFlowDefinitions = Object.freeze(
         ],
         ['inventory', 'inventory', 'execute_inventory_adjustment_post'],
         [
-          'production-exceptions',
+          'production-progress',
           'production-progress',
           'execute_production_exception_process',
         ],
@@ -756,7 +740,8 @@ export const businessPageFlowDefinitions = Object.freeze(
       [
         ['finance-payments', 'finance-payments', 'reverse_finance_payment'],
         ['finance-payments', 'finance-payments', 'reverse_finance_allocation'],
-        ['finance-payments', 'finance-payments', 'reverse_finance_credit_note'],
+        ['receivables', 'receivables', 'reverse_finance_credit_note'],
+        ['payables', 'payables', 'reverse_finance_credit_note'],
       ].map(([fromPageKey, toPageKey, action]) =>
         businessFlow({
           flowType: BUSINESS_FLOW_TYPES.FACT_REVERSAL,
@@ -801,13 +786,13 @@ export const businessPageFlowDefinitions = Object.freeze(
         ],
         ['inventory', 'inventory', 'get_inventory_adjustment_approval_process'],
         [
-          'production-exceptions',
-          'production-exceptions',
+          'production-progress',
+          'production-progress',
           'start_production_exception_approval_process',
         ],
         [
-          'production-exceptions',
-          'production-exceptions',
+          'production-progress',
+          'production-progress',
           'get_production_exception_approval_process',
         ],
       ].map(([fromPageKey, toPageKey, action]) =>
@@ -821,9 +806,6 @@ export const businessPageFlowDefinitions = Object.freeze(
     )
     .concat(
       [
-        ...['receivables', 'payables', 'finance-payments', 'reconciliation'].map((fromPageKey) =>
-          [fromPageKey, 'finance-month-end-check', fromPageKey === 'finance-payments' ? 'FINANCE_PAYMENT' : 'FINANCE_FACT']
-        ),
         // Read-only inventory projections retain the authoritative Fact type.
         ['inbound', 'inventory', 'PURCHASE_RECEIPT'],
         ['inbound', 'inventory', 'PURCHASE_RETURN'],
@@ -832,7 +814,6 @@ export const businessPageFlowDefinitions = Object.freeze(
         ['processing-contracts', 'inventory', 'OUTSOURCING_FACT'],
         ['shipments', 'inventory', 'SHIPMENT'],
         ['production-orders', 'production-monthly-cost', 'PRODUCTION_ORDER'],
-        ['production-monthly-cost', 'finance-month-end-check', 'PRODUCTION_ORDER'],
       ].map(([fromPageKey, toPageKey, sourceType]) =>
         businessFlow({
           flowType: BUSINESS_FLOW_TYPES.READ_PROJECTION,
@@ -855,7 +836,7 @@ export const businessPageFlowDefinitions = Object.freeze(
         ['processing-contracts', 'processing-contracts', 'OUTSOURCING_ORDER'],
         ['processing-contracts', 'processing-contracts', 'OUTSOURCING_FACT'],
         ['quality-inspections', 'processing-contracts', 'OUTSOURCING_FACT'],
-        ['outbound', 'sales-orders', 'SALES_ORDER'],
+        ['inventory', 'sales-orders', 'SALES_ORDER'],
         ['shipments', 'sales-orders', 'SALES_ORDER'],
         ['inventory', 'inbound', 'PURCHASE_RECEIPT'],
         ['inventory', 'production-progress', 'PRODUCTION_FACT'],
@@ -979,7 +960,7 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     upstreamPageKeys: ['customers', 'products'],
     producerActions: ['save_sales_order_with_items'],
     sourceTypes: [],
-    downstreamPageKeys: ['production-orders', 'outbound', 'shipments'],
+    downstreamPageKeys: ['production-orders', 'inventory', 'shipments'],
     taskGroups: [],
     allowsGenericPageCreate: true,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
@@ -1014,7 +995,7 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     views: {
       followup: {
         upstreamPageKeys: ['accessories-purchase', 'inbound', 'quality-inspections'],
-        downstreamPageKeys: ['quality-inspections', 'inbound', 'payables'],
+        downstreamPageKeys: ['inbound'],
       },
     },
     pageRole: BUSINESS_PAGE_ROLES.SOURCE_DOCUMENT_OWNER,
@@ -1030,8 +1011,8 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
   },
   inbound: {
     views: {
+      'receipt-review': { upstreamPageKeys: ['inbound', 'accessories-purchase', 'quality-inspections'], downstreamPageKeys: ['quality-inspections', 'payables'] },
       completion: { upstreamPageKeys: ['production-progress'], downstreamPageKeys: ['inventory'] },
-      'process-return': { upstreamPageKeys: ['production-progress'], downstreamPageKeys: ['quality-inspections', 'inventory'] },
       'outsourcing-return': { upstreamPageKeys: ['processing-contracts'] },
     },
     pageRole: BUSINESS_PAGE_ROLES.SOURCE_GENERATED,
@@ -1080,7 +1061,6 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
       'inbound',
       'inventory',
       'production-progress',
-      'production-exceptions',
       'shipments',
       'payables',
     ],
@@ -1092,6 +1072,9 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
       '采购来料由入库准备生成，委外回货从委外页面发起；生产 WIP 完工/回仓在工序需要质量关口时原子生成检验草稿；客户出货验货从草稿出货单按送检批次发起。它们都生成独立质检 Fact，不由 Workflow 任务完成代写。',
   },
   inventory: {
+    views: {
+      reservations: { upstreamPageKeys: ['sales-orders'] },
+    },
     pageRole: BUSINESS_PAGE_ROLES.FACT_OWNER,
     upstreamPageKeys: [
       'accessories-purchase',
@@ -1099,10 +1082,11 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
       'processing-contracts',
       'production-orders',
       'production-progress',
+      'sales-orders',
       'outbound',
       'shipments',
     ],
-    producerActions: ['create_inventory_operation'],
+    producerActions: ['create_inventory_operation', 'create_stock_reservation_from_sales_order'],
     sourceTypes: [
       'PURCHASE_RECEIPT',
       'PURCHASE_RETURN',
@@ -1120,7 +1104,7 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
   },
   'processing-contracts': {
     views: {
-      items: { upstreamPageKeys: ['processing-contracts'] },
+      items: { upstreamPageKeys: ['processing-contracts'], downstreamPageKeys: [] },
     },
     pageRole: BUSINESS_PAGE_ROLES.SOURCE_DOCUMENT_OWNER,
     upstreamPageKeys: ['suppliers', 'products', 'materials', 'processes'],
@@ -1148,7 +1132,6 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     producerActions: ['create_production_order'],
     sourceTypes: [],
     downstreamPageKeys: [
-      'production-scheduling',
       'production-progress',
       'inventory',
     ],
@@ -1158,31 +1141,26 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.NOT_APPLICABLE,
     availabilityNote: '',
   },
-  'production-scheduling': {
-    pageRole: BUSINESS_PAGE_ROLES.WORKFLOW_INBOX,
-    upstreamPageKeys: ['production-orders'],
-    producerActions: ['release_production_order'],
-    sourceTypes: ['production-orders'],
-    downstreamPageKeys: [],
-    taskGroups: ['production_scheduling'],
-    allowsGenericPageCreate: false,
-    availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
-    taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.IMPLEMENTED,
-    availabilityNote:
-      '生产订单从草稿发布时原子向计划人员（PMC）发送排程待办；任务完成只结束排程协同，不生成领料、完工或库存事实。',
-  },
   'production-progress': {
+    views: {
+      process: { upstreamPageKeys: ['production-orders', 'processing-contracts'], downstreamPageKeys: ['quality-inspections'] },
+      list: { upstreamPageKeys: ['production-orders'], downstreamPageKeys: ['inventory'] },
+      'process-return': { upstreamPageKeys: ['processing-contracts', 'production-orders'], downstreamPageKeys: ['quality-inspections'] },
+      exceptions: { upstreamPageKeys: ['production-orders', 'quality-inspections'], downstreamPageKeys: ['production-progress'] },
+    },
     pageRole: BUSINESS_PAGE_ROLES.FACT_PROCESSING,
-    upstreamPageKeys: ['production-orders', 'processing-contracts'],
+    upstreamPageKeys: ['production-orders', 'processing-contracts', 'quality-inspections'],
     producerActions: [
       'release_production_order',
       'create_production_material_issue_from_order',
       'create_production_completion_from_order',
       'create_production_rework_from_completion',
       'create_production_material_return',
+      'submit_production_exception',
+      'post_production_fact',
     ],
     sourceTypes: ['PRODUCTION_ORDER', 'PRODUCTION_FACT'],
-    downstreamPageKeys: ['production-exceptions', 'inventory'],
+    downstreamPageKeys: ['quality-inspections', 'inventory'],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
@@ -1190,33 +1168,17 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     availabilityNote:
       'WIP 外发分配持久化已确认委外合同行锚点，外发回仓按该锚点重验来源，不从名称或前端快照猜测合同。',
   },
-  'production-exceptions': {
-    pageRole: BUSINESS_PAGE_ROLES.WORKFLOW_INBOX,
-    upstreamPageKeys: ['production-orders', 'quality-inspections'],
-    producerActions: [
-      'submit_production_exception',
-      'start_production_exception_approval_process',
-    ],
-    sourceTypes: ['production_exception_decision'],
-    downstreamPageKeys: ['production-progress'],
-    taskGroups: ['production_exception_decision_approval'],
-    allowsGenericPageCreate: false,
-    availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
-    taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.IMPLEMENTED,
-    availabilityNote:
-      '报废、超领和在制让步由正式处置申请生成老板审批任务；审批不代替库存或在制办理，批准后仍须由对应生产入口确认执行。返工来源提醒由任务管理和岗位任务端独立承接。',
-  },
   'production-monthly-cost': {
     pageRole: BUSINESS_PAGE_ROLES.FACT_OWNER,
     upstreamPageKeys: ['production-orders'],
     producerActions: ['save_production_cost_review'],
     sourceTypes: [],
-    downstreamPageKeys: ['finance-month-end-check'],
+    downstreamPageKeys: [],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
     taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.NOT_APPLICABLE,
-    availabilityNote: '工单试算按会话保留。按权限读取整单用料和本月成本依据，已保存的成本核对按工单和月份保留各次修订。',
+    availabilityNote: '按权限读取整单用料和本月成本依据，已保存的成本核对按工单和月份保留各次修订。',
   },
   outbound: {
     views: {
@@ -1224,10 +1186,10 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
       'outsourcing-issue': { upstreamPageKeys: ['processing-contracts'], downstreamPageKeys: ['inventory'] },
     },
     pageRole: BUSINESS_PAGE_ROLES.FACT_PROCESSING,
-    upstreamPageKeys: ['sales-orders'],
-    producerActions: ['create_stock_reservation_from_sales_order'],
+    upstreamPageKeys: ['production-orders', 'processing-contracts'],
+    producerActions: ['create_production_material_issue_from_order', 'create_outsourcing_material_issue_from_order'],
     sourceTypes: [],
-    downstreamPageKeys: ['inventory', 'shipments'],
+    downstreamPageKeys: ['inventory'],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
@@ -1243,7 +1205,6 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     ],
     sourceTypes: [],
     downstreamPageKeys: [
-      'outbound',
       'quality-inspections',
       'inventory',
       'receivables',
@@ -1255,28 +1216,12 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.NOT_APPLICABLE,
     availabilityNote: '',
   },
-  reconciliation: {
-    views: {
-      statement: { upstreamPageKeys: ['receivables', 'payables', 'finance-payments'] },
-      'invoice-checks': { upstreamPageKeys: ['accessories-purchase', 'inbound', 'payables'] },
-    },
-    pageRole: BUSINESS_PAGE_ROLES.FACT_PROCESSING,
-    upstreamPageKeys: ['payables', 'receivables', 'invoices'],
-    producerActions: ['create_reconciliation_from_finance_fact'],
-    sourceTypes: ['FINANCE_FACT'],
-    downstreamPageKeys: ['finance-month-end-check'],
-    taskGroups: [],
-    allowsGenericPageCreate: false,
-    availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
-    taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.NOT_APPLICABLE,
-    availabilityNote: '',
-  },
   'finance-payments': {
     pageRole: BUSINESS_PAGE_ROLES.FACT_OWNER,
-    upstreamPageKeys: ['payables', 'receivables', 'inbound'],
-    producerActions: ['create_finance_payment', 'create_finance_credit_note', 'create_finance_source_adjustment'],
+    upstreamPageKeys: ['payables', 'receivables'],
+    producerActions: ['create_finance_payment'],
     sourceTypes: ['FINANCE_FACT'],
-    downstreamPageKeys: ['finance-month-end-check'],
+    downstreamPageKeys: [],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
@@ -1284,20 +1229,12 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     availabilityNote:
       '收付款以真实往来方和币种核销；冲销和红冲保留原事实及反向审计，不替代总账或税控。',
   },
-  'finance-month-end-check': {
-    pageRole: BUSINESS_PAGE_ROLES.FACT_OWNER,
-    upstreamPageKeys: ['receivables', 'payables', 'finance-payments', 'reconciliation', 'production-monthly-cost'],
-    producerActions: ['save_finance_month_review'],
-    sourceTypes: [],
-    downstreamPageKeys: [],
-    taskGroups: [],
-    allowsGenericPageCreate: false,
-    availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
-    taskProducerStatus: WORKFLOW_TASK_PRODUCER_STATUS.NOT_APPLICABLE,
-    availabilityNote: '按月查阅账款、收付款、对账和成本。往来核对、出纳交接与退回按版本留存。正式关账、折旧及申报由现有系统办理。',
-  },
   payables: {
     views: {
+      credits: { upstreamPageKeys: ['payables'] },
+      records: { upstreamPageKeys: ['payables'] },
+      statement: { upstreamPageKeys: ['payables', 'finance-payments'] },
+      'invoice-checks': { upstreamPageKeys: ['accessories-purchase', 'inbound', 'payables'] },
       'source-adjustments': { upstreamPageKeys: ['inbound'] },
     },
     pageRole: BUSINESS_PAGE_ROLES.FACT_PROCESSING,
@@ -1306,9 +1243,11 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
       'create_payable_from_purchase_receipt',
       'create_payable_from_outsourcing_return',
       'create_payable_from_outsourcing_order',
+      'create_reconciliation_from_finance_fact',
+      'create_finance_source_adjustment',
     ],
-    sourceTypes: ['PURCHASE_RECEIPT', 'OUTSOURCING_FACT', 'OUTSOURCING_ORDER'],
-    downstreamPageKeys: ['reconciliation', 'finance-payments', 'finance-month-end-check'],
+    sourceTypes: ['PURCHASE_RECEIPT', 'OUTSOURCING_FACT', 'OUTSOURCING_ORDER', 'FINANCE_FACT'],
+    downstreamPageKeys: ['finance-payments'],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
@@ -1316,11 +1255,16 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     availabilityNote: '',
   },
   receivables: {
+    views: {
+      credits: { upstreamPageKeys: ['receivables'] },
+      records: { upstreamPageKeys: ['receivables', 'invoices'] },
+      statement: { upstreamPageKeys: ['receivables', 'finance-payments'] },
+    },
     pageRole: BUSINESS_PAGE_ROLES.FACT_PROCESSING,
     upstreamPageKeys: ['shipments'],
-    producerActions: ['create_receivable_from_shipment'],
-    sourceTypes: ['SHIPMENT'],
-    downstreamPageKeys: ['reconciliation', 'finance-payments', 'finance-month-end-check'],
+    producerActions: ['create_receivable_from_shipment', 'create_reconciliation_from_finance_fact'],
+    sourceTypes: ['SHIPMENT', 'FINANCE_FACT'],
+    downstreamPageKeys: ['finance-payments'],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,
@@ -1332,7 +1276,7 @@ const LINEAGE_BY_PAGE_KEY = Object.freeze({
     upstreamPageKeys: ['shipments'],
     producerActions: ['create_invoice_from_shipment'],
     sourceTypes: ['SHIPMENT'],
-    downstreamPageKeys: ['reconciliation'],
+    downstreamPageKeys: ['receivables'],
     taskGroups: [],
     allowsGenericPageCreate: false,
     availability: BUSINESS_PAGE_AVAILABILITY.IMPLEMENTED,

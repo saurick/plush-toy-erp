@@ -207,15 +207,15 @@ const RemoteReferenceSelectControl = forwardRef(
     }, [controlledOpen, disabled, updateOpen])
     // Lookup does not apply the active-only candidate filter: an existing source
     // can retain a disabled historical reference without making it a new choice.
-    const selectedID = Number(value || 0)
-    const hasKnownOption = initialOptions.some(
-      (option) => Number(option.value) === selectedID
-    )
+    const selectionKey = JSON.stringify((Array.isArray(value) ? value : [value]).map(Number).filter((id) => id > 0))
+    const selectedIDs = useMemo(() => JSON.parse(selectionKey), [selectionKey])
+    const missingKey = JSON.stringify(selectedIDs.filter((id) =>
+      !initialOptions.some((option) => Number(option.value) === id)))
     useEffect(() => {
       setSelectedOptions([])
-      if (!selectedID || hasKnownOption || disabled) return undefined
+      if (missingKey === '[]' || disabled) return undefined
       const abort = new AbortController()
-      readByIDs(referenceType, [selectedID], { signal: abort.signal })
+      readByIDs(referenceType, JSON.parse(missingKey), { signal: abort.signal })
         .then((data) => {
           if (!abort.signal.aborted) {
             setSelectedOptions(accept(data[referenceType]))
@@ -227,7 +227,7 @@ const RemoteReferenceSelectControl = forwardRef(
           }
         })
       return () => abort.abort()
-    }, [readByIDs, reportReadError, referenceType, selectedID, hasKnownOption, disabled, accept, scopeKey])
+    }, [readByIDs, reportReadError, referenceType, missingKey, disabled, accept, scopeKey])
     const displayOptions = useMemo(() => {
       const known = new Map(
         initialOptions.map((option) => [option.value, option])
@@ -236,11 +236,11 @@ const RemoteReferenceSelectControl = forwardRef(
         ...initialOptions.filter((option) => !Number(option.value)),
         ...mergeProductionOrderReferenceOptions(
           options.map((option) => ({ ...option, ...known.get(option.value) })),
-          selectedOptions,
-          initialOptions.filter((option) => Number(option.value) === selectedID)
+          unreadable ? selectedIDs.map((id) => ({ value: id, label: '已关联，暂无查看权限' })) : selectedOptions,
+          initialOptions.filter((option) => selectedIDs.includes(Number(option.value)))
         ),
       ]
-    }, [options, selectedOptions, initialOptions, selectedID])
+    }, [options, selectedOptions, initialOptions, selectedIDs, unreadable])
     const candidateDenied = candidateError?.code === RpcErrorCode.PERMISSION_DENIED
     const retryCandidates = useCallback(() => search(state.current.inputKeyword, false), [search])
     const clearCandidateSearch = () => {
@@ -281,6 +281,7 @@ const RemoteReferenceSelectControl = forwardRef(
         {...props}
         ref={ref}
         value={value}
+        placeholder={unreadable ? '暂无查看权限' : props.placeholder}
         disabled={disabled}
         options={displayOptions}
         listHeight={listHeight}

@@ -1,10 +1,7 @@
-import {
-  ReloadOutlined,
-  RollbackOutlined,
-  StopOutlined,
-} from '@ant-design/icons'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Popconfirm, Space, Tag } from 'antd'
+import { SelectionActionBar, SelectionClearAction } from '../business-list/BusinessListLayout.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
 import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
 import Table from '@/common/components/table/AppTable'
@@ -73,6 +70,7 @@ export default function PurchaseReceiptExceptionRecordsModal({
   const [activeKey, setActiveKey] = useState(
     canReadReturns ? 'returns' : 'adjustments'
   )
+  const [choices, setChoices] = useState({})
   const [returns, setReturns] = useState([])
   const [adjustments, setAdjustments] = useState([])
   const [loading, setLoading] = useState(false)
@@ -116,6 +114,10 @@ export default function PurchaseReceiptExceptionRecordsModal({
       )
     } catch (error) {
       if (isRpcAbortError(error) || !request.isCurrent()) return
+      // 未核实新状态前，不允许以旧草稿再次发起过账。
+      setChoices({})
+      setReturns([])
+      setAdjustments([])
       message.error(getActionErrorMessage(error, '读取退货与调整记录'))
     } finally {
       if (request.isCurrent()) {
@@ -203,92 +205,73 @@ export default function PurchaseReceiptExceptionRecordsModal({
     [customerKey, loadRecords, onChanged]
   )
 
-  const actionColumn = useCallback(
-    (kind, permissions) => ({
-      align: 'center',
-      title: '操作',
-      key: 'actions',
-      width: 240,
-      render: (_, record) => {
-        const postPresentation = purchaseFactActionPresentation(kind, record)
-        const cancelPresentation = purchaseFactActionPresentation(kind, record, 'cancel')
-        if (record?.status === 'DRAFT') {
-          if (!permissions.post && !permissions.cancel) {
-            return <span>待确认</span>
-          }
-          return (
-            <Space size="small">
-              {permissions.post ? (
-                <Popconfirm
-                  title={postPresentation.title}
-                  description={postPresentation.description}
-                  okText={postPresentation.label}
-                  cancelText="返回"
-                  onConfirm={() => runAction({ kind, action: 'post', record })}
-                >
-                  <Button
-                    size="small"
-                    type="primary"
-                    loading={savingKey === `${kind}:post:${record.id}`}
-                    disabled={Boolean(savingKey)}
-                  >
-                    {postPresentation.label}
-                  </Button>
-                </Popconfirm>
-              ) : null}
-              {permissions.cancel ? (
-                <Popconfirm
-                  title={cancelPresentation.title}
-                  description={cancelPresentation.description}
-                  okText={cancelPresentation.label}
-                  cancelText="返回"
-                  onConfirm={() =>
-                    runAction({ kind, action: 'cancel', record })
-                  }
-                >
-                  <Button
-                    icon={<StopOutlined aria-hidden="true" />}
-                    className="erp-action-button"
-                    size="small"
-                    danger
-                    loading={savingKey === `${kind}:cancel:${record.id}`}
-                    disabled={Boolean(savingKey)}
-                  >
-                    {cancelPresentation.label}
-                  </Button>
-                </Popconfirm>
-              ) : null}
-            </Space>
-          )
-        }
-        if (record?.status === 'POSTED') {
-          if (!permissions.cancel) return <span>已确认</span>
-          return (
-            <Popconfirm
-              title={cancelPresentation.title}
-              description={cancelPresentation.description}
-              okText={cancelPresentation.label}
-              cancelText="返回"
-              onConfirm={() => runAction({ kind, action: 'cancel', record })}
-            >
-              <Button
-                icon={<RollbackOutlined aria-hidden="true" />}
-                className="erp-action-button"
-                size="small"
-                danger
-                loading={savingKey === `${kind}:cancel:${record.id}`}
-                disabled={Boolean(savingKey)}
-              >
-                {cancelPresentation.label}
-              </Button>
-            </Popconfirm>
-          )
-        }
-        return <span>已结束</span>
-      },
-    }),
-    [runAction, savingKey]
-  )
+  const recordsTable = (kind, records, columns, post, cancel, emptyText) => {
+    const record = activeKey === `${kind}s` && records.includes(choices[kind]) ? choices[kind] : null
+    const busy = loading || Boolean(savingKey)
+    const select = (row) => {
+      if (!busy) setChoices((current) => ({ ...current, [kind]: row }))
+    }
+    const confirm = (action) => {
+      const draft = record?.status === 'DRAFT'
+      const reverse = action === 'cancel' && record?.status === 'POSTED'
+      const disabled = busy || !(draft || reverse)
+      const presentation = purchaseFactActionPresentation(kind, record, action)
+      return (
+        <Popconfirm
+          key={`${kind}-${action}-${record?.id}`}
+          disabled={disabled}
+          title={presentation.title}
+          description={presentation.description}
+          okText={presentation.label}
+          cancelText="返回"
+          onConfirm={() => !disabled && runAction({ kind, action, record })}
+        >
+          <Button
+            size="small"
+            danger={action === 'cancel'}
+            disabled={disabled}
+            title={!record ? '请先选择记录' : disabled ? '当前状态不可办理' : undefined}
+            data-business-action-key={`${kind}-${action}`}
+            icon={reverse ? recordActionIcons.reverse : action === 'post' ? recordActionIcons.confirm : recordActionIcons.cancel}
+            loading={Boolean(record && savingKey === `${kind}:${action}:${record.id}`)}
+          >
+            {presentation.label}
+          </Button>
+        </Popconfirm>
+      )
+    }
+    return (
+      <>
+        {(post || cancel) && (
+          <SelectionActionBar embedded selectedCount={record ? 1 : 0} selectedLabel={record?.return_no || record?.adjustment_no}>
+            <SelectionClearAction selectedCount={record ? 1 : 0} onClear={() => select(null)} />
+            {post && confirm('post')}
+            {cancel && confirm('cancel')}
+          </SelectionActionBar>
+        )}
+        <Table
+          size="small"
+          rowKey="id"
+          columns={columns}
+          dataSource={records}
+          loading={loading}
+          data-business-record-table=""
+          pagination={false}
+          scroll={{ x: 800 }}
+          locale={{ emptyText }}
+          rowSelection={post || cancel ? {
+            type: 'radio',
+            selectedRowKeys: record ? [record.id] : [],
+            getCheckboxProps: () => ({ disabled: busy }),
+            onChange: (_, rows) => select(rows[0]),
+          } : undefined}
+          onRow={(row) => ({ onClick: (event) => {
+            if ((post || cancel) && !event.target.closest('button, input, label')) select(row)
+          } })}
+        />
+      </>
+    )
+  }
 
   const returnColumns = useMemo(
     () => [
@@ -317,12 +300,8 @@ export default function PurchaseReceiptExceptionRecordsModal({
         dataIndex: 'note',
         render: (value) => value || '-',
       },
-      actionColumn('return', {
-        post: canPostReturns,
-        cancel: canCancelReturns,
-      }),
     ],
-    [actionColumn, canCancelReturns, canPostReturns]
+    []
   )
 
   const adjustmentColumns = useMemo(
@@ -352,12 +331,8 @@ export default function PurchaseReceiptExceptionRecordsModal({
         dataIndex: 'reason',
         render: (value) => value || '-',
       },
-      actionColumn('adjustment', {
-        post: canPostAdjustments,
-        cancel: canCancelAdjustments,
-      }),
     ],
-    [actionColumn, canCancelAdjustments, canPostAdjustments]
+    []
   )
 
   const tabItems = []
@@ -365,36 +340,14 @@ export default function PurchaseReceiptExceptionRecordsModal({
     tabItems.push({
       key: 'returns',
       label: `采购退货（${returns.length}）`,
-      children: (
-        <Table
-          rowKey="id"
-          size="small"
-          loading={loading}
-          dataSource={returns}
-          columns={returnColumns}
-          pagination={false}
-          scroll={{ x: 960 }}
-          locale={{ emptyText: '暂无采购退货记录' }}
-        />
-      ),
+      children: recordsTable('return', returns, returnColumns, canPostReturns, canCancelReturns, '暂无采购退货记录'),
     })
   }
   if (canReadAdjustments) {
     tabItems.push({
       key: 'adjustments',
       label: `入库调整（${adjustments.length}）`,
-      children: (
-        <Table
-          rowKey="id"
-          size="small"
-          loading={loading}
-          dataSource={adjustments}
-          columns={adjustmentColumns}
-          pagination={false}
-          scroll={{ x: 960 }}
-          locale={{ emptyText: '暂无入库调整记录' }}
-        />
-      ),
+      children: recordsTable('adjustment', adjustments, adjustmentColumns, canPostAdjustments, canCancelAdjustments, '暂无入库调整记录'),
     })
   }
 
@@ -406,7 +359,7 @@ export default function PurchaseReceiptExceptionRecordsModal({
       footer={
         <Space>
           <Button
-            icon={<ReloadOutlined aria-hidden="true" />}
+            icon={recordActionIcons.reload}
             className="erp-action-button"
             onClick={loadRecords}
             loading={loading}

@@ -77,7 +77,6 @@ async function selectAndAct(page, label, action) {
 }
 
 const costPath = '/erp/production/monthly-cost'
-const closePath = '/erp/finance/month-end-check'
 const month = '2026-11'
 const releasedAt = Date.parse('2026-11-03T08:00:00+08:00') / 1000
 const sourceOrders = [
@@ -125,77 +124,9 @@ async function addCost(page, order, progress, amounts) {
   return detail
 }
 
-async function verifySavedMonthEnd(page, costCheck) {
-  let pending = true
-  let denied = false
-  const saved = {
-    period: month,
-    production_order_id: 701,
-    order_no: 'MO-SIM-001',
-    revision: 2,
-    cursor: 3,
-    basis: 'a'.repeat(64),
-    input: { closing: '0', plan: '' },
-    rows: [],
-    products: [],
-    contracts: [],
-    problems: [],
-    total: '10.000000',
-    finished: '10.000000',
-  }
-  await page.route('**/rpc/production_order', async (route) => {
-    const { id, method, params } = route.request().postDataJSON()
-    if (method !== reviewMethod) return route.fallback()
-    if (params.period === '2026-12') return route.fallback()
-    expect(params).toEqual({ period: month })
-    const reviews = [
-      saved,
-      { ...saved, cursor: 2, revision: 1, problems: ['旧版缺价'] },
-      { ...saved, cursor: 1, production_order_id: 702, order_no: 'MO-SIM-002', problems: pending ? ['待核价格'] : [] },
-    ]
-    const result = denied ? { code: RpcErrorCode.PERMISSION_DENIED, message: '完整成本核对需要全部仓库数据范围' } : styleRpcResult({ reviews })
-    return route.fulfill({ json: { jsonrpc: '2.0', id, result } })
-  })
-  await page.reload()
-  await expect(costCheck).toContainText('已保存 2 张（其中 1 张已核对、1 张待核）')
-  await expect(costCheck.getByText('待核', { exact: true })).toBeVisible()
-  pending = false
-  const refresh = page.getByRole('button', { name: '刷新当前页', exact: true })
-  await refresh.click()
-  await expect(costCheck).toContainText('已保存 2 张（其中 2 张已核对、0 张待核）')
-  // 换月期间其他会话新增待核版本，返回时不能沿用旧的「已核对」。
-  pending = true
-  const picker = page.getByRole('textbox', { name: '检查月份' })
-  await picker.click()
-  await page.getByTitle('2026-12', { exact: true }).click()
-  await expect(costCheck).toContainText('已保存 0 张')
-  await picker.click()
-  await page.getByTitle(month, { exact: true }).click()
-  await expect(costCheck).toContainText('已保存 2 张（其中 1 张已核对、1 张待核）')
-  await expect(costCheck.getByText('待核', { exact: true })).toBeVisible()
-  pending = false
-  await refresh.click()
-  await expect(costCheck).toContainText('已保存 2 张（其中 2 张已核对、0 张待核）')
-  await expect(costCheck.getByText('已录工单核完', { exact: true })).toBeVisible()
-  await expect(costCheck).toContainText('全月结果见工单成本复核')
-  await costCheck.getByRole('button', { name: '库存与成本检查' }).click()
-  await expect(page.getByRole('dialog')).toContainText('在制 0.00 / 完工 20.00 CNY 元')
-  denied = true
-  const response = page.waitForResponse((res) => res.url().endsWith('/rpc/production_order') && res.request().postDataJSON().method === reviewMethod)
-  await page.reload()
-  await response
-  await expect(costCheck).toContainText('核对本月工单范围')
-  await expect(costCheck.getByText('待核', { exact: true })).toBeVisible()
-  await expect(page.locator('.ant-message-error')).toHaveCount(0)
-}
-
-function emptyMonthReview({ period, item }) {
-  return { period, item, lines: [], open_periods: [], submitted: false, can_approve: false, basis: 'a'.repeat(64), counts: {}, history: [], revision: 0, confirmed: false, changed: false, can_confirm: true }
-}
-
 export function createMonthEndCostScenarios({ customerRuntimeEffectiveSession, assertNoHorizontalOverflow, outputDir }) {
   const activityByPage = new WeakMap()
-  const pages = ['production-orders', 'production-monthly-cost', 'finance-month-end-check', 'finance-payments', 'receivables', 'payables', 'reconciliation', 'invoices']
+  const pages = ['production-orders', 'production-monthly-cost', 'finance-payments', 'receivables', 'payables', 'invoices']
   const actions = ['finance.report.read', 'pmc.plan.read', 'production.wip.read', 'finance.payment.read', 'finance.receivable.read', 'finance.payable.read', 'finance.reconciliation.read', 'finance.invoice.read']
   const session = {
     ...customerRuntimeEffectiveSession,
@@ -207,7 +138,7 @@ export function createMonthEndCostScenarios({ customerRuntimeEffectiveSession, a
   const scenarios = [
     {
       name: 'month-end-cost-two-orders',
-      path: `${closePath}?month=${month}`,
+      path: `${costPath}?month=${month}`,
       auth: 'admin',
       adminProfile: { ...profile, permissions: [...actions, ...reviewPermissions] },
       effectiveSession: { ...session, actions: [...actions, ...reviewPermissions] },
@@ -223,12 +154,6 @@ export function createMonthEndCostScenarios({ customerRuntimeEffectiveSession, a
             const { method, params } = request.postDataJSON()
             activity.push({ domain, method, period: params?.period })
           }
-        })
-        await page.route('**/rpc/operational_fact', async (route) => {
-          const { id, method, params } = route.request().postDataJSON()
-          if (method !== RpcMethod.operational_fact.GET_FINANCE_MONTH_REVIEW) return route.fallback()
-          const review = emptyMonthReview(params)
-          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ review }) } })
         })
         await page.route('**/rpc/production_order', async (route) => {
           const { id, method, params } = route.request().postDataJSON()
@@ -262,13 +187,12 @@ export function createMonthEndCostScenarios({ customerRuntimeEffectiveSession, a
       },
       verify: async (page) => {
         const reads = () => activityByPage.get(page).filter(({ method }) => method === reviewMethod).map(({ period }) => period)
-        await expect(page.getByText(/已保存 0 张/u)).toBeVisible()
-        expect(reads()).toEqual([month])
-        await selectAndAct(page, '库存与成本检查', '查看月度成本')
         await expect(page.getByRole('textbox', { name: '核算月份' })).toHaveValue(month)
-        await expect(page.getByText('本月试算合计', { exact: true })).toBeVisible()
+        const operations = page.locator('.erp-business-operation-panel:visible')
+        await expect(operations.getByText('本月试算合计', { exact: true })).toBeVisible()
+        await expect(page.locator('.erp-business-data-table-card')).not.toContainText('本月试算合计')
         await expect(page.getByRole('button', { name: '成本核对记录' })).toBeVisible()
-        await expect.poll(reads).toEqual([month, month])
+        await expect.poll(reads).toEqual([month])
         const a = await addCost(page, sourceOrders[0], '部分完工', [0, 1000, 200, 200, 120, 80, 420, 1100])
         await expect(a.getByText('1,200.00 = 在制 420.00 + 完工 780.00', { exact: true })).toBeVisible()
         await a.getByRole('button', { name: '应用试算' }).click()
@@ -293,7 +217,8 @@ export function createMonthEndCostScenarios({ customerRuntimeEffectiveSession, a
         await secondOrder.locator('td').nth(3).click()
         await expect(secondOrder.getByRole('radio')).toBeChecked()
         await expect(actionBar).toContainText('MO-SIM-002')
-        await expect(secondOrder.getByRole('button')).toHaveCount(1)
+        await expect(secondOrder.getByRole('button')).toHaveCount(2)
+        await expect(secondOrder.getByRole('button', { name: '复制工单号', exact: true })).toBeVisible()
         await expect(secondOrder.getByRole('button', { name: '查看 MO-SIM-002 成本明细' })).toBeVisible()
         await waitForFiniteAnimations(page)
         await page.screenshot({ path: path.join(outputDir, 'monthly-cost-selection-4k.png') })
@@ -326,234 +251,42 @@ export function createMonthEndCostScenarios({ customerRuntimeEffectiveSession, a
         await expect(page.getByRole('row').filter({ hasText: 'MO-SIM-002' })).toHaveCount(0)
         await page.getByRole('button', { name: '全部状态', exact: true }).click()
         await expect(page.getByRole('row').filter({ hasText: 'MO-SIM-002' })).toBeVisible()
-        await page.goBack()
-        await expect(page).toHaveURL(new RegExp(`${closePath}\\?month=${month}$`, 'u'))
-        const costCheck = page.getByRole('row').filter({ hasText: '库存与成本检查' })
-        await expect(costCheck.getByText('待核', { exact: true })).toBeVisible()
-        await selectAndAct(page, '库存与成本检查', '查看月度成本')
         await page.getByRole('button', { name: '查看 MO-SIM-001 成本明细' }).click()
         await a.getByRole('textbox', { name: '期末在制', exact: true }).fill('420')
         await a.getByRole('textbox', { name: '直接人工', exact: true }).fill('120')
         await a.getByRole('button', { name: '应用试算' }).click()
-        await page.goBack()
-        await expect(page.getByRole('textbox', { name: '检查月份' })).toHaveValue(month)
-        await expect(costCheck.getByText('试算就绪', { exact: true })).toBeVisible()
-        await expect(page.getByText('外部办理', { exact: true })).toHaveCount(3)
+        await expect(row.getByText('待核', { exact: true })).toHaveCount(0)
         await assertNoHorizontalOverflow(page)
-        await waitForFiniteAnimations(page)
-        await page.screenshot({ path: path.join(outputDir, 'finance-month-end-check.png') })
-        await selectAndAct(page, '应收应付核对', '查看收付款')
-        await expect(page).toHaveURL(/\/erp\/finance\/payments$/u)
-        await expect(page.locator('.erp-finance-payments-page')).toBeVisible()
         const activity = activityByPage.get(page)
-        await expect.poll(() => activity.some(({ domain, method }) =>
-          domain === RpcDomain.OPERATIONAL_FACT && method === RpcMethod.operational_fact.LIST_FINANCE_PAYMENTS
-        )).toBe(true)
-
-        await page.goBack()
-        await expect(costCheck.getByText('试算就绪', { exact: true })).toBeVisible()
-        const monthInput = page.getByRole('textbox', { name: '检查月份' })
-        await monthInput.click()
-        await page.getByTitle('2026-12', { exact: true }).click()
-        await expect(page).toHaveURL(new RegExp(`${closePath}\\?month=2026-12$`, 'u'))
-        await expect(costCheck.getByText('待核', { exact: true })).toBeVisible()
-        await selectAndAct(page, '库存与成本检查', '查看月度成本')
-        await expect(page.getByText('本月暂无试算工单。添加工单后录入费用和来源。', { exact: true })).toBeVisible()
-        await page.goBack()
-        await expect(monthInput).toHaveValue('2026-12')
-        await expect.poll(() => reads().filter((period) => period === '2026-12').length).toBe(3)
-        await page.goBack()
-        const november = new RegExp(`${closePath}\\?month=${month}$`, 'u')
-        await expect(page).toHaveURL(november)
-        await expect(costCheck.getByText('试算就绪', { exact: true })).toBeVisible()
-        await page.reload()
-        await expect(page).toHaveURL(november)
-        await expect(monthInput).toHaveValue(month)
-        await expect(costCheck.getByText('待核', { exact: true })).toBeVisible()
-        await selectAndAct(page, '库存与成本检查', '查看月度成本')
-        await expect(page.getByText('本月暂无试算工单。添加工单后录入费用和来源。', { exact: true })).toBeVisible()
         expect(activity.filter(({ domain, method }) =>
           domain === RpcDomain.PRODUCTION_ORDER && method === RpcMethod.production_order.GET_PRODUCTION_ORDER
         )).toHaveLength(2)
-        await expect.poll(reads).toEqual([
-          month, month, month, month, month, month,
-          '2026-12', '2026-12', '2026-12',
-          month, month, month,
-        ])
-        await page.goBack()
-        await expect(page).toHaveURL(november)
-        await verifySavedMonthEnd(page, costCheck)
         const businessWrites = activity.filter(({ method }) => !/^(?:get|list|count)_/u.test(method))
         expect(businessWrites).toEqual([])
-        console.log(`[month-end-cost:readback] month=${month} reloaded=pending businessReads=${activity.length} businessWrites=${businessWrites.length}`)
       },
     },
     {
       name: 'month-end-cost-permission',
       path: `${costPath}?month=${month}`,
       auth: 'admin',
-      adminProfile: { ...profile, permissions: ['finance.report.read'] },
-      effectiveSession: { ...session, pages: ['finance-month-end-check'], actions: ['finance.report.read'] },
+      customerKey: 'yoyoosun',
+      adminProfile: { ...profile, permissions: ['finance.report.read', 'workflow.task.read'] },
+      effectiveSession: { ...session, pages: ['task-board'], actions: ['finance.report.read', 'workflow.task.read'] },
       viewport: { width: 960, height: 800 },
       beforeNavigate: (page) => scenarios[0].beforeNavigate(page),
       verify: async (page) => {
-        await expect(page).toHaveURL(new RegExp(closePath, 'u'))
-        await expect(page.getByRole('button', { name: /^刷新/u })).toHaveCount(0)
+        await expect(page).toHaveURL(/\/erp\/task-board/u)
         await expect(page.getByRole('button', { name: '添加工单' })).toHaveCount(0)
-        await page.getByRole('row').filter({ hasText: '库存与成本检查' }).getByRole('radio').check()
-        await expect(page.getByRole('button', { name: '查看月度成本' })).toHaveCount(0)
-        await expect(page.getByRole('link', { name: '查看月度成本' })).toHaveCount(0)
-        await page.getByRole('row').filter({ hasText: '应收应付核对' }).getByRole('radio').check()
-        await expect(page.getByRole('button', { name: '查看收付款' })).toHaveCount(0)
-        await expect(page.getByRole('link', { name: '查看收付款' })).toHaveCount(0)
-        await expect(page.getByRole('row').filter({ hasText: '库存与成本检查' })).toContainText('待核')
         expect(activityByPage.get(page).filter(({ method }) => method === reviewMethod)).toEqual([])
-        expect(activityByPage.get(page).filter(({ method }) => method === RpcMethod.operational_fact.GET_FINANCE_MONTH_REVIEW)).toEqual([])
         await expect(page.locator('.ant-message-error')).toHaveCount(0)
       },
     },
   ]
-  const monthActions = [...actions, 'field.finance_settlement.read', 'finance.reconciliation.confirm']
-  scenarios.push({
-    name: 'finance-month-review',
-    path: `${closePath}?month=${month}`,
-    auth: 'admin',
-    adminProfile: { ...profile, permissions: monthActions },
-    effectiveSession: { ...session, actions: monthActions },
-    viewport: { width: 1920, height: 1080 },
-    deviceScaleFactor: 2,
-    beforeNavigate: async (page) => {
-      const records = new Map()
-      await page.route('**/rpc/operational_fact', async (route) => {
-        const { id, method, params } = route.request().postDataJSON()
-        const rpc = RpcMethod.operational_fact
-        if (![rpc.GET_FINANCE_MONTH_REVIEW, rpc.SAVE_FINANCE_MONTH_REVIEW].includes(method)) return route.fallback()
-        const key = params.period + params.item
-        const review = records.get(key) || emptyMonthReview(params)
-        review.lines = params.item === 'cash'
-          ? [{ key: 'statement', kind: 'reference', title: '模拟银行对账单' }, {key:'pay1',kind:'payment',account:'模拟户',title:'收款单 1',amount:'10',currency:'CNY'}]
-          : [{ key: 'party1', kind: 'balance', title: '模拟客户', amount: '100', currency: 'CNY' }]
-        review.counts = params.item === 'cash' ? { RECEIPT: 2 } : { RECEIVABLE: 1, PAYABLE: 2 }
-        if (method === rpc.SAVE_FINANCE_MONTH_REVIEW) {
-          expect(params.expected_revision).toBe(review.revision)
-          expect(params.basis).toBe(review.basis)
-          expect(params.idempotency_key).toBeTruthy()
-          review.revision++
-          review.confirmed = params.action === 'approve'
-          review.submitted = params.action === 'submit'
-          review.can_approve = review.submitted
-          const input = review.submitted ? params.input : review.history[0].evidence.input
-          review.history.unshift({ revision: review.revision, confirmed: review.confirmed, note: params.note, actor: review.confirmed ? '模拟复核人' : '模拟经办人', saved_at: '2026-11-28T00:00:00Z', counts: review.counts, evidence: { action: params.action, lines: review.lines, input, problems: [] } })
-          records.set(key, review)
-        }
-        await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ review }) } })
-      })
-    },
-    verify: async (page) => {
-      const cash = page.getByRole('row').filter({ hasText: '银行对账与出纳交接' })
-      const dialog = page.getByRole('dialog')
-      await expect(cash).toContainText('收款 2 笔')
-      for (const [title, label, action, note, result] of [
-        ['应收应付核对', '核对说明', '提交复核', '模拟往来单 01', '已复核'],
-        ['银行对账与出纳交接', '对账与交接依据', '提交复核', '模拟交接单 02', '已交接'],
-      ]) {
-        await page.getByRole('button', { name: title, exact: true }).click()
-        if (label === '核对说明') {
-          await expect(dialog.getByRole('link', { name: '查看单笔核对' })).toHaveAttribute('href', /reconciliation\?workspace=records$/u)
-          await expect(dialog.getByRole('link', { name: '查看期间对账' })).toHaveAttribute('href', /reconciliation\?month=2026-11&workspace=statement$/u)
-        }
-        const submit = dialog.getByRole('button', { name: action })
-        await expect(submit).toBeDisabled()
-        await dialog.getByRole('textbox', { name: label }).fill(note)
-        await dialog.getByRole('textbox', { name: /凭据或回执编号/u }).fill('测试依据')
-        if (label === '核对说明') {
-          await dialog.getByRole('textbox', { name: /对方确认余额/u }).fill('100')
-        } else {
-          await dialog.getByRole('button', {name:'添加对账单'}).click()
-          for (const [name,value] of [['账单编号','模拟月结单'],['账单账户','模拟户'],['账单币种','CNY'],['账单笔数','1'],['账单收入','10'],['账单支出','0']]){
-            await dialog.getByRole('textbox',{name,exact:true}).fill(value)
-          }
-          await dialog.getByRole('button', { name: '添加流水' }).click()
-          for (const [name, value] of [['流水日期 YYYY-MM-DD', '2026-11-05'], ['账户摘要', '模拟户'], ['币种', 'CNY'], ['流水号', '流水01'], ['带符号金额','10']]) {
-            await dialog.getByRole('textbox', {name,exact:true}).fill(value)
-          }
-          const choice = dialog.getByRole('combobox', {name:'匹配收付款'})
-          await choice.click()
-          await choice.press('Enter')
-        }
-        await submit.click()
-        await expect(dialog.getByText(note, {exact:false})).toBeVisible()
-        await dialog.getByRole('textbox', {name:'复核意见或退回原因'}).fill('模拟复核无误')
-        await dialog.getByRole('button', {name:'复核通过'}).click()
-        await expect(dialog.getByRole('textbox', { name: '重新核对原因' })).toHaveValue('')
-        await expect(dialog.getByText('模拟复核无误', { exact: false })).toBeVisible()
-        await dialog.getByRole('button', { name: '返回检查清单' }).click()
-        await expect(page.getByRole('row').filter({ hasText: title }).getByText(result, { exact: true })).toBeVisible()
-      }
-      await page.reload()
-      await expect(cash.getByText('已交接', { exact: true })).toBeVisible()
-      await cash.getByRole('button', { name: '银行对账与出纳交接' }).click()
-      await dialog.getByRole('textbox', { name: '重新核对原因' }).fill('模拟补录')
-      await dialog.getByRole('button', { name: '退回待核' }).click()
-      await expect(dialog.getByRole('textbox', { name: '对账与交接依据' })).toHaveValue('')
-      await expect(dialog.getByText('模拟补录', { exact: false })).toBeVisible()
-      await dialog.getByRole('button',{name:'第 1 版 · 提交复核'}).click()
-      await expect(dialog.getByText('模拟交接单 02', { exact: false })).toBeVisible()
-      await assertNoHorizontalOverflow(page)
-      await dialog.getByRole('button', { name: '返回检查清单' }).click()
-      await expect(cash.getByText('待核', { exact: true })).toBeVisible()
-      await page.route('**/rpc/operational_fact', async (route) => {
-        const { id, method, params } = route.request().postDataJSON()
-        if (method !== RpcMethod.operational_fact.GET_FINANCE_MONTH_REVIEW || params.item !== 'settlement') return route.fallback()
-        const old = { actor:'原经办', confirmed:false, note:'旧版说明', counts:{}, revision:1, saved_at:'2026-11-03T00:00:00Z', evidence:null }
-        const lines = [{key:'A',kind:'difference',title:'仅新版差异'}]
-        const review = {...emptyMonthReview(params), revision:2,lines,history:[{...old,note:'新版说明',revision:2,evidence:{action:'draft',input:{},lines,problems:['仅新版差异']}},old]}
-        return route.fulfill({json:{jsonrpc:'2.0',id,result:styleRpcResult({review})}})
-      })
-      await page.reload()
-      await page.getByRole('button',{name:'应收应付核对',exact:true}).click()
-      await dialog.getByRole('button',{name:'第 1 版 · 历史记录'}).click()
-      await expect(dialog.getByText(/此历史版本未保存逐项依据/u)).toBeVisible()
-      await expect(dialog.getByText('仅新版差异',{exact:true})).toHaveCount(0)
-      await dialog.getByRole('button',{name:'返回检查清单'}).click()
-      let incomplete = true
-      await page.route('**/rpc/operational_fact', async (route) => {
-        const { id, method, params } = route.request().postDataJSON()
-        if (method !== RpcMethod.operational_fact.GET_FINANCE_MONTH_REVIEW || params.item !== 'cash') return route.fallback()
-        if (incomplete) {
-          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ review: null }) } })
-        }
-        const review = { ...emptyMonthReview(params), counts: { pending_payment: 1 }, can_confirm: false }
-        return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ review }) } })
-      })
-      await expect(page.getByRole('button', { name: /^刷新/u })).toHaveCount(1)
-      const refresh = page.locator('.erp-page-actions').getByRole('button', { name: '刷新当前页', exact: true })
-      await expect(refresh).toBeInViewport()
-      await refresh.click()
-      await expect(cash).toContainText('读取失败')
-      await expect(refresh).toBeEnabled()
-      await expect(page.getByText('当前页面数据已刷新', { exact: true })).toHaveCount(0)
-      incomplete = false
-      await refresh.click()
-      await expect(page.getByText('当前页面数据已刷新', { exact: true })).toBeVisible()
-      await expect(page.getByRole('textbox', { name: '检查月份' })).toHaveValue(month)
-      await expect(cash).toContainText('未入账收付款 1 笔')
-      await cash.getByRole('button', { name: '银行对账与出纳交接' }).click()
-      await expect(dialog.getByRole('button', { name: '提交复核' })).toBeDisabled()
-      const bounds = await dialog.evaluate((node) => ({
-        overflow: node.scrollWidth - node.clientWidth,
-        visible: getComputedStyle(node).visibility,
-      }))
-      expect(bounds.overflow).toBeLessThanOrEqual(1)
-      expect(bounds.visible).toBe('visible')
-      await dialog.getByRole('button', { name: '返回检查清单' }).click()
-    },
-  })
   const materialScenario = {
     ...scenarios[0],
     name: 'month-material-review',
     path: `${costPath}?month=${month}`,
-    effectiveSession: { ...session, pages: [...pages, 'material-bom', 'production-progress', 'production-exceptions', 'global-dashboard', 'task-board', 'inventory', 'sales-orders', 'accessories-purchase', 'quality-inspections'], actions: [...actions, 'bom.read', 'production.fact.read', 'warehouse.inventory.read', 'sales_order.read', 'purchase.order.read', 'quality.inspection.read'] },
+    effectiveSession: { ...session, pages: [...pages, 'material-bom', 'production-progress', 'global-dashboard', 'task-board', 'inventory', 'sales-orders', 'accessories-purchase', 'quality-inspections'], actions: [...actions, 'bom.read', 'production.fact.read', 'warehouse.inventory.read', 'sales_order.read', 'purchase.order.read', 'quality.inspection.read'] },
     adminProfile: { ...profile, permissions: [...actions, 'bom.read', 'production.fact.read', 'warehouse.inventory.read', 'sales_order.read', 'purchase.order.read', 'quality.inspection.read'] },
     beforeNavigate: async (page) => {
       await scenarios[0].beforeNavigate(page)
@@ -736,10 +469,14 @@ function costReviewScenario(material, outputDir, assertNoHorizontalOverflow) {
         const reply = (data) => route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
         if (method === 'get_production_bom_impact') {
           const part = { material: '短毛绒 · ML-001', unit: '米', material_id: 21, unit_id: 1, position: '身体', operation: '裁剪', loss_rate: '0.05' }
-          return reply({ from_version: 'V2', planned_quantity: '100', from_hair: '顺毛', to_hair: '逆毛',
-to_version: 'V3',
-note: '调整裁片',
-orders: [{ order_no: 'MO-SIM-002', line_no: 1, bom_header_id: 21, quantity: '100', changes: ['短毛绒（米）+10.5'] }],
+          return reply({
+            from_version: 'V2',
+            planned_quantity: '100',
+            from_hair: '顺毛',
+            to_hair: '逆毛',
+            to_version: 'V3',
+            note: '调整裁片',
+            orders: [{ order_no: 'MO-SIM-002', line_no: 1, bom_header_id: 21, quantity: '100', changes: ['短毛绒（米）+10.5'] }],
 lines: [
             { ...part, bom_header_id: 21, required: '52.5', quantity: '0.5' },
             { ...part, bom_header_id: 22, required: '63', quantity: '0.6' },
@@ -1190,6 +927,7 @@ lines: [
       // 两张工单对应同一订单和产品，另一张来源变动的工单不显示过期利润。
       let restricted = false
       let revision = 1
+      let sourceChanged = false
       await page.route('**/rpc/production_order', async (route) => {
         const { id, method } = route.request().postDataJSON()
         if (method !== reviewMethod) return route.fallback()
@@ -1212,7 +950,7 @@ lines: [
           input: { labor: '100', labor_source: '派工单', overhead: '0', plan: '200', plan_source: '预算', closing: '0' },
           total: '200',
           finished: '200',
-          source_changed: key === 1,
+          source_changed: key === 1 || (key === 3 && sourceChanged),
           products: [{
             product_id: key === 1 ? 11 : 12,
             product: key === 1 ? '小熊' : '兔子挂件',
@@ -1263,6 +1001,22 @@ lines: [
       await expect(grossLine(3)).toContainText('最新保存第 2 版')
       await expect(grossLine(3)).toContainText('223.00')
       await expect(grossLine(3)).not.toContainText('试算就绪')
+      sourceChanged = true
+      await grossButton.click()
+      await expect(ready).toContainText('来源已变化')
+      await page.keyboard.press('Escape')
+      await expect(gross).toBeHidden()
+      await expect(grossLine(3)).toContainText('来源已变化')
+      await expect(grossLine(3)).toContainText('最新保存第 2 版')
+      await selectAndAct(page, 'MO-GROSS-3', '查看成本明细')
+      await expect(manualDetails).toContainText(/仅用于本地试算.*来源已变化.*带回第 2 版.*重核/u)
+      await expect(manualDetails).toBeVisible()
+      await waitForFiniteAnimations(page)
+      await page.screenshot({ path: path.join(outputDir, 'cost-both-signals.png'), animations: 'disabled' })
+      await manualDetails.getByRole('button', { name: '应用试算' }).click()
+      await expect(grossLine(3)).toContainText('试算依据第 1 版')
+      await expect(grossLine(3)).toContainText('223.00')
+      sourceChanged = false
       await page.getByRole('button', { name: '仅看待核', exact: true }).click()
       await expect(grossLine(3)).toBeVisible()
       await page.getByRole('button', { name: '全部状态', exact: true }).click()

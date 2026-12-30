@@ -542,6 +542,7 @@ function ExamplePage({ business, scenario, annotations, active, usageExample, on
                   showSelection={showSelection}
                 >
                   <SelectionActionBar
+                    embedded
                     selectedCount={visibleSelection ? 1 : 0}
                     selectedLabel={visibleSelection?.number}
                   >

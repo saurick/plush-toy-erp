@@ -9,6 +9,7 @@ export default function BusinessCopyButton({ label, value, showLabel = false, me
   // Read-only forms leave clipboard actions available for the displayed value.
   return (
     <ClipboardCopyButton
+      data-business-cell-interaction="copy"
       disabled={false}
       text={copyText}
       label={label}

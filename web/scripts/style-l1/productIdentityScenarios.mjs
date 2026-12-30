@@ -303,7 +303,7 @@ function operationalPhotoReviewScenarios(effectiveSession) {
     {
       ...common,
       name: 'product-identification-exception-review',
-      path: '/erp/production/exceptions',
+      path: '/erp/production/progress?display=exceptions',
       async beforeNavigate(page) {
         await installImages(page)
         const record = {
@@ -555,7 +555,7 @@ export function createProductIdentityScenarios({
         })
       },
       verify: async (page) => {
-        for (const tab of [null, '库存批次', '库存变动记录（库存流水）']) {
+        for (const tab of [null, '库存批次', '变动流水']) {
           if (tab) {
             await selectWarehouseView(page, tab)
           }

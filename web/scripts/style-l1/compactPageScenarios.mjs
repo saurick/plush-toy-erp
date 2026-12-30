@@ -9,12 +9,13 @@ const entries = [
     .flatMap((section) => section.items)
     .filter((item) => item.sidebarVisible !== false),
   { key: 'production-execution', path: '/erp/production/progress?display=process' },
-  { key: 'production-exceptions', path: '/erp/production/exceptions' },
-  { key: 'history', path: '/erp/history' },
+  { key: 'production-decisions', path: '/erp/production/progress?display=exceptions' },
+  { key: 'inventory-reservations', path: '/erp/warehouse/inventory?view=reservations' },
+  { key: 'production-return', path: '/erp/production/progress?display=process-return' },
 ]
 const narrowKeys = new Set([
   'global-dashboard', 'task-board', 'business-dashboard', 'customers',
-  'sales-orders', 'production-execution', 'production-exceptions',
+  'sales-orders', 'production-execution', 'production-decisions',
   'finance-payments', 'help',
 ])
 

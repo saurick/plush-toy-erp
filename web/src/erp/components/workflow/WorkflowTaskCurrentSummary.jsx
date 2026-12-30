@@ -3,8 +3,9 @@ import { CheckCircleOutlined, ClockCircleOutlined, ExclamationCircleOutlined, Ri
 import { WorkflowTaskStatus } from '../../../common/consts/statuses.generated.mjs'
 import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
 import { buildWorkflowProcessStageModel } from '../../utils/processRuntimePresentation.mjs'
+import { workflowTaskPayload } from '../../utils/workflowTaskPayload.mjs'
 import WorkflowTaskTiming from './WorkflowTaskTiming.jsx'
-import { getWorkflowTaskTiming } from '../../utils/workflowTaskTiming.mjs'
+import { getWorkflowTaskTiming, workflowTaskElapsedHint } from '../../utils/workflowTaskTiming.mjs'
 import { getWorkflowTaskAssigneeLabel } from '../../utils/workflowTaskEventPresentation.mjs'
 import './workflowTaskCurrentSummary.css'
 
@@ -30,7 +31,10 @@ export default function WorkflowTaskCurrentSummary({
     : assigneeLabel || getWorkflowTaskAssigneeLabel(task)
   const Icon = ended ? CheckCircleOutlined : task.task_status_key === WorkflowTaskStatus.BLOCKED ? ExclamationCircleOutlined : RightCircleOutlined
   if (appearance === 'facts') {
-    const deadline = getWorkflowTaskTiming(task, { detail: ended, events }).find((row) => row.key === 'due')
+    const nowMs = Date.now()
+    const returned = ended ? '' : String(task.rejected_reason || workflowTaskPayload(task).rejected_reason || '').trim()
+    const elapsed = workflowTaskElapsedHint(task, nowMs)
+    const deadline = getWorkflowTaskTiming(task, { detail: ended, events, nowMs }).find((row) => row.key === 'due')
     const responsible = !ended && !task.assignee_id ? '未指派' : handler
     return (
       <section className="workflow-task-current workflow-task-current--facts" aria-label={ended ? '本任务处理结果' : '当前任务'}>
@@ -45,10 +49,11 @@ export default function WorkflowTaskCurrentSummary({
           </div>
           <div data-task-time="due" data-tone={deadline?.tone}>
             <dt><ClockCircleOutlined aria-hidden="true" /><span className="workflow-task-info-facts__label">{deadline?.label}</span></dt>
-            <dd>{deadline?.dateTime ? <time dateTime={deadline.dateTime} title={deadline.title}>{deadline.value}</time> : deadline?.state === 'missing' ? '未设置' : deadline?.value}</dd>
+            <dd>{deadline?.dateTime ? <time dateTime={deadline.dateTime} title={deadline.title}>{deadline.value}</time> : deadline?.state === 'missing' ? '未设置' : deadline?.value}{elapsed && <span> · {elapsed}</span>}</dd>
           </div>
         </dl>
         {reason || contact?.text ? <div className="workflow-task-info-cause" data-blocked={task.task_status_key === WorkflowTaskStatus.BLOCKED || undefined}><p><Icon aria-hidden="true" /><strong>{task.task_status_key === WorkflowTaskStatus.BLOCKED ? '受阻原因' : reasonLabel}：{reason || contact.text}</strong></p>{reason && contact?.text ? <p data-testid="workflow-task-exception-contact">{contact.parts.map((part, index) => part.kind === 'role' ? <strong key={`${part.kind}-${index}`}>{part.text}</strong> : <React.Fragment key={`${part.kind}-${index}`}>{part.text}</React.Fragment>)}</p> : null}</div> : null}
+        {returned && returned !== reason && <p className="workflow-task-current__reason"><strong>上轮退回原因：</strong>{returned}</p>}
         {guidance ? <p className="workflow-task-current__guidance">{guidance}</p> : null}
       </section>
     )

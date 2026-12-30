@@ -43,6 +43,11 @@ func (d *jsonrpcDispatcher) handleOutsourcingOrderSummary(ctx context.Context, i
 	if !ok {
 		return id, invalidParamResult(), nil
 	}
+	access, denied := d.outsourcingFlowAccess(ctx)
+	if denied != nil {
+		return id, denied, nil
+	}
+	filter.FlowAccess = access
 	rows, total, err := d.outsourcingOrderUC.ListOutsourcingOrderSummary(ctx, filter)
 	if err != nil {
 		return id, d.mapOutsourcingOrderError(ctx, err), nil

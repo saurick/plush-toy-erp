@@ -32,15 +32,11 @@
   background: color-mix(in srgb, var(--erp-warning-text) 7%, transparent);
 }
 
-.workflow-material-check .workflow-task-info-card__heading h3 {
-  flex: none;
-}
-
 .workflow-material-check__unit {
   display: none;
 }
 
-.workflow-material-check__scroll {
+.workflow-material-check__scroll:not([data-card-bleed]) {
   max-width: 100%;
 }
 

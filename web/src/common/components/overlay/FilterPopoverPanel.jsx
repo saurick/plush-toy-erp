@@ -1,6 +1,6 @@
 import React from 'react'
 import { Button } from 'antd'
-import { RollbackOutlined } from '@ant-design/icons'
+import { UpOutlined, RollbackOutlined } from '@ant-design/icons'
 import './filterPopoverPanel.css'
 
 export default function FilterPopoverPanel({
@@ -37,7 +37,7 @@ export default function FilterPopoverPanel({
         {children}
       </div>
       <footer>
-        <Button type="primary" onClick={onDismiss}>收起</Button>
+        <Button className="erp-icon-action" icon={<UpOutlined aria-hidden="true" />} type="primary" onClick={onDismiss}>收起</Button>
       </footer>
     </div>
   )

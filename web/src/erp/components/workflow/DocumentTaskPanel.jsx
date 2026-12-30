@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { RightOutlined } from '@ant-design/icons'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import WorkflowTaskRouteTag from './WorkflowTaskRouteTag.jsx'
 import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
 import { getWorkflowTaskIdentityPresentation } from '../../utils/workflowTaskIdentity.mjs'
@@ -72,7 +73,7 @@ function useDocumentPage({ scopeKey, params, view, anchor, page, refreshKey, act
 
 function DocumentPageFeedback({ error, retry, loadingText }) {
   return error
-    ? <Alert type="error" showIcon message={error} action={<Button onClick={retry}>重试</Button>} />
+    ? <Alert type="error" showIcon message={error} action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={retry}>重试</Button>} />
     : <Empty variant="compact" state="loading" description={loadingText} />
 }
 
@@ -100,10 +101,12 @@ function TaskEntry({ task, onOpenTask, context, onKeyDown }) {
   const name = getWorkflowTaskDisplayName(task)
   return (
     <Button
+      data-business-cell-interaction="task-identity"
+      icon={recordActionIcons.openSource}
       type="link"
       size="small"
       aria-label={context ? `打开 ${context} 的${name}` : undefined}
-      className="erp-document-summary-entry"
+      className="erp-icon-action erp-document-summary-entry"
       data-task-entry
       data-document-task-entry
       onKeyDown={onKeyDown}
@@ -194,7 +197,8 @@ function DocumentRelatedRecords({ scopeKey, params, task, view, page, onPage, re
 export function DocumentSummaryToggle({ pressed, onToggle }) {
   return (
     <Button
-      className="erp-document-summary-toggle"
+      icon={recordActionIcons.collaborate}
+      className="erp-icon-action erp-document-summary-toggle"
       type={pressed ? 'primary' : 'default'}
       aria-pressed={pressed}
       onClick={onToggle}
@@ -307,6 +311,7 @@ export default function DocumentTaskPanel({
     const { imageItem, first, compactCountLabel } = getWorkflowTaskIdentityPresentation(task, params.keyword)
     const sourceAction = (
       <Button
+        data-business-cell-interaction="expand"
         type="link"
         size="small"
         className="erp-document-summary-entry"

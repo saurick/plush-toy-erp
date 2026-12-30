@@ -19,6 +19,7 @@ import {
   createOutsourcingReturnReceiptFromOrder,
   cancelOutsourcingFact,
   listAllOutsourcingFacts,
+  readOutsourcingFact,
   postOutsourcingFact,
   saveOutsourcingMaterialIssueDraft,
   saveOutsourcingReturnReceiptDraft,
@@ -113,6 +114,7 @@ function pendingOutsourcingFormValues(params) {
 }
 
 export function useOutsourcingSourceFacts({
+  canReadInventory,
   canReadOutsourcingFacts,
   canReadQualityInspection,
   activeCustomerKey,
@@ -611,6 +613,7 @@ export function useOutsourcingSourceFacts({
 
   const openOutsourcingSourceFact = useCallback(
     async (actionType, order, item) => {
+      if (!canReadInventory) { message.warning('需要库存查看权限才能核对办理仓库和批次'); return }
       if ((taskScope && (!taskScope.writable || !taskScope.create || taskScope.factType !== actionType)) || !isOutsourcingSourceActionEligible(actionType, order, item)) {
         message.warning('当前委外明细状态已变化，请刷新后重试')
         return
@@ -671,11 +674,12 @@ export function useOutsourcingSourceFacts({
         }
       }
     },
-    [loadRelatedOutsourcingFacts, setWarehouses, taskScope]
+    [canReadInventory, loadRelatedOutsourcingFacts, setWarehouses, taskScope]
   )
 
   const openOutsourcingFactDraftEditor = useCallback(
     async (fact) => {
+      if (!canReadInventory) { message.warning('需要库存查看权限才能核对办理仓库和批次'); return }
       const factType = String(fact?.fact_type || '').toUpperCase()
       const actionType =
         factType === 'MATERIAL_ISSUE'
@@ -697,13 +701,8 @@ export function useOutsourcingSourceFacts({
       sourceFactRequestRef.current = requestID
       setSourceFactLoading(true)
       try {
-        const exactData = await listAllOutsourcingFacts({
-          keyword: String(fact.id),
-        })
+        const fresh = await readOutsourcingFact(fact.id)
         if (sourceFactRequestRef.current !== requestID) return
-        const fresh = (exactData?.outsourcing_facts || []).find(
-          (item) => Number(item?.id || 0) === Number(fact.id)
-        )
         if (
           !fresh ||
           fresh.status !== OperationalFactStatus.DRAFT ||
@@ -770,6 +769,7 @@ export function useOutsourcingSourceFacts({
       }
     },
     [
+      canReadInventory,
       canCreateMaterialIssue,
       canCreateReturnReceipt,
       loadRelatedOutsourcingFacts,
@@ -837,7 +837,8 @@ export function useOutsourcingSourceFacts({
         },
         {
           label: '来源产品订单编号',
-          value: item?.product_order_no_snapshot,
+          copyable: true,
+value: item?.product_order_no_snapshot,
         },
         ...(isMaterial
           ? [
@@ -847,11 +848,11 @@ export function useOutsourcingSourceFacts({
                 taskSummary: true,
                 strong: true,
               },
-              { label: '材料编码', value: item?.material_code_snapshot, taskSummary: true },
+              { label: '材料编码', copyable: true, value: item?.material_code_snapshot, taskSummary: true },
             ]
           : [
-              { label: '产品编号', value: item?.product_no_snapshot, taskSummary: true },
-              { label: PRODUCT_SKU_LABEL, value: item?.sku_code_snapshot, taskSummary: true },
+              { label: '产品编号', copyable: true, value: item?.product_no_snapshot, taskSummary: true },
+              { label: PRODUCT_SKU_LABEL, copyable: true, value: item?.sku_code_snapshot, taskSummary: true },
               {
                 label: '产品名称',
                 strong: true,

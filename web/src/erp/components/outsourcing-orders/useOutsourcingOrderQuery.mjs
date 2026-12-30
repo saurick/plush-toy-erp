@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import useBusinessPageState from '../../hooks/useBusinessPageState.js'
 import useBusinessSearchParams from '../../hooks/useBusinessSearchParams.js'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { resolveBusinessStatusCounts } from '../../utils/businessStatusCounts.mjs'
-import { message } from '@/common/utils/antdApp'
-import { getActionErrorMessage } from '@/common/utils/errorMessage'
+import { useBusinessQuerySnapshot } from '../business-list/OrderQueryFeedback.jsx'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator.js'
 import {
@@ -13,7 +13,7 @@ import {
   getOutsourcingOrder,
   listOutsourcingOrders,
 } from '../../api/masterDataOrderApi.mjs'
-import { listAllOutsourcingFacts } from '../../api/operationalFactApi.mjs'
+import { readOutsourcingFact } from '../../api/operationalFactApi.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import {
   DEFAULT_OUTSOURCING_ORDER_PAGINATION,
@@ -39,14 +39,11 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
   const [searchParams, setSearchParams] = useBusinessSearchParams()
   const { sourceOnly, reportSourceReadError } = useBusinessPageContext()?.taskBusiness || {}
 
-  const [rows, setRows] = useState([])
-
-  const [total, setTotal] = useState(0)
   const [statusCounts, setStatusCounts] = useState(null)
 
   const [loading, setLoading] = useState(false)
 
-  const [keyword, setKeyword] = useState('')
+  const [keyword, setKeyword] = useBusinessPageState('keyword', '')
 
   const [lifecycleScope, setLifecycleScope] = useState(() =>
     lifecycleScopeFromSearchParams(searchParams)
@@ -144,32 +141,28 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
     supplierFilter,
   ])
 
+  const { records: rows, total, displayedPagination, commit, fail, blocked, queryFailure } =
+    useBusinessQuerySnapshot(adminProfile, linkedRouteKey, outsourcingListParams, pagination, loading)
+
   const loadRouteOrder = useCallback(
     async ({ signal }) => {
       const routeSelectedID = Number(routeOutsourcingOrderID || 0)
-      if (routeSelectedID > 0) {
-        return getOutsourcingOrder({ id: routeSelectedID }, { signal })
-      }
       const routeFactID = Number(routeOutsourcingFactID || 0)
+      if (routeSelectedID > 0 && !routeFactID) {
+        const order = await getOutsourcingOrder({ id: routeSelectedID }, { signal })
+        return order?.id === routeSelectedID ? order : null
+      }
       if (routeFactID <= 0 || !canReadOutsourcingFacts) return null
-      const factData = await listAllOutsourcingFacts(
-        { keyword: String(routeFactID) },
-        { signal }
-      )
-      const sourceFact = (factData?.outsourcing_facts || []).find(
-        (fact) => Number(fact?.id || 0) === routeFactID
-      )
+      const sourceFact = await readOutsourcingFact(routeFactID, { signal })
       if (
         String(sourceFact?.source_type || '').toUpperCase() !==
           'OUTSOURCING_ORDER' ||
-        Number(sourceFact?.source_id || 0) <= 0
+        Number(sourceFact?.source_id || 0) <= 0 || (routeSelectedID > 0 && sourceFact.source_id !== routeSelectedID)
       ) {
         return null
       }
-      return getOutsourcingOrder(
-        { id: Number(sourceFact.source_id) },
-        { signal }
-      )
+      const order = await getOutsourcingOrder({ id: sourceFact.source_id }, { signal })
+      return order?.id === sourceFact.source_id ? order : null
     },
     [canReadOutsourcingFacts, routeOutsourcingFactID, routeOutsourcingOrderID]
   )
@@ -207,8 +200,7 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
         total: Number(data?.total || 0),
       })
       const nextRows = exactPage.records
-      setRows(nextRows)
-      setTotal(exactPage.total)
+      commit({ records: nextRows, total: exactPage.total })
       setStatusCounts(resolveBusinessStatusCounts(data, {
         hasExactContext: routeSelectedID > 0 || routeFactID > 0, exactRecord: routeOrder, statusField: 'lifecycle_status',
       }))
@@ -231,7 +223,7 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
       }
       setResolvedLinkedContext({ routeKey: requestRouteKey, keyword: '' })
       if (reportSourceReadError) reportSourceReadError(error)
-      else message.error(getActionErrorMessage(error, '加载委外订单失败'))
+      fail(error, '加载加工合同')
     } finally {
       if (request.isCurrent()) {
         setLoading(false)
@@ -240,6 +232,8 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
     }
   }, [
     beginLatestRequest,
+    commit,
+    fail,
     loadRouteOrder,
     outsourcingListParams,
     pagination,
@@ -273,6 +267,7 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
   )
 
   const activeFilterCount = [
+    outsourcingListParams.contract_kind,
     lifecycleScope !== LIFECYCLE_SCOPE.CURRENT,
     supplierFilter,
     dateRange?.[0] || dateRange?.[1],
@@ -297,6 +292,8 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
   )
 
   const clearFilters = useCallback(() => {
+    setContractKind('')
+    setSelectedRow(null)
     setLifecycleScope(LIFECYCLE_SCOPE.CURRENT)
     setStatusFilter((current) => lifecycleScopeIncludesStatus(LIFECYCLE_SCOPE.CURRENT, current, ['closed', 'canceled']) ? current : '')
     setSupplierFilter('')
@@ -310,7 +307,8 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
     searchParams,
     setSearchParams,
     rows,
-    setRows,
+    blocked,
+    queryFailure,
     total,
     statusCounts,
     loading,
@@ -330,9 +328,9 @@ export function useOutsourcingOrderQuery({ adminProfile }) {
     setDateRange,
     sortValue,
     setSortValue,
-    pagination,
+    pagination: displayedPagination,
     setPagination,
-    selectedRow,
+    selectedRow: blocked ? null : selectedRow,
     setSelectedRow,
     lifecycleStatusOptions,
     routeOutsourcingOrderID,

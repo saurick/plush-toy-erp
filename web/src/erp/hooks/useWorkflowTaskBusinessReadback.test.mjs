@@ -47,7 +47,7 @@ test('historical source readback requires backend access, survives step changes 
   assert.equal(value.summary.recordNo, 'RC-3')
 })
 
-test('财务已放行或入库任务已办时，回执按来源单据显示草稿及未生效状态', async (t) => {
+test('财务已放行或入库任务已办时，办理回执与来源单据的草稿及未生效状态分区显示', async (t) => {
   const ui = await createReactTestHarness(t)
   const [{ default: Receipt }, { default: useReadback }, { JsonRpc }] = await Promise.all([
     import('../components/workflow/WorkflowTaskReceipt.jsx'),
@@ -68,9 +68,11 @@ test('财务已放行或入库任务已办时，回执按来源单据显示草�
     assert.equal(method, 'get_purchase_receipt')
     return { data: { purchase_receipt: { id: 81, receipt_no: 'RC-81', status: 'DRAFT', posted_at: null } } }
   }
+  const { WorkflowTaskBusiness, WorkflowTaskProcessing } = await import('../components/workflow/WorkflowTaskInformation.jsx')
   function Task({ task, profile }) {
     const sourceReadback = useReadback({ task, profile })
-    return h(Receipt, { task, sourceReadback })
+    return h('div', null, h(WorkflowTaskProcessing, { receipt: h(Receipt, { task }) }), h(WorkflowTaskBusiness, { sourceReadback })
+    )
   }
   const profile = { id: 9 }
   const shipment = { id: 75, version: 1, task_name: '出货财务放行', task_group: 'business_followup', source_type: 'shipment', source_id: 80, task_status_key: 'done', business_status_key: 'shipping_released' }
@@ -78,7 +80,7 @@ test('财务已放行或入库任务已办时，回执按来源单据显示草�
   for (const [task, number] of [[shipment, 'SH-80'], [inbound, 'RC-81']]) {
     await ui.render(h(Task, { task, profile }))
     await ui.flush()
-    const source = ui.container.querySelector('[aria-label="来源业务当前资料"]').textContent
+    const source = ui.container.querySelector('[aria-label="业务资料"] [aria-label="来源业务当前资料"]').textContent
     assert.match(source, new RegExp(`${number}.*业务状态草稿`, 'u'))
     assert.match(ui.container.querySelector('.workflow-task-receipt__heading').textContent, /已完成/u)
     assert.doesNotMatch(source, /已出货|已入库|已过账/u)

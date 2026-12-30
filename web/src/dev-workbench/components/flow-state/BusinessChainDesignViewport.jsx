@@ -8,7 +8,7 @@ export const BUSINESS_CHAIN_ZOOM = Object.freeze({ min: 0.05, max: 2 })
 export function createBusinessChainViewport() {
   let view = INITIAL_BUSINESS_CHAIN_VIEW
   let snapshot = view
-  let zoomState = { zoom: view.scale, zoomMode: view.mode }
+  let zoomState = { zoom: view.scale, zoomMode: view.mode, measured: false }
   let frame = null
   const listeners = new Set()
 
@@ -20,8 +20,9 @@ export function createBusinessChainViewport() {
   const flush = () => {
     cancelFrame()
     if (snapshot === view) return
-    if (snapshot.scale !== view.scale || snapshot.mode !== view.mode) {
-      zoomState = { zoom: view.scale, zoomMode: view.mode }
+    const measured = view.mode !== DEFAULT_DIAGRAM_ZOOM_MODE || Boolean(view.fitSize)
+    if (snapshot.scale !== view.scale || snapshot.mode !== view.mode || zoomState.measured !== measured) {
+      zoomState = { zoom: view.scale, zoomMode: view.mode, measured }
     }
     snapshot = view
     listeners.forEach((notify) => notify())
@@ -126,13 +127,17 @@ export const BusinessChainDesignViewport = forwardRef(({
 })
 BusinessChainDesignViewport.displayName = 'BusinessChainDesignViewport'
 
-export function BusinessChainDesignViewportControls({ ViewControls, camera, readingCanvas, readingViewport, ...props }) {
-  const { zoom, zoomMode } = useSyncExternalStore(camera.subscribe, camera.getZoomSnapshot)
+export function BusinessChainDesignViewportControls({ ViewControls, camera, onZoom, onZoomChange, readingViewport, fullscreenControl, ...props }) {
+  const { zoom, zoomMode, measured } = useSyncExternalStore(camera.subscribe, camera.getZoomSnapshot)
+  useLayoutEffect(() => {
+    if (measured) onZoomChange?.(zoom, zoomMode)
+  }, [measured, onZoomChange, zoom, zoomMode])
   return (
     <ViewControls
       {...props}
-      readingCanvas={readingCanvas}
+      fullscreenControl={fullscreenControl}
       readingViewport={readingViewport}
+      onZoom={onZoom}
       zoom={zoom}
       zoomMode={zoomMode}
       minZoom={BUSINESS_CHAIN_ZOOM.min}

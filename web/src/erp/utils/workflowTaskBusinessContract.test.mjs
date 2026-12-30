@@ -63,12 +63,14 @@ test('收付款执行任务提供单独的交接确认，审批和普通来源�
   assert.equal(workflowTaskBusinessActionAllowed(sourceView, 'payment-allocation'), true)
 })
 
-test('采购应付复用普通宽度表单与财务确认动作，采购补价保留明细编辑工作区', () => {
+test('采购应付与采购补价共享分栏，分别保留各自的办理动作', () => {
   const payable = workflowTaskBusinessContract({ task_group: 'handoff_receipt_payable' })
-  assert.equal(payable.editorWidth, 'form')
+  assert.equal(Object.hasOwn(payable, 'editorWidth'), false)
   assert.equal(workflowTaskBusinessActionAllowed(payable, 'create-payable'), true)
   assert.equal(workflowTaskBusinessActionAllowed(payable, 'finance-fact-confirm'), true)
   assert.equal(workflowTaskBusinessActionAllowed(payable, 'finance-fact-cancel'), true)
   assert.equal(workflowTaskBusinessActionAllowed(payable, 'post'), false)
-  assert.equal(workflowTaskBusinessContract({ task_group: 'handoff_purchase_price' }).editorWidth, 'workspace')
+  const price = workflowTaskBusinessContract({ task_group: 'handoff_purchase_price' })
+  assert.equal(Object.hasOwn(price, 'editorWidth'), false)
+  assert.equal(workflowTaskBusinessActionAllowed(price, 'purchase-complete-terms'), true)
 })

@@ -11,7 +11,7 @@
 | 文档来源与过期核对、业务手册同步、三册离线 HTML / PDF 导出 | [文档与手册脚本](docs/README.md) |
 | 选择验证、fast / full / strict、CI 与推送门禁 | [QA 脚本](qa/README.md) |
 | macOS Node 测试内存、跨会话排队与回滚 | [原生测试保护](qa/native/README.md) |
-| 模拟账号、长期场景与隔离完整验收 | [QA 数据准备](../docs/engineering/testing/全页面试用验收数据.md#全页面试用验收数据)、[岗位登录核验](qa/README.md#角色演示账号与登录核验) |
+| 模拟账号、长期场景与隔离完整验收 | [QA 数据准备](../docs/engineering/testing/自动化测试策略.md#全页面试用验收数据)、[岗位登录核验](qa/README.md#角色演示账号与登录核验) |
 | 核心业务隔离压力测试、容量与恢复 | [压力测试](qa/README.md#pressure-testing) |
 | 发布、目标 preflight、客户配置、回滚与 evidence | [部署脚本](deploy/README.md) |
 | 来源 manifest、提取、freeze 与 dry-run | [导入准备](import/README.md) |
@@ -127,7 +127,7 @@ GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --stat
 | --- | --- |
 | pre-commit | 核对提交互斥与候选。`git-hooks/pre-commit.sh` 从暂存快照核对 DB 合同、前端零 warning ESLint、[图形静态门禁](qa/README.md#diagram-gate)和[命中的手机长列表浏览器回归](qa/README.md#mobile-long-list-commit-check)，识别文件类型变化和重命名两端。全程检查，不生成、不 apply、不重新暂存。 |
 | commit-msg | 先后核对提交互斥与候选；`git-hooks/commit-msg.sh` 校验项目提交格式 |
-| pre-push | `git-hooks/pre-push.sh`，核对真实 push 范围、签名回执、TTL 与最新 secrets；不现场回退到 full |
+| pre-push | `git-hooks/pre-push.sh`，核对真实 push 范围、签名回执、TTL 与实际扫描输入，按签名证明复用或重跑历史及密钥检查；不现场回退到 full |
 
 回执不替代远端 protected main 与同 SHA 的 `CI Gate`。数据库可编程对象、schema / migration 和目标读回规则统一见 [模型与迁移](../server/docs/ent.md)。
 

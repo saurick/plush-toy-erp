@@ -94,9 +94,9 @@ export function financeSalesOrderSnapshot() {
   const keys = [PermissionCode.SALES_ORDER_READ, PermissionCode.SALES_ORDER_ITEM_READ]
   const pages = [
     ['sales-orders', '销售订单', '/erp/sales/project-orders/sales-orders'],
-    ['global-dashboard', '工作概览', '/erp/dashboard'],
+    ['global-dashboard', '业务汇总', '/erp/dashboard'],
     ['shipments', '出货单', '/erp/warehouse/shipments'],
-    ['business-dashboard', '进度看板', '/erp/business-dashboard'],
+    ['business-dashboard', '交付进度', '/erp/business-dashboard'],
   ].map(([key, name, path]) => ({ key, name, path }))
   const role = { ...roles[1], permissions: keys, data_scopes: [{ resource_type: 'warehouse', mode: 'ALL' }] }
   snapshot.roles = [role]
@@ -150,7 +150,7 @@ rbac_granted: true,
     })),
     pages: [{
       key: 'receivables',
-      label: '应收管理',
+      label: '应收与对账',
       path: '/erp/finance/receivables',
       required_any: ['finance.receivable.read', 'finance.receivable.confirm'],
       rbac_granted: true,
@@ -541,7 +541,7 @@ function createFinanceResponsibilityScenario({ assert, assertNoHorizontalOverflo
       const refreshBox = await page.locator('.erp-dev-page-header__tools').getByRole('button', { name: '刷新结果', exact: true }).boundingBox()
       assert(refreshBox.y + refreshBox.height < headerControls[0].y, '权限刷新位于页头，和对象选择分行')
       await capture('finance-b-desktop-menu-results.png')
-      await menu.getByRole('button', { name: /应收管理.*1 项可用/u }).click()
+      await menu.getByRole('button', { name: /应收与对账.*1 项可用/u }).click()
       await expect(tab('授权明细')).toHaveAttribute('aria-selected', 'true')
       await expect(page.getByRole('row').filter({ hasText: '确认应收' }).first()).toBeVisible()
       await page.getByRole('button', { name: '清空筛选', exact: true }).click()
@@ -761,7 +761,7 @@ export function createPermissionRelationshipScenarios({
               ['engineering', '工程用料审批'], ['purchase', '采购'], ['outsourcing', '委外'],
               ['pmc', '生产计划'], ['production', '生产执行'], ['quality', '品质'],
               ['shipment', '出货'], ['finance', '财务'], ['masterdata', '基础资料'],
-              ['bom', '物料清单（BOM）'], ['workflow', '任务协同'], ['erp', '工作概览与通用工具'],
+              ['bom', '物料清单（BOM）'], ['workflow', '任务协同'], ['erp', '业务汇总与通用工具'],
               ['mobile', '手机待办'], ['help', '帮助与企业补充'], ['system', '系统管理'],
               ['customer_config', '客户配置'], ['process_runtime', '异常流程恢复'], ['field', '敏感字段'],
             ].map(([module, name]) => ({ permission_key: `${module}.catalog.read`, name: `查看${name}`, module, module_name: name }))
@@ -930,7 +930,7 @@ export function createPermissionRelationshipScenarios({
           '/erp/production/quality-inspections',
           '/erp/warehouse/inventory',
           '/erp/production/orders',
-          '/erp/production/exceptions',
+          '/erp/production/progress',
           '/erp/warehouse/shipments',
           '/erp/print-center',
           '/erp/system/permissions',
@@ -1220,7 +1220,7 @@ export function createPermissionRelationshipScenarios({
           permission_key: 'erp.print_template.read',
           name: '查看打印模板',
           module: 'erp',
-          module_name: '工作概览与通用工具',
+          module_name: '业务汇总与通用工具',
         })
         await page.route(`**${DEV_PERMISSION_RELATIONSHIPS_API}`, (route) =>
           route.fulfill({ json: fixture })

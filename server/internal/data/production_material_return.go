@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"entgo.io/ent/dialect"
 	"time"
 
 	"server/internal/biz"
@@ -46,7 +47,20 @@ func (r *operationalFactRepo) CreateProductionMaterialReturn(ctx context.Context
 	if err := validateProductionMaterialReturnAvailability(ctx, tx.client, issue, requirement, in.Quantity, 0, true); err != nil {
 		return nil, err
 	}
-	created, err := createProductionFactDraftWithClient(ctx, tx.client, mutation)
+	draft := *mutation
+	if draft.FactNo == "" {
+		// 与同一日期的其他退仓单串行分配，回放先于取号。
+		if tx.dialect == dialect.Postgres {
+			if _, err := tx.sqlTx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", int64(0x5052544e4f)); err != nil {
+				return nil, err
+			}
+		}
+		draft.FactNo, err = nextReturnNumber(ctx, tx.client)
+		if err != nil {
+			return nil, err
+		}
+	}
+	created, err := createProductionFactDraftWithClient(ctx, tx.client, &draft)
 	if err == nil {
 		err = tx.sqlTx.Commit()
 		if err == nil {

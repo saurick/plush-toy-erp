@@ -56,7 +56,7 @@ export async function assertMermaidDefaultView(page, diagram, assert) {
   await diagram.locator('.erp-markdown-mermaid__canvas > svg').waitFor()
   await assertReadingView(diagram.locator('[data-diagram-zoom-action="fit-all"]'))
   const controls = await diagram
-    .locator('.erp-markdown-mermaid__toolbar button:not([data-diagram-reading-action])')
+    .locator('.erp-markdown-mermaid__toolbar button')
     .evaluateAll((buttons) => buttons.map((button) =>
       (button.closest('[data-diagram-notation]') && button.ariaLabel === '查看图形规范' && 'notation') ||
       button.dataset.diagramLayoutAction ||
@@ -202,7 +202,8 @@ export async function switchMermaidLayout(
       '渲染完成后不得抢回用户已移走的焦点'
     )
   }
-  await chooseDiagramOverview(diagram.locator('[data-diagram-zoom-action="fit-all"]'))
+  // 直接核对自动适配，主动点击会把焦点从方向按钮移到适应全图。
+  await assertReadingView(diagram.locator('[data-diagram-zoom-action="fit-all"]'))
   await assertMermaidFits(diagram, assert)
   await assertMermaidCentered(diagram, assert)
   await assertMermaidZoomMode(diagram, assert, 'fit-all')
@@ -381,6 +382,7 @@ export async function verifyMermaidZoomModes(page, diagram, assert) {
     '图表控件的图标与背景须有足够对比度'
   )
   await diagram.locator('[data-diagram-fullscreen-action="open"]').click()
+  await expect.poll(() => diagram.evaluate((root) => document.fullscreenElement === root)).toBe(true)
   assert.deepEqual(
     await appearance(),
     inlineAppearance,
@@ -394,9 +396,14 @@ export async function verifyMermaidZoomModes(page, diagram, assert) {
     '全屏画布与当前主题背景保持一致'
   )
   await assertReadingView(diagram.locator('[data-diagram-zoom-action="fit-all"]'))
-  await page.setViewportSize({ width: 900, height: 500 })
-  await waitForFiniteAnimations(page)
+  // 原生全屏期间浏览器不允许调整窗口大小。分别在两种视口进入全屏。
   const close = diagram.locator('[data-diagram-fullscreen-action="close"]')
+  await close.click()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true)
+  await page.setViewportSize({ width: 900, height: 500 })
+  await diagram.locator('[data-diagram-fullscreen-action="open"]').click()
+  await expect.poll(() => diagram.evaluate((root) => document.fullscreenElement === root)).toBe(true)
+  await waitForFiniteAnimations(page)
   assert(
     await close.evaluate((node) => {
       const rect = node.getBoundingClientRect()
@@ -411,11 +418,10 @@ export async function verifyMermaidZoomModes(page, diagram, assert) {
   )
   await button('reset').click()
   await assertMermaidZoomMode(diagram, assert, 'reset')
+  await close.press('Escape')
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true)
   await page.setViewportSize(initialViewport)
   await waitForFiniteAnimations(page)
-  await diagram
-    .locator('[data-diagram-fullscreen-action="close"]')
-    .press('Escape')
   await chooseDiagramOverview(diagram.locator('[data-diagram-zoom-action="fit-all"]'))
   assert.deepEqual(
     await appearance(),

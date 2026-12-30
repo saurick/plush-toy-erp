@@ -20,9 +20,8 @@ const businessSectionMeta = Object.freeze([
   { key: 'purchase', title: '采购管理' },
   { key: 'outsourcing', title: '委外管理' },
   { key: 'production', title: '生产管理' },
-  { key: 'warehouse', title: '仓储管理' },
+  { key: 'warehouse', title: '仓储与发运' },
   { key: 'quality', title: '质检管理' },
-  { key: 'shipment', title: '出货管理' },
   { key: 'finance', title: '财务管理' },
 ])
 
@@ -129,7 +128,7 @@ export const businessModuleDefinitions = Object.freeze([
   },
   {
     key: 'processes',
-    sectionKey: 'engineering',
+    sectionKey: 'master',
     title: '加工环节',
     path: '/erp/engineering/processes',
     shortLabel: '环节',
@@ -140,7 +139,7 @@ export const businessModuleDefinitions = Object.freeze([
     factSource: 'processes',
     boundary:
       '加工环节用于委外合同和标准生产路线引用。',
-    sourceRefs: ['processes', 'bom_headers', 'outsourcing orders（后续评审）'],
+    sourceRefs: ['processes', 'bom_headers', 'outsourcing_orders'],
     currentScope: [
       '环节编号和名称',
       '环节类别文本',
@@ -179,7 +178,7 @@ export const businessModuleDefinitions = Object.freeze([
   {
     key: 'inventory',
     sectionKey: 'warehouse',
-    title: '库存查询',
+    title: '库存台账',
     path: '/erp/warehouse/inventory',
     shortLabel: '库存',
     pageKind: 'formal',
@@ -190,7 +189,7 @@ export const businessModuleDefinitions = Object.freeze([
     factSource:
       'inventory_operations, inventory_operation_items, inventory_txns, inventory_balances, inventory_lots, stock_reservations',
     boundary:
-      '入库、生产、委外、出货和预留必须通过对应来源单据或业务记录办理；本页只额外提供盘点、仓间调拨和有权限的人工调整，过账后才改变库存。',
+      '入库、生产、委外、出货和预留必须通过对应来源单据或业务记录办理；本页还可核对和释放库存预留，办理盘点、仓间调拨和有权限的人工调整，过账后才改变库存。',
     sourceRefs: [
       'inventory_txns',
       'inventory_balances',
@@ -201,7 +200,7 @@ export const businessModuleDefinitions = Object.freeze([
     ],
     currentScope: [
       '库存余额',
-      '已预留 / 可用量只读',
+      '按订单、仓库和批次核对库存预留，按权限释放',
       '库存批次',
       '库存变动记录',
       '按来源单据和业务记录追溯',
@@ -212,20 +211,21 @@ export const businessModuleDefinitions = Object.freeze([
   {
     key: 'inbound',
     sectionKey: 'warehouse',
-    title: '入库办理',
+    title: '收货入库',
     path: '/erp/warehouse/inbound',
     shortLabel: '入库',
     pageKind: 'formal',
     description:
-      '集中办理采购收货、成品入库、委外回货与工序回货；成品先质检、后收仓，再查货包装，工序回货只登记实点并交品质。',
+      '集中办理采购收货、成品入库与委外回货；成品先质检、后收仓，再查货包装。',
     primaryEntity: 'purchase_receipts / production_facts / outsourcing_facts / production_wip_batches',
-    factSource: 'purchase_receipts, purchase_receipt_items, production_facts, production_wip_batches, production_packaging_confirmations, inventory_txns',
+    factSource: 'purchase_receipts, purchase_receipt_items, outsourcing_facts, production_facts, production_wip_batches, production_packaging_confirmations, inventory_txns',
     boundary: '任务完成不等于采购入库；合格行可分次确认，部分入库须逐行核对库存流水；每行入库或拒收处置完成后才能生成应付。',
     sourceRefs: [
       'purchase_orders',
       'purchase_order_items',
       'purchase_receipts',
       'purchase_returns',
+      'outsourcing_facts',
       'production_facts',
       'production_wip_batches',
       'production_packaging_confirmations',
@@ -238,7 +238,7 @@ export const businessModuleDefinitions = Object.freeze([
       '待质检',
       '已入库',
       '退货 / 调整追溯',
-      '工序回货点数后交品质',
+      '委外回货登记与核对',
       '成品实收核对与入库确认',
       '按确切收仓记录查货包装',
     ],
@@ -278,7 +278,7 @@ export const businessModuleDefinitions = Object.freeze([
   {
     key: 'processing-contracts',
     sectionKey: 'outsourcing',
-    title: documentTypeBySource.get('outsourcing_order').label,
+    title: '委外加工单',
     path: '/erp/purchase/processing-contracts',
     shortLabel: '委外',
     pageKind: 'formal',
@@ -288,7 +288,7 @@ export const businessModuleDefinitions = Object.freeze([
     factSource:
       'outsourcing_orders, outsourcing_order_items, outsourcing_facts, quality_inspections, finance_facts',
     boundary:
-      '确认合同只表示加工约定成立；普通发料和回货须过账，工序回货从关联批次办理，全部验收后生成合同应付草稿，再到应付管理确认。',
+      '确认合同只表示加工约定成立；普通发料和回货须过账，工序回货从关联批次办理，全部验收后生成合同应付草稿，再到应付与对账确认。',
     sourceRefs: [
       'outsourcing_orders',
       'outsourcing_order_items',
@@ -358,40 +358,16 @@ export const businessModuleDefinitions = Object.freeze([
     ],
   },
   {
-    key: 'production-scheduling',
-    sectionKey: 'production',
-    title: '排产确认',
-    path: '/erp/production/scheduling',
-    shortLabel: '排程',
-    sidebarVisible: false,
-    sidebarParentPath: '/erp/production/orders',
-    pageKind: 'formal',
-    description:
-      '排产确认处理生产订单发布时交给计划人员（PMC）的待办；完成排产任务不会代写领料、完工或库存记录。',
-    primaryEntity: 'workflow_tasks',
-    factSource: 'production_orders -> workflow_tasks',
-    boundary:
-      '排产确认只管理已有计划待办；当前不提供通用新建任务，完工、领料和成品入库需到对应页面登记。',
-    sourceRefs: ['production_orders', 'workflow_tasks'],
-    currentScope: [
-      '生产订单发布生成的排程任务',
-      '负责岗位',
-      '到期跟进',
-      '完成 / 阻塞 / 催办',
-      '返回来源生产订单',
-    ],
-  },
-  {
     key: 'production-progress',
     sectionKey: 'production',
-    title: documentTypeBySource.get('production_fact').label,
+    title: '生产执行与异常',
     path: '/erp/production/progress',
     shortLabel: '记录',
     pageKind: 'formal',
     description:
-      '生产记录用于办理领料、返工、成品入库和余料退仓。手工全行完成后，仓库可按原领料登记实退量并确认归还原批次。',
+      '按工序跟进在制批次、回货和异常处置。生产记录用于办理领料、返工、成品入库和余料退仓。手工全行完成后，仓库可按原领料登记实退量并确认归还原批次。',
     primaryEntity: 'production_facts',
-    factSource: 'production_facts, inventory_txns',
+    factSource: 'production_facts, inventory_txns, production_wip_batches, production_exception_decisions, production_wip_events',
     boundary:
       '生产记录保留实际数量、来源和批次。仓库确认成品或余料入库后更新对应库存，已入库纠错走冲正。',
     sourceRefs: [
@@ -399,6 +375,9 @@ export const businessModuleDefinitions = Object.freeze([
       'production_order_items',
       'production_facts',
       'inventory_txns',
+      'production_wip_batches',
+      'production_exception_decisions',
+      'production_wip_events',
       'workflow_tasks',
     ],
     currentScope: [
@@ -406,48 +385,31 @@ export const businessModuleDefinitions = Object.freeze([
       '生产发料',
       '按原领料登记余料退仓并确认原批次入库',
       '仓库核对并确认成品入库',
-      '返工',
+      '生产执行与工序回货，按批次点数后交品质',
+      '返工、让步、报废和超领申请，审批与执行分开核对',
       '返工记录过账时原子生成生产异常待办',
       '仓库确认入库后更新成品库存，撤销后生成冲正记录',
     ],
   },
   {
-    key: 'production-exceptions',
-    sectionKey: 'production',
-    title: '异常处理',
-    path: '/erp/production/exceptions',
-    shortLabel: '异常',
-    sidebarVisible: false,
-    sidebarParentPath: '/erp/production/progress',
+    key: 'outbound',
+    sectionKey: 'warehouse',
+    title: '发料领用',
+    path: '/erp/warehouse/outbound',
+    shortLabel: '出库',
     pageKind: 'formal',
     description:
-      '异常处理用于办理原厂返工、换厂返工、补料重做、报废、在制让步和超领申请；业务提交方案，审批只记录决定，按是否已入库交生产或仓库显式执行或撤回，超领额度由正式领料消费。',
-    primaryEntity:
-      'production_exception_decisions / production_wip_events / workflow_tasks',
-    factSource:
-      'production_exception_decisions, production_wip_events, inventory_txns, workflow_tasks, process_instances',
-    boundary:
-      '审批任务完成只表达审批结论，不自动写生产或库存事实；必须在精确异常来源上执行。已执行异常不可改删，只能以独立冲正记录恢复。',
-    sourceRefs: [
-      'production_facts',
-      'production_exception_decisions',
-      'production_wip_events',
-      'process_instances',
-      'workflow_tasks',
-      'workflow_task_events',
-      'workflow_business_states',
-    ],
-    currentScope: [
-      '报废、在制让步和超领处置申请',
-      '提交审批、通过、退回、阻塞和恢复',
-      '执行、冲正与来源记录核对',
-      '处置申请生成正式审批任务，审批结果与执行结果核对',
-    ],
+      '集中办理生产领料与委外发料，按来源核对材料和数量。',
+    primaryEntity: 'production_facts / outsourcing_facts',
+    factSource: 'production_facts, outsourcing_facts, inventory_txns',
+    boundary: '生产领料和委外发料过账后才产生库存出库记录。',
+    sourceRefs: ['production_facts', 'outsourcing_facts', 'inventory_txns'],
+    currentScope: ['生产领料、委外发料按原业务来源确认过账'],
   },
   {
     key: 'shipments',
-    sectionKey: 'shipment',
-    title: documentTypeBySource.get('shipment').label,
+    sectionKey: 'warehouse',
+    title: '成品出货',
     path: '/erp/warehouse/shipments',
     shortLabel: '出货',
     pageKind: 'formal',
@@ -473,65 +435,22 @@ export const businessModuleDefinitions = Object.freeze([
     ],
   },
   {
-    key: 'production-monthly-cost',
-    sectionKey: 'production',
-    title: '月度成本',
-    path: '/erp/production/monthly-cost',
-    shortLabel: '月度成本',
-    pageKind: 'formal',
-    description: '按月选择生产工单，凭已核对的费用和来源试算期末在制、完工成本与计划差额。',
-    primaryEntity: 'production_orders',
-    factSource: 'production_orders',
-    boundary: '金额由财务核对后录入。试算仅在当前页面会话保留，不改变库存、生产和财务事实。',
-    sourceRefs: ['production_orders', 'production_order_items'],
-    currentScope: ['生产工单选择', '按月试算归集、在制、完工成本及差额', '费用来源和缺项核对'],
-  },
-  {
-    key: 'outbound',
-    sectionKey: 'warehouse',
-    title: '出库办理',
-    path: '/erp/warehouse/outbound',
-    shortLabel: '出库',
-    pageKind: 'formal',
-    description:
-      '集中办理销售出货、生产领料、委外发料与库存预留，复用各来源业务的状态、权限与库存校验。',
-    primaryEntity: 'shipments / production_facts / outsourcing_facts / stock_reservations',
-    factSource: 'shipments, production_facts, outsourcing_facts, stock_reservations, inventory_txns',
-    boundary:
-      '审批放行、库存预留和释放不增减账面库存；销售出货确认后、生产领料和委外发料过账后才产生库存出库记录。',
-    sourceRefs: [
-      'sales_orders',
-      'sales_order_items',
-      'shipments',
-      'shipment_items',
-      'stock_reservations',
-      'production_facts',
-      'outsourcing_facts',
-      'inventory_txns',
-    ],
-    currentScope: [
-      '销售出货按放行、检验、包装与库存条件确认实际发货',
-      '生产领料、委外发料按原业务来源确认过账',
-      '按销售订单、仓库和批次核对库存预留数量、单位与状态',
-      '按权限释放尚未消耗的库存预留',
-    ],
-  },
-  {
     key: 'receivables',
-    tabLabel: '应收',
+    tabLabel: '应收与对账',
     sectionKey: 'finance',
-    title: '应收管理',
+    title: '应收与对账',
     path: '/erp/finance/receivables',
     shortLabel: '应收',
     pageKind: 'formal',
     description:
-      '应收管理记录已出货业务产生的应收款项，可过账或取消；结清状态根据正式收款核销、红冲或冲正结果更新。',
+      '应收与对账记录已出货业务产生的应收款项，可过账或取消；结清状态根据正式收款核销、红冲或冲正结果更新。',
     primaryEntity: 'finance_facts.RECEIVABLE',
-    factSource: 'finance_facts',
+    factSource: 'finance_facts, finance_credit_notes, finance_allocations',
     boundary:
       '应收只从已出货出货单生成，不由销售订单、出货放行或任务完成直接生成；当前不代表收款核销、总账或税控已交付。',
-    sourceRefs: ['finance_facts', 'shipments'],
+    sourceRefs: ['finance_facts', 'finance_credit_notes', 'finance_allocations', 'shipments'],
     currentScope: [
+      '到期顺序、客户期间对账、单笔核对与应收账款调整',
       '从已出货出货单生成应收',
       '过账',
       '读取收款核销或红冲后的结清状态',
@@ -540,20 +459,21 @@ export const businessModuleDefinitions = Object.freeze([
   },
   {
     key: 'payables',
-    tabLabel: '应付',
+    tabLabel: '应付与对账',
     sectionKey: 'finance',
-    title: '应付管理',
+    title: '应付与对账',
     path: '/erp/finance/payables',
     shortLabel: '应付',
     pageKind: 'formal',
     description:
-      '应付管理记录来源明确的应付款项，可过账或取消；结清状态根据正式付款核销、红冲或冲正结果更新。',
+      '应付与对账记录来源明确的应付款项，可过账或取消；结清状态根据正式付款核销、红冲或冲正结果更新。',
     primaryEntity: 'finance_facts.PAYABLE',
-    factSource: 'finance_facts',
+    factSource: 'finance_facts, finance_credit_notes, finance_allocations',
     boundary:
       '应付来自符合条件的采购入库、普通委外回货或工序委外合同。付款审批、实际付款和核销另行办理。总账和费用报销在当前范围外。',
-    sourceRefs: ['finance_facts', 'purchase_receipts', 'outsourcing_facts', 'outsourcing_orders'],
+    sourceRefs: ['finance_facts', 'finance_credit_notes', 'finance_allocations', 'purchase_receipts', 'outsourcing_facts', 'outsourcing_orders'],
     currentScope: [
+      '到期顺序、采购三单核对、供应期间对账、单笔核对、采购待调整与应付账款调整',
       '从逐行办结且有实际入库的收货单生成应付',
       '从已过账且合格或让步接收的普通委外回货生成应付',
       '从全部有效工序已验收的委外合同生成应付',
@@ -573,44 +493,20 @@ export const businessModuleDefinitions = Object.freeze([
     description:
       '登记真实收款或付款，并按同一往来方和币种对多张应收或应付进行核销。',
     primaryEntity:
-      'finance_payments / finance_allocations / finance_credit_notes',
+      'finance_payments / finance_allocations',
     factSource:
-      'finance_payments, finance_allocations, finance_credit_notes, finance_facts',
+      'finance_payments, finance_allocations, finance_facts',
     boundary:
-      '收付款过账才形成核销；冲销和红冲保留原记录及反向审计，不提供物理删除，也不替代总账凭证、税控或银行对账。',
+      '收付款过账才形成核销；冲销保留原记录及反向审计，不提供物理删除，也不替代总账凭证、税控或银行对账。',
     sourceRefs: [
       'finance_facts',
       'finance_payments',
       'finance_allocations',
-      'finance_credit_notes',
     ],
     currentScope: [
       '真实收款和付款登记',
       '同一往来方和币种的多单核销',
       '已过账收付款冲销',
-      '应收 / 应付红冲及红冲撤销',
-    ],
-  },
-  {
-    key: 'reconciliation',
-    tabLabel: '对账',
-    sectionKey: 'finance',
-    title: '对账管理',
-    path: '/erp/finance/reconciliation',
-    shortLabel: '对账',
-    pageKind: 'formal',
-    description:
-      '对账管理记录单笔业务核对结果；核对草稿只能从已过账应收、应付或发票生成。',
-    primaryEntity: 'finance_facts.RECONCILIATION',
-    factSource: 'finance_facts',
-    boundary:
-      '对账记录不会自动生成付款、应收、应付、发票、总账或会计凭证；差异需按实际业务继续处理。',
-    sourceRefs: ['finance_facts'],
-    currentScope: [
-      '从已过账应收 / 应付 / 发票生成单笔核对',
-      '过账',
-      '完成核对',
-      '取消',
     ],
   },
   {
@@ -631,16 +527,18 @@ export const businessModuleDefinitions = Object.freeze([
     currentScope: ['从已出货出货单生成发票记录', '过账', '取消'],
   },
   {
-    key: 'finance-month-end-check',
+    key: 'production-monthly-cost',
     sectionKey: 'finance',
-    title: '月末检查',
-    path: '/erp/finance/month-end-check',
-    shortLabel: '月末检查',
+    title: '月度成本',
+    path: '/erp/production/monthly-cost',
+    shortLabel: '月度成本',
     pageKind: 'formal',
-    description: '按月核对往来、流水、账款来源、三单与工单成本，独立复核后登记外部交接。',
-    primaryEntity: '月末检查清单',
-    boundary: '经办与复核分开，试算另查全月工单覆盖。凭证、关账、折旧和申报由现有系统办理。',
-    currentScope: ['往来核对与出纳交接记录', '查阅来源、退回待核与复核', '按所选月份读取成本试算状态'],
+    description: '财务按月选取生产订单，核对用料和费用来源，试算期末在制、完工成本与计划差额。',
+    primaryEntity: 'production_orders / production_cost_reviews',
+    factSource: 'production_cost_reviews, production_orders',
+    boundary: '金额由财务核对后录入。保存后可按月查阅工单成本核对版本，不改变库存、生产和财务事实。',
+    sourceRefs: ['production_cost_reviews', 'production_orders', 'production_order_items'],
+    currentScope: ['生产工单选择', '按月试算归集、在制、完工成本及差额', '费用来源和缺项核对'],
   },
 ].map((moduleItem) => Object.freeze({ ...moduleItem, label: moduleItem.title })))
 
@@ -675,9 +573,14 @@ export function getBusinessDocumentSectionKey(sourceType) {
 
 export function businessDocumentSectionOptions(values = WorkflowTaskDiscoveryCatalog.documents.map(({ key }) => key)) {
   const available = new Set(values.map(getBusinessDocumentSectionKey))
-  return businessSectionMeta
-    .filter(({ key }) => available.has(key))
-    .map(({ key, title }) => ({ value: key, label: title }))
+  // 任务的 source_section 由服务端单据目录定义，合并侧栏不能合并查询条件。
+  const titles = new Map(businessSectionTitleMap)
+  titles.set('purchase', '采购')
+  titles.set('outsourcing', '委外')
+  titles.set('warehouse', '仓储')
+  titles.set('shipment', '出货')
+  return [...titles].filter(([key]) => available.has(key))
+    .map(([value, label]) => ({ value, label }))
 }
 
 export function businessDocumentTypeOptions(values = []) {
@@ -688,7 +591,6 @@ export function businessDocumentTypeOptions(values = []) {
 
 const productCoreReviewBlockedPageKeys = new Set([
   'business-dashboard',
-  'history-records',
   ...businessModuleDefinitions.map((moduleItem) => moduleItem.key),
 ])
 

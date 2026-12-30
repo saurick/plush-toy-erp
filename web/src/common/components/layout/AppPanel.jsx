@@ -1,6 +1,7 @@
 import React, { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CloseOutlined } from '@ant-design/icons'
+import { PageTabHierarchyContext } from '../navigation/PageTabHierarchyContext.mjs'
 import AppModal from '../modal/AppModal.jsx'
 import { useOverlayDialog } from '../overlay/ScopedOverlayDialog.jsx'
 import { hasVisibleOverlayPopup, OverlayDialogOpenContext, useOverlayScope } from '../overlay/OverlayScopeContext.mjs'
@@ -17,7 +18,8 @@ function PanelContent({
       {closeIcon ?? <CloseOutlined aria-hidden />}
     </button>
   )
-  return (
+  // Portal 继承来源页的上下文，详情的首排导航从本面板开始计算。
+  const frame = (
     <div className="app-panel-frame">
       <div
         ref={panelRef}
@@ -43,6 +45,7 @@ function PanelContent({
       </div>
     </div>
   )
+  return <PageTabHierarchyContext.Provider value={0}>{frame}</PageTabHierarchyContext.Provider>
 }
 
 function DockedPanel({ host, lockSource, sidePanel, ...props }) {
@@ -52,7 +55,7 @@ function DockedPanel({ host, lockSource, sidePanel, ...props }) {
   const entered = useRef(false)
   const { register, update, target, selected } = host
   const { width, keyboard, open, afterOpenChange, destroyOnHidden, forceRender, onClose } = props
-  const { purpose, initialRatio, min, max, minOther } = sidePanel ?? {}
+  const { purpose, initialRatio, maxRatio, min, max, minOther } = sidePanel ?? {}
   const scope = useOverlayScope()
   const active = open && scope?.visible !== false
   const visible = active && selected === key
@@ -67,8 +70,8 @@ function DockedPanel({ host, lockSource, sidePanel, ...props }) {
     if (!active) return
     // 记录类按用途分配比例，指定内容宽度的阅读器也受两栏最小宽度约束。
     const preferred = typeof width === 'number' ? width : Number(width?.match(/^(?:min\(\s*)?(\d+)px/u)?.[1]) || undefined
-    update(key, { purpose, initialRatio, min, max, minOther, width: preferred, locked })
-  }, [key, active, purpose, initialRatio, min, max, minOther, width, locked, update])
+    update(key, { purpose, initialRatio, maxRatio, min, max, minOther, width: preferred, locked })
+  }, [key, active, purpose, initialRatio, maxRatio, min, max, minOther, width, locked, update])
   useLayoutEffect(() => {
     if (open) setRetained(true)
     else if (destroyOnHidden) setRetained(false)
@@ -105,6 +108,14 @@ function DockedPanel({ host, lockSource, sidePanel, ...props }) {
   )
 }
 
+export function appPanelMotion({ full, bottom, suppressOpenMotion }) {
+  if (suppressOpenMotion || (full && !bottom)) {
+    return { transitionName: '', maskTransitionName: '' }
+  }
+  if (bottom) return { transitionName: 'app-panel-slide', maskTransitionName: 'app-panel-dim' }
+  return {}
+}
+
 export default function AppPanel({ lockSource = false, sidePanel, standalone, ...props }) {
   const host = useContext(SidePanelContext)
   const dialog = useContext(OverlayDialogOpenContext)
@@ -116,7 +127,6 @@ export default function AppPanel({ lockSource = false, sidePanel, standalone, ..
   const { open, width, onClose, keyboard, maskClosable, getContainer, afterOpenChange, forceRender, destroyOnHidden, suppressOpenMotion } = props
   const full = width === '100%'
   const bottom = props.placement === 'bottom'
-  const slide = bottom && !suppressOpenMotion
   return (
     <AppModal
       open={open}
@@ -134,8 +144,7 @@ export default function AppPanel({ lockSource = false, sidePanel, standalone, ..
       panelRef={(node) => node?.setAttribute('aria-labelledby', titleId)}
       rootClassName={['app-panel', open && 'app-panel-open', 'app-panel-dialog', full && 'app-panel-dialog--full', props.rootClassName].filter(Boolean).join(' ')}
       className={bottom ? 'app-panel-bottom' : undefined}
-      transitionName={slide ? 'app-panel-slide' : suppressOpenMotion ? '' : undefined}
-      maskTransitionName={slide ? 'app-panel-dim' : suppressOpenMotion ? '' : undefined}
+      {...appPanelMotion({ full, bottom, suppressOpenMotion })}
       style={full || bottom ? {
         maxWidth: '100%',
         margin: 0,

@@ -4,6 +4,7 @@ import Pagination from '@/common/components/pagination/AppPagination'
 import Select from '@/common/components/select/AppSelect.jsx'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
+import { PermissionCode } from '@/common/consts/permissions.generated.mjs'
 import { SalesDeliveryChangeStatus } from '@/common/consts/statuses.generated.mjs'
 import { SalesDeliveryChangePolicy } from '@/common/consts/policies.generated.mjs'
 import {
@@ -11,10 +12,13 @@ import {
   listSalesOrderDeliveryChanges,
   requestSalesOrderDeliveryChange,
 } from '../../api/salesOrderDeliveryChangeApi.mjs'
-import { formatUnixDateTime } from '../../utils/masterDataOrderView.mjs'
+import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
+import { formatUnixDateTime, hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import { unixSecondsToBusinessDate } from '../../utils/businessDate.mjs'
 import { salesOrderEngineeringLabel, salesOrderRequirementName } from '../../utils/salesOrderRequirements.mjs'
 import { isMutationResultUnknown, secureMutationUUID } from '../../utils/mutationAttempt.mjs'
+import { getBusinessDocumentTitle } from '../../config/businessModules.mjs'
+import BusinessAttachmentPanel from '../business-list/BusinessAttachmentPanel.jsx'
 import BusinessDetailsModal from '../business-list/BusinessDetailsModal.jsx'
 import BusinessForm from '../business-list/BusinessForm.jsx'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
@@ -144,8 +148,9 @@ function ChangeRecord({ change, line, unit, reviewAllowed, ownRequest }) {
 }
 
 export default function SalesOrderDetailsModal({
-  record, lineItems, mayRequestChange, mayConfirmChange, actorID, getUnitLabel, ...detailsProps
+  record, lineItems, readOnly = false, mayRequestChange, mayConfirmChange, actorID, getUnitLabel, ...detailsProps
 }) {
+  const { adminProfile } = useBusinessPageContext() || {}
   const formId = useId()
   const [view, setView] = useState(null)
   const [data, setData] = useState(null)
@@ -415,13 +420,26 @@ customer_evidence: values.customer_evidence.trim(),
 
   return (
     <BusinessDetailsModal
+      title={`${getBusinessDocumentTitle('sales_order')}详情`}
       documentType="sales_order"
       documentNumber={record?.order_no}
       {...detailsProps}
       record={record}
       lineItems={lineItems}
       subview={subview}
-      renderExtraActions={(controls) => renderExtraActions(controls)}
-    />
+      renderExtraActions={readOnly ? undefined : renderExtraActions}
+    >
+      {Number.isSafeInteger(orderID) && orderID > 0 && hasActionPermission(adminProfile, PermissionCode.SALES_ORDER_READ) && (
+        <BusinessAttachmentPanel
+          title="订单附件"
+          description="查看此销售订单的合同、图片和确认资料。"
+          ownerType="sales_order"
+          ownerId={record.id}
+          canUpload={false}
+          canWithdraw={false}
+          allowPendingAttachmentsWithoutOwner={false}
+        />
+      )}
+    </BusinessDetailsModal>
   )
 }

@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react'
 import { Alert, Button } from 'antd'
+import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import { isRpcAbortError } from '@/common/utils/jsonRpc'
 import { getPageLoadErrorMessage } from '@/common/utils/errorMessage'
 import { showPageLoadError, usePageLoadFeedback } from './PageLoadFeedback.jsx'
@@ -137,8 +138,10 @@ export function ReferenceRecordsProvider({
   )
 }
 
-const RemoteReferenceSelect = forwardRef(({ referenceType, ...props }, ref) => {
-  const { adminProfile } = useContext(ReferenceRecordsContext) ?? {}
+const RemoteReferenceSelect = forwardRef(({ referenceType, adminProfile: suppliedProfile, ...props }, ref) => {
+  const page = useBusinessPageContext()
+  const references = useContext(ReferenceRecordsContext)
+  const adminProfile = suppliedProfile || references?.adminProfile || page?.adminProfile
   return (
     <RemoteReferenceSelectControl
       {...props}

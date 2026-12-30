@@ -174,11 +174,11 @@ export const yoyoosunImportConfig = Object.freeze({
       label: "角色、权限和岗位任务模板候选",
       classification: "draft_customer_config",
       decision: "review_required",
-      source: "docs/customers/yoyoosun/试用账号角色菜单核对清单.md",
+      source: "config/customers/yoyoosun/roleFlowMatrix.mjs",
       appliesTo: Object.freeze(["roles", "permissions", "mobile_task_entry"]),
       productCoreImpact: "none",
       guardrail:
-        "只作为客户账号和培训核对清单；不改变后端 RBAC 真源，不把移动端任务完成写成事实过账。",
+        "只作为客户账号和培训核对依据；不改变后端 RBAC 真源，不把移动端任务完成写成事实过账。",
     },
     {
       id: "YOYOOSUN-CFG-009",

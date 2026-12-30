@@ -23,10 +23,19 @@ test('落点表只展示一次单项权限，同时保留任选、另需、来�
   const { default: Table } = await import('../pages/modeling/ErpBindingTable.jsx')
   const render = (id) => renderToStaticMarkup(createElement(Table, { binding: find(id) }))
   const receipt = render('step:purchase_accepted:posts_fact:purchase_lot')
+  assert.match(receipt, /erp-model-bridge__svg/u)
+  assert.match(receipt, /六维落点已齐备/u)
+  assert.doesNotMatch(receipt, /--erp-parity 六维校验已锁/u)
+  assert.doesNotMatch(receipt, /<a\b|href=/u)
+  assert.match(receipt, /data-erp-link-state="coordinate-only"/u)
+  assert.match(receipt, /In·Guard·Exec·Commit·Out/u)
+  assert.match(receipt, /inbound/u)
   assert.match(receipt, /确认采购或成品入库 · warehouse\.inbound\.confirm/u)
   assert.equal(receipt.split('warehouse.inbound.confirm').length - 1, 1)
-  assert.match(render('step:released_production_order:derives:production_preparation'),
-    /pmc\.plan\.read 或 production\.wip\.read/u)
+  const preparation = render('step:released_production_order:derives:production_preparation')
+  assert.match(preparation, /data-binding-kind="read-only-action"/u)
+  assert.match(preparation, /只读查询/u)
+  assert.match(preparation, /pmc\.plan\.read 或 production\.wip\.read/u)
   assert.match(render('step:released_production_order:creates_source:production_plan_request'),
     /另需 pmc\.plan\.update，申请换料还需物料读取权限/u)
   assert.match(render('step:production_preparation:creates_fact_draft:production_material_issue'),

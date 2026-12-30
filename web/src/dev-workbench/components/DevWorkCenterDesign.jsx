@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, ArrowLeftOutlined, FileDoneOutlined, ForkOutlined, FormOutlined, HistoryOutlined, ProfileOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Button, Tag } from 'antd'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import WorkSectionHeading from '../../erp/components/WorkSectionHeading.jsx'
 import { designSourceSearch } from '../config/devUIDesignReading.mjs'
 import BusinessCard from '@/common/components/layout/BusinessCard.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
@@ -14,6 +15,7 @@ import '../../erp/styles/app/progress-board.css'
 import '../../erp/mobile/mobileProgress.css'
 import { WorkflowTaskAssociation } from '../../erp/components/workflow/WorkflowTaskIdentity.jsx'
 import WorkflowTaskTiming from '../../erp/components/workflow/WorkflowTaskTiming.jsx'
+import { taskBoardStatusTags } from '../../erp/utils/workflowTaskStatusTags.mjs'
 import { getWorkflowTaskEventStatusLabel } from '../../erp/utils/workflowTaskEventPresentation.mjs'
 import { DESIGN_TASKS, DESIGN_TASK_GROUPS, DESIGN_TASK_NOW, DESIGN_PROGRESS, DESIGN_PROGRESS_MATERIALS, designTaskPresentation, getWorkCenterDesignTopic } from '../config/devWorkCenterDesign.mjs'
 import '../styles/dev-work-center-design.css'
@@ -42,7 +44,7 @@ function TaskCards({ point, mobile }) {
     const source = item.available ? item.source : '生产工序批次'
     if (mobile) {
       return (
-        <BusinessCard as="article" className="erp-wc-task-card" key={task.id} data-design-task-case={task.id}>
+        <BusinessCard mobile compact as="article" className="erp-wc-task-card" key={task.id} data-design-task-case={task.id}>
           {point('identity', <BusinessCard.Heading className="erp-task-identity__card-heading"><strong className="erp-wc-task-title">{item.title}</strong><span className="erp-wc-task-badges">{status}</span></BusinessCard.Heading>, index === 0)}
           {association}
           {point('responsibility', <span className="erp-wc-secondary erp-wc-source">{source}</span>)}
@@ -58,7 +60,7 @@ function TaskCards({ point, mobile }) {
       <tr key={task.id} className="erp-task-table-row" data-design-task-case={task.id}>
         <td>{association}{point('responsibility', <span>{source}</span>)}</td>
         <td>{point('attention', deadline)}</td>
-        <td>{point('attention', status, index === 0)}</td>
+        <td>{point('attention', <span className="erp-wc-task-badges">{taskBoardStatusTags(task, DESIGN_TASK_NOW, false).map((tag) => <Tag key={tag.key} color={tag.color}>{tag.label}</Tag>)}</span>, index === 0)}</td>
         <td>{reason ? point('attention', reason) : '—'}</td>
         <td>{point('responsibility', responsibility, index === 0)}</td>
       </tr>
@@ -74,13 +76,17 @@ function ProgressCards({ point, mobile }) {
     const attention = point('details', <ProgressAttention row={item} access={{ tasks: true }} compact={mobile} showOwnerWithoutTasks={mobile} />, marked)
     if (mobile) {
       return (
-        <article className="mobile-progress-card erp-wc-progress-card" key={item.key}>
-          <div className="mobile-progress-card-main mobile-progress-card-main--summary">
-            {point('identity', <span className="mobile-progress-card-identity"><ProgressIdentity row={item} /></span>, marked)}
-            {point('quantity', <ProgressMetrics row={item} snapshotAt={snapshotAt} />, marked)}
-          </div>
-          <div className="mobile-progress-task-entry mobile-progress-task-entry--empty">{attention}</div>
-        </article>
+        <BusinessCard
+          mobile
+          as="article"
+          key={item.key}
+          className="mobile-progress-card erp-wc-progress-card"
+          contentClassName="mobile-progress-card-main"
+          actions={<div className="mobile-progress-task-entry mobile-progress-task-entry--empty">{attention}</div>}
+        >
+          {point('identity', <span className="mobile-progress-card-identity"><ProgressIdentity row={item} /></span>, marked)}
+          {point('quantity', <ProgressMetrics row={item} snapshotAt={snapshotAt} />, marked)}
+        </BusinessCard>
       )
     }
     const order = item.view === 'orders'
@@ -208,11 +214,11 @@ function TrackingExample({ mobile, point, selectedPoint }) {
             {point(
               'flow',
               <>
-                <strong>任务进度</strong>
+                <WorkSectionHeading flat icon={ForkOutlined} title="任务进度" />
                 <span>本次流程 · {completed ? '出货财务放行 · 正常结束' : `${record.name} · 进行中`}</span>
                 <ol className="erp-wc-chain"><li>出货财务审批 · 已完成</li><li>{completed ? '财务放行 · 已完成' : `${record.name} · ${record.state}`}</li></ol>
-                <div className="erp-wc-divider" />
-                <strong>相关工作 · 待办 1 · 受阻 0 · 已处理 0</strong>
+                <WorkSectionHeading flat icon={ApartmentOutlined} title="相关工作" />
+                <strong>待办 1 · 受阻 0 · 已处理 0</strong>
                 <span className="erp-wc-secondary">当前账号可见</span><span>发货办理 · 业务 · 未指派</span>
               </>,
               true
@@ -223,7 +229,7 @@ function TrackingExample({ mobile, point, selectedPoint }) {
                   : <span>{completed ? '本次流转已结束' : '仅可查看事项摘要'}</span>}
               </div>
             ), true)}
-            {point('history', <><strong>本任务处理记录</strong><span>{completed ? '10:26 · 示例员工 · 审批通过' : '10:26 · 业务 · 等待接手'}</span><span>09:00 · 任务进入{completed ? '财务' : '业务'}岗位</span></>, true)}
+            {point('history', <><WorkSectionHeading flat icon={HistoryOutlined} title="本任务处理记录">2 条</WorkSectionHeading><span>{completed ? '10:26 · 示例员工 · 审批通过' : '10:26 · 业务 · 等待接手'}</span><span>09:00 · 任务进入{completed ? '财务' : '业务'}岗位</span><WorkSectionHeading flat icon={FileDoneOutlined} title="单据状态记录">1 条</WorkSectionHeading><span>09:00 · 出货单已提交</span></>, true)}
           </div>
           {mobile && point(
             'footer',
@@ -258,7 +264,7 @@ function TrackingExample({ mobile, point, selectedPoint }) {
 function Scene({ topic, mobile, point, selectedPoint }) {
   switch (topic.key) {
     case 'task-cards': return <TaskCards point={point} mobile={mobile} />
-    case 'task-handling': return <div className="erp-wc-sample-panel"><div className="erp-wc-sample-tabs"><strong>任务办理</strong><span>任务资料</span><span>同单关联</span><span>处理记录</span></div>{point('context', <TaskContext />, true)}{point('action', <><span className="erp-wc-input">转交任务</span><span>转交原因 <span className="erp-wc-required">必填</span></span><p className="erp-wc-input">发货资料已核对，请业务同事继续办理。</p><span>接收人</span><span className="erp-wc-input">示例接收员工</span></>, true)}{point('submit', <><strong>确认转交前</strong><span>核对接收人、转交原因和附件</span></>, true)}</div>
+    case 'task-handling': return <div className="erp-wc-sample-panel"><div className="erp-wc-sample-tabs"><strong>任务详情</strong><span>同单关联</span><span>处理记录</span>{!mobile && <span>展开宽屏</span>}</div>{point('context', <><WorkSectionHeading flat icon={ProfileOutlined} title="任务概况" /><TaskContext /></>, true)}{point('action', <><WorkSectionHeading flat icon={FormOutlined} title="任务处理" /><span className="erp-wc-input">转交任务</span><span>转交原因 <span className="erp-wc-required">必填</span></span><p className="erp-wc-input">发货资料已核对，请业务同事继续办理。</p><span>接收人</span><span className="erp-wc-input">示例接收员工</span></>, true)}{point('submit', <><strong>确认转交前</strong><span>核对接收人、转交原因和附件</span></>, true)}</div>
     case 'work-progress': return <ProgressCards point={point} mobile={mobile} />
     case 'work-tracking': return <TrackingExample mobile={mobile} point={point} selectedPoint={selectedPoint} />
     case 'work-exceptions': return <div className="erp-wc-sample-panel">{point('reason', <><div className="erp-wc-card-head"><strong>发货资料待补齐</strong><Tag color="error">尚未解除</Tag></div><p className="erp-wc-danger">收货信息未确认，当前发货办理受阻。</p></>, true)}{point('owner', <><span>出货单 · DEMO-CK-001</span><span>业务 · 示例员工</span></>, true)}{point('recovery', <><strong>处理记录</strong><span>10:26 · 已联系业务核对收货信息</span><span className="erp-wc-secondary">补齐资料，由有权限的责任人核对解除条件。</span></>, true)}</div>
@@ -274,6 +280,7 @@ function Scene({ topic, mobile, point, selectedPoint }) {
           </>,
           true
         )}
+        {mobile && <span>点销售订单或材料卡片核对明细。收付款先选期间，再点币种下的已入账收款或付款。</span>}
         {point('counts', <><div className="erp-wc-metrics"><span><strong>19</strong>待我处理</span><span><strong>3</strong>待我审批</span><span><strong>14</strong>风险事项</span></div><span className="erp-wc-secondary">待我处理可能同时属于审批与风险范围</span></>, true)}
         {point('calendar', <><strong>2026 年 10 月</strong><div className="erp-wc-calendar"><span>19</span><strong>20</strong><span>21</span></div><strong>10 月 20 日 · 3 项任务</strong><span>1 项受阻 · 2 项待处理</span><span className="erp-wc-secondary">按任务截止日期组织</span></>, true)}
       </div>
@@ -288,7 +295,7 @@ function Scene({ topic, mobile, point, selectedPoint }) {
             <div className="erp-wc-profile-row"><span>修改密码</span><span>›</span></div>
             <div className="erp-wc-profile-row"><span>登录设备</span><span>2 个登录 ›</span></div>
             <div className="erp-wc-profile-row"><span>显示设置</span><span>浅色 · 藕紫 ›</span></div>
-            {['隐私与使用规则', '关于系统', '问题反馈', '切换至电脑版'].map((label) => (
+            {['隐私与使用规则', '关于系统', '切换至电脑版'].map((label) => (
               <div key={label} className="erp-wc-profile-row"><span>{label}</span><span>›</span></div>
             ))}
             <div className="erp-wc-profile-row">退出登录</div>

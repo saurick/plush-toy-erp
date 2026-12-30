@@ -25,6 +25,10 @@ type WorkflowExceptionQuery struct {
 }
 
 type WorkflowExceptionItem struct {
+	RecheckFailures int   `json:"recheck_failures"`
+	AwaitingRecheck bool  `json:"awaiting_recheck"`
+	OccurrenceUnix  int64 `json:"occurred_unix"`
+
 	Key                 string                                `json:"key"`
 	Number              string                                `json:"number"`
 	Reason              string                                `json:"reason"`

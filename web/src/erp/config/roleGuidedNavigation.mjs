@@ -9,17 +9,12 @@ export const ROLE_NAVIGATION_MODES = Object.freeze({
   RECOMMENDED: 'recommended',
   CUSTOM: 'custom',
 })
-const HISTORY_RECORDS_PATH = '/erp/history'
 const DASHBOARD_PATHS = Object.freeze([
   '/erp/task-board',
   '/erp/business-dashboard',
   '/erp/dashboard',
 ])
 const DASHBOARD_PATH_SET = new Set(DASHBOARD_PATHS)
-const RESERVED_PATH_SET = new Set([
-  ...DASHBOARD_PATHS,
-  HISTORY_RECORDS_PATH,
-])
 
 function normalizeSectionIdentity(value = '') {
   return String(value || '').trim()
@@ -76,7 +71,7 @@ export function buildRoleGuidedSecondarySections(items = []) {
 
 export function isRoleNavigationCustomizablePath(path = '') {
   const normalized = String(path || '').trim()
-  return Boolean(normalized) && !RESERVED_PATH_SET.has(normalized)
+  return Boolean(normalized) && !DASHBOARD_PATH_SET.has(normalized)
 }
 
 function normalizeSections(sections = []) {
@@ -299,7 +294,6 @@ export function buildRoleGuidedNavigation({
       selectedPaths.length >= resolvedPrimaryLimit ||
       selectedPaths.includes(path) ||
       DASHBOARD_PATH_SET.has(path) ||
-      RESERVED_PATH_SET.has(path) ||
       !itemByPath.has(path)
     ) {
       return false
@@ -336,7 +330,6 @@ export function buildRoleGuidedNavigation({
       primaryPathSet.has(path) ||
       secondaryPaths.includes(path) ||
       DASHBOARD_PATH_SET.has(path) ||
-      RESERVED_PATH_SET.has(path) ||
       !itemByPath.has(path)
     ) {
       return false
@@ -351,7 +344,6 @@ export function buildRoleGuidedNavigation({
   sections.forEach((section) => {
     section.items.forEach((item) => addSecondaryPath(item.path))
   })
-  if (itemByPath.has(HISTORY_RECORDS_PATH)) secondaryPaths.push(HISTORY_RECORDS_PATH)
   const rawSecondaryItems = secondaryPaths.map((path) => itemByPath.get(path))
   const secondarySections = buildRoleGuidedSecondarySections(rawSecondaryItems)
   const secondaryItems = rawSecondaryItems

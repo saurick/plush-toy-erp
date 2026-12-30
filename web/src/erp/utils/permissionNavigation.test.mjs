@@ -10,28 +10,11 @@ import {
 const path = (key) =>
   businessModuleDefinitions.find((item) => item.key === key).path
 
-test('岗位导航预览按最终能力和来源投影历史入口，不以 RBAC 授权或历史页标记放行', () => {
-  const access = {
-    is_final: true,
-    pages: [
-      { path: path('processes'), effective: true },
-      { path: '/erp/history', effective: true },
-    ],
-    permissions: [
-      { permission_key: 'process.read', effective: true },
-      { permission_key: 'process.update', rbac_granted: true, effective: false },
-    ],
-  }
-  const visible = () => buildPermissionNavigationPlacement({ access }).pages.some((page) => page.path === '/erp/history')
-  assert.equal(visible(), false)
-  access.permissions[1].effective = true
-  assert.equal(visible(), true)
-  assert.equal(buildPermissionNavigationPlacement({
-    access,
-    navigationSections: [{ items: [{ key: 'history-records', path: '/erp/history', access: 'history' }] }],
-  }).pages.length, 0, '配置隐藏唯一来源后不能保留集中入口')
-  access.pages[0].effective = false
-  assert.equal(visible(), false)
+test('只有角色实际有效的页面才进入菜单预览', () => {
+  const access = { is_final: true, pages: [{ path: path('processes'), effective: false, rbac_granted: true }] }
+  assert.deepEqual(buildPermissionNavigationPlacement({ access }).pages, [])
+  access.pages[0].effective = true
+  assert.deepEqual(buildPermissionNavigationPlacement({ access }).pages.map(({ key }) => key), ['processes'])
 })
 
 test('岗位实际菜单沿用四区导航，财务多页面合并且默认入口只取获准页面', () => {
@@ -67,12 +50,12 @@ test('岗位实际菜单沿用四区导航，财务多页面合并且默认入�
   assert.ok(!result.pages.some((item) => item.path === '/erp/help-center'))
 })
 
-test('岗位菜单不显示仅路由入口，权限收窄后移除整个无权模块', () => {
+test('岗位菜单按有效页面投影，权限收窄后移除整个无权模块', () => {
   const result = buildPermissionNavigationPlacement({
     access: {
       is_final: true,
       pages: [
-        { path: path('production-exceptions'), effective: true },
+        { path: path('production-progress'), effective: false },
         { path: path('sales-orders'), effective: false },
         { path: path('payables'), effective: true },
       ],
@@ -85,7 +68,7 @@ test('岗位菜单不显示仅路由入口，权限收窄后移除整个无权�
     ['财务管理']
   )
   assert.equal(
-    result.pages.some((item) => item.path === path('production-exceptions')),
+    result.pages.some((item) => item.path === path('production-progress')),
     false
   )
   assert.deepEqual(
@@ -120,14 +103,14 @@ test('页面按正式模块归属分组并保留逐页访问结果，未知页�
   const groups = groupPermissionPages(pages)
   assert.deepEqual(
     groups.map((group) => group.title),
-    ['产品工程', '财务管理', '其他页面']
+    ['基础资料', '产品工程', '财务管理', '其他页面']
   )
   assert.deepEqual(
-    groups[0].items.map((item) => item.label),
-    ['物料清单（BOM）', '加工环节']
+    groups.slice(0, 2).flatMap((group) => group.items.map((item) => item.label)),
+    ['加工环节', '物料清单（BOM）']
   )
   assert.equal(groups.flatMap((group) => group.items).length, 4)
-  assert.equal(groups[0].items[0].effective, false)
+  assert.equal(groups[1].items[0].effective, false)
 })
 
 test('访问原因只解释服务端结果，不从岗位授权推断最终可进入', () => {

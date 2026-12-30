@@ -5,6 +5,7 @@ import (
 	"server/internal/biz"
 	"server/internal/errcode"
 	"testing"
+	"time"
 )
 
 type workflowExceptionJSONRPCRepo struct {
@@ -16,7 +17,7 @@ type workflowExceptionJSONRPCRepo struct {
 func (r *workflowExceptionJSONRPCRepo) ListWorkflowExceptions(_ context.Context, q biz.WorkflowExceptionQuery) (*biz.WorkflowExceptionBoard, error) {
 	r.calls++
 	r.query = q
-	item := biz.WorkflowExceptionItem{Key: "quality:1", Number: "QI-1", State: "open", TaskIDs: []int{8}, Tasks: []*biz.WorkflowTask{{ID: 8, TaskName: "裁片质检", TaskStatusKey: "ready", OwnerRoleKey: "quality", Discovery: biz.WorkflowTaskDiscoveryFor("cutting_quality", "检验员")}}, Orders: []biz.WorkflowExceptionOrder{{ID: 2, Number: "SO-2"}}}
+	item := biz.WorkflowExceptionItem{Key: "quality:1", Number: "QI-1", State: "open", OccurrenceUnix: 1790384400, OccurredAt: "2026-09-26T01:00:00Z", TaskIDs: []int{8}, Tasks: []*biz.WorkflowTask{{ID: 8, CreatedAt: time.Unix(1790384460, 0), TaskName: "裁片质检", TaskStatusKey: "ready", OwnerRoleKey: "quality", Discovery: biz.WorkflowTaskDiscoveryFor("cutting_quality", "检验员")}}, Orders: []biz.WorkflowExceptionOrder{{ID: 2, Number: "SO-2"}}}
 	if q.IncludeQualityPhotoSources {
 		item.QualityPhotoSources = []biz.WorkflowExceptionQualityPhotoSource{{ID: 1, Number: "QI-1"}}
 	}
@@ -49,6 +50,9 @@ func TestWorkflowExceptionQueryPermissionValidationAndSerialization(t *testing.T
 		task := item["tasks"].([]any)[0].(map[string]any)
 		if task["discovery"].(map[string]any)["assignee_name"] != "检验员" || len(item["orders"].([]any)) != 1 {
 			t.Fatal("lost task/people/order read projection")
+		}
+		if task["created_at"] != float64(1790384460) || task["completed_at"] != nil || item["occurred_unix"] != float64(1790384400) || item["snapshot_at"] == nil {
+			t.Fatal("missing authorized timing")
 		}
 		if _, exists := task["payload"]; exists {
 			t.Fatal("exception summary leaked payload")

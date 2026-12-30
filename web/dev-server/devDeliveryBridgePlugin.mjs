@@ -4,6 +4,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { setImmediate as yieldReadRequests } from 'node:timers/promises'
 import { BusinessPaginationPolicy } from '../src/common/consts/policies.generated.mjs'
+import { readReleaseDocuments, requireReleaseDocuments } from '../../scripts/deploy/release-documents.mjs'
 import { readCurrentReleaseCI } from '../../scripts/deploy/gitlab-ci-evidence.mjs'
 import { readRetentionSummary } from './devRetentionSummary.mjs'
 import {
@@ -56,7 +57,8 @@ import {
   SUPPORTED_DEPLOYMENT_TARGET_KEYS,
   getDeploymentTarget,
 } from '../../scripts/deploy/deployment-targets.mjs'
-import { readRepositoryIdentity, RepositoryIdentityError } from '../../scripts/qa/lib/repository-identity.mjs'
+import { fileStamp, readThroughCache } from './devReadCache.mjs'
+import { clearRepositoryIdentityCache, readRepositoryIdentity, RepositoryIdentityError } from '../../scripts/qa/lib/repository-identity.mjs'
 import {
   isDevWorkbenchRequest,
   sendJson,
@@ -107,34 +109,6 @@ const REMOTE_STAGE_LABELS = Object.freeze({
   static_preflight: '静态预检',
   service_switch: '服务切换',
 })
-
-// A refresh shares work only while it is running. Failed reads are evicted and
-// cache age starts after completion; a slow probe must not expire as it arrives.
-function readThroughCache(cache, key, ttlMs, load, { force = false } = {}) {
-  const previous = cache.get(key)
-  if (previous?.pending) return previous.pending
-  if (!force && previous && Date.now() - previous.readAt < ttlMs) {
-    return Promise.resolve(previous.value)
-  }
-  const entry = {}
-  const pending = Promise.resolve()
-    .then(load)
-    .then(
-      (value) => {
-        if (cache.get(key) === entry) {
-          Object.assign(entry, { value, readAt: Date.now(), pending: null })
-        }
-        return value
-      },
-      (error) => {
-        if (cache.get(key) === entry) cache.delete(key)
-        throw error
-      }
-    )
-  entry.pending = pending
-  cache.set(key, entry)
-  return pending
-}
 
 function isDeliveryTarget(value) {
   return DELIVERY_TARGET_KEYS.includes(String(value || ''))
@@ -821,6 +795,7 @@ export function createDevDeliveryService({
   operationStore,
   operationStoreRepoRoot,
   readRepositoryState = readRepositoryIdentity,
+  readDocuments = readReleaseDocuments,
   readRetention = async () => null,
   runPreflight = runTargetPreflightAsync,
   runInitializationPreflight = runTargetInitializationPreflightAsync,
@@ -908,6 +883,10 @@ export function createDevDeliveryService({
   const preflightCache = new Map()
   const initializationPreflightCache = new Map()
   const summaryCache = new Map()
+  function invalidateSummary() {
+    summaryCache.clear()
+    clearRepositoryIdentityCache(root)
+  }
   const operationReadIndex = createDeliveryOperationReadIndex(store)
 
   function executorEnvironment({ targetFetch = false } = {}) {
@@ -995,6 +974,7 @@ export function createDevDeliveryService({
   function recoverOperations() {
     if (recovered) return
     recoverInterruptedDeliveryOperations(store, now())
+    invalidateSummary()
     recovered = true
   }
   // An unrelated damaged operation must not prevent reading intact history.
@@ -1035,6 +1015,7 @@ export function createDevDeliveryService({
           status.release?.completeAssets === true &&
           status.release?.promotionEligible === true
         ) {
+          invalidateSummary()
           transitionDeliveryOperation(store, operation.id, {
             status: 'passed',
             message: `immutable ${providerName} release and complete assets are published`,
@@ -1042,6 +1023,7 @@ export function createDevDeliveryService({
           })
         } else if (status.status === 'failed' && operation.metadata.pipelineId &&
           status.run?.id === operation.metadata.pipelineId) {
+          invalidateSummary()
           transitionDeliveryOperation(store, operation.id, {
             status: 'failed',
             message: `${providerName} release pipeline reached a failed terminal state`,
@@ -1106,10 +1088,10 @@ export function createDevDeliveryService({
 
   // Only repeat the local snapshot when its two reads disagreed. Never
   // repeat a preflight, dispatch, or the identity check used for a write.
-  async function readSummaryRepository(requestId) {
+  async function readSummaryRepository(requestId, force) {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await readRepositoryState(root)
+        return await readRepositoryState(root, { cacheTtlMs: force ? 0 : 2500 })
       } catch (error) {
         const reason = repositoryFailureReason(error)
         const retry = reason === 'changed' && attempt === 1
@@ -1135,10 +1117,11 @@ export function createDevDeliveryService({
     const retentionPromise = Promise.resolve()
       .then(() => readRetention())
       .catch(() => null)
-    const [repositoryResult, versionsResult, ...targetResults] =
+    const [repositoryResult, versionsResult, documentsResult, ...targetResults] =
       await Promise.allSettled([
-        readSummaryRepository(requestId),
+        readSummaryRepository(requestId, forcePreflight),
         Promise.resolve(readDeliveryProvider.listVersions({ limit: 100 })),
+        Promise.resolve().then(() => readDocuments(root)),
         ...DELIVERY_TARGET_KEYS.map((targetKey) =>
           readTargetPreflight(targetKey, { force: forcePreflight })
         ),
@@ -1277,6 +1260,7 @@ export function createDevDeliveryService({
           versionsResult.status === 'fulfilled' ? versionsResult.value : null,
       })
       if (invalidation) {
+        invalidateSummary()
         closeReadyDeliveryPlan(store, operation.id, {
           target: operation.target,
           invalidation,
@@ -1289,6 +1273,7 @@ export function createDevDeliveryService({
       status: issues.length === 0 ? 'success' : 'partial',
       generatedAt,
       retention: await retentionPromise,
+      documentSync: documentsResult.status === 'fulfilled' ? documentsResult.value : null,
       repository:
         repositoryResult.status === 'fulfilled' ? repositoryResult.value : null,
       versions:
@@ -1419,6 +1404,8 @@ export function createDevDeliveryService({
       if (!(await readCurrentReleaseCI(readDeliveryProviderSource, repository))) {
         throw new Error('release requires verified current CI evidence')
       }
+      // 派发与显式重试重新核对，不能使用摘要缓存或阻断已有版本的读回。
+      requireReleaseDocuments(await readDocuments(root))
       const beforeSend = await readRepositoryState(root)
       if (beforeSend.dirty || beforeSend.commit !== operation.gitSha) {
         throw new Error('release source changed during preflight')
@@ -1919,6 +1906,7 @@ export function createDevDeliveryService({
     const finish = (error) => {
       if (finished) return
       finished = true
+      invalidateSummary()
       try {
         finishSpawnedTargetAction(operationId, error)
       } catch {
@@ -1931,9 +1919,7 @@ export function createDevDeliveryService({
       ) {
         // A single completion attempt closes interrupted executors. Recording
         // outages stay visible and are retried explicitly, never by redeploying.
-        Promise.resolve(syncDeploymentRecord({ store, operationId })).catch(
-          () => {}
-        )
+        Promise.resolve(syncDeploymentRecord({ store, operationId })).then(invalidateSummary, invalidateSummary)
       }
     }
     child.once('error', finish)
@@ -2242,13 +2228,23 @@ export function createDevDeliveryService({
 
   return {
     async summary(options) {
+      recoverOperations()
+      const force = Boolean(options?.forcePreflight)
+      // 外部执行器通过原子替换发布操作与幂等记录，目录变更不能沿用旧摘要。
+      const version = (await Promise.all(['operations', 'idempotency'].map((key) => fileStamp(path.join(store, key))))).join('|')
+      const previous = summaryCache.get('summary')
+      if (previous && previous.version !== version) invalidateSummary()
+      if (force) clearRepositoryIdentityCache(root)
       return readThroughCache(
         summaryCache,
-        Boolean(options?.forcePreflight),
-        0,
-        () => {
-          recoverOperations()
-          return getSummary(options)
+        'summary',
+        Math.min(5000, preflightTtlMs),
+        () => getSummary(options),
+        {
+          force,
+          version,
+          // 活动计划必须逐次检查过期和目标漂移，局部失败不能阻挡下一次恢复读取。
+          cacheable: (value) => value.status === 'success' && value.operations.every((item) => item.terminal),
         }
       )
     },
@@ -2447,8 +2443,9 @@ export function createDevDeliveryService({
       if (operation.action === 'release' && operation.status === 'waiting') {
         await reconcileWaitingOperations([operation])
         operation = readDeliveryOperation(store, operationId)
-        if (operation.status !== 'waiting') summaryCache.clear()
       }
+      const cached = summaryCache.get('summary')?.value?.operations.find((item) => item.id === operationId)
+      if (cached && (cached.status !== operation.status || cached.updatedAt !== operation.updatedAt)) invalidateSummary()
       return presentOperation(operation, {
         eventLimit: 100,
       })
@@ -2458,7 +2455,7 @@ export function createDevDeliveryService({
       const validated = validateDevDeliveryAction(request)
       // A read begun before a write cannot become the post-action snapshot.
       const invalidateReads = () => {
-        summaryCache.clear()
+        invalidateSummary()
         archiveReader?.invalidate()
         preflightCache.clear()
         initializationPreflightCache.clear()

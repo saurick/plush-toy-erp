@@ -250,6 +250,7 @@ function identityArgs(identity) {
 
 const CACHE_PROBE_SCRIPT_TEMPLATE = String.raw`set -euo pipefail
 root=__ROOT__
+peer_root=__PEER_ROOT__
 cache_mode="$1"; shift
 [[ "$cache_mode" == v2_direct ]] || exit 20
 cache_root=$root/release-cache-v2
@@ -287,41 +288,43 @@ portable_manifest_digest() {
   content_hex="$(printf '%s' "$content_id" | sed 's/^sha256://')"
   config_path="blobs/sha256/$content_hex"
   tar -xOf "$archive" manifest.json | jq -e --arg ref "$ref" --arg configPath "$config_path" \
-    'type == "array" and length == 1 and .[0].Config == $configPath and .[0].RepoTags == [$ref]' >/dev/null
-  [[ "$(tar -xOf "$archive" "$config_path" | sha256sum | awk '{print $1}')" == "$content_hex" ]]
-  manifest_digest="$(tar -xOf "$archive" index.json | jq -er '.manifests | select(type == "array" and length == 1) | .[0].digest')"
-  [[ "$manifest_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+    'type == "array" and length == 1 and .[0].Config == $configPath and .[0].RepoTags == [$ref]' >/dev/null || return 1
+  [[ "$(tar -xOf "$archive" "$config_path" | sha256sum | awk '{print $1}')" == "$content_hex" ]] || return 1
+  manifest_digest="$(tar -xOf "$archive" index.json | jq -er '.manifests | select(type == "array" and length == 1) | .[0].digest')" || return 1
+  [[ "$manifest_digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
   manifest_hex="$(printf '%s' "$manifest_digest" | sed 's/^sha256://')"
   manifest_member="blobs/sha256/$manifest_hex"
-  [[ "$(tar -xOf "$archive" "$manifest_member" | sha256sum | awk '{print $1}')" == "$manifest_hex" ]]
+  [[ "$(tar -xOf "$archive" "$manifest_member" | sha256sum | awk '{print $1}')" == "$manifest_hex" ]] || return 1
+  tar -xOf "$archive" "$manifest_member" | jq -e --arg id "$content_id" \
+    '.schemaVersion == 2 and .config.digest == $id' >/dev/null || return 1
   printf '%s\n' "$manifest_digest"
 }
 validate_candidate() {
   local candidate="$1" required actual_server_manifest actual_web_manifest
-  owned_directory "$candidate"
+  owned_directory "$candidate" || return 1
   local required_files=(checksums.sha256 release-manifest.json release-artifact.json release-rehearsal.json sbom.cdx.json source.tar server-image.tar web-image.tar)
   for required in "${"$"}{required_files[@]}"; do
-    owned_plain_file "$candidate/$required"
+    owned_plain_file "$candidate/$required" || return 1
   done
-  [[ "$(sha256sum "$candidate/release-manifest.json" | awk '{print $1}')" == "$manifest_sha" ]]
-  [[ "$(sha256sum "$candidate/release-artifact.json" | awk '{print $1}')" == "$artifact_sha" ]]
-  [[ "$(sha256sum "$candidate/checksums.sha256" | awk '{print $1}')" == "$checksums_sha" ]]
-  [[ "$(sha256sum "$candidate/release-rehearsal.json" | awk '{print $1}')" == "$rehearsal_sha" ]]
-  [[ "$(sha256sum "$candidate/source.tar" | awk '{print $1}')" == "$source_sha" ]]
-  [[ "$(sha256sum "$candidate/sbom.cdx.json" | awk '{print $1}')" == "$sbom_sha" ]]
-  [[ "$(sha256sum "$candidate/server-image.tar" | awk '{print $1}')" == "$server_archive_sha" ]]
-  [[ "$(sha256sum "$candidate/web-image.tar" | awk '{print $1}')" == "$web_archive_sha" ]]
+  [[ "$(sha256sum "$candidate/release-manifest.json" | awk '{print $1}')" == "$manifest_sha" ]] || return 1
+  [[ "$(sha256sum "$candidate/release-artifact.json" | awk '{print $1}')" == "$artifact_sha" ]] || return 1
+  [[ "$(sha256sum "$candidate/checksums.sha256" | awk '{print $1}')" == "$checksums_sha" ]] || return 1
+  [[ "$(sha256sum "$candidate/release-rehearsal.json" | awk '{print $1}')" == "$rehearsal_sha" ]] || return 1
+  [[ "$(sha256sum "$candidate/source.tar" | awk '{print $1}')" == "$source_sha" ]] || return 1
+  [[ "$(sha256sum "$candidate/sbom.cdx.json" | awk '{print $1}')" == "$sbom_sha" ]] || return 1
+  [[ "$(sha256sum "$candidate/server-image.tar" | awk '{print $1}')" == "$server_archive_sha" ]] || return 1
+  [[ "$(sha256sum "$candidate/web-image.tar" | awk '{print $1}')" == "$web_archive_sha" ]] || return 1
   jq -e --arg sha "$git_sha" --arg version "$version" --arg rehearsalSha "$rehearsal_sha" --arg serverDigest "$server_digest" --arg webDigest "$web_digest" \
     '.passed == true and .gitSha == $sha and .version == $version and
      .rehearsal.status == "passed" and .rehearsal.receiptSha256 == $rehearsalSha and
      ([.images[] | select(.kind == "server") | .digest] == [$serverDigest]) and
-     ([.images[] | select(.kind == "web") | .digest] == [$webDigest])' "$candidate/release-manifest.json" >/dev/null
+     ([.images[] | select(.kind == "web") | .digest] == [$webDigest])' "$candidate/release-manifest.json" >/dev/null || return 1
   jq -e --arg sha "$git_sha" --arg version "$version" --arg serverId "$server_content_id" --arg webId "$web_content_id" \
     '.schemaVersion == "plush-release-artifact/v1" and .git.commit == $sha and .releaseVersion == $version and
      ([.images[] | select(.kind == "server") | .contentId] == [$serverId]) and
-     ([.images[] | select(.kind == "web") | .contentId] == [$webId])' "$candidate/release-artifact.json" >/dev/null
-  actual_server_manifest="$(portable_manifest_digest "$candidate/server-image.tar" "$server_ref" "$server_content_id")"
-  actual_web_manifest="$(portable_manifest_digest "$candidate/web-image.tar" "$web_ref" "$web_content_id")"
+     ([.images[] | select(.kind == "web") | .contentId] == [$webId])' "$candidate/release-artifact.json" >/dev/null || return 1
+  actual_server_manifest="$(portable_manifest_digest "$candidate/server-image.tar" "$server_ref" "$server_content_id")" || return 1
+  actual_web_manifest="$(portable_manifest_digest "$candidate/web-image.tar" "$web_ref" "$web_content_id")" || return 1
   printf '%s|%s\n' "$actual_server_manifest" "$actual_web_manifest"
 }
 has_exact_formal_inventory() {
@@ -344,10 +347,20 @@ has_safe_retained_inventory() {
 }
 candidate=""; source_kind=none; source_token=none; manifests=""
 formal="$cache_root/$manifest_sha"
-if [[ -e "$formal" ]]; then
+formal_token=formal
+if [[ ! -e "$formal" && ! -L "$formal" && -n "$peer_root" ]]; then
+  peer_cache=$peer_root/release-cache-v2
+  if [[ -e "$peer_cache/$manifest_sha" || -L "$peer_cache/$manifest_sha" ]]; then
+    owned_directory "$peer_root"
+    owned_directory "$peer_cache"
+    formal=$peer_cache/$manifest_sha
+    formal_token=peer_formal
+  fi
+fi
+if [[ -e "$formal" || -L "$formal" ]]; then
   has_exact_formal_inventory "$formal" || { echo '[target-cache] invalid formal cache inventory' >&2; exit 21; }
   manifests="$(validate_candidate "$formal")" || { echo '[target-cache] invalid formal cache' >&2; exit 21; }
-  candidate="$formal"; source_kind=formal; source_token=formal
+  candidate="$formal"; source_kind=formal; source_token=$formal_token
 else
   shopt -s nullglob
   for retained in "$incoming_root"/*; do
@@ -395,7 +408,13 @@ function targetScript(template, target) {
   if (!FIXED_CACHE_ROOTS.has(root)) {
     throw new Error("target release cache root is invalid");
   }
-  return template.replaceAll("__ROOT__", root);
+  // Only the registered demo/test pair can read one another's immutable payloads.
+  const peerKey = { "demo-133": "customer-test-133", "customer-test-133": "demo-133" }[target.key];
+  const peer = peerKey && getDeploymentTarget(peerKey);
+  const sameHost = peer && peer.enabled && peer.customer === target.customer &&
+    ["host", "port", "user", "expectedHostname"].every((key) => peer.ssh[key] === target.ssh[key]);
+  return template.replaceAll("__ROOT__", root)
+    .replaceAll("__PEER_ROOT__", sameHost ? peer.filesystem.root : "");
 }
 
 export function validateTargetCacheProbe(value, expectedManifestSha256) {
@@ -416,7 +435,8 @@ export function validateTargetCacheProbe(value, expectedManifestSha256) {
         value.avoidedBytes !== 0)) ||
     (value.cacheSource === "retained_operation" &&
       !UUID_V4_PATTERN.test(String(value.sourceToken || ""))) ||
-    (value.cacheSource === "formal" && value.sourceToken !== "formal") ||
+    (value.packageHit && value.cacheSource === "none") ||
+    (value.cacheSource === "formal" && !["formal", "peer_formal"].includes(value.sourceToken)) ||
     (value.cacheSource === "none" && value.sourceToken !== "none")
   ) {
     throw new Error("target release cache probe contract is invalid");
@@ -480,6 +500,7 @@ export function probeTargetReleaseCache(
 const PREPARE_CACHE_SCRIPT_TEMPLATE = String.raw`set -euo pipefail
 umask 077
 root=__ROOT__
+peer_root=__PEER_ROOT__
 operation_id="$1"; shift; cache_mode="$1"; shift; manifest_sha="$1"; shift; package_hit="$1"; shift; image_hit="$1"; shift
 source_kind="$1"; shift; source_token="$1"; shift; avoided_bytes="$1"; shift; artifact_sha="$1"; shift
 checksums_sha="$1"; shift; rehearsal_sha="$1"; shift; source_sha="$1"; shift; sbom_sha="$1"; shift
@@ -535,6 +556,10 @@ if [[ "$package_hit" == true ]]; then
   if [[ "$source_kind" == formal && "$source_token" == formal ]]; then
     source_root=$root/release-cache-v2
     source_dir=$source_root/$manifest_sha
+  elif [[ "$source_kind" == formal && "$source_token" == peer_formal && -n "$peer_root" ]]; then
+    owned_directory "$peer_root"
+    source_root=$peer_root/release-cache-v2
+    source_dir=$source_root/$manifest_sha
   elif [[ "$source_kind" == retained_operation && "$source_token" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]]; then
     [[ "$source_token" != "$operation_id" ]] || exit 31
     source_root=$incoming_root
@@ -570,7 +595,14 @@ if [[ "$package_hit" == true ]]; then
       *) exit 32 ;;
     esac
     [[ "$(sha256sum "$source_dir/$file" | awk '{print $1}')" == "$expected_value" ]]
-    ln "$source_dir/$file" "$incoming/$file"
+    if [[ "$source_token" == peer_formal ]]; then
+      # Never share mutable inodes or transfer an operation directory between targets.
+      cp "$source_dir/$file" "$incoming/$file"
+      owned_plain_file "$incoming/$file"
+      [[ "$(sha256sum "$incoming/$file" | awk '{print $1}')" == "$expected_value" ]]
+    else
+      ln "$source_dir/$file" "$incoming/$file"
+    fi
   done
 fi
 jq -n --arg schemaVersion "plush.target-release-cache/v2" --arg operationId "$operation_id" --arg cacheMode "$cache_mode" --arg manifest "$manifest_sha" \
@@ -588,9 +620,7 @@ export function prepareTargetReleaseIncoming(
     throw new Error("target cache operation id is invalid");
   }
   validateTargetCacheProbe(probe, identity.releaseManifestSha256);
-  if (identity.cacheMode !== TARGET_RELEASE_CACHE_MODES.direct) {
-    throw new Error("target cache release/image identity is invalid");
-  }
+  identityArgs(identity);
   const target = getDeploymentTarget(targetKey);
   runChecked(
     runCommand,

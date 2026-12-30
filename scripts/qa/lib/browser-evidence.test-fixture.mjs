@@ -1,8 +1,8 @@
 import { browserGroup, workbenchCoverage } from "./browser-evidence.mjs";
-import { LAYOUT_SCENARIO } from "./page-layout-plan.mjs";
+import { layoutScenarios } from "./page-layout-plan.mjs";
 
 export function browserObservationFixture(scenarios, routes = [], checks = []) {
-  const selected = routes.length ? [...scenarios, LAYOUT_SCENARIO] : scenarios;
+  const selected = [...scenarios, ...layoutScenarios(routes)];
   return {
     coldStart: { navigations: 0, sameDocument: true, responseCompleted: true },
     resources: { samples: 4, peakTreeRssMiB: 220, peakTreeCpuPercent: 170 },

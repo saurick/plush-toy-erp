@@ -103,7 +103,13 @@ export default function FinanceSourceAdjustmentsPanel({ customerKey, canCreate, 
   return (
     <>
       <BusinessOperationPanel
-        lineage={{ inline: true, pageKey: 'payables', viewKey: 'source-adjustments' }}
+        summary={(
+          <>
+            <p className="erp-business-inline-note">应付形成后的采购退货和数量变化在此确认。差额来自已过账来源；已付部分先撤销核销，再冲减应付并登记实际退款。原应付已包含的来源不重复调整。</p>
+            {error ? <Alert type="error" message={error} showIcon /> : null}
+          </>
+        )}
+        lineage={{ pageKey: 'payables', viewKey: 'source-adjustments' }}
         inWorkspace={inWorkspace}
         compact
       >
@@ -123,8 +129,6 @@ export default function FinanceSourceAdjustmentsPanel({ customerKey, canCreate, 
           </SelectionActionBar>
         )}
       </BusinessOperationPanel>
-      <p className="erp-business-inline-note">应付形成后的采购退货和数量变化在此确认。差额来自已过账来源；已付部分先撤销核销，再冲减应付并登记实际退款。原应付已包含的来源不重复调整。</p>
-      {error ? <Alert type="error" message={error} showIcon /> : null}
       <BusinessDataTable
         columns={columns}
         dataSource={rows}

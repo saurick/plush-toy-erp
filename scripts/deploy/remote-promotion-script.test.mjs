@@ -9,6 +9,39 @@ import { runEpochMillis } from "./remote-linux-script.test-support.mjs";
 const script = path.join(import.meta.dirname, "remote-promotion.sh");
 const source = readFileSync(script, "utf8");
 
+test("promotion skips only the proven empty apply and always checks final status", (t) => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "promotion-plan-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const steps = source.slice(source.indexOf("enter_stage migration_plan\n"), source.indexOf("read_migration_version() {"));
+  const script = [
+    "set -euo pipefail",
+    "enter_stage() { :; }",
+    "fail() { exit 42; }",
+    'clean_env=(mock_migration)',
+    'mock_migration() { echo "${!#}" >>"$calls"; if [[ "${!#}" == --reconcile-permissions ]]; then printf "%s" "$plan" >&3; fi; }',
+    "compose_override= runtime_env= target= migration_sequence_sha256= release_sha= server_content_id= migrate_script=",
+    'migration_apply_started=0 migration_required=20260102000000 previous_migration=20260102000000',
+    steps,
+    'echo "$migration_apply_started:$migration_decided"',
+  ].join("\n");
+  for (const plan of ["current:20260102000000", "pending", "", "current:20260101000000"]) {
+    const calls = path.join(directory, "calls-" + plan);
+    const result = spawnSync("bash", ["-c", script], {
+      encoding: "utf8", env: { ...process.env, operation_dir: directory, calls, plan, log_file: path.join(directory, "log") },
+    });
+    if (plan === "current:20260101000000") {
+      assert.equal(result.status, 42);
+      assert.equal(readFileSync(calls, "utf8"), "--reconcile-permissions\n");
+      continue;
+    }
+    assert.equal(result.status, 0, result.stderr);
+    const current = plan.startsWith("current:");
+    assert.equal(result.stdout.trim(), current ? "0:1" : "1:1");
+    assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"),
+      ["--reconcile-permissions", ...(current ? [] : ["--apply"]), "--status-only"]);
+  }
+});
+
 test("migration readback records only a real version matching the immutable release", () => {
   const reader = source.match(/read_migration_version\(\) \{[\s\S]*?\n\}/u)?.[0];
   assert.ok(reader);

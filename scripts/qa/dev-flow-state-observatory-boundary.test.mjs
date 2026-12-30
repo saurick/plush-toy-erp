@@ -22,11 +22,15 @@ import {
 import { validateFlowStateCatalog } from "../../web/src/dev-workbench/pages/devFlowStateCatalogValidation.mjs";
 import { buildDevFlowStateRuleGraph } from "../../web/src/dev-workbench/pages/devFlowStateRulePresentation.mjs";
 
+import { DEV_SECONDARY_NAV_ITEMS } from '../../web/src/dev-workbench/config/devRoutes.mjs'
+import { resolveDevFlowViewContext } from '../../web/src/dev-workbench/pages/devFlowViewContext.mjs'
+import { assertDevBridge, assertRoute, attr, calls, elements, hasWrite, imports, name, nodes, prop, syntax } from './lib/dev-source-ast.mjs'
+
 const ROOT = resolve(import.meta.dirname, "../..");
 const read = (path) => readFileSync(resolve(ROOT, path), "utf8");
 
 // Static guards cover the page and its owned views; browser scenarios verify their wiring.
-function readObservatorySource() {
+function observatorySources() {
   const dir = "web/src/dev-workbench/components/flow-state";
   return [
     read("web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx"),
@@ -35,8 +39,15 @@ function readObservatorySource() {
       .filter((name) => /\.(jsx|mjs)$/.test(name) && !name.endsWith(".test.mjs"))
       .sort()
       .map((name) => read(`${dir}/${name}`)),
-  ].join("\n");
+  ]
 }
+
+const sources = observatorySources()
+const readObservatorySource = () => sources.join('\n')
+const root = syntax(sources[0])
+const viewItems = nodes(syntax(read('web/src/dev-workbench/components/flow-state/FlowStateShared.jsx')), 'ArrayExpression')
+  .find((array) => array.elements.some((item) => name(prop(item, 'value')) === 'facts')).elements
+const hasLabel = (tree, label) => nodes(tree, 'ObjectExpression').some((item) => name(prop(item, 'label')) === label)
 
 test("dev flow state observatory: boundary documentation derives coverage instead of freezing counts", () => {
   const doc = read("docs/architecture/业务链与运行轨迹边界.md");
@@ -50,7 +61,7 @@ test("dev flow state observatory: boundary documentation derives coverage instea
 
 test("dev flow state observatory: route and all catalogs stay DEV-only and read-only", () => {
   const catalog = DEV_FLOW_STATE_CATALOG;
-  const devRoutes = read("web/src/dev-workbench/config/devRoutes.mjs");
+
   const workbenchRoutes = read("web/src/dev-workbench/DevWorkbenchRoutes.jsx");
   const router = read("web/src/erp/router.jsx");
   const formalMenus = [
@@ -59,19 +70,11 @@ test("dev flow state observatory: route and all catalogs stay DEV-only and read-
   ].join("\n");
 
   assert.equal(DEV_FLOW_STATE_ROUTE, "/__dev/business-rules");
-  assert.match(devRoutes, /\/__dev\/business-rules/u);
-  assert.match(
-    workbenchRoutes,
-    /import\(['"]\.\/pages\/DevFlowStateObservatoryPage\.jsx['"]\)/u,
-  );
-  assert.match(
-    workbenchRoutes,
-    /path="business-rules"[\s\S]{0,120}?<DevFlowStateObservatoryPage/u,
-  );
-  assert.match(
-    router,
-    /import\.meta\.env\.DEV[\s\S]{0,220}?DevWorkbenchBridge/u,
-  );
+  assert.equal(DEV_SECONDARY_NAV_ITEMS.find((item) => item.route === DEV_FLOW_STATE_ROUTE)?.label, '业务规则')
+  const routes = syntax(workbenchRoutes)
+  assert(imports(routes).includes('./pages/DevFlowStateObservatoryPage.jsx'))
+  assertRoute(routes, 'business-rules', 'DevFlowStateObservatoryPage')
+  assertDevBridge(syntax(router))
   assert.doesNotMatch(formalMenus, /\/__dev\/business-rules/u);
 
   assert.equal(catalog.readOnly, true);
@@ -107,20 +110,17 @@ test("规则页实际校验同版目录，拒绝错误总图、缺失链路和�
 
 test("dev flow state observatory: the complete role flow is primary and technical views remain secondary", () => {
   const page = readObservatorySource();
-  const shared = read("web/src/dev-workbench/components/flow-state/FlowStateShared.jsx");
+
   const guide = read("web/src/dev-workbench/components/flow-state/TaskFulfillmentGuide.jsx");
   const chain = read("web/src/dev-workbench/components/flow-state/FulfillmentChainCanvas.jsx");
   const chainModel = read("web/src/dev-workbench/config/devFulfillmentChain.mjs");
-  assert.match(page, /import\.meta\.glob\(['"]\.\.\/config\/devFlowStateCatalog\.mjs['"]\)/u);
-  assert.match(page, /validateFlowStateCatalog\(moduleValue\.DEV_FLOW_STATE_CATALOG\)/u);
-  assert.deepEqual(
-    [...shared.matchAll(/value:\s*'([^']+)'[\s\S]{0,100}?label:/gu)].map((match) => match[1]),
-    ["processes", "decisions", "facts", "states", "formulas", "finance_records", "finance_rules"],
-  );
-  assert.doesNotMatch(read('web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx'), /view === 'chain'/u);
-  assert.match(read('web/src/dev-workbench/config/devRoutes.mjs'), /route: DEV_BUSINESS_RULES_ROUTE,\s+label: '业务规则'/u);
-  assert.match(shared, /label: '状态流转'/u);
-  assert.match(page, /devFlowExplorerChainURL\(chain, node\)/u);
+  assert(calls(root, 'import.meta.glob').some((call) => name(call.arguments[0]) === '../config/devFlowStateCatalog.mjs'))
+  assert(calls(root, 'validateFlowStateCatalog').some((call) => name(call.arguments[0]?.property) === 'DEV_FLOW_STATE_CATALOG'))
+  assert(viewItems.every((item) => prop(item, 'label')?.value))
+  assert.deepEqual(viewItems.map((item) => name(prop(item, 'value'))),
+    ['processes', 'decisions', 'facts', 'states', 'formulas', 'finance_records', 'finance_rules'])
+  assert(!nodes(root, 'BinaryExpression').some((item) => item.operator === '===' && name(item.right) === 'chain' && name(item.left) === 'view'))
+  assert(calls(root, 'devFlowExplorerChainURL').some((call) => call.arguments.length === 2))
   const explorer = DEV_WORKSPACE_TOOLS.find(({ key }) => key === "flow-explorer");
   assert.deepEqual(explorer.views.map(({ value }) => value), ["atlas", "process", "nodes", "versions"]);
   assert.deepEqual(explorer.subviews.map(({ label }) => label), ["11 链跨链交接"]);
@@ -128,35 +128,40 @@ test("dev flow state observatory: the complete role flow is primary and technica
   const records = DEV_WORKSPACE_TOOLS.find(({ key }) => key === "business-rules").subviews.find(({ label }) => label === "财务记录");
   assert.equal(records.primaryLabel, "财务口径");
   assert.equal(records.route + records.search, "/__dev/business-rules?view=finance_records");
-  assert.match(page, /<DevPageHeader\s+[\s\S]+?onWorkspaceViewChange=/u);
+  assert(elements(root, 'DevPageHeader').some((tag) => attr(tag, 'onWorkspaceViewChange')))
   assert.equal(DEV_FLOW_STATE_DEFAULT_VIEW, "states");
   assert.equal(DEV_FLOW_STATE_CATALOG.businessChainOverview.label, "订单全流程（销售到出货）");
-  assert.doesNotMatch(guide, /<FinanceRelationshipsView/u);
-  assert.match(page, /<FinanceRelationshipsView/u);
-  assert.match(page, /label: '财务关联概览'/u);
-  assert.match(guide, /<DevReferenceLink\s+to=\{sceneURL\(current\.business_chain\)\}[^>]*aria-label="下钻 L1 所属业务链"/u);
-  assert.match(guide, /relatedChain\.summary/u);
-  assert.doesNotMatch(guide, /devFlowExplorerChainURL|<DevReadingLink/u);
+  const guideTree = syntax(guide)
+  assert(!elements(guideTree, 'FinanceRelationshipsView').length)
+  assert(elements(root, 'FinanceRelationshipsView').length)
+  assert(hasLabel(root, '财务关联概览'))
+  assert(elements(guideTree, 'DevReferenceLink').some((link) =>
+    name(attr(link, 'aria-label')) === '下钻 L1 所属业务链' &&
+    name(attr(link, 'to')?.arguments?.[0]?.property) === 'business_chain'))
+  assert(nodes(guideTree, 'MemberExpression').some((item) => name(item.property) === 'summary'))
+  assert(!calls(guideTree, 'devFlowExplorerChainURL').length && !elements(guideTree, 'DevReadingLink').length)
   assert.doesNotMatch(guide, /按业务查阅|返回完整流程|topic-nodes/u);
-  assert.doesNotMatch(guide, /aria-label="履约流程视图"/u);
-  assert.match(guide, /aria-label="流程详情"/u);
-  assert.match(guide, /label="异常类型"/u);
+  const hasAttribute = (key, value) => elements(guideTree).some((item) => name(attr(item, key)) === value)
+  assert(!hasAttribute('aria-label', '履约流程视图'))
+  assert(hasAttribute('aria-label', '流程详情'))
+  assert(hasAttribute('label', '异常类型'))
   assert.doesNotMatch(guide, /完整交接与审批说明|按文字选择子步骤/u);
-  assert.match(guide, /<BusinessChainRoleFilter\s+catalog=\{businessCatalog\}/u);
+  assert(elements(guideTree, 'BusinessChainRoleFilter').some((item) => attr(item, 'catalog')))
   assert.match(chain, /fulfillmentStepMatchesRole/u);
   assert.match(guide, /fulfillmentTaskLinks/u);
   assert.match(guide, /公式依据/u);
-  assert.match(chain, /data-stage-exception=\{step.stage\}/u);
-  assert.match(guide, /<FulfillmentChainCanvas/u, "the main chain remains present while an exception is open");
-  assert.match(chainModel, /buildFulfillmentOverview\(flow\)/u, "the total flow groups the canonical source stages");
-  assert.match(chain, /data-fulfillment-stage=\{step.stage\}/u, "each overview entry retains its canonical identity");
+  const canvas = syntax(chain)
+  for (const key of ['data-stage-exception', 'data-fulfillment-stage']) {
+    assert(elements(canvas).some((item) => name(attr(item, key)?.property) === 'stage'))
+  }
+  assert(elements(guideTree, 'FulfillmentChainCanvas').length)
+  assert(calls(syntax(chainModel), 'buildFulfillmentOverview').some((call) => call.arguments.length === 1))
   assert.doesNotMatch(guide, /\bfunction\s+ExceptionGuide\s*\(|exception-position/u, "the separate exception main view is removed");
   assert.doesNotMatch(page, /(?:aria-label|title)="搜索定义"|概念与数据边界|data-memory-layer/u);
 });
 
 test("dev flow state observatory: business chains, facts, and states retain their registered groups", () => {
   const catalog = DEV_FLOW_STATE_CATALOG;
-  const page = readObservatorySource();
   const factOptions = buildFactDefinitionSelectOptions(catalog);
   const stateOptions = buildStateDefinitionSelectOptions(catalog);
 
@@ -177,34 +182,32 @@ test("dev flow state observatory: business chains, facts, and states retain thei
     stateOptions.flatMap((group) => group.options).length,
     catalog.flows.length,
   );
-  assert.match(page, /buildFactDefinitionSelectOptions\(scopedCatalog\)/u);
-  assert.match(page, /buildStateDefinitionSelectOptions\(scopedCatalog\)/u);
-  assert.match(page, /buildProcessDefinitionSelectOptions\(scopedCatalog\)/u);
-  const selector = read("web/src/dev-workbench/components/flow-state/DefinitionSelect.jsx");
-  assert.match(selector, /<ChoicePopover\s+kind="definition"/u);
-  assert.match(selector, /<FilterChipGroup\s+key=\{group\.key\}\s+label=\{group\.label\}/u);
-  assert.match(selector, /options=\{group\.options\.map\(\(\{ value, businessLabel \}\) => \(\{ value, label: businessLabel \}\)\)\}/u);
-  assert.match(page, /groups=\{definitionOptions\}/u);
-  assert.match(page, /filterDefinitionSelectOptions\(groups, keyword, scopeKey\)/u);
-});
+  for (const [file, build] of [['FactsView', 'buildFactDefinitionSelectOptions'],
+    ['StateRulesView', 'buildStateDefinitionSelectOptions'], ['RuntimeView', 'buildProcessDefinitionSelectOptions']]) {
+    const tree = syntax(read(`web/src/dev-workbench/components/flow-state/${file}.jsx`))
+    const options = nodes(tree, 'VariableDeclarator').find((item) => calls(item.init, build).some((call) => call.arguments.length === 1))
+    assert(options && elements(tree, 'DefinitionSelect').some((item) => name(attr(item, 'groups')) === options.id.name))
+  }
+  const selector = syntax(read('web/src/dev-workbench/components/flow-state/DefinitionSelect.jsx'))
+  assert(elements(selector, 'ChoicePopover').some((tag) => name(attr(tag, 'kind')) === 'definition'))
+  assert(elements(selector, 'FilterChipGroup').some((group) =>
+    name(attr(group, 'key')?.property) === 'key' && name(attr(group, 'label')?.property) === 'label' &&
+    calls(attr(group, 'options'), 'map').some((call) => name(call.callee.object?.property) === 'options' &&
+      nodes(call, 'ObjectExpression').some((item) => name(prop(item, 'label')) === 'businessLabel' && prop(item, 'value')))))
+  assert(calls(selector, 'filterDefinitionSelectOptions').some((call) => call.arguments.length === 3))
+})
 
 test("dev flow state observatory: English anchors stay paired with the concept layers", () => {
-  const page = readObservatorySource();
-  const taskNav = read("web/src/dev-workbench/components/DevTaskNav.jsx");
-
-  for (const [label, englishLabel] of [
-    ["事实规则", "Fact / Ledger"],
-    ["状态流转", "State Machine"],
-  ]) {
-    assert(
-      page.includes(`label: '${label}',\n    englishLabel: '${englishLabel}',`),
-      `missing English anchor for ${label}`,
-    );
+  const taskNav = syntax(read('web/src/dev-workbench/components/DevTaskNav.jsx'))
+  for (const [value, label, english] of [['facts', '事实规则', 'Fact / Ledger'], ['states', '状态流转', 'State Machine']]) {
+    const item = viewItems.find((entry) => name(prop(entry, 'value')) === value)
+    assert.equal(name(prop(item, 'label')), label)
+    assert.equal(name(prop(item, 'englishLabel')), english)
   }
-  assert.match(taskNav, /item\.englishLabel/u);
-  assert.match(taskNav, /erp-dev-task-nav__english-label/u);
-  assert.match(taskNav, /lang="en"/u);
-});
+  assert(elements(taskNav).some((tag) => name(attr(tag, 'lang')) === 'en' &&
+    name(attr(tag, 'className')) === 'erp-dev-task-nav__english-label' &&
+    nodes(tag, 'MemberExpression').some((item) => name(item.property) === 'englishLabel')))
+})
 
 test("dev flow state observatory: deep links clear stale selections, fail closed for invalid values, and keep chain return context", () => {
   const page = readObservatorySource();
@@ -250,11 +253,16 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
   );
   assert.equal(canonical.changed, true);
   assert.equal(canonical.searchParams.toString(), "view=states&chain=all");
-  assert.doesNotMatch(page, /search: 'q'/u);
-  assert.match(page, /canonicalizeDevFlowStateSearchParams/u);
-  assert.match(page, /function invalidQueryMessages/u);
-  assert.match(page, /VIEW_SELECTION_QUERY_KEYS/u);
-  assert.match(page, /SELECTION_QUERY_KEYS/u);
+  assert(!nodes(root, 'ObjectExpression').some((item) => name(prop(item, 'search')) === 'q'))
+  assert(calls(root, 'canonicalizeDevFlowStateSearchParams').length)
+  const imported = nodes(root, 'ImportSpecifier')
+  const selection = (key) => imported.find((item) => name(item.imported) === key)?.local.name
+  const keys = selection('DEV_FLOW_STATE_SELECTION_QUERY_KEYS')
+  assert(keys && selection('DEV_FLOW_STATE_VIEW_SELECTION_QUERY_KEYS'))
+  assert(calls(root, 'map').some((call) => name(call.callee.object) === keys &&
+    call.arguments[0]?.body?.elements?.[1]?.type === 'NullLiteral'))
+  assert(elements(root, 'Alert').some((alert) => name(attr(alert, 'type')) === 'warning' &&
+    name(attr(alert, 'message'))?.includes('无效或过期深链接') && calls(attr(alert, 'description'), 'map').length))
   assert.match(page, /未知 query 参数/u);
   assert.match(page, /query 参数重复/u);
   assert.match(page, /未知或过期业务链/u);
@@ -265,23 +273,41 @@ test("dev flow state observatory: deep links clear stale selections, fail closed
   assert.match(page, /无效或过期深链接，已按 fail closed 停止加载/u);
   assert.match(page, /业务总图不接受单链节点参数/u);
   assert.match(page, /视图不接受参数/u);
-  assert.match(page, /SELECTION_QUERY_KEYS\.map\(\(key\) => \[key, null\]\)/u);
-  assert.match(page, /buildDevBusinessChainProjection/u);
-  assert.match(page, /nodeKey: chainNode\?\.key \|\| ''/u);
-  assert.match(
-    page,
-    /const readingContext = useMemo/u,
-  );
-  assert.match(page, /projectChainRelations\(catalog, readingContext\.chainKey, readingContext\.nodeKey/u);
+  const catalog = DEV_FLOW_STATE_CATALOG
+  const chain = catalog.businessChains.find((entry) => entry.nodes.length)
+  const context = (node) => resolveDevFlowViewContext({ catalog, searchParams: new URLSearchParams({ chain: chain.key, node }) })
+  assert.deepEqual(context(chain.nodes[0].key), { chainKey: chain.key, nodeKey: chain.nodes[0].key })
+  assert.equal(context('unknown-node'), null)
+  assert(calls(root, 'buildDevBusinessChainProjection').some((call) => prop(call.arguments[0], 'nodeKey')?.operator === '||'))
+  const scope = nodes(root, 'VariableDeclarator').find((item) => calls(item.init, 'resolveDevFlowViewContext').length)
+  assert(scope && calls(root, 'projectChainRelations').some(({ arguments: [, chainArg, nodeArg] }) =>
+    name(chainArg?.object) === scope.id.name && name(nodeArg?.object) === scope.id.name &&
+    name(chainArg.property) === 'chainKey' && name(nodeArg.property) === 'nodeKey'))
   assert.match(page, /data-chain-projection-context/u);
   assert.match(page, /查看全部定义/u);
   const guide = read("web/src/dev-workbench/components/flow-state/TaskFulfillmentGuide.jsx");
-  assert.match(guide, /selection\?\.invalid \? \(\s*<div role="alert">[\s\S]*?未登记组合不生成数据/u);
-  assert.match(page, /返回状态流转/u);
-  assert.match(page, /onWorkspaceViewChange=[\s\S]*financialRecords && active && previous\?\.pathname === DEV_BUSINESS_RULES_ROUTE &&\s*new URLSearchParams\(previous\.search\)\.get\(QUERY_KEYS\.view\) === 'finance_rules'\) backToReading\(\)/u);
-  assert.match(page, /flowReturnFrames: returnFrames\.slice\(0, -1\)/u);
-  assert.match(page, /flowRestoreFrame: previous/u);
-});
+  assert(nodes(syntax(guide), 'ConditionalExpression').some(({ test, consequent }) =>
+    name(test.property) === 'invalid' && elements(consequent).some((tag) => name(attr(tag, 'role')) === 'alert' &&
+      nodes(tag, 'JSXText').some((text) => text.value.includes('未登记组合不生成数据')))))
+  assert.match(page, /返回状态流转/u)
+  const change = elements(root, 'DevPageHeader').map((item) => attr(item, 'onWorkspaceViewChange')).find(Boolean)
+  const back = nodes(change, 'IfStatement').find((item) =>
+    nodes(item.test, 'BinaryExpression').some((expr) => name(expr.right) === 'finance_rules' && name(expr.left.callee?.property) === 'get'))
+  assert(back && nodes(back.test, 'BinaryExpression').some((item) =>
+    name(item.left.property) === 'pathname' && name(item.right) === 'DEV_BUSINESS_RULES_ROUTE'))
+  const financeMode = nodes(root, 'VariableDeclarator').find(({ init }) =>
+    init?.operator === '===' && name(init.right) === 'finance_records')
+  const conditions = nodes(back.test, 'Identifier').map(name)
+  assert(financeMode && conditions.includes(name(financeMode.id)) && conditions.includes(name(change.params[1])))
+  const handler = name(nodes(back.consequent, 'CallExpression')[0]?.callee)
+  const restore = nodes(root, 'VariableDeclarator').find((item) => name(item.id) === handler)?.init ??
+    nodes(root, 'FunctionDeclaration').find((item) => name(item.id) === handler)
+  assert(restore && nodes(restore, 'ObjectExpression').some((item) => {
+    const frames = prop(item, 'flowReturnFrames')
+    return prop(item, 'flowRestoreFrame')?.type === 'Identifier' && name(frames?.callee?.property) === 'slice' &&
+      name(frames.arguments[0]) === 0 && frames.arguments[1]?.operator === '-' && name(frames.arguments[1].argument) === 1
+  }))
+})
 
 test("履约和规则页面不再提供整页打印，画布保留 SVG 下载", () => {
   const page = readObservatorySource();
@@ -291,8 +317,8 @@ test("履约和规则页面不再提供整页打印，画布保留 SVG 下载", 
 });
 
 test("业务地图和规则页面不接受任务查询，也不发起任务读取", () => {
-  const root = read("web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx");
-  assert.doesNotMatch(root, /workflowReadApi|TaskFinder|taskId|taskScoped|按单核对/u);
+  const pageRoot = read("web/src/dev-workbench/pages/DevFlowStateObservatoryPage.jsx");
+  assert.doesNotMatch(pageRoot, /workflowReadApi|TaskFinder|taskId|taskScoped|按单核对/u);
   assert.doesNotMatch(readObservatorySource(), /按单核对|搜单号或任务|继续上次核对/u);
   for (const key of ["task_id", "task_filter", "task_stage"]) {
     assert(!Object.values(DEV_FLOW_STATE_QUERY_KEYS).includes(key));
@@ -306,7 +332,7 @@ test("dev flow state observatory: Runtime completion never promotes Workflow or 
   assert.ok(DEV_FLOW_STATE_CATALOG.factDefinitions.every((fact) => fact.readOnly && fact.runtimeProofQuery === "unavailable"));
   assert.match(read("docs/architecture/业务链与运行轨迹边界.md"), /Workflow task done 不等于 Fact posted/u);
   assert.match(page, /data-selected-fact/u);
-  assert.match(page, /label: '结果凭证'/u);
+  assert(hasLabel(syntax(read('web/src/dev-workbench/components/flow-state/FactsView.jsx')), '结果凭证'))
   assert.doesNotMatch(
     page,
     /(?:get|list|search)(?:Fact|Ledger)(?:Proof|Voucher|Receipt)/u,
@@ -315,16 +341,24 @@ test("dev flow state observatory: Runtime completion never promotes Workflow or 
 
 test("dev flow state observatory: state rules explain exceptional paths without becoming a state writer", () => {
   const view = read("web/src/dev-workbench/components/flow-state/StateRulesView.jsx");
-  assert.match(view, /buildDevFlowStateRuleGraph\(flow\)/u);
-  assert.match(view, /<BusinessFlowDiagram[^>]*\bflow=\{recordRelationship \|\| graph\}/u);
-  const diagramProps = view.match(/<BusinessFlowDiagram\b([\s\S]*?)\/>/u)?.[1];
-  assert.match(diagramProps, /onSelect=\{\(key\) => \{\s*setTab\('states'\)\s*selectState\(key\)\s*\}\}/u);
-  assert.match(diagramProps, /selectedEdgeKey=\{transition\?\.key\}/u);
-  assert.match(diagramProps, /onSelectEdge=\{hasTransitions \? \(key\) => \{\s*setTab\('conditions'\)\s*selectTransition\(key\)\s*\} : undefined\}/u);
-  assert.match(view, /<StateTransitionConditions[^>]*\btransition=\{transition\}/u);
-  assert.match(view, /flow\.transitions\.filter/u);
-  assert.match(view, /<FlowActionRules\b/u);
-  assert.match(view, /buildDevFlowStateRelatedViews\(catalog, flow\)/u);
+  const tree = syntax(view)
+  assert(calls(tree, 'buildDevFlowStateRuleGraph').length)
+  const diagramView = elements(tree, 'BusinessFlowDiagram').find((tag) => attr(tag, 'flow')?.operator === '||')
+  assert(diagramView)
+  const edge = attr(diagramView, 'onSelectEdge')
+  assert.equal(edge.type, 'ConditionalExpression')
+  assert.equal(name(edge.alternate), 'undefined')
+  for (const [handler, tab] of [[attr(diagramView, 'onSelect'), 'states'], [edge.consequent, 'conditions']]) {
+    const actions = nodes(handler.body, 'CallExpression')
+    assert.equal(name(actions[0]?.arguments[0]), tab)
+    assert.equal(name(actions[1]?.arguments[0]), name(handler.params[0]))
+  }
+  const selected = attr(diagramView, 'selectedEdgeKey')
+  assert.equal(name(selected.property), 'key')
+  assert(elements(tree, 'StateTransitionConditions').some((tag) => name(attr(tag, 'transition')) === name(selected.object)))
+  assert(calls(tree, 'filter').some((call) => name(call.callee.object?.property) === 'transitions'))
+  assert(elements(tree, 'FlowActionRules').length)
+  assert(calls(tree, 'buildDevFlowStateRelatedViews').some((call) => call.arguments.length === 2))
   assert.doesNotMatch(view, /状态转换筛选|聚焦状态|定位状态|transitionFilter|data-all-transitions|生命周期转换/u);
 
   const flow = DEV_FLOW_STATE_CATALOG.flows.find(({ key }) => key === "fact.shipment_finance_release");
@@ -348,7 +382,6 @@ test("dev flow state observatory: state rules explain exceptional paths without 
 });
 
 test("dev flow state observatory: evidence is directly readable and no risky business write is imported", () => {
-  const page = readObservatorySource();
   const businessChains = read(
     "web/src/dev-workbench/config/devBusinessChainCatalog.mjs",
   );
@@ -356,24 +389,17 @@ test("dev flow state observatory: evidence is directly readable and no risky bus
 
   const forbiddenMutationBinding =
     /\b(?:create|update|delete|complete|approve|reject|post|reverse|cancel)(?:WorkflowTask|Fact|Ledger|Payment|Inventory|Shipment|Process)\b/u;
-  const directWriteRequest = /method\s*:\s*['"](?:POST|PUT|PATCH|DELETE)['"]/iu;
-  const directDatabase =
-    /\b(?:INSERT\s+INTO|UPDATE\s+[a-z_][\w.]*\s+SET|DELETE\s+FROM)\b/iu;
-  for (const [name, source] of [
-    ["page", page],
-    ["business chain catalog", businessChains],
-    ["fact catalog", facts],
-  ]) {
-    for (const importMatch of source.matchAll(
-      /import\s*\{([^}]*)\}\s*from\s*['"][^'"]+['"]/gu,
-    )) {
-      assert.doesNotMatch(
-        importMatch[1],
-        forbiddenMutationBinding,
-        `${name} imports a risky write binding`,
-      );
+  const directDatabase = /\b(?:INSERT\s+INTO|UPDATE\s+[a-z_][\w.]*\s+SET|DELETE\s+FROM)\b/iu
+  for (const source of [...sources, businessChains, facts]) {
+    const tree = syntax(source)
+    for (const item of nodes(tree, 'ImportDeclaration')) {
+      for (const spec of item.specifiers) {
+        assert.doesNotMatch(name(spec.imported) || '', forbiddenMutationBinding)
+        assert.doesNotMatch(name(spec.local), forbiddenMutationBinding)
+      }
     }
-    assert.doesNotMatch(source, directWriteRequest, `${name} writes over HTTP`);
-    assert.doesNotMatch(source, directDatabase, `${name} contains direct SQL`);
+    assert(!nodes(tree, 'Identifier').some((item) => forbiddenMutationBinding.test(item.name)))
+    assert(!hasWrite(tree), 'observatory writes over HTTP')
+    assert.doesNotMatch(source, directDatabase)
   }
-});
+})

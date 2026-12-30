@@ -318,27 +318,30 @@ export function createScrollEdgeScenarios(scenarios, { outputDir }) {
           throw new Error(`${error.message}: ${JSON.stringify(metrics)}`)
         })
         const wrapper = '.erp-business-data-table-card .ant-table-wrapper'
-        const content = `${wrapper} .ant-table-content`
+        const content = `${wrapper} :is(.ant-table-content, .ant-table-body)`
+        const vertical = await page.locator(wrapper).evaluate((node) =>
+          Boolean(node.closest('.erp-business-data-table-card--sticky'))
+        ) ? '.erp-admin-content:has(.erp-business-data-table-card--sticky)' : wrapper
         await page.locator(wrapper).scrollIntoViewIfNeeded()
-        await scroll(page, wrapper, 0, 0)
+        await scroll(page, vertical, 0, 0)
         await scroll(page, content, 0, 0)
-        await assertEdges(page, wrapper, { top: false, bottom: true })
+        await assertEdges(page, vertical, { top: false, bottom: true })
         await assertEdges(page, content, { left: false, right: true })
         await scroll(page, content, 1e6, 0)
         await assertEdges(page, content, { left: true, right: false })
-        await scroll(page, wrapper, 0, 1e6)
-        await assertEdges(page, wrapper, { top: true, bottom: false })
+        await scroll(page, vertical, 0, 1e6)
+        await assertEdges(page, vertical, { top: true, bottom: false })
         await page.screenshot({
           path: path.join(outputDir, `${base.name}-edges.png`),
         })
-      await page.keyboard.press('Tab')
-      await page.mouse.move(5, 5)
-      for (const selector of [wrapper, content]) {
-        await page.locator(selector).evaluate((node) => node.scrollTo({ left: (node.scrollWidth - node.clientWidth) / 2, top: (node.scrollHeight - node.clientHeight) / 2, behavior: 'instant' }))
-      }
-      await assertEdges(page, wrapper, { top: true, bottom: true })
-      await assertEdges(page, content, { left: true, right: true })
-      await page.screenshot({ path: path.join(outputDir, `${base.name}-edges-middle.png`) })
+        await page.keyboard.press('Tab')
+        await page.mouse.move(5, 5)
+        for (const selector of [vertical, content]) {
+          await page.locator(selector).evaluate((node) => node.scrollTo({ left: (node.scrollWidth - node.clientWidth) / 2, top: (node.scrollHeight - node.clientHeight) / 2, behavior: 'instant' }))
+        }
+        await assertEdges(page, vertical, { top: true, bottom: true })
+        await assertEdges(page, content, { left: true, right: true })
+        await page.screenshot({ path: path.join(outputDir, `${base.name}-edges-middle.png`) })
         const metrics = await page
           .locator('.app-scroll-edges')
           .evaluateAll((nodes) =>

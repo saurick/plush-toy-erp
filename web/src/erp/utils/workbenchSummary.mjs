@@ -120,6 +120,25 @@ export function summaryDate(value) {
     : ''
 }
 
+export function postedPaymentQuery({ dateFrom, dateTo }, group, offset, limit) {
+  return {
+    ...(dateFrom ? { date_from: dateFrom, date_to: dateTo } : {}),
+    status: FinancePaymentStatus.POSTED,
+    ...(group
+      ? { currency: group.currency, direction: group.direction, offset, limit }
+      : { include_totals: true, limit: 1 }),
+  }
+}
+
+export function postedPaymentDetails(data, { currency, direction }) {
+  if (!Array.isArray(data?.payments) || data.payments.some((item) =>
+    item?.currency !== currency || item.direction !== direction ||
+    item.status !== FinancePaymentStatus.POSTED || numeric20Scale6AggregateUnits(item.amount) === null)) {
+    throw new Error('收付款查询结果不完整')
+  }
+  return data
+}
+
 // 汇总接口按币种、收付方向、入账状态各返回一行。只允许同币种做差，保留原币的六位精度。
 export function postedPaymentRows(data) {
   const { RECEIPT, DISBURSEMENT } = FinancePaymentDirection
@@ -187,7 +206,14 @@ export function readPaymentSummaryPeriod(params, today = currentBusinessDate()) 
   return { period: 'month', dateFrom: monthStart, dateTo: today }
 }
 
-export function readSalesSummaryFilters(params) {
+export function salesSummarySortFields(columns) {
+  const visible = new Set(columns.filter((column) => !column.hidden && !column.hiddenByEffectiveFieldPolicy).map((column) => column.dataIndex))
+  return Object.fromEntries(Object.entries(SALES_SUMMARY_SORT_FIELDS).filter(([key]) => visible.has(key)))
+}
+
+export function readSalesSummaryFilters(params, fields = SALES_SUMMARY_SORT_FIELDS) {
+  const sort = readSummarySort(params, 'sales', fields)
+  const invalidSort = !sort && (params.has('sales.sort_by') || params.has('sales.sort_direction'))
   const text = (key) => (params.get(`sales.${key}`) || '').trim().slice(0, 100)
   const customerParam = params.get('sales.customer_id') || ''
   const customerID = /^[1-9]\d*$/u.test(customerParam) ? Number(customerParam) : 0
@@ -199,7 +225,7 @@ export function readSalesSummaryFilters(params) {
   const dateTo = summaryDate(text('to'))
   return {
     keyword: text('q'),
-    ...readSummarySort(params, 'sales', SALES_SUMMARY_SORT_FIELDS),
+    ...sort,
     ...(hasCustomerID ? { customer_id: customerID } : {}),
     customer: hasCustomerID ? '' : text('customer'),
     ...(ownerName ? { sales_owner_name: ownerName } : {}),
@@ -216,7 +242,7 @@ export function readSalesSummaryFilters(params) {
     ...(dateFrom ? { date_from: `${dateFrom}T00:00:00+08:00` } : {}),
     ...(dateTo ? { date_to: `${dateTo}T23:59:59+08:00` } : {}),
     limit,
-    offset: (summaryPage(params.get('sales.page')) - 1) * limit,
+    offset: invalidSort ? 0 : (summaryPage(params.get('sales.page')) - 1) * limit,
   }
 }
 

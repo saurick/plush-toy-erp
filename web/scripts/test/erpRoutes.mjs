@@ -16,7 +16,7 @@ export async function desktopRoutes() {
 
 export async function verifyDesktopRoutes(pages, routes) {
   routes ??= await desktopRoutes()
-  const { DesktopShellRoute, DashboardPage, WarehouseHandlingPage, WorkflowBusinessModulePage, ProductionExceptionsPage } =
+  const { DesktopShellRoute, DashboardPage, WarehouseHandlingPage } =
     await import('../../src/erp/router.jsx')
   const { sharedPageByPath, factModuleByPath } = await import('../../src/erp/businessPageComponents.mjs')
   const { BUSINESS_ROUTE_PATHS: paths } = await import('../../src/common/consts/businessRoutePaths.mjs')
@@ -25,8 +25,6 @@ export async function verifyDesktopRoutes(pages, routes) {
     [navigationItemRegistry['task-board'].path, [DashboardPage, {}]],
     [paths.purchaseReceipts, [WarehouseHandlingPage, { direction: 'inbound' }]],
     [paths.outbound, [WarehouseHandlingPage, { direction: 'outbound' }]],
-    [paths.productionScheduling, [WorkflowBusinessModulePage, { moduleKey: 'production-scheduling' }]],
-    [paths.productionExceptions, [ProductionExceptionsPage, {}]],
   ])
   for (const [path, component] of sharedPageByPath) {
     const moduleKey = factModuleByPath.get(path)

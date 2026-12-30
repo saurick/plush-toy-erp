@@ -31,7 +31,7 @@ func TestProductionOverIssueApprovalExtendsAndCapsMaterialIssue(t *testing.T) {
 	}
 	identity := decision.SourceIdentity
 	if identity == nil || identity.SubjectType != biz.InventorySubjectMaterial || identity.SubjectID != requirement.MaterialID ||
-		identity.Code != requirement.MaterialCodeSnapshot || identity.BatchNo != "" {
+		identity.UnitName != requirement.UnitNameSnapshot || identity.Code != requirement.MaterialCodeSnapshot || identity.BatchNo != "" {
 		t.Fatalf("over-issue must identify its material requirement, not the order product: %+v", identity)
 	}
 	requirements, err := factUC.ListProductionOrderMaterialRequirements(ctx, released.Order.ID)
@@ -242,7 +242,7 @@ func TestProductionWIPConcessionKeepsRejectedInspectionAndAcceptsBatch(t *testin
 	}
 	identity := rows[0].SourceIdentity
 	if identity == nil || identity.SubjectType != biz.InventorySubjectProduct || identity.SubjectID != fixture.item.ProductID ||
-		identity.BatchNo != fixture.batch.BatchNo || rows[0].StockDispositionRequired {
+		identity.UnitName != displayString(f.client.ProductionOrderItem.GetX(f.ctx, fixture.item.ID).UnitNameSnapshot) || identity.BatchNo != fixture.batch.BatchNo || rows[0].StockDispositionRequired {
 		t.Fatalf("product disposition must use the exact order line and WIP batch: %+v", identity)
 	}
 	batch := f.client.ProductionWIPBatch.GetX(f.ctx, batchID)

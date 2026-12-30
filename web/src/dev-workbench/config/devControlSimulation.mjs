@@ -91,7 +91,7 @@ export function filterMaterials(query) {
 function pickerFor(items) {
   const index = materials.findIndex((row) => !row.inactive && !items.includes(row.code))
   return index < 0
-    ? { state: '正常', chosen: [], query: '', page: 1 }
+    ? { state: '正常', chosen: [], query: '', page: 1, exhausted: true }
     : {
         state: '已选中',
         chosen: [materials[index].code],
@@ -115,7 +115,7 @@ export function initialSamples() {
     table: { state: '正常', query: '', selected: [items[0]], sort: null },
     'task-steps': {
       state: '待审批',
-      step: 'action',
+      step: 'context',
       note: '',
       decision: '通过',
     },
@@ -171,14 +171,17 @@ function preset(samples, key, state) {
       next.qty = { ...current.qty }
       const first = next.items[0]
       if (state === '校验错误') {
-        next.savedQuantity = current.qty[first] || current.savedQuantity
+        if (!invalidQuantity(current.qty[first])) {
+          next.savedQuantity = { code: first, value: current.qty[first] }
+        } else if (current.savedQuantity?.code !== first) next.savedQuantity = null
         next.qty[first] = null
       } else {
         if (!next.name.trim()) next.name = draftName
         if (!next.date) next.date = orderDate
         for (const item of materials) {
           if (invalidQuantity(next.qty[item.code])) {
-            next.qty[item.code] = (first === item.code && current.savedQuantity) || item.qty
+            const saved = current.savedQuantity
+            next.qty[item.code] = saved?.code === item.code && !invalidQuantity(saved.value) ? saved.value : item.qty
           }
         }
         next.savedQuantity = null
@@ -186,6 +189,7 @@ function preset(samples, key, state) {
       return next
     }
     case 'source-picker':
+      next.exhausted = false
       if (state === '读取失败' || state === '加载中') return next
       if (state === '已选中') return pickerFor(samples['business-form'].items)
       return {
@@ -206,7 +210,7 @@ function preset(samples, key, state) {
         ...next,
         review: false,
         warn: false,
-        step: state === '只读' ? 'context' : 'action',
+        step: 'context',
         decision: state === '已退回' ? '退回' : '通过',
         note:
           state === '已退回'
@@ -233,10 +237,18 @@ export function reduceSamples(samples, { key, type, state, changes, request }) {
     case 'scene':
       return { ...samples, [key]: preset(samples, key, state) }
     case 'complete':
-      if (current.pending !== request) return samples
-      return { ...samples, [key]: { ...current, ...request, pending: null } }
-    case 'change':
-      return { ...samples, [key]: { ...current, pending: null, ...changes } }
+    case 'change': {
+      if (type === 'complete' && (!request || current.pending !== request)) return samples
+      const update = type === 'complete' ? request : changes
+      const next = { ...current, pending: null, ...update }
+      if (key === 'business-form' && next.state === '已保存' && !validDraft(next)) next.state = '校验错误'
+      if (key === 'source-picker') next.exhausted = false
+      const updated = { ...samples, [key]: next }
+      if (key === 'business-form' && update.items && samples['source-picker'].exhausted) {
+        updated['source-picker'] = pickerFor(update.items)
+      }
+      return updated
+    }
     default:
       throw new Error('Unknown simulation action')
   }
@@ -246,7 +258,23 @@ export function reduceSamples(samples, { key, type, state, changes, request }) {
 const inputCheck = '输入内容后切到禁用和错误，恢复正常时核对原值。'
 const dialogCheck = '切换打开和关闭，核对关闭后焦点回到触发位置。'
 const navigationCheck = '切换可用和受限状态，核对不可用入口与当前选择。'
+export const businessCardStates = {
+  普通卡片: '上下 8px，左右 10px。点订单行展开核对。',
+  紧凑卡片: '上下收紧到 6px，左右仍为 10px。',
+  展开有附件: '字段与按钮之间留 8px，按钮距底边 8px。可点开示例附件。',
+  展开无操作: '隐藏末尾操作后，最后一组字段与底边之间仍只留一份内边距。',
+  图片铺满: '图片延伸到左右边框，标题和图注仍与正文对齐。',
+  分隔线铺满: '横线连接两侧边框，上下两组文字保持相同的左边距。',
+  表格铺满: '表格占满卡片内宽，左右滑动只移动表格。',
+}
 export const localSimulationChecks = {
+  'split-divider': '切换可拖动和固定分栏，检查分隔条是否可用，核对正在阅读的文档。',
+  'workbench-layout': '切换生产步骤，核对操作区和正文中的输入、结果是否跟随当前步骤。',
+  help: '比较暂无记录和筛选无结果时的说明，清空筛选后核对来源提示。',
+  'chain-view-picker': '切换全流程与单条链路，再从范围面板改选，核对两处显示一致。',
+  directory: '切换阅读章节，核对目录高亮与正文位置。收起分组后再定位其中的章节。',
+  'diagram-viewer': '切换选中节点，观察图上高亮。再次点选同一节点取消选择，核对取景不变。',
+  'business-card': '对比同一订单的普通与紧凑布局，再切换有无附件操作。核对图片、分隔线和表格铺满时，文字仍与标题对齐。',
   'business-toolbar': '切换分类和数据选项增多的场景，核对工具栏换行与操作位置。',
   'product-attachment-thumbnail': '对比正常、没有图片、正在读取和无权限时的预览入口。',
   tabs: navigationCheck,

@@ -47,9 +47,12 @@ import {
   assertTextAbsent,
   assertNoHorizontalOverflow,
 } from './style-l1/pageAssertions.mjs'
+import { assertTabSpacing } from './style-l1/controlAffordanceAssertions.mjs'
 import {
   assertBusinessMainTableHasNoOperationColumn,
   checkRenderedBusinessTables,
+  checkBusinessToolbarWrapping,
+  checkPageTabHierarchy,
   assertBusinessMainTableInitialSelectionEmpty,
   assertBusinessMainTableSortableColumns,
   assertBusinessHeaderHasNoSectionTitle,
@@ -128,6 +131,15 @@ export function resolveStyleL1BrowserName(value, env = process.env) {
     '[style:l1] 系统 Chrome 仅用于本地兼容性复验'
   )
   return name
+}
+
+// 原生全屏下 Chromium 按宿主窗口命中滚轮，单独模拟页面视口会让右侧画布无法滚动。
+export function headlessWindowArgs(scenarios) {
+  const sizes = scenarios.map(({ viewport }) => viewport).filter(Boolean)
+  if (!sizes.length) return []
+  const width = Math.max(...sizes.map((size) => size.width))
+  const height = Math.max(...sizes.map((size) => size.height))
+  return [`--window-size=${width},${height}`]
 }
 
 export function getStyleL1ContextOptions(scenario, env = process.env) {
@@ -533,6 +545,7 @@ async function main() {
       args:
         browserType === chromium
           ? [
+              ...(headless ? headlessWindowArgs(selectedScenarios) : []),
               '--no-proxy-server',
               '--proxy-bypass-list=<-loopback>',
               // Route-fulfilled fixture documents have no trustworthy IP address
@@ -1185,8 +1198,13 @@ async function verifyScenarioContext(context, scenario) {
       await waitForPath(page, scenario.expectPath)
     }
 
+    await assertTabSpacing(page.locator('.erp-sliding-tab-list, .erp-sliding-tabs'), scenario.name)
+    await checkPageTabHierarchy(page, scenario.name)
     await checkRenderedBusinessTables(page, scenario.name)
     await scenario.verify(page)
+    await checkBusinessToolbarWrapping(page, scenario.name)
+    await assertTabSpacing(page.locator('.erp-sliding-tab-list, .erp-sliding-tabs'), scenario.name)
+    await checkPageTabHierarchy(page, scenario.name)
     await checkRenderedBusinessTables(page, scenario.name)
     await assertVisibleDiagrams(page, scenario.name)
     if (page.viewportSize()?.width <= 600) {

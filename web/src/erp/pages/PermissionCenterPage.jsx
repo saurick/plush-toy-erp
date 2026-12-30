@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import { PERMISSION_CENTER_TAB_KEYS } from '@/common/consts/permissionCenterTabs.mjs'
+import { PageTabContent } from '../components/PageTabHierarchy.jsx'
 import { PageHeaderCard } from '../components/business-list/BusinessListLayout.jsx'
 import { usePermissionRoleSettings } from '../components/permission-center/usePermissionRoleSettings.jsx'
 import PermissionAdminAccounts from '../components/permission-center/PermissionAdminAccounts.jsx'
@@ -401,7 +402,7 @@ export default function PermissionCenterPage() {
           />
         ) : null}
         <div id="permission-roles-panel" role="tabpanel" hidden={!roleView}>
-          {roleTemplateTab}
+          <PageTabContent active>{roleTemplateTab}</PageTabContent>
         </div>
         <div
           id="permission-admins-panel"

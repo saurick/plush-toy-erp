@@ -176,7 +176,7 @@ test('production order forms remain connected before initialization', () => {
 })
 
 test('closed production over-issue modal keeps its empty requirement null-safe', () => {
-  assert.match(page, /open=\{Boolean\(overIssueRequirement\)\}/u)
+  assert.match(page, /open=\{Boolean\(overIssueRequirement\) && !blocked\}/u)
   assert.match(page, /requirement=\{overIssueRequirement\}/u)
   assert.match(overIssueModal, /requirement\?\.material_code_snapshot/u)
   assert.match(overIssueModal, /requirement\?\.material_name_snapshot/u)
@@ -276,7 +276,7 @@ test('production order page exposes authoritative finished-goods rework progress
 test('production help and completion form explain route order and warehouse inbound handoff', () => {
   const guide = getBusinessUsabilityEntry('production-orders')
   const steps = guide.flowSteps.join(' ')
-  assert.match(page, /helpKey="production-orders"/u)
+  assert.match(page, /pageKey: 'production-orders'/u)
   assert.match(steps, /布料加工、车缝、手工、包装/u)
   assert.match(steps, /打开「物料齐套」查看还需领、可领库存和缺口/u)
   assert.match(steps, /仓库可从原领料办理余料退仓。成品按批质检放行后入库/u)
@@ -323,11 +323,12 @@ test('released production order detail renders frozen requirements and fails clo
   assert.match(form, /已过账领料/u)
   assert.match(form, /剩余可领/u)
   assert.match(form, /物料需求需要复核，暂不能领料/u)
-  assert.match(form, /PRODUCTION_MATERIAL_REQUIREMENTS_STATE\.NEEDS_REVIEW/u)
-  assert.match(form, /isProductionMaterialIssueEligible/u)
+  assert.match(form, /const requestDisabled = loading \|\| !requirement \|\| state !== PRODUCTION_MATERIAL_REQUIREMENTS_STATE\.READY/u)
+  assert.match(form, /const issueDisabled = loading \|\| !requirement \|\| !isProductionMaterialIssueEligible\(order, state, requirement\)/u)
+  assert.match(form, /disabled=\{requestDisabled\}\s+onClick=\{\(\) => onRequestOverIssue/u)
   assert.match(
     form,
-    /loading=\{loading\}\s+disabled=\{loading\}\s+onClick=\{\(\) => onCreateMaterialIssue/u
+    /loading=\{loading\}\s+disabled=\{issueDisabled\}\s+onClick=\{\(\) => onCreateMaterialIssue/u
   )
   assert.match(page, /aggregate\?\.materialRequirementsState/u)
   assert.doesNotMatch(form, />NEEDS_REVIEW</u)

@@ -4,6 +4,7 @@ import test from 'node:test'
 
 import {
   DEV_HUB_ROUTE,
+  DEV_VIEW_SOURCES,
   DEV_SECONDARY_NAV_ITEMS,
   DEV_TESTING_NAV_ITEMS,
   DEV_PAGE_TITLE_BY_ROUTE,
@@ -61,7 +62,7 @@ test('Agent 规范与约束 独立归属研发资源，旧检索词直达对应�
   const { tool } = resolveDevWorkspaceTool(route)
   assert.equal(resolveDevPageTitle(route, 'ERP'), 'Agent 规范与约束 · ERP')
   assert.equal(tool.key, 'project-skills')
-  assert.deepEqual(resolveDevWorkspaceTool('/__dev/docs').tool.views.map((view) => view.label), ['项目文档', '图例与专题图'])
+  assert.deepEqual(resolveDevWorkspaceTool('/__dev/docs').tool.views.map((view) => view.label), ['项目文档', '可视化'])
   assert.deepEqual(tool.views.map(({ label, search }) => [label, search]), [
     ['项目 Skill', ''], ['项目规则', '?view=rules'], ['Agent 分工', '?view=agent-roles'], ['CLI 与门禁映射', '?view=harness'],
   ])
@@ -127,7 +128,7 @@ test('every dev route exposes a distinct browser title', () => {
   )
 })
 
-test('shared workspace navigation exposes four responsibility areas and keeps all deep links', () => {
+test('route ownership retains four responsibility areas and keeps all deep links', () => {
   assert.deepEqual(
     DEV_WORKSPACE_NAV_ITEMS.map((item) => item.route),
     [
@@ -204,20 +205,13 @@ test('shared workspace navigation exposes four responsibility areas and keeps al
   assert.equal(resolveDevWorkbenchAreaKey('/__dev/version-center'), 'delivery')
   assert.equal(resolveDevWorkbenchAreaKey('/__dev/drill-recovery'), 'delivery')
   assert.equal(resolveDevWorkbenchAreaKey('/__dev/unknown'), '')
-  assert.match(
-    devPageNavSource,
-    /getDevWorkspaceAreaTools\(area.key\)/u
-  )
-  assert.doesNotMatch(
-    devPageNavSource,
-    /currentWorkspaceItem\s*\?\s*\[\]/u,
-    'area landing pages must keep their secondary navigation visible'
-  )
+  assert.match(devPageNavSource, /DEV_WORKSPACE_DOMAINS\.map/u)
+  assert.match(devPageNavSource, /className="erp-dev-workspace-nav__secondary" role="group"/u)
 })
 
-test('分组静态展示，所有工具的一级页签、默认页和责任区一致', () => {
+test('工作域与路由责任区分离，所有工具的一级页签、默认页和责任区一致', () => {
   assert.doesNotMatch(devPageNavSource, /\.reviews\b|reviewTabs|businessLanding|areaSelected|to=\{area\.route/u)
-  assert.match(devPageNavSource, /<div className="erp-dev-workspace-nav__area">\{areaTitle\}/u)
+  assert.match(devPageNavSource, /domain\.tools\.map\(\(item\) =>[\s\S]*?<Link/u)
   const source = readFileSync(new URL('./devWorkspaceTools.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /reviewTabs|businessLanding/u)
   for (const { route, areaKey } of DEV_SECONDARY_NAV_ITEMS) {
@@ -330,7 +324,7 @@ test('workbench tools expose their primary views and resolve each registered dee
     ['/__dev/task-handling', '?view=flow', '', '岗位与任务', '任务流'],
     ['/__dev/task-handling', '?role=warehouse&view=rules', '', '岗位与任务', '通用办理规则'],
     ['/__dev/docs', '?path=docs/design/可视化表达规范.md', '#visual-interaction', '文档与规范', '项目文档'],
-    ['/__dev/visualization', '?figure=erp-layers', '', '文档与规范', '图例与专题图'],
+    ['/__dev/visualization', '?figure=erp-layers', '', '文档与规范', '可视化'],
   ]) {
     const selected = resolveDevWorkspaceTool(path, query, hash)
     assert.equal(selected.tool.label, owner)
@@ -623,4 +617,15 @@ test('旧名称检索定位到现有工具和页签，主入口不重复', () =>
     assert.equal(new Set(hits).size, hits.length, term)
   }
   assert.deepEqual(destinations('config/customers'), [])
+})
+
+test('每个专题与子视图都命中唯一登记路由，默认视图决定责任域', () => {
+  const sources = new Map(DEV_VIEW_SOURCES.map((entry) => [entry.key, entry]))
+  assert.equal(sources.size, DEV_VIEW_SOURCES.length)
+  for (const tool of DEV_WORKSPACE_TOOLS) {
+    assert.equal(tool.areaKey, resolveDevWorkbenchAreaKey(tool.views[0].route))
+    for (const view of [...tool.views, ...tool.subviews]) {
+      assert.equal(view.route, sources.get(view.sourceKey)?.route, view.sourceKey)
+    }
+  }
 })

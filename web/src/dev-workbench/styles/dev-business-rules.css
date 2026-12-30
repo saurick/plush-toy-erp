@@ -205,13 +205,14 @@
 }
 
 .erp-dev-business-rules__toolbar .erp-search-input {
-  flex: 0 1 152px;
+  flex: 0 1 var(--erp-search-min-width);
   max-width: 100%;
 }
 
 .erp-dev-business-rules__category {
-  /* 整组包含专项标签和当前值，切换专项时保持搜索框位置。 */
-  width: min(100%, 13em);
+  /* 为六字标签和最长九字专项留位，切换时搜索框保持原位。 */
+  flex: none;
+  width: min(100%, 19em);
 }
 
 .erp-dev-business-rules__standard,

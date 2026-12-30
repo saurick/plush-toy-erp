@@ -296,7 +296,10 @@
   min-width: 0;
 }
 
-.erp-work-instruction-annotation-modal__image-tabs,
+.erp-work-instruction-annotation-modal__image-tabs {
+  flex-wrap: wrap;
+}
+
 .erp-work-instruction-annotation-modal__add-actions,
 .erp-work-instruction-annotation-modal__point-actions,
 .erp-work-instruction-annotation-modal__footer > div {

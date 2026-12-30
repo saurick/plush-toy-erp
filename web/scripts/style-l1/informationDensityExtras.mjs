@@ -1,21 +1,21 @@
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { captureInformationDensityHelp, createInformationDensityScenarios } from './informationDensityScenarios.mjs'
 
 export function createInformationDensityExtras(deps) {
   const { assert, outputDir, path, assertNoHorizontalOverflow } = deps
-  const base = createInformationDensityScenarios(deps).find(s => s.name === 'information-density-mobile-390')
+  const base = createInformationDensityScenarios(deps).find((s) => s.name === 'information-density-mobile-390')
   const end = { ...base.workflowTaskFixtures[0], id: 99023, task_name: '包装交期已核对', task_status_key: 'done', completed_at: 1792200000 }
   return [
     {
-      ...base, name: 'information-density-mobile-list-states',
+      ...base,
+      name: 'information-density-mobile-list-states',
       workflowTaskFixtures: [...base.workflowTaskFixtures, end],
       verify: async (page) => {
         page.setDefaultTimeout(15000)
-        const nav = page.getByTestId('mobile-role-bottom-nav')
-        await nav.getByRole('tab', { name: /^任务管理/u }).click()
-        await page.getByRole('tab', { name: /^已办/u }).click()
+        await openMobileTaskView(page, '已办')
         await page.getByRole('button', { name: '查看包装交期已核对处理结果', exact: true }).waitFor()
         await page.screenshot({ path: path.join(outputDir, 'tasks-done-mobile-390.png'), animations: 'disabled' })
-        await nav.getByRole('tab', { name: /^风险/u }).click()
+        await openMobileTaskView(page, '风险')
         await page.getByRole('button', { name: '查看核对订单资料详情', exact: true }).waitFor()
         await page.screenshot({ path: path.join(outputDir, 'tasks-risk-mobile-390.png'), animations: 'disabled' })
         await page.getByTestId('mobile-role-risk-filter-notice').click()
@@ -30,9 +30,13 @@ export function createInformationDensityExtras(deps) {
       ['inventory', '/erp/warehouse/inventory'],
       ['quality', '/erp/production/quality-inspections'],
     ].map(([key, route]) => ({
-      name: `information-density-details-${key}`, path: route, auth: 'admin', themeMode: 'light',
+      name: `information-density-details-${key}`,
+      path: route,
+      auth: 'admin',
+      themeMode: 'light',
       effectiveSession: { ...deps.customerRuntimeEffectiveSession, actions: base.effectiveSession.actions },
-      viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2,
+      viewport: { width: 1920, height: 1080 },
+      deviceScaleFactor: 2,
       verify: async (page) => {
         page.setDefaultTimeout(15000)
         const row = page.locator('.ant-table-tbody tr[data-row-key]').first()

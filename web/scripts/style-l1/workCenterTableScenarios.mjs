@@ -1,3 +1,4 @@
+import { checkToolbarInsets } from './businessTableAssertions.mjs'
 import { RpcErrorCode } from '../../src/common/consts/errorCodes.generated.js'
 import { assertInViewport } from './pageLayoutViewport.mjs'
 import { createDashboardTaskScenarios } from './dashboardTaskScenarios.mjs'
@@ -540,10 +541,14 @@ offset: params.offset || 0,
         assert.equal(await page.getByRole('tab', { name: '任务查询', selected: true }).count(), 1)
         const taskLocation = page.url()
         await page.getByRole('tab', { name: '流程追溯', exact: true }).click()
-        const tabs = '.erp-task-tracking-views'
+        const tabs = '.erp-task-board-scope-filter'
         await page.locator(tabs).getByRole('tab', { name: '流程追溯', selected: true }).waitFor()
+        const labels = await page.locator(tabs).getByRole('tab').allTextContents()
+        const flowIndex = labels.indexOf('流程追溯')
+        const exceptionIndex = labels.indexOf('异常跟踪')
+        assert.ok(flowIndex >= 0 && exceptionIndex > flowIndex)
         const exceptionRecord = page.getByRole('button', { name: 'EX-UNRELATED', exact: true })
-        await verifyMobileNavigationMotion(page, assert, tabs, 1)
+        await verifyMobileNavigationMotion(page, assert, tabs, exceptionIndex)
         await exceptionRecord.waitFor()
         await verifySeparatedPanels(page, assert, '.workflow-exceptions__workspace')
         const exceptionGeometry = await page.locator('.workflow-exceptions__controls').evaluate((node) => {
@@ -552,7 +557,7 @@ offset: params.offset || 0,
         })
         assert(Math.max(...exceptionGeometry) - Math.min(...exceptionGeometry) <= 2, JSON.stringify(exceptionGeometry))
         await page.screenshot({ path: path.join(outputDir, 'work-center-exception-toolbar.png') })
-        await verifyMobileNavigationMotion(page, assert, tabs, 0, true)
+        await verifyMobileNavigationMotion(page, assert, tabs, flowIndex, true)
         await verifySeparatedPanels(page, assert, '.erp-workflow-tracking-layout')
         await page.goto(taskLocation)
         await detail.getByRole('heading', { name: '确认材料入库', exact: true }).waitFor()
@@ -566,9 +571,9 @@ offset: params.offset || 0,
         await page.locator('.erp-admin-content').evaluate((node) => { node.scrollTop = 0 })
         await page.goto(new URL('/erp/task-board?tracking=visible', page.url()).href)
         await page.locator(tabs).getByRole('tab', { name: '流程追溯', selected: true }).waitFor()
-        await verifyMobileNavigationMotion(page, assert, tabs, 1)
+        await verifyMobileNavigationMotion(page, assert, tabs, exceptionIndex)
         await exceptionRecord.waitFor()
-        await verifyMobileNavigationMotion(page, assert, tabs, 0, true)
+        await verifyMobileNavigationMotion(page, assert, tabs, flowIndex, true)
         await page.setViewportSize({ width: 700, height: 800 })
         await waitForFiniteAnimations(page)
         const compact = await page.locator('.erp-workflow-tracking-controls').evaluate((bar) =>
@@ -614,6 +619,33 @@ offset: params.offset || 0,
       verify: async (page) => {
         await page.locator('.erp-progress-table tbody tr').first().waitFor()
         const table = page.locator('.erp-progress-table')
+        const checkAreas = async () => {
+          await checkToolbarInsets(page, '交付进度')
+          const layout = await page.locator('.erp-progress-board').evaluate((board) => {
+            const title = board.querySelector('.erp-business-page-header-card')
+            const controls = board.querySelector('.erp-business-operation-panel')
+            const card = board.querySelector('.erp-progress-list-panel')
+            const rect = (el) => el.getBoundingClientRect()
+            return {
+              surfaces: [title, controls, controls.querySelector('.erp-business-operation-panel__selection'), card].map((el) => getComputedStyle(el).backgroundColor),
+              gaps: [rect(controls).top - rect(title).bottom, rect(card).top - rect(controls).bottom],
+              top: rect(card.querySelector('thead')).top - rect(card).top - card.clientTop,
+              actions: controls.contains(board.querySelector('.erp-business-selection-action-bar')),
+              query: controls.contains(board.querySelector('.erp-progress-query')),
+            }
+          })
+          assert.deepEqual(layout.surfaces, Array(4).fill('rgb(255, 255, 255)'))
+          assert.deepEqual(layout.gaps, page.viewportSize().width < 768 ? [9, 9] : [6, 6])
+          assert(Math.abs(layout.top) <= 1 && layout.actions && layout.query, JSON.stringify(layout))
+        }
+        // 选中态由路由回写，等对应单选框和操作区同步后再继续。
+        const selectOrder = async () => {
+          const row = table.locator('[data-progress-order-id="25"]')
+          await row.getByRole('radio').click()
+          await row.getByRole('radio', { checked: true }).waitFor()
+          await page.locator('.erp-business-operation-panel').getByText('SO-0025', { exact: true }).waitFor()
+        }
+        await checkAreas()
         const pager = page.getByRole('navigation', { name: '进度分页', exact: true })
         const checkPage = async (count) => {
           const layout = await table.evaluate((node) => {
@@ -639,11 +671,28 @@ offset: params.offset || 0,
         await pager.getByRole('button', { name: '下一页' }).click()
         await table.locator('tr[data-progress-order-id="25"]').waitFor()
         await checkPage(4)
+        await selectOrder()
+        await checkAreas()
+        await page.screenshot({ path: path.join(outputDir, 'order-delivery-selected.png'), animations: 'disabled' })
+        const board = await page.locator('.erp-progress-board').boundingBox()
+        const heading = await table.locator('thead').boundingBox()
+        await page.screenshot({
+          path: path.join(outputDir, 'delivery-areas.png'),
+          clip: { ...board, height: heading.y + heading.height - board.y + 80 },
+          animations: 'disabled',
+        })
+        await page.setViewportSize({ width: 760, height: 900 })
+        await waitForFiniteAnimations(page)
+        await checkAreas()
+        await page.setViewportSize({ width: 1920, height: 1080 })
+        await waitForFiniteAnimations(page)
+        await checkAreas()
         const listURL = page.url()
-        const products = table.locator('[data-progress-order-id="25"]').getByRole('button', { name: '查看逐款明细' })
+        const products = page.getByRole('button', { name: '查看逐款明细' })
         await products.click()
         await table.locator('[data-progress-line-id="1001"]').waitFor()
         await pager.getByText('第 1-20 条 / 共 25 条', { exact: true }).waitFor()
+        await checkAreas()
         assert.equal(await table.locator('tbody tr').count(), 20)
         assert.equal(await table.locator('.ant-pagination, [colspan], [data-progress-order-id]').count(), 0)
         await pager.getByRole('button', { name: '下一页' }).click()
@@ -658,12 +707,13 @@ offset: params.offset || 0,
         await pager.getByText('第 21-24 条 / 共 24 条', { exact: true }).waitFor()
         await table.getByRole('columnheader', { name: '订单与产品', exact: true }).press('Enter')
         await table.locator('tbody tr:first-child[data-progress-order-id="1"]').waitFor()
-        const orderHead = table.locator('th').first()
+        const orderHead = table.getByRole('columnheader', { name: '订单与产品', exact: true })
         const headBox = await orderHead.boundingBox()
         await orderHead.click({ position: { x: headBox.width - 6, y: headBox.height / 2 } })
         await table.locator('tbody tr:first-child[data-progress-order-id="25"]').waitFor()
         assert.equal(await table.locator('th[aria-sort="descending"]').count(), 1)
-        await table.getByRole('button', { name: '查看进度：SO-0025', exact: true }).click()
+        await selectOrder()
+        await page.getByRole('button', { name: '查看交付详情', exact: true }).click()
         const detail = page.getByRole('dialog')
         await detail.getByRole('button', { name: '关闭订单进度', exact: true }).click()
         await table.locator('tbody tr:first-child[data-progress-order-id="25"]').waitFor()
@@ -679,8 +729,10 @@ offset: params.offset || 0,
           scrollTop: node.scrollTop,
         }))
         assert(metrics.scrollTop > 0 && Math.abs(metrics.top - metrics.heading) <= 1, JSON.stringify(metrics))
-        await page.getByRole('tab', { name: '生产执行', exact: true }).click()
+        await page.getByRole('tab', { name: '生产进度', exact: true }).click()
         const due = table.getByRole('columnheader', { name: '计划结束', exact: true })
+        await due.waitFor()
+        await checkAreas()
         await due.press('Enter')
         await due.and(table.locator('th[aria-sort="ascending"]')).waitFor()
         await table.locator('tbody tr:first-child[data-progress-order-id="1"]').waitFor()
@@ -690,7 +742,7 @@ offset: params.offset || 0,
         await page.getByRole('tab', { name: '订单交付', exact: true }).click()
         await table.locator('tbody tr:first-child[data-progress-order-id="1"]').waitFor()
         assert.equal(await table.locator('th[aria-sort]').count(), 0)
-        await page.getByRole('tab', { name: '生产执行', exact: true }).click()
+        await page.getByRole('tab', { name: '生产进度', exact: true }).click()
         await table.locator('tbody tr:first-child[data-progress-order-id="24"]').waitFor()
         assert.equal(await table.locator('th[aria-sort="descending"]').innerText(), '计划结束')
       },

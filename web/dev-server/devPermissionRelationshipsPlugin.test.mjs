@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createServer, get } from 'node:http'
 import test from 'node:test'
-import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, rm, symlink, utimes, realpath } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createDevOperatorAuthMiddleware } from './devOperatorAuthPlugin.mjs'
@@ -182,4 +182,43 @@ test('standalone reads the registered audit role with a fixed artifact and never
   await symlink(path.join(root, 'other'), file)
   await assert.rejects(readStandalonePermissionRelationships(root, options))
   assert.equal(calls.length, 1)
+})
+
+test('有效只读请求复用成功快照，失败后重读且跨站仍被拦截', async (t) => {
+  let reads = 0
+  const url = await serve(t, { readSnapshot: async () => {
+    reads++
+    if (reads === 1) throw new Error('unavailable')
+    return snapshot
+  } })
+  assert.equal((await fetch(url)).status, 503)
+  const responses = await Promise.all([fetch(url), fetch(url)])
+  assert.deepEqual(responses.map(({ status }) => status), [200, 200])
+  assert.equal((await fetch(url, { headers: { origin: 'https://foreign.example' } })).status, 403)
+  assert.equal(reads, 2)
+})
+
+test('开发态只优先使用未过期的固定权限读取器', async (t) => {
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'permission-reader-')))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  for (const dir of ['toolchain/bin', 'server/cmd/dev-permission-relationships', 'server/internal/data/model/schema', 'server/pkg']) {
+    await mkdir(path.join(root, dir), { recursive: true })
+  }
+  const source = path.join(root, 'server/internal/data/model/schema/role.go')
+  for (const file of ['go.mod', 'go.sum']) await writeFile(path.join(root, 'server', file), '')
+  await writeFile(source, 'package schema')
+  const binary = path.join(root, 'toolchain/bin/dev-permission-relationships')
+  await writeFile(binary, 'fixture', { mode: 0o700 })
+  const now = Date.now() / 1000
+  await utimes(binary, now + 1, now + 1)
+  const commands = []
+  const read = () => readLocalPermissionRelationships(root, {
+    readEnvironment: () => ({ ERP_CUSTOMER_KEY: 'test-customer' }),
+    resolveAuditDSN: async () => 'fixture',
+    run: async (command) => { commands.push(command); return { stdout: JSON.stringify(snapshot) } },
+  })
+  await read()
+  await utimes(source, now + 2, now + 2)
+  await read()
+  assert.deepEqual(commands, [binary, 'go'])
 })

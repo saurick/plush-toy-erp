@@ -793,6 +793,9 @@ func (r *outsourcingOrderRepo) ListOutsourcingOrderItems(ctx context.Context, fi
 	if err := populateOutsourcingItemWIPSources(ctx, r.data.postgres, items); err != nil {
 		return nil, 0, err
 	}
+	if err := attachOutsourcingFlows(ctx, r.data.postgres, items, filter.FlowAccess); err != nil {
+		return nil, 0, err
+	}
 	return items, total, nil
 }
 

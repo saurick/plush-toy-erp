@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildProductionProcessWorkspace,
+  buildProductionProcessRows,
   buildProductionProcessFilters,
   filterProductionProcessItems,
 } from './productionProcessWorkspace.mjs'
@@ -191,7 +192,7 @@ test('mixed results describe rejected batches without marking every batch or dow
   assert.equal(handwork.activeBatches.length, 3)
   assert.equal(handwork.quantity, '30')
   assert.match(handwork.batchSummary, /1 批检验合格/u)
-  assert.match(handwork.batchSummary, /1 批检验不合格/u)
+  assert.equal(handwork.batchSummary, '1 批检验合格 · 1 批不合格 · 1 批待安排')
   assert.doesNotMatch(handwork.batchSummary, /取消/u)
   assert.deepEqual(
     handwork.inspections.map((inspection) => inspection.batchID),
@@ -265,6 +266,9 @@ test('pending inspection and partial inbound drafts remain separate matters for 
   assert.equal(selected.current.quantity, '20')
   assert.equal(selected.current.target, 'record')
   assert.equal(selected.current.color, 'gold')
+  assert.equal(selected.currentStep.primary, selected.current)
+  assert.equal(selected.steps.find((step) => step.id === 43).primary.recordID, 71)
+  assert.equal(model.items[0].currentStep.primary.key, 'quality')
   assert.equal(data.batches[0].status, 'WAITING_QUALITY')
 })
 
@@ -341,4 +345,27 @@ test('product counts follow the search scope and parallel matters do not inflate
       filterProductionProcessItems(items, { query: '不存在' })
     ).every(({ count }) => count === 0)
   )
+})
+
+test('同款跨单按待处理优先，计数覆盖分页以外的行，按单号精确找到原批次', () => {
+  const orders = Array.from({ length: 28 }, (_, index) => {
+    const order = fixture()
+    order.productionOrder = { ...order.productionOrder, id: index + 1, order_no: `MO-${100 + index}` }
+    order.items[0].id += index
+    order.operations.forEach((step) => { step.production_order_item_id += index })
+    order.batches = [{ ...order.batches[0], id: 500 + index, production_order_item_id: order.items[0].id }]
+    return order
+  })
+  orders[0].batches[0].status = 'REJECTED'
+  orders[27].batches = []
+  const rows = buildProductionProcessRows(orders)
+  assert.equal(rows.length, 28)
+  assert.equal(rows[0].orderID, 1)
+  assert.equal(rows.at(-1).orderID, 28)
+  const counts = Object.fromEntries(buildProductionProcessFilters(rows).map(({ key, count }) => [key, count]))
+  assert.deepEqual(counts, { all: 28, ready: 26, quality: 0, exception: 1, inbound: 0 })
+  const [row] = filterProductionProcessItems(rows, { query: 'mo-101', filter: 'ready' })
+  assert.equal(row.orderID, 2)
+  assert.equal(row.aggregate, orders[1])
+  assert.equal(row.current.batchID, 501)
 })

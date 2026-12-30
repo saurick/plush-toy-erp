@@ -367,7 +367,7 @@ try {
   await page.getByRole('table', { name: '最近验证结果', exact: true }).waitFor()
   assert.equal(new URL(page.url()).pathname, '/__dev/quality')
   const deliveryReadCount = requests.filter(({ path }) => path === '/__dev/api/delivery/summary').length
-  assert.deepEqual(await page.getByRole('group', { name: '质量验证工作入口', exact: true }).getByRole('link').allTextContents(), ['改动核对', '执行与证据', '用例与覆盖', '质量门禁'])
+  assert.deepEqual(await page.getByRole('group', { name: '质量与回执工作入口', exact: true }).getByRole('link').allTextContents(), ['用例与覆盖', '改动核对', '执行与证据', '质量门禁'])
   const gitlab = page.getByRole('link', { name: 'GitLab 流水线', exact: true })
   assert.equal(await gitlab.getAttribute('href'), 'https://gitlab.saurick.me/saurick/plush-toy-erp/-/pipelines?ref=main')
   await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: '质量门禁', exact: true }).click()
@@ -377,7 +377,7 @@ try {
   const qualityReadCount = requests.filter(({ path }) => path === '/__dev/api/qa/quality-gates').length
   assert.equal(requests.filter(({ path }) => path === '/__dev/api/delivery/summary').length, deliveryReadCount)
   const deliverySidebar = page.getByRole('navigation', { name: '开发页面导航', exact: true })
-  await deliverySidebar.getByRole('group', { name: '交付实施工作入口', exact: true })
+  await deliverySidebar.getByRole('group', { name: '配置与版本工作入口', exact: true })
     .getByRole('link', { name: '交付核对', exact: true }).click()
   const deploymentTabs = page.getByRole('tablist', { name: '交付核对视图', exact: true })
   const preparation = deploymentTabs.getByRole('tab', { name: '交付概览', exact: true, selected: true })

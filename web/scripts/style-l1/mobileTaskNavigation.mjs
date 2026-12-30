@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 
 export async function returnFromMobileTaskAction(page) {
-  await page.getByTestId('mobile-task-action-screen').waitFor()
-  await page.locator('.mobile-task-flow-header:visible').getByRole('button', { name: '返回任务详情', exact: true }).click()
+  await page.getByTestId('mobile-task-flow-steps').getByRole('tab', { name: '任务详情', exact: true }).click()
   await page.getByTestId('mobile-task-detail-screen').waitFor()
 }
 

@@ -65,19 +65,22 @@ delivery_status: query.delivery_status || 'all',
 }
 
 // 交付列表与统计下钻共用同一返回协议。历史只保存定位信息，不写入用户资料。
-export function progressTaskNavigation({ adminProfile, allowedMenuPaths }, navigate, listRef) {
+export function progressTaskNavigation({ adminProfile, allowedMenuPaths, taskHistory }, navigate, listRef) {
   if (!adminProfile?.id || !(adminProfile.is_super_admin || allowedMenuPaths?.includes('/erp/task-board')) ||
     !effectiveSessionAllowsPage(adminProfile, 'task-board', { isLocalDev: false, isSuperAdmin: adminProfile.is_super_admin === true }) ||
     !hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ)) return undefined
   return (taskID, { rowID, orderNo, detail }) => {
-    const { state } = window.history
+    const state = taskHistory ? { usr: taskHistory.read(), idx: taskHistory.index } : window.history.state
     const progressReturn = {
       adminID: adminProfile.id,
       scrollTop: listRef?.current?.scrollTop || 0,
       rowID,
       detail,
+      triggerKey: detail?.triggerKey || 'progress-tasks',
     }
-    window.history.replaceState({ ...state, usr: { ...state?.usr, progressReturn } }, '')
+    const usr = { ...state?.usr, progressReturn }
+    if (taskHistory) taskHistory.write(usr)
+    else window.history.replaceState({ ...state, usr }, '')
     navigate(`/erp/task-board?task_id=${taskID}`, {
       state: { progressOrigin: { adminID: adminProfile.id, orderNo, fromDetail: Boolean(detail), index: state?.idx } },
     })

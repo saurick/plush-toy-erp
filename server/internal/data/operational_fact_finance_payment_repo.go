@@ -914,11 +914,43 @@ func (r *operationalFactRepo) ListFinanceCreditNotes(ctx context.Context, filter
 	if err != nil {
 		return nil, 0, err
 	}
+	ids := make([]int, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	if len(ids) > 0 {
+		reversals, err := r.data.postgres.FinanceCreditNote.Query().Where(financecreditnote.ReversalOfCreditNoteIDIn(ids...)).Select(financecreditnote.FieldReversalOfCreditNoteID).All(ctx)
+		if err != nil {
+			return nil, 0, err
+		}
+		reversed := map[int]bool{}
+		for _, row := range reversals {
+			reversed[*row.ReversalOfCreditNoteID] = true
+		}
+		for _, item := range out {
+			item.HasReversal = reversed[item.ID]
+			switch {
+			case item.HasReversal:
+				item.ReversalBlockReason = "该账款调整已冲销"
+			case item.ReversalOfCreditNoteID != nil:
+				item.ReversalBlockReason = "冲销记录不能再次冲销"
+			case item.Status != biz.FinanceAllocationStatusPosted:
+				item.ReversalBlockReason = "仅已过账的调整可以冲销"
+			case item.BalanceDirection == biz.FinanceAdjustmentIncrease && item.Amount.GreaterThan(item.FinanceFactOutstandingAmount):
+				item.ReversalBlockReason = "当前未结余额不足，请先核对后续核销与调整"
+			default:
+				item.CanReverse = true
+			}
+		}
+	}
 	return out, total, nil
 }
 
 func (r *operationalFactRepo) financeCreditNoteListQuery(filter biz.FinanceCreditNoteFilter) *ent.FinanceCreditNoteQuery {
 	query := r.data.postgres.FinanceCreditNote.Query()
+	if filter.ReversalOfCreditNoteID > 0 {
+		query.Where(financecreditnote.ReversalOfCreditNoteID(filter.ReversalOfCreditNoteID))
+	}
 	if strings.TrimSpace(filter.Keyword) != "" {
 		query = query.Where(businessDocumentKeyword("credit", filter.Keyword))
 	}

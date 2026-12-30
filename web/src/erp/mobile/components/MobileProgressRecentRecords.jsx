@@ -1,4 +1,7 @@
+import { HistoryOutlined } from '@ant-design/icons'
 import { useEffect, useState } from 'react'
+import WorkSectionHeading from '../../components/WorkSectionHeading.jsx'
+import { recordActionIcons } from '../../components/business-list/recordActionIcons.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 
 import { WorkflowTaskEventEntries } from '../../components/workflow/WorkflowTaskEventEntries.jsx'
@@ -37,10 +40,10 @@ export default function MobileProgressRecentRecords({ task, canRead }) {
 
   return (
     <section
-      className="mobile-detail-section mobile-progress-recent"
+      className="work-section-card mobile-progress-recent"
       aria-label="最近记录"
     >
-      <h3>最近记录</h3>
+      <WorkSectionHeading icon={HistoryOutlined} title="最近记录" />
       {taskID ? (
         <p className="mobile-progress-recent-source">
           {getWorkflowTaskDisplayName({ task_name: task.label })} · 关联任务记录
@@ -57,7 +60,8 @@ export default function MobileProgressRecentRecords({ task, canRead }) {
       ) : current.error ? (
         <div role="alert" className="mobile-progress-recent-error">
           <p>{current.error}</p>
-          <button type="button" onClick={() => setReload((value) => value + 1)}>
+          <button className="erp-icon-action" type="button" onClick={() => setReload((value) => value + 1)}>
+            {recordActionIcons.reload}
             重新读取记录
           </button>
         </div>

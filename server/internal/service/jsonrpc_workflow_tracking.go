@@ -20,7 +20,7 @@ func (d *jsonrpcDispatcher) handleWorkflowTracking(ctx context.Context, method, 
 	if res != nil {
 		return id, res, nil
 	}
-	q := biz.WorkflowTrackingQuery{ActorID: admin.ID, Scope: "visible", Limit: 20, VisibilityScope: visibility}
+	q := biz.WorkflowTrackingQuery{SnapshotAt: time.Now().UTC(), ActorID: admin.ID, Scope: "visible", Limit: 20, VisibilityScope: visibility}
 	if method == "get_tracking" {
 		if res := rejectUnknownWorkflowTaskParams(pm, method, "kind", "id", "before_event_id"); res != nil {
 			return id, res, nil
@@ -94,7 +94,7 @@ func (d *jsonrpcDispatcher) handleWorkflowTracking(ctx context.Context, method, 
 	}
 	items := make([]any, 0, len(page.Items))
 	for _, entry := range page.Items {
-		items = append(items, workflowTrackingSummary(entry))
+		items = append(items, workflowTrackingSummary(entry, q.SnapshotAt))
 	}
 	return id, okData(map[string]any{"items": items, "total": page.Total, "status_counts": businessStatusCountsToAny(page.StatusCounts), "limit": q.Limit, "offset": q.Offset}), nil
 }
@@ -145,9 +145,18 @@ func workflowTrackingCurrentTasks(entry *biz.WorkflowTrackingEntry) []*biz.Workf
 	return current
 }
 
-func workflowTrackingSummary(entry *biz.WorkflowTrackingEntry) map[string]any {
+func workflowTrackingSummary(entry *biz.WorkflowTrackingEntry, snapshot time.Time) map[string]any {
 	result := map[string]any{"kind": entry.Ref.Kind, "id": entry.Ref.ID, "started_at": entry.StartedAt().Unix(), "display_context": workflowTaskDisplayContextToMap(entry.DisplayContext)}
 	result["initiator_role_key"] = entry.InitiatorRoleKey
+	result["snapshot_at"] = snapshot.Unix()
+	// Active automated and waiting-for-event steps can have no human task.
+	activeNodes := []any{}
+	for _, node := range entry.Nodes {
+		if node.Status == biz.ProcessNodeStatusActive || node.Status == biz.ProcessNodeStatusBlocked {
+			activeNodes = append(activeNodes, map[string]any{"id": node.ID, "node_key": node.NodeKey, "status": node.Status, "started_at": optionalTimeUnix(node.StartedAt)})
+		}
+	}
+	result["current_nodes"] = activeNodes
 	current := []any{}
 	currentTasks := workflowTrackingCurrentTasks(entry)
 	if p := entry.Instance; p != nil {
@@ -266,7 +275,7 @@ func (d *jsonrpcDispatcher) workflowTrackingDetail(ctx context.Context, admin *b
 	if entry.EventsTruncated && len(entry.Events) > 0 {
 		nextEvent = entry.Events[len(entry.Events)-1].ID
 	}
-	result := map[string]any{"summary": workflowTrackingSummary(entry), "current_task_access": access, "nodes": nodes, "tasks": tasks, "events": events, "events_truncated": entry.EventsTruncated, "next_event_id": nextEvent}
+	result := map[string]any{"summary": workflowTrackingSummary(entry, time.Now()), "current_task_access": access, "nodes": nodes, "tasks": tasks, "events": events, "events_truncated": entry.EventsTruncated, "next_event_id": nextEvent}
 	if request := entry.MaterialRequest; request != nil {
 		result["material_review"] = map[string]any{
 			"status": request.Status, "order_status": request.OrderStatus,

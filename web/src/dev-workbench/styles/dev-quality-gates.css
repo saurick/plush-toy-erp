@@ -355,14 +355,11 @@
 }
 
 .erp-dev-quality-view-search {
-  display: flex;
-  flex: 0 1 156px;
-  max-width: 100%;
-}
-
-.erp-dev-quality-view-search .erp-search-input {
+  /* 外层工具栏按稳定的首选宽度换行，清除按钮只占输入框内部空间。 */
+  width: var(--erp-search-min-width);
   flex: 1 1 auto;
-  min-width: 0;
+  min-width: min(100%, var(--erp-search-min-width));
+  max-width: min(100%, 320px);
 }
 
 .erp-dev-quality-profile {

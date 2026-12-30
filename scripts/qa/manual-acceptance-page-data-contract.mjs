@@ -1,8 +1,9 @@
+import { MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT } from "../../config/scenario-generation.mjs";
 import { buildManualAcceptanceCatalog } from "./manual-acceptance-catalog.mjs";
 
 export const MANUAL_ACCEPTANCE_PAGE_DATA_CONTRACT =
   "manual-acceptance-page-data-ownership-v2";
-export const MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT = 50;
+export { MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT };
 
 export const MANUAL_ACCEPTANCE_GENERATOR_STAGE_KEYS = Object.freeze([
   "role",
@@ -58,14 +59,15 @@ export const MANUAL_ACCEPTANCE_DESKTOP_DATASET_BY_PAGE = Object.freeze({
   "processing-contracts": "outsourcing-orders",
   "production-orders": "production-orders",
   "production-progress": "production-facts",
-  "production-exceptions": "production-exceptions",
-  outbound: "stock-reservations",
+  "exception-decisions": "production-exceptions",
+  outbound: "production-facts",
+  "inventory-reservations": "stock-reservations",
   shipments: "shipments",
-  reconciliation: "finance-reconciliation",
+  "customer-checks": "finance-reconciliation",
+  "supplier-checks": "finance-reconciliation",
   payables: "finance-payables",
   receivables: "finance-receivables",
   "finance-payments": "finance-payments",
-  invoices: "finance-invoices",
   "system-audit-logs": "audit-events",
 });
 
@@ -124,12 +126,11 @@ const PROBE_GENERATOR_STAGE = Object.freeze({
 });
 
 const WORKFLOW_TASK_GROUP_PROBES = Object.freeze({
-  "production-scheduling": "workflow-tasks:production_scheduling",
-  "production-exceptions":
-    "workflow-tasks:production_exception_decision_approval",
+  "scheduling-tasks": "workflow-tasks:production_scheduling",
 });
 const WORKFLOW_TASK_PROBE_IDS = new Set([
   ...Object.values(WORKFLOW_TASK_GROUP_PROBES),
+  "workflow-tasks:production_exception_decision_approval",
   "workflow-tasks:production_exception",
   "workflow-tasks:shipment_finance_approval",
 ]);
@@ -242,7 +243,7 @@ function targetEvidence(item) {
       probeIds: ["sales-orders"],
       actualProbeId: "sales-orders",
       browserRequired: true,
-      reason: "销售订单读取证明本批来源数量，工作概览汇总按实际显示的不同订单号核对。",
+      reason: "销售订单读取证明本批来源数量，业务汇总按实际显示的不同订单号核对。",
     };
   }
   if (item.key === "task-board") {
@@ -266,7 +267,7 @@ function targetEvidence(item) {
       actualProbeId: "business-progress",
       browserRequired: true,
       reason:
-        "进度看板按源单与当前批次核对；页面全范围数量、可见订单标识与原单跳转须与进度查询一致。",
+        "交付进度按源单与当前批次核对；页面全范围数量、可见订单标识与同单业务追溯须与进度查询一致。",
     };
   }
   if (item.key === "production-orders") {
@@ -277,7 +278,7 @@ function targetEvidence(item) {
       reason: "生产岗位核对工单数量，财务另按下达月份核对同批工单的历史版本、委外费用、在制与差额。",
     };
   }
-  if (item.key === "production-exceptions") {
+  if (item.key === "exception-decisions") {
     return {
       probeIds: [
         "production-exceptions",
@@ -320,13 +321,23 @@ function targetEvidence(item) {
       reason: "余额、批次和流水分别核对，页面切换与相互对照仍需页面确认。",
     };
   }
-  if (item.key === "finance-payments") {
+  if (["receivables", "payables"].includes(item.key)) {
+    const account = MANUAL_ACCEPTANCE_DESKTOP_DATASET_BY_PAGE[item.key];
     return {
-      probeIds: ["finance-payments", "finance-credit-notes"],
-      actualProbeId: "finance-payments",
+      probeIds: [account, "finance-credit-notes"],
+      actualProbeId: account,
       browserRequired: true,
-      reason:
-        "收付款与红冲记录分别按固定编号、状态和反向关联核对；页面切换、详情与业务操作仍需页面确认。",
+      reason: "原账款和红冲分别核对，各页只展示对应往来方的调整记录。",
+    };
+  }
+  if (["customer-checks", "supplier-checks"].includes(item.key)) {
+    return {
+      probeIds: item.key === "customer-checks"
+        ? ["finance-reconciliation", "finance-invoices"]
+        : ["finance-reconciliation"],
+      actualProbeId: "finance-reconciliation",
+      browserRequired: true,
+      reason: "查询核对本批全部单笔对账和客户发票来源，双方数量由各自页面独立核验。",
     };
   }
   if (item.key === "print-center") {

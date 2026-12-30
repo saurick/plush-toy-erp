@@ -1,5 +1,7 @@
 import React, { useState } from 'react'
 import { Button, Tag } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import { SidePanelContext } from '@/common/components/layout/SidePanelLayout.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { progressPanel } from '../../config/sidePanelSizes.mjs'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
@@ -13,6 +15,7 @@ const RECEIPT_STATUS = {
 
 export default function ProductionProcessDrawer({
   item,
+  listed,
   step,
   aggregate,
   orderNo,
@@ -24,6 +27,7 @@ export default function ProductionProcessDrawer({
   onAction,
   onOpenInspection,
 }) {
+  const host = React.useContext(SidePanelContext)
   const [problemStepID, setProblemStepID] = useState(null)
   const onlyProblems = Boolean(open && step?.problemBatches.length && problemStepID === step.id)
   const visibleBatches = onlyProblems
@@ -54,7 +58,9 @@ export default function ProductionProcessDrawer({
     <AppPanel
       sidePanel={{ ...progressPanel, purpose: 'production-process' }}
       title={
-        step ? (
+        step && listed && host?.sourceVisible ? (
+          <span>{orderNo} · {item.productName} · {step.name}</span>
+        ) : step ? (
           <div className="erp-production-process-drawer__heading">
             <small>生产进度与办理 · {orderNo}</small>
             <strong>
@@ -84,13 +90,13 @@ export default function ProductionProcessDrawer({
                 : `当前事项由${primary.owner}岗位办理。`}
             </span>
           ) : null}
-          <Button onClick={close}>返回列表</Button>
+          <Button className="erp-icon-action" icon={recordActionIcons.back} onClick={close}>返回列表</Button>
           {primary && available(primary) ? (
-            <Button type="primary" onClick={() => onAction(primary)}>
+            <Button className="erp-icon-action" icon={recordActionIcons.handle} type="primary" onClick={() => onAction(primary)}>
               {primary.label}
             </Button>
           ) : !primary && current && step?.id !== current.id ? (
-            <Button type="primary" onClick={() => selectStep(current.id)}>
+            <Button className="erp-icon-action" icon={recordActionIcons.view} type="primary" onClick={() => selectStep(current.id)}>
               查看当前事项
             </Button>
           ) : null}
@@ -166,6 +172,8 @@ export default function ProductionProcessDrawer({
               <span>{onlyProblems ? '需处理批次' : '本工序批次'} <small>{visibleBatches.length} 批</small></span>
               {step.problemBatches.length ? (
                 <Button
+                  className="erp-icon-action"
+                  icon={recordActionIcons.filter}
                   type="link"
                   size="small"
                   aria-pressed={onlyProblems}
@@ -196,6 +204,8 @@ export default function ProductionProcessDrawer({
                       <span>{matter?.state || batch.status}</span>
                       {matter && available(matter) ? (
                         <Button
+                          className="erp-icon-action"
+                          icon={recordActionIcons.handle}
                           size="small"
                           type="link"
                           onClick={() => onAction(matter)}
@@ -222,6 +232,8 @@ export default function ProductionProcessDrawer({
                     <small>{inspection.inspectionNo}</small>
                     {onOpenInspection ? (
                       <Button
+                        className="erp-icon-action"
+                        icon={recordActionIcons.view}
                         size="small"
                         type="link"
                         aria-label={`查看检验结果 ${inspection.inspectionNo}`}

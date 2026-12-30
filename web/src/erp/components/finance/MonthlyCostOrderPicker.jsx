@@ -91,12 +91,13 @@ export default function MonthlyCostOrderPicker({ month, trials, onClose, onSelec
     {
       title: '生产订单号',
       dataIndex: 'order_no',
+copyable: true,
       width: 220,
       render: (orderNo, order) => trials.some(({ id }) => id === order.id)
         ? <Space>{orderNo}<span>已纳入</span></Space>
-        : <Button type="link" disabled={busy} aria-label={`选择 ${orderNo}`} onClick={() => select(order.id)}>{orderNo}</Button>,
+        : <Button data-business-cell-interaction="identity" type="link" disabled={busy} aria-label={`选择 ${orderNo}`} onClick={() => select(order.id)}>{orderNo}</Button>,
     },
-    { title: '订单状态', dataIndex: 'status', width: 104, render: (status) => PRODUCTION_ORDER_STATUS_META[status].label },
+    { align: 'center', title: '订单状态', dataIndex: 'status', width: 104, render: (status) => PRODUCTION_ORDER_STATUS_META[status].label },
   ]
 
   return (

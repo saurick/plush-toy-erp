@@ -10,7 +10,6 @@ function read(relativePath) {
 test('formal workflow action surfaces use a synchronous task-level in-flight guard', () => {
   const surfaces = [
     '../pages/DashboardPage.jsx',
-    '../pages/WorkflowBusinessModulePage.jsx',
     '../mobile/hooks/useMobileRoleTaskActions.js',
     '../components/workflow/useSourceOrderWorkflowActions.mjs',
   ]
@@ -45,7 +44,6 @@ test('formal workflow action surfaces use a synchronous task-level in-flight gua
 test('formal workflow action surfaces submit only canonical payload fields', () => {
   const dashboard = read('../pages/DashboardPage.jsx')
   const desktopTaskAction = read('../utils/desktopWorkflowTaskAction.mjs')
-  const workflowPage = read('../pages/WorkflowBusinessModulePage.jsx')
   const mobile = read('../mobile/hooks/useMobileRoleTaskActions.js')
   const sourceOrderActions = read(
     '../components/workflow/useSourceOrderWorkflowActions.mjs'
@@ -55,8 +53,6 @@ test('formal workflow action surfaces submit only canonical payload fields', () 
   assert.match(desktopTaskAction, /surfaceKey = 'desktop_task_board'/u)
   assert.match(desktopTaskAction, /surface_key: surfaceKey/u)
   assert.doesNotMatch(desktopTaskAction, /desktop_task_board_action/u)
-  assert.match(workflowPage, /surface_key:\s*'workflow_business_module'/u)
-  assert.doesNotMatch(workflowPage, /workflow_page_(?:action|scope)/u)
   assert.match(mobile, /buildMobileTaskActionPayload/u)
   assert.doesNotMatch(mobile, /evidenceText|updateEvidenceText/u)
   assert.doesNotMatch(
@@ -72,7 +68,6 @@ test('formal workflow action surfaces submit only canonical payload fields', () 
 test('workflow task callers own a frozen user-intent attempt store', () => {
   for (const path of [
     '../pages/DashboardPage.jsx',
-    '../pages/WorkflowBusinessModulePage.jsx',
     '../mobile/hooks/useMobileRoleTaskActions.js',
     '../components/workflow/useSourceOrderWorkflowActions.mjs',
   ]) {

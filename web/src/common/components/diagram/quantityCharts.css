@@ -1,0 +1,131 @@
+.erp-percentage-stack,
+.erp-material-shortage {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.erp-percentage-stack__track,
+.erp-material-shortage__track {
+  display: flex;
+  min-width: 0;
+  height: 26px;
+  background: var(--erp-surface-bg-muted);
+}
+
+/* 精细指针可直接点选细条。触屏保留整行触区，阶段按钮也可筛选。 */
+@media (pointer: fine) {
+  .erp-percentage-stack[data-filtering] .erp-percentage-stack__track {
+    height: 10px;
+  }
+}
+
+.erp-percentage-stack__track > button,
+.erp-material-shortage__track > i {
+  flex-basis: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.erp-percentage-stack__values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.erp-percentage-stack__values > button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--erp-text);
+  text-align: left;
+  font: inherit;
+}
+
+.erp-percentage-stack button {
+  cursor: pointer;
+}
+
+.erp-percentage-stack button:focus-visible {
+  outline: 2px solid var(--erp-primary);
+  outline-offset: 2px;
+}
+
+.erp-percentage-stack__values i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+}
+
+.erp-material-shortage__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--erp-text-muted);
+}
+
+.erp-material-shortage__legend > span::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 2px;
+}
+
+.erp-material-shortage__rows {
+  max-height: 180px;
+  overflow: auto;
+}
+
+.erp-material-shortage__item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-block: 5px;
+}
+
+.erp-material-shortage__track {
+  width: 100%;
+  height: 10px;
+}
+
+.erp-material-shortage__legend > span:first-child::before,
+.erp-material-shortage__track > i:first-child,
+.erp-percentage-stack .erp-share-issued {
+  background: var(--erp-visual-success-text);
+}
+
+.erp-material-shortage__legend > span:nth-child(2)::before,
+.erp-material-shortage__track > i:nth-child(2),
+.erp-percentage-stack .erp-share-pending {
+  background: var(--erp-visual-info-text);
+}
+
+.erp-material-shortage__legend > span:nth-child(3)::before,
+.erp-material-shortage__track > i:nth-child(3) {
+  background: repeating-linear-gradient(135deg, transparent 0 4px, var(--erp-surface-bg) 4px 5px) var(--erp-visual-danger-text);
+}
+
+.erp-material-shortage__item [data-short="true"] {
+  color: var(--erp-visual-danger-text);
+}
+
+@media (pointer: coarse) {
+  .erp-percentage-stack__track,
+  .erp-percentage-stack__values > button {
+    min-height: 44px;
+  }
+}
+
+@media (width <= 900px) and (not (pointer: coarse)) {
+  .erp-percentage-stack:not([data-filtering]) .erp-percentage-stack__track,
+  .erp-percentage-stack__values > button {
+    min-height: 44px;
+  }
+}

@@ -4,7 +4,7 @@ import test from 'node:test'
 import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import {
   PRODUCT_CORE_CHAIN_REFERENCES,
-  PRODUCT_CAPABILITY_LEDGER,
+  PRODUCT_CAPABILITY_EVIDENCE,
   changeReference,
   isProductCoreReadingDestination,
   productCapabilitiesForChain,
@@ -19,14 +19,15 @@ test('验收步骤只跳到已登记的规则，拒绝多余参数与重复标�
   }
 })
 
-test('需求变更和反向引用沿用同一组台账名称及链路，不推导发布状态', () => {
-  const ledger = readFileSync(new URL(`../../../../${PRODUCT_CAPABILITY_LEDGER.path}`, import.meta.url), 'utf8')
-  assert(ledger.includes(`## ${PRODUCT_CAPABILITY_LEDGER.headingId}\n`))
+test('需求变更和反向引用沿用同一组能力名称及链路，不推导发布状态', () => {
+  const guide = readFileSync(new URL(`../../../../${PRODUCT_CAPABILITY_EVIDENCE.path}`, import.meta.url), 'utf8')
+  assert(guide.includes(`<a id="${PRODUCT_CAPABILITY_EVIDENCE.headingId}"></a>`))
   const keys = new Set(catalog.businessChains.map(({ key }) => key))
   const names = new Set()
   const referenced = new Set()
   for (const { capability, chainKeys } of PRODUCT_CORE_CHAIN_REFERENCES) {
-    assert.equal(ledger.split('\n').filter((line) => line.startsWith(`| ${capability} |`)).length, 1, capability)
+    assert.equal(capability.trim(), capability)
+    assert(capability.length > 0)
     assert(!names.has(capability))
     names.add(capability)
     assert(chainKeys.length && new Set(chainKeys).size === chainKeys.length)

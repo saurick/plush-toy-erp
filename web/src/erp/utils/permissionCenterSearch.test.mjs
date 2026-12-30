@@ -40,7 +40,7 @@ const admins = [
     permissions: [
       { permission_key: 'warehouse.inbound.read', name: '查看入库' },
     ],
-    menus: [{ path: '/erp/business-dashboard', label: '业务看板' }],
+    menus: [{ path: '/erp/business-dashboard', label: '交付进度' }],
   },
   {
     id: 3,

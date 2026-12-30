@@ -1,0 +1,74 @@
+.work-section-card {
+  --workflow-task-section-inset: 12px;
+  --workflow-task-heading-radius: calc(var(--erp-business-card-radius) - 1px) calc(var(--erp-business-card-radius) - 1px) 0 0;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  padding: var(--workflow-task-section-inset);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-business-card-radius);
+  background: var(--erp-surface-bg);
+}
+
+.workflow-task-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 4px 8px;
+  --workflow-task-section-tint: var(--erp-primary-soft);
+  --workflow-task-section-title-size: var(--erp-font-emphasis);
+  --workflow-task-section-title-weight: 600;
+  margin-block-start: calc(-1 * var(--workflow-task-section-inset, 0px));
+  margin-inline: calc(-1 * var(--workflow-task-section-inset, 0px));
+  padding: 4px 12px;
+  border-block-end: 1px solid var(--erp-border);
+  border-radius: var(--workflow-task-heading-radius, 11px 11px 0 0);
+  background-color: var(--workflow-task-section-tint);
+}
+
+.workflow-task-section-heading--flat {
+  --workflow-task-heading-radius: 6px;
+  --workflow-task-section-inset: 0px;
+
+  margin-block-end: var(--erp-work-item-gap);
+  border-block-end: 0;
+}
+
+@media (pointer: coarse) {
+  .workflow-task-section-heading:has(button) {
+    padding-block: 0;
+    min-height: 44px;
+  }
+}
+
+.work-section-title,
+.work-section-title > :is(h3, h4) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+
+.work-section-title > :is(h3, h4) {
+  gap: 8px;
+  margin: 0;
+  color: var(--erp-text);
+  font-size: var(--workflow-task-section-title-size);
+  font-weight: var(--workflow-task-section-title-weight);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.workflow-task-section-heading .workflow-task-section-heading__icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 28px;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 6px;
+  background-color: color-mix(in srgb, var(--workflow-task-section-tint), var(--erp-primary) 10%);
+}

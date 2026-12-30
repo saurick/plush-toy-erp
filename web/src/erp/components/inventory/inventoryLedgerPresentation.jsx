@@ -8,7 +8,6 @@ import {
   formatUnixDate,
   formatUnixDateTime,
 } from '../../utils/masterDataOrderView.mjs'
-import { businessSourceRouteFor } from '../../utils/businessSourceNavigation.mjs'
 import { INVENTORY_VIEWS } from '../../../common/consts/inventoryViews.mjs'
 import { businessSubjectLabel, PRODUCT_SKU_LABEL } from '../../utils/referenceSelectOptions.mjs'
 
@@ -229,10 +228,6 @@ export function selectedLabelFor(view, row) {
   return `库存项已登记 / 批次 ${row.lot_no || (row.lot_id ? '已关联批次' : '-')}`
 }
 
-export function canOpenSourceDocument(record = {}) {
-  return Boolean(businessSourceRouteFor(record.source_document_type, record.source_document_id))
-}
-
 const unitQuantitySortTooltip = { title: '同单位内按数量排序', target: 'sorter-icon' }
 
 export function createInventoryLedgerColumns({
@@ -255,6 +250,7 @@ export function createInventoryLedgerColumns({
     return [
       {
         defaultPriority: 10,
+        align: 'center',
         title: '批次号',
         dataIndex: 'lot_no',
         copyable: { label: '批次号' },
@@ -264,6 +260,7 @@ export function createInventoryLedgerColumns({
       },
       {
         defaultPriority: 50,
+        align: 'center',
         title: '存货类型',
         exportTitle: '存货类型',
         dataIndex: 'subject_type',
@@ -308,6 +305,7 @@ export function createInventoryLedgerColumns({
           record?.subject_type === 'PRODUCT' ? renderProductSKUReference(record?.product_sku_id, record) : '',
       },
       {
+        align: 'center',
         title: '供应商批次',
         dataIndex: 'supplier_lot_no',
         copyable: { label: '供应商批次' },
@@ -316,6 +314,7 @@ export function createInventoryLedgerColumns({
         render: dash,
       },
       {
+        align: 'center',
         title: '色号',
         dataIndex: 'color_no',
         copyable: { label: '色号' },
@@ -324,6 +323,7 @@ export function createInventoryLedgerColumns({
         render: dash,
       },
       {
+        align: 'center',
         title: '缸号',
         dataIndex: 'dye_lot_no',
         copyable: { label: '缸号' },
@@ -332,6 +332,7 @@ export function createInventoryLedgerColumns({
         render: dash,
       },
       {
+        align: 'center',
         title: '生产批次',
         dataIndex: 'production_lot_no',
         copyable: { label: '生产批次' },
@@ -341,6 +342,7 @@ export function createInventoryLedgerColumns({
       },
       {
         defaultPriority: 20,
+        align: 'center',
         title: '状态',
         exportTitle: '状态',
         dataIndex: 'status',
@@ -350,6 +352,7 @@ export function createInventoryLedgerColumns({
       },
       {
         defaultPriority: 60,
+        align: 'center',
         title: '接收日期',
         exportTitle: '接收日期',
         dataIndex: 'received_at',
@@ -364,6 +367,7 @@ export function createInventoryLedgerColumns({
     return [
       {
         defaultPriority: 150,
+        align: 'center',
         title: '变动记录',
         dataIndex: 'id',
         defaultHidden: true,
@@ -373,6 +377,7 @@ export function createInventoryLedgerColumns({
       },
       {
         defaultPriority: 90,
+        align: 'center',
         title: '类型',
         exportTitle: '类型',
         dataIndex: 'txn_type',
@@ -382,6 +387,7 @@ export function createInventoryLedgerColumns({
       },
       {
         defaultPriority: 40,
+        align: 'center',
         title: '方向',
         exportTitle: '方向',
         dataIndex: 'direction',
@@ -391,6 +397,7 @@ export function createInventoryLedgerColumns({
       },
       {
         defaultPriority: 100,
+        align: 'center',
         title: '存货类型',
         exportTitle: '存货类型',
         dataIndex: 'subject_type',
@@ -450,6 +457,7 @@ export function createInventoryLedgerColumns({
       },
       {
         defaultPriority: 80,
+        align: 'center',
         title: '批次',
         dataIndex: 'lot_id',
         copyable: {
@@ -473,6 +481,7 @@ export function createInventoryLedgerColumns({
       },
       {
         defaultPriority: 60,
+        align: 'center',
         title: '单位',
         dataIndex: 'unit_id',
         width: 90,
@@ -536,6 +545,7 @@ export function createInventoryLedgerColumns({
       },
       {
         defaultPriority: 10,
+        align: 'center',
         title: '发生时间',
         exportTitle: '发生时间',
         dataIndex: 'occurred_at',
@@ -561,6 +571,7 @@ export function createInventoryLedgerColumns({
     },
     {
       defaultPriority: 80,
+      align: 'center',
       title: '存货类型',
       exportTitle: '存货类型',
       dataIndex: 'subject_type',
@@ -620,6 +631,7 @@ export function createInventoryLedgerColumns({
     },
     {
       defaultPriority: 70,
+      align: 'center',
       title: '批次',
       dataIndex: 'lot_id',
       copyable: {
@@ -633,6 +645,7 @@ export function createInventoryLedgerColumns({
     },
     {
       defaultPriority: 45,
+      align: 'center',
       title: '单位',
       dataIndex: 'unit_id',
       width: 90,

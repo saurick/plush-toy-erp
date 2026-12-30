@@ -32,6 +32,7 @@ function dependencies(overrides = {}) {
     provider,
     env: {},
     readRepository: async () => identity,
+    readDocuments: async () => ({ ready: true, review: 0, total: 3, blocked: 0, broken: 0, unverified: 0 }),
     readCredential: async () => ({ source: "keychain", token: readToken }),
     readWriteCredential: async () => ({
       source: "keychain",
@@ -92,6 +93,7 @@ test("release plan and unconfirmed publish do not read credentials, call GitLab 
     readCredential: () => assert.fail("read credential accessed"),
     readWriteCredential: () => assert.fail("write credential accessed"),
     createProvider: () => assert.fail("GitLab accessed"),
+    readDocuments: async () => ({ ready: false, review: 2, total: 3, blocked: 0, broken: 0, unverified: 0 }),
     createService: () => assert.fail("operation created"),
   });
   for (const command of ["plan", "publish"]) {
@@ -100,6 +102,8 @@ test("release plan and unconfirmed publish do not read credentials, call GitLab 
       deps,
     );
     assert.equal(result.mode, "plan");
+    assert.equal(result.documentSync.review, 2);
+    assert.equal(result.documentSync.ready, false);
     assert.equal(result.readsCredentials, false);
     assert.equal(result.dispatchesPipeline, false);
   }
@@ -140,6 +144,22 @@ test("publish requires the existing complete current CI projection", async () =>
       { code: "ci_not_complete" },
     );
   }
+});
+
+test("文档未清零不创建发布操作，已发布的版本仍能读回", async () => {
+  const options = parseGitlabReleaseCLI(["publish", "--execute"]);
+  const deps = dependencies({
+    readDocuments: async () => ({ ready: false, review: 2, total: 3, blocked: 0, broken: 0, unverified: 0 }),
+  });
+  await assert.rejects(runGitlabReleaseCLI(options, deps), {
+    code: "release_documents_not_ready", message: /待复核 2 篇/u,
+  });
+  assert.equal(deps.calls.length, 0);
+  deps.provider.getReleaseStatus = async () => ({
+    status: "published", release: { version, completeAssets: true, promotionEligible: true },
+  });
+  await runGitlabReleaseCLI(options, deps);
+  assert.equal(deps.calls.length, 1);
 });
 
 test("publish derives the version and invokes the canonical service once with stable intent", async () => {

@@ -7,29 +7,31 @@ import React, {
   useState,
 } from 'react'
 import { Alert, Button, Spin, Tag } from 'antd'
+import { FullscreenExitOutlined, FullscreenOutlined } from '@ant-design/icons'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import { SidePanelContext } from '@/common/components/layout/SidePanelLayout.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { progressPanel } from '../../config/sidePanelSizes.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import MobileBackToTop from '@/common/components/scroll/MobileBackToTop'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList'
+import { PageTabContent, PageViewTabs } from '../PageTabHierarchy.jsx'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { getBusinessProgress } from '../../api/businessProgressApi.mjs'
 import useLatestRequestCoordinator from '../../hooks/useLatestRequestCoordinator.js'
 import ProgressRelatedTasks from './ProgressRelatedTasks.jsx'
 import OrderProcessTracking from './OrderProcessTracking.jsx'
 import OrderInlineProgress from './OrderInlineProgress.jsx'
+import ProductionInlineProgress from './ProductionInlineProgress.jsx'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
-import MobileDetailHeader from '../../mobile/components/MobileDetailHeader.jsx'
-import MobileProgressSummary from '../../mobile/components/MobileProgressSummary.jsx'
-import { ProgressDocumentNumber, ProgressMaterials } from './ProgressCompactContent.jsx'
+import MobileProgressSummary, { MobileProgressHeader } from '../../mobile/components/MobileProgressSummary.jsx'
+import { ProgressDocumentNumber, ProgressDocumentStatus, ProgressMaterials } from './ProgressCompactContent.jsx'
 import BusinessProgressSummary, {
   BusinessProgressHeader,
 } from './BusinessProgressSummary.jsx'
 import ProductIdentity from '../master-data/ProductIdentity.jsx'
 import { progressProductLine } from '../../utils/businessProgress.mjs'
 import { ProgressBatches, ProgressProductionOrders } from './ProgressDetailRecords.jsx'
-import OrderStageDirectory from './OrderStageDirectory.jsx'
 
 const SECTIONS = [
   { key: 'overview', label: '业务追溯' },
@@ -46,6 +48,11 @@ const ORDER_SECTIONS = [
   { key: 'tracking', label: '本单流程' },
 ]
 
+const PRODUCTION_INLINE_SECTIONS = [
+  { key: 'overview', label: '工序与批次追溯' },
+  { key: 'tasks', label: '本单任务' },
+]
+
 const PRODUCTION_SECTIONS = ['production', 'batches', 'materials']
 const MOBILE_TABS = [
   { key: 'overview', label: '总览' },
@@ -54,7 +61,7 @@ const MOBILE_TABS = [
   { key: 'tasks', label: '任务' },
 ]
 
-function ProductLineRecord({ record, selected, stage }) {
+function ProductLineRecord({ record, selected, stage, mobile }) {
   const line = progressProductLine(record)
   return (
     <article
@@ -63,7 +70,7 @@ function ProductLineRecord({ record, selected, stage }) {
       data-progress-line-selected={selected || undefined}
       aria-current={selected || undefined}
     >
-      <ProductIdentity productId={record.product_id} name={line.name}>
+      <ProductIdentity productId={record.product_id} name={line.name} compact={mobile}>
         <span className="erp-progress-product-heading">
           <strong>{line.name}</strong>
           {line.status && (stage !== 'shipment' || line.status === '已取消') && <Tag>{line.status}</Tag>}
@@ -151,7 +158,7 @@ function sameProgressRows(order, detail, key) {
 function RelatedProduction({ id, order, adminProfile, initial }) {
   const { data, error, load } = useProgressDetail('production', id, adminProfile)
   const [section, setSection] = useState(initial)
-  if (error) return <Alert type="error" message={error} action={<Button size="small" onClick={load} aria-label="重试生产单进度">重试</Button>} />
+  if (error) return <Alert type="error" message={error} action={<Button className="erp-icon-action" icon={recordActionIcons.reload} size="small" onClick={load} aria-label="重试生产单进度">重试</Button>} />
   if (!data) return <span role="status">正在读取生产进度…</span>
   const { row, access, sections, has_more: more } = data
   if (!access.production) return <p role="status">当前账号无法查看这张生产单。</p>
@@ -166,8 +173,7 @@ function RelatedProduction({ id, order, adminProfile, initial }) {
   return (
     <section className="erp-related-production" aria-label={`生产单进度 ${row.order_no}`}>
       {initial === 'materials' && <strong>{row.order_no} · {row.product}</strong>}
-      <SlidingTabList
-        boxed
+      <PageViewTabs
         horizontalScroll
         aria-label="关联生产单明细"
         value={active}
@@ -197,15 +203,17 @@ function RelatedProduction({ id, order, adminProfile, initial }) {
 
 export default function BusinessProgressDrawer({
   selection,
+  listedRow,
+  sourceOrder,
   onClose,
   adminProfile,
   mobile = false,
   covered = false,
-  suppressOpenMotion = false,
   canReadProduction = false,
   onOpenTask,
   onSectionChange,
 }) {
+  const sidePanelHost = React.useContext(SidePanelContext)
   const [expanded, setExpanded] = useState(null)
   const [tab, setTab] = useState('overview')
   const recordsRef = useRef(null)
@@ -217,7 +225,19 @@ export default function BusinessProgressDrawer({
   const selectedID = selection?.id
   const selectedView = selection?.view
   const inlineOrder = selectedView === 'orders'
+  const inlineProduction = selectedView === 'production' && !mobile
   const { data, loading, error, load } = useProgressDetail(selectedView, selectedID, adminProfile)
+  const row = data?.row
+  const split = !mobile && sidePanelHost?.sourceVisible
+  // 订单与生产单可能同号段，逐款、换页或左栏快照过期时仍需独立核对。
+  const inList = Boolean(split && row && listedRow && !listedRow.line && !selection.lineID &&
+    ['view', 'id', 'order_no', 'updated_at', 'customer', 'due_date', 'unit', 'ordered_quantity',
+      'shipped_quantity', 'remaining_quantity', 'completed_quantity', 'delivery_known', 'delivered_line_count',
+    ].every((key) => listedRow[key] === row[key]))
+  const inStatistics = Boolean(split && inlineOrder && row && sourceOrder && sourceOrder.number === row.order_no &&
+    ['id', 'customer', 'due_date', 'unit', 'ordered_quantity', 'shipped_quantity'].every((key) => sourceOrder[key] === row[key]))
+  const sameAttention = inList && ['attention_task_id', 'attention_role', 'attention_owner', 'open_tasks', 'unassigned_tasks']
+    .every((key) => listedRow[key] === row[key])
   useLayoutEffect(() => {
     setExpanded(selection?.expandedProduction || null)
   }, [requestKey, adminProfile, selection?.expandedProduction])
@@ -234,10 +254,17 @@ export default function BusinessProgressDrawer({
         previous.materialPending = selection.materialPending
       }
       setTab(selection.section === 'tasks' || selection.section === 'tracking' ? selection.section : 'overview')
+    } else if (inlineProduction) {
+      if (previous) {
+        previous.scrolls = selection.detailScroll || {}
+        previous.taskQuery = selection.taskQuery
+        previous.materialPending = selection.materialPending
+      }
+      setTab(selection?.section === 'tasks' ? 'tasks' : 'overview')
     } else {
       setTab(selection?.section || previous?.section || 'overview')
     }
-  }, [inlineOrder, requestKey, selection])
+  }, [inlineOrder, inlineProduction, requestKey, selection])
   const focusHeading = useCallback(() => {
     const heading = headingRef.current
     if (heading && !heading.closest('[role="dialog"]')?.contains(document.activeElement)) {
@@ -249,7 +276,7 @@ export default function BusinessProgressDrawer({
   }, [data, focusHeading, mobile, selection])
   const sectionRecords = (section) => data?.sections?.[section] || []
   const canTrack = data?.access.tasks && hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_READ)
-  const items = (inlineOrder ? ORDER_SECTIONS : SECTIONS).filter(
+  const items = (inlineOrder ? ORDER_SECTIONS : inlineProduction ? PRODUCTION_INLINE_SECTIONS : SECTIONS).filter(
     (item) =>
       item.key === 'overview' ||
       (item.key === 'tracking' && canTrack) ||
@@ -272,7 +299,8 @@ export default function BusinessProgressDrawer({
     mobile && PRODUCTION_SECTIONS.includes(activeTab) ? 'execution' : activeTab
   // 同一组授权入口决定选中项和显示内容，按需加载的记录不决定导航。
   const navigationItems = mobile && !inlineOrder ? mobileItems : items
-  const panel = navigationItems.length > 1
+  const showNavigation = navigationItems.length > 1
+  const panel = showNavigation
     ? { role: 'tabpanel', 'aria-labelledby': `${tabID}-${navigationTab}`, tabIndex: 0 }
     : { role: 'region', 'aria-label': navigationItems[0]?.label, tabIndex: -1 }
   const rememberContext = useCallback((changes) => {
@@ -320,11 +348,13 @@ export default function BusinessProgressDrawer({
       // 资料和出货引用同一条产品行，逐款入口只定位标记的出货行。
       if (selection?.lineID && ((inlineOrder && activeTab === 'overview') || activeTab === 'lines')) {
         records.querySelector('[data-progress-line-selected]')?.scrollIntoView({ block: 'nearest' })
+      } else if (inlineProduction && activeTab === 'overview' && selection?.section === 'lines') {
+        records.querySelector('[data-progress-stage="lines"]')?.scrollIntoView({ block: 'start' })
       } else if (inlineOrder && activeTab === 'overview' && selection?.section === 'lines') {
         records.querySelector('[data-progress-stage="shipment"]')?.scrollIntoView({ block: 'start' })
       }
     }
-  }, [data, activeTab, requestKey, inlineOrder, selection?.detailScroll, selection?.lineID, selection?.section])
+  }, [data, activeTab, requestKey, inlineOrder, inlineProduction, selection?.detailScroll, selection?.lineID, selection?.section])
   const currentContext = () => {
     const saved = contextRef.current.get(requestKey)
     return {
@@ -346,27 +376,25 @@ export default function BusinessProgressDrawer({
       <OrderProcessTracking
         key={requestKey}
         orderID={data.row.id}
-        total={data.task_total}
         mobile={mobile}
         visible={!covered && activeTab === 'tracking'}
         scrollRef={recordsRef}
-        onOpenTask={onOpenTask ? (task) => onOpenTask(task.id, currentContext()) : undefined}
+        trackingKey={selection.trackingKey}
+        trackingCount={selection.trackingCount}
+        trackingScroll={selection.detailScroll?.tracking}
+        onOpenTask={onOpenTask ? (task, trackingKey, trackingCount) =>
+          onOpenTask(task.id, { ...currentContext(), trackingKey, trackingCount }) : undefined}
       />
     ) : null,
   } : undefined
   const title = selectedView === 'production' ? '生产单进度' : '订单进度'
-  const backLabel = '返回交付进度'
-  const footer = mobile && (
-    <div className="mobile-role-action-bar mobile-progress-detail-actions">
-      <Button onClick={onClose}>{backLabel}</Button>
-    </div>
-  )
   const surfaceProps = mobile
     ? {
         title: (
-          <MobileDetailHeader
-            title={title}
-            backLabel={backLabel}
+          <MobileProgressHeader
+            key={requestKey}
+            row={covered ? null : row}
+            fallback={selection?.orderNo || title}
             onBack={onClose}
           />
         ),
@@ -380,7 +408,6 @@ export default function BusinessProgressDrawer({
         },
         className: 'erp-progress-drawer erp-progress-drawer--mobile',
         classNames: { body: 'mobile-detail-content' },
-        suppressOpenMotion,
       }
     : {
         title: (
@@ -391,12 +418,25 @@ export default function BusinessProgressDrawer({
               </span>
             </ProgressDocumentNumber>{' '}
             · {title}
+            {inList && <> <ProgressDocumentStatus status={data.row.status} /></>}
           </>
         ),
         onClose,
         afterOpenChange: (open) => {
           if (open) focusHeading()
         },
+        extra: sidePanelHost && (
+          <Button
+            type="text"
+            size="small"
+            data-testid="business-progress-panel-maximize-toggle"
+            icon={sidePanelHost.maximized ? <FullscreenExitOutlined aria-hidden="true" /> : <FullscreenOutlined aria-hidden="true" />}
+            aria-pressed={sidePanelHost.maximized}
+            onClick={sidePanelHost.toggleMaximized}
+          >
+            {sidePanelHost.maximized ? '恢复分栏' : '展开宽屏'}
+          </Button>
+        ),
         closable: { 'aria-label': `关闭${title}` },
         className: 'erp-progress-drawer erp-progress-drawer--desktop',
         width: 860,
@@ -479,7 +519,13 @@ export default function BusinessProgressDrawer({
       <>
         {records.length === 0 && <Empty description="暂无可见记录" />}
         {records.map((record) => (
-          <ProductLineRecord key={record.id} record={record} stage={stage} selected={record.id === selection?.lineID && stage !== 'engineering'} />
+          <ProductLineRecord
+            key={record.id}
+            record={record}
+            stage={stage}
+            mobile={mobile}
+            selected={record.id === selection?.lineID && stage !== 'engineering'}
+          />
         ))}
         {hasMore && <p className="erp-progress-hint">已显示前 100 条</p>}
       </>
@@ -491,7 +537,6 @@ export default function BusinessProgressDrawer({
       {...surfaceProps}
       open={Boolean(selection) && !covered}
       destroyOnHidden={!covered}
-      footer={footer}
     >
       {error && (
         <Alert
@@ -499,22 +544,17 @@ export default function BusinessProgressDrawer({
           showIcon
           message={error}
           action={
-            <Button size="small" onClick={load} aria-label="重试">
+            <Button className="erp-icon-action" icon={recordActionIcons.reload} size="small" onClick={load} aria-label="重试">
               重试
             </Button>
           }
         />
       )}
-      {data && (
-        <BusinessProgressHeader
-          mobile={mobile}
-          row={data.row}
-          access={data.access}
-          showOrderConcerns={Boolean(orderFocus)}
-        />
+      {data && !mobile && !inList && (
+        <BusinessProgressHeader row={row} inStatistics={inStatistics} />
       )}
-      {navigationItems.length > 1 && (
-        <SlidingTabList
+      {showNavigation && (
+        <PageViewTabs
           className="erp-progress-detail-tabs"
           aria-label="进度明细分类"
           value={navigationTab}
@@ -527,74 +567,91 @@ export default function BusinessProgressDrawer({
           onChange={changeSection}
         />
       )}
-      {inlineOrder && data && activeTab === 'overview' && (
-        <OrderStageDirectory key={requestKey} data={data} scrollRef={recordsRef} />
-      )}
-      <section
-        id={`${tabID}-panel`}
-        ref={recordsRef}
-        className="erp-progress-detail-scroll"
-        {...panel}
-        onScroll={(event) =>
-          rememberContext({
-            scrolls: {
-              ...contextRef.current.get(requestKey)?.scrolls,
-              [activeTab]: event.currentTarget.scrollTop,
-            },
-          })
-        }
-      >
-        <Spin spinning={loading}>
-          {!error &&
-            data &&
-            (inlineOrder ? (
-              activeTab === 'tracking' ? (
-                <div className="erp-progress-overview erp-order-inline">{orderFocus?.tracking}</div>
-              ) : activeTab === 'tasks' ? renderTasks() : (
-                <OrderInlineProgress data={data} renderRecords={renderRecords} />
-              )
-            ) : activeTab === 'overview' ? (
-              mobile ? (
-                <MobileProgressSummary
-                  data={data}
-                  onSelectSection={showSection}
-                  orderFocus={orderFocus}
-                />
-              ) : (
-                <BusinessProgressSummary
-                  row={data.row}
-                  access={data.access}
-                  sections={data.sections}
-                  onSelectSection={showSection}
-                  orderFocus={orderFocus}
-                />
-              )
-            ) : mobile && navigationTab === 'execution' ? (
-              <section className="mobile-progress-execution" aria-label="生产执行记录">
-                <SlidingTabList
-                  aria-label="生产执行记录分类"
-                  options={productionSections.map(({ key, label }) => ({
-                    value: key,
-                    label: `${label} ${sectionRecords(key).length}${data.has_more?.[key] ? '+' : ''}`,
-                    tabId: `${tabID}-execution-${key}`,
-                    panelId: `${tabID}-execution-panel`,
-                  }))}
-                  value={activeTab}
-                  onChange={changeSection}
-                />
-                <div id={`${tabID}-execution-panel`} role="tabpanel" aria-labelledby={`${tabID}-execution-${activeTab}`}>
+      <PageTabContent active={showNavigation}>
+        <section
+          id={`${tabID}-panel`}
+          ref={recordsRef}
+          className="erp-progress-detail-scroll"
+          {...panel}
+          onScroll={(event) =>
+            rememberContext({
+              scrolls: {
+                ...contextRef.current.get(requestKey)?.scrolls,
+                [activeTab]: event.currentTarget.scrollTop,
+              },
+            })
+          }
+        >
+          <Spin spinning={loading}>
+            {!error &&
+              data &&
+              (inlineOrder ? (
+                activeTab === 'tracking' ? (
+                  <div className="erp-progress-overview erp-order-inline">{orderFocus?.tracking}</div>
+                ) : activeTab === 'tasks' ? renderTasks() : (
+                  <OrderInlineProgress
+                    attentionInList={sameAttention}
+                    mobile={mobile}
+                    adminProfile={adminProfile}
+                    key={requestKey}
+                    data={data}
+                    renderRecords={renderRecords}
+                    initialSection={selection?.section}
+                    selectedLineID={selection?.lineID}
+                  />
+                )
+              ) : inlineProduction ? (
+                activeTab === 'tasks' ? renderTasks() : (
+                  <ProductionInlineProgress
+                    attentionInList={sameAttention}
+                    key={requestKey}
+                    data={data}
+                    renderRecords={renderRecords}
+                  />
+                )
+              ) : activeTab === 'overview' ? (
+                mobile ? (
+                  <MobileProgressSummary
+                    data={data}
+                    onSelectSection={showSection}
+                    orderFocus={orderFocus}
+                  />
+                ) : (
+                  <BusinessProgressSummary
+                    row={data.row}
+                    access={data.access}
+                    sections={data.sections}
+                    onSelectSection={showSection}
+                    orderFocus={orderFocus}
+                  />
+                )
+              ) : mobile && navigationTab === 'execution' ? (
+                <section className="mobile-progress-execution" aria-label="生产执行记录">
+                  <PageViewTabs
+                    aria-label="生产执行记录分类"
+                    options={productionSections.map(({ key, label }) => ({
+                      value: key,
+                      label: `${label} ${sectionRecords(key).length}${data.has_more?.[key] ? '+' : ''}`,
+                      tabId: `${tabID}-execution-${key}`,
+                      panelId: `${tabID}-execution-panel`,
+                    }))}
+                    value={activeTab}
+                    onChange={changeSection}
+                  />
+                  <div id={`${tabID}-execution-panel`} role="tabpanel" aria-labelledby={`${tabID}-execution-${activeTab}`}>
+                    {renderRecords(activeTab)}
+                  </div>
+                </section>
+              ) : activeTab !== 'tasks' ? (
+                <div className="erp-progress-detail-records">
                   {renderRecords(activeTab)}
                 </div>
-              </section>
-            ) : activeTab !== 'tasks' ? (
-              <div className="erp-progress-detail-records">
-                {renderRecords(activeTab)}
-              </div>
-            ) : null)}
-          {!inlineOrder && !error && data?.sections.tasks && data.access.tasks && (mobile || activeTab === 'tasks') && renderTasks()}
-        </Spin>
-        <MobileBackToTop enabled={mobile && Boolean(selection)} />
-      </section>
+              ) : null)}
+            {!inlineOrder && !inlineProduction && !error && data?.sections.tasks && data.access.tasks && (mobile || activeTab === 'tasks') && renderTasks()}
+          </Spin>
+          <MobileBackToTop enabled={mobile && Boolean(selection)} />
+        </section>
+      </PageTabContent>
     </AppPanel>
   )
 }

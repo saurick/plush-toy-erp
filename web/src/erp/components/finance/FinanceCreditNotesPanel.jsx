@@ -38,18 +38,18 @@ import { FinanceCreditEditor } from './FinanceCreditEditor.jsx'
 const EMPTY_PARTIES = []
 const CREDIT_SORT_FIELDS = { credit_note_no: 'credit_note_no', amount: 'amount' }
 
-export default function FinanceCreditNotesPanel({ attemptsRef }) {
+export default function FinanceCreditNotesPanel({ moduleKey, attemptsRef }) {
   const outletContext = useBusinessPageContext()
   const adminProfile = outletContext?.adminProfile || {}
   const customerKey = adminProfile?.effective_session?.customer?.key || ''
   const [loading, setLoading] = useState(false)
   const [creditDetail, setCreditDetail] = useState(null)
   const beginLatestRequest = useLatestRequestCoordinator()
-  const canReadReceivables = hasActionPermission(
+  const canReadReceivables = moduleKey === 'receivables' && hasActionPermission(
     adminProfile,
     PermissionCode.FINANCE_RECEIVABLE_READ
   )
-  const canReadPayables = hasActionPermission(
+  const canReadPayables = moduleKey === 'payables' && hasActionPermission(
     adminProfile,
     PermissionCode.FINANCE_PAYABLE_READ
   )
@@ -76,8 +76,8 @@ export default function FinanceCreditNotesPanel({ attemptsRef }) {
     currentCredit,
     setCurrentCredit,
     creditNotes,
-    financeFacts,
     tableLoading,
+    listFailed,
     referenceLoading,
     creditTotal,
     creditStatusCounts,
@@ -118,6 +118,7 @@ export default function FinanceCreditNotesPanel({ attemptsRef }) {
     if (action === 'sort') changeRecordSort(readBusinessServerTableSort(sorter, CREDIT_SORT_FIELDS))
   }
   const { exportingTab, exportCreditRows } = useFinancePaymentExports({
+    financeFactTypes,
     recordSort,
     creditKeyword,
     creditStatusFilter,
@@ -129,27 +130,21 @@ export default function FinanceCreditNotesPanel({ attemptsRef }) {
       customerKey,
       currentCredit,
       setCurrentCredit,
-      financeFacts,
       setLoading,
       attemptsRef,
       loadFinanceFactReferences,
       loadReferences,
     })
-  const currentCreditHasReversal =
-    Boolean(currentCredit?.id) &&
-    creditNotes.some(
-      (item) =>
-        Number(item?.reversal_of_credit_note_id) === Number(currentCredit.id)
-    )
-  const currentCreditCanReverse =
-    Boolean(currentCredit) &&
-    currentCredit.status === FinanceAllocationStatus.POSTED &&
-    !currentCredit.reversal_of_credit_note_id &&
-    !currentCreditHasReversal
+  React.useLayoutEffect(() => {
+    setCreditOpen((mode) => mode === 'reverse' ? false : mode)
+  }, [currentCredit?.id, currentCredit?.version, tableLoading.credits, listFailed, setCreditOpen])
+  const currentCreditCanReverse = !tableLoading.credits && !listFailed &&
+    currentCredit?.can_reverse === true && currentCredit.has_reversal === false
 
   return (
     <BusinessPageLayout className="erp-finance-credit-notes-panel" inWorkspace>
       <BusinessOperationPanel
+        lineage={{ pageKey: moduleKey, viewKey: 'credits' }}
         inWorkspace
         compact
         filters={
@@ -188,15 +183,7 @@ export default function FinanceCreditNotesPanel({ attemptsRef }) {
             exportDisabled={
               tableLoading.credits || creditTotal === 0 || Boolean(exportingTab)
             }
-            exportDisabledReason={
-              exportingTab
-                ? '正在准备导出，请稍候'
-                : tableLoading.credits
-                  ? '调整记录加载完成后可导出'
-                  : creditTotal === 0
-                    ? '当前筛选没有可导出的调整记录'
-                    : ''
-            }
+            exportState={{ exporting: exportingTab, loading: tableLoading.credits, failed: listFailed }}
             onOpenColumnOrder={openCreditColumnOrder}
           />
         }
@@ -252,13 +239,7 @@ export default function FinanceCreditNotesPanel({ attemptsRef }) {
               disabledReason={
                 !currentCredit
                   ? '请先选择一条红冲记录'
-                  : currentCredit.reversal_of_credit_note_id
-                    ? '冲销记录不能再次冲销'
-                    : currentCredit.status !== FinanceAllocationStatus.POSTED
-                      ? '只有已生效调整可以冲销'
-                      : currentCreditHasReversal
-                        ? '当前调整已经完成冲销'
-                        : '当前操作完成后可冲销'
+                  : currentCredit.reversal_block_reason || '当前操作完成后可冲销'
               }
             >
               <Button
@@ -280,6 +261,7 @@ export default function FinanceCreditNotesPanel({ attemptsRef }) {
         </SelectionActionBar>
       </BusinessOperationPanel>
       <BusinessDataTable
+        interactionBlocked={tableLoading.credits || loading}
         rowKey="id"
         loading={tableLoading.credits}
         dataSource={creditNotes}
@@ -305,12 +287,14 @@ export default function FinanceCreditNotesPanel({ attemptsRef }) {
       />
       {creditColumnOrderModal}
       <p className="erp-business-inline-note">
-        这里保留应收与应付的全部账款调整，来源类型见列表。登记红冲时只可选择有权查看的账款。
+        {financeFactTypes.length === 1
+          ? financeFactTypes[0] === 'RECEIVABLE' ? '这里只显示应收账款调整。' : '这里只显示应付账款调整。'
+          : '这里保留应收与应付的全部账款调整。'}
+        来源类型见列表。登记红冲时只可选择有权查看的账款。
       </p>
       <FinanceCreditEditor
-        financeFacts={financeFacts}
-        loading={loading}
-        referenceLoading={referenceLoading}
+        financeFactTypes={financeFactTypes}
+        loading={loading || referenceLoading}
         creditOpen={creditOpen}
         setCreditOpen={setCreditOpen}
         creditForm={creditForm}

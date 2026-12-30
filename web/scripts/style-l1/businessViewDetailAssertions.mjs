@@ -8,12 +8,15 @@ import { waitForFiniteAnimations } from './browserReadiness.mjs'
 // Sample the actual business page while its content changes, so a passing
 // isolated navigation fixture cannot conceal a remounted or displaced strip.
 export async function assertBusinessViewMotion(page, name, outputDir, { presentationSelector = '' } = {}) {
-  const group = page.locator(presentationSelector || '.erp-business-visual-switch .erp-navigation-tabs')
+  const group = page.locator(presentationSelector || '.erp-business-visual-switch [role="tablist"]')
   await group.waitFor()
   const appearance = await group.evaluate((element) => {
     const style = getComputedStyle(element)
     const indicator = getComputedStyle(element, '::before')
     return {
+      boxed: element.classList.contains('erp-navigation-tabs--boxed'),
+      primary: Boolean(element.closest('[data-erp-split-pane], .erp-admin-content')?.querySelector('.erp-business-module-tabs')),
+      tabBorder: getComputedStyle(element.querySelector('[role="tab"]') || element).borderTopWidth,
       background: style.backgroundColor,
       radius: parseFloat(style.borderRadius),
       baseline: parseFloat(style.borderBottomWidth),
@@ -23,7 +26,11 @@ export async function assertBusinessViewMotion(page, name, outputDir, { presenta
       indicatorShadow: indicator.boxShadow,
     }
   })
-  if (!presentationSelector) {
+  if (!presentationSelector && appearance.primary) {
+    assert.equal(appearance.boxed, true, `${name}: 模块主导航下的视图须带框`)
+    assert.equal(appearance.tabBorder, '1px')
+    assert.doesNotMatch(appearance.indicatorShadow, /-2px/u)
+  } else if (!presentationSelector) {
     assert.equal(appearance.background, 'rgba(0, 0, 0, 0)', `${name}: 页签不应有分段底轨`)
     assert.equal(appearance.radius, 0, `${name}: 页签基线不应有圆角`)
     assert.equal(appearance.baseline, 1, `${name}: 页签应有 1px 中性基线`)
@@ -33,7 +40,7 @@ export async function assertBusinessViewMotion(page, name, outputDir, { presenta
   } else {
     assert.equal(await group.locator('.ant-segmented-item input[type="radio"]').count(), 2, `${name}: 展示切换保留两个单选选项`)
   }
-  await waitForFiniteAnimations(page, { selector: presentationSelector || '.erp-business-visual-switch .erp-navigation-tabs' })
+  await waitForFiniteAnimations(page, { selector: presentationSelector || '.erp-business-visual-switch [role="tablist"]' })
   const sample = async (reverse) =>
     group.evaluate(async (element, { reverse, presentation }) => {
       const items = [...element.querySelectorAll(presentation ? '.ant-segmented-item' : ':scope > [role="tab"]')]
@@ -221,7 +228,7 @@ export async function captureBusinessView(page, panel, name, width, outputDir) {
       }
     })
   })
-  if (name === 'purchase-view') assert.ok(metrics.length >= 2, '采购跟进必须包含总览和采购阶段')
+  if (name === 'purchase-view') assert.ok(metrics.length >= 2, '采购明细必须包含总数与到货分类')
   assert.ok(
     metrics.every((metric) => metric.left >= 0 && metric.right >= 0),
     `${name}-${width}: 跟进分类和操作不能被视图边界裁掉: ${JSON.stringify(metrics)}`

@@ -1,4 +1,6 @@
 import React, { useMemo, useRef } from 'react'
+import { Alert, Button } from 'antd'
+import { clearLinkedDocumentParams } from '../../utils/relatedDocumentNavigation.mjs'
 import { getBusinessModule } from '../../config/businessModules.mjs'
 import useBusinessPageContext, {
   BusinessPageContext,
@@ -25,7 +27,7 @@ import FinanceCreditNotesPanel from './FinanceCreditNotesPanel.jsx'
 import FinanceSourceAdjustmentsPanel from './FinanceSourceAdjustmentsPanel.jsx'
 import FinanceStatementPanel from './FinanceStatementPanel.jsx'
 
-export default function FinanceWorkspace({ moduleKey, children }) {
+export default function FinanceWorkspace({ moduleKey, children, reconciliationRecords }) {
   const context = useBusinessPageContext()
   const adminProfile = context?.adminProfile || {}
   const [searchParams, setSearchParams] = useBusinessSearchParams()
@@ -34,16 +36,14 @@ export default function FinanceWorkspace({ moduleKey, children }) {
     ''
   )
   const attemptsRef = useRef(createSourceBusinessActionAttemptStore())
-  const views = getFinanceWorkspaceViews(
-    moduleKey,
-    adminProfile,
-    context?.visibleMenuPaths
-  )
+  const views = getFinanceWorkspaceViews(moduleKey, adminProfile)
   const activeView = resolveFinanceWorkspaceView({
     views,
-    requestedView: searchParams.get('workspace'),
+    requestedView: searchParams.get('workspace') ||
+      (searchParams.get('finance_view') === 'reconciliation' ? 'records' : undefined),
     savedView,
     hasRecordContext: [
+      'link_keyword',
       'fact_id',
       'finance_fact_id',
       'finance_payment_id',
@@ -55,7 +55,7 @@ export default function FinanceWorkspace({ moduleKey, children }) {
     () => ({
       ...context,
       financeWorkspace: {
-        contentView: activeView === 'due' ? 'due' : 'list',
+        contentView: activeView,
         attemptsRef,
       },
     }),
@@ -66,12 +66,25 @@ export default function FinanceWorkspace({ moduleKey, children }) {
   const changeView = (view) => {
     setSavedView(view)
     setSearchParams((current) => {
-      const next = new URLSearchParams(current)
+      const next = clearLinkedDocumentParams(current)
+      for (const key of ['fact_id', 'finance_fact_id', 'source_type', 'source_id', 'sales_order_id']) next.delete(key)
+      next.delete('finance_view')
       next.set('workspace', view)
       return next
     })
   }
-  if (context?.taskBusiness) return children
+  if (context?.taskBusiness) {
+    return views.some(({ value }) => ['list', 'payments'].includes(value)) ? children : null
+  }
+  if (!activeView) {
+    return <Alert
+      type="info"
+      message="当前岗位无法查看此记录"
+      description={views.length
+      ? <Button onClick={() => changeView(views[0].value)}>查看{views[0].label}</Button>
+    : undefined}
+    />
+  }
 
   return (
     <BusinessPageContext.Provider value={pageContext}>
@@ -79,7 +92,6 @@ export default function FinanceWorkspace({ moduleKey, children }) {
         <PageHeaderCard
           compact
           title={getBusinessModule(moduleKey)?.title}
-          helpKey={moduleKey}
         />
         <BusinessToolbarWorkspace
           contentSwitch={
@@ -92,15 +104,17 @@ export default function FinanceWorkspace({ moduleKey, children }) {
             ) : null
           }
         >
-          {activeView === 'credits' ? (
-            <FinanceCreditNotesPanel attemptsRef={attemptsRef} />
+          {activeView === 'records' ? (
+            reconciliationRecords
+          ) : activeView === 'credits' ? (
+            <FinanceCreditNotesPanel key={moduleKey} moduleKey={moduleKey} attemptsRef={attemptsRef} />
           ) : activeView === 'statement' ? (
             <FinanceStatementPanel
-              key={searchParams.get('month') || 'current'}
+              key={`${moduleKey}:${adminAccessRequestIdentity(adminProfile)}:${searchParams.get('month') || 'current'}`}
+              adminProfile={adminProfile}
               reviewMonth={searchParams.get('month')}
               inWorkspace
-              canReadReceivables={can(PermissionCode.FINANCE_RECEIVABLE_READ)}
-              canReadPayables={can(PermissionCode.FINANCE_PAYABLE_READ)}
+              moduleKey={moduleKey}
             />
           ) : activeView === 'invoice-checks' ? (
             <FinanceInvoiceChecksPanel

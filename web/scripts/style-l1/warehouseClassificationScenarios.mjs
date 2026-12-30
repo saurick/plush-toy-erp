@@ -191,7 +191,7 @@ materials
       viewport: { width: 1440, height: 900 },
       beforeNavigate: (page) => install(page, { includeHistoricalBalance: true }),
       verify: async (page) => {
-        await deps.expectHeading(page, '库存查询')
+        await deps.expectHeading(page, '库存台账')
         const warehouseSettings = page.getByRole('button', { name: '仓库设置', exact: true })
         await warehouseSettings.press('Enter')
         const modal = page

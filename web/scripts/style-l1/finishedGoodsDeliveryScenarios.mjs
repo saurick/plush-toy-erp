@@ -28,7 +28,7 @@ export function createFinishedGoodsDeliveryScenarios({
       },
       viewport: { width, height: 900 },
       verify: async (page) => {
-        await expectHeading(page, '出货单')
+        await expectHeading(page, '成品出货')
         const shipmentRow = page
           .locator('.erp-business-data-table-card .ant-table-row')
           .filter({ hasText: 'SHIP-STYLE-L1' })

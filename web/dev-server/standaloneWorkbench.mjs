@@ -36,6 +36,7 @@ export function createStandaloneWorkbenchPlugins(projectRoot, apiOrigin, writeEv
   }).filter((plugin) => !excluded.has(plugin.name)), createDevPermissionRelationshipsPlugin({
     projectRoot,
     readSnapshot: () => readStandalonePermissionRelationships(projectRoot),
+    cacheTtlMs: 0,
     onDiagnostic: writeEvent,
   })]
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { getBusinessUsabilityEntry } from '../../src/erp/config/businessUsabilityCatalog.mjs'
 
 async function assertHelp(page, trigger) {
   const popup = page.locator('.erp-supplemental-help-popover:visible')
@@ -167,29 +168,22 @@ export function createSupplementalHelpScenarios({ customerRuntimeEffectiveSessio
         assert.equal(await dialog.getByLabel('弹窗演示备注').inputValue(), '查看帮助时保留的草稿')
         await page.keyboard.press('Escape')
         await dialog.waitFor({ state: 'hidden' })
-        const pageTrigger = stage.locator('[data-sample-part="page-help"] .erp-supplemental-help-trigger')
-        await stage.getByRole('group', { name: '数据来源', exact: true }).getByText(/自动汇总采购交期/u).waitFor()
-        await pageTrigger.click()
-        assert.equal(await pageTrigger.getAttribute('aria-haspopup'), 'dialog')
-        const pageHelp = page.locator('.erp-business-page-help-modal[role="dialog"]')
-        await pageHelp.waitFor()
-        assert.equal(await pageHelp.locator('.erp-business-page-help__boundary').count(), 1)
-        await pageHelp.getByRole('button', { name: '我知道了', exact: true }).click()
-        await pageHelp.waitFor({ state: 'hidden' })
-        const queryHelp = stage.getByRole('button', { name: '查看操作审计日志页面说明' })
-        await queryHelp.click()
-        await pageHelp.getByRole('table', { name: '变更前后对照示例' }).waitFor()
-        await page.waitForFunction(() => Boolean(document.activeElement?.closest('.erp-business-page-help-modal')))
-        await page.keyboard.press('Escape')
-        await pageHelp.waitFor({ state: 'hidden' })
-        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '查看操作审计日志页面说明')
-        assert.equal(await queryHelp.getAttribute('aria-expanded'), 'false')
+        const source = stage.getByRole('button', { name: '数据来源', exact: true })
+        assert.equal(await source.getAttribute('aria-expanded'), 'false')
+        await source.click()
+        const panel = stage.getByRole('region', { name: '数据来源', exact: true })
+        const { barHint } = getBusinessUsabilityEntry('accessories-purchase', 'followup')
+        assert.match(barHint, /采购行.*交期.*缺价/u)
+        await panel.getByText(barHint, { exact: true }).waitFor()
+        await panel.getByRole('button', { name: '关闭数据来源' }).press('Escape')
+        await panel.waitFor({ state: 'detached' })
+        assert.equal(await source.evaluate((el) => el === document.activeElement), true)
         assert.equal(await stage.locator('.ant-alert-warning').isVisible(), true)
         assert.equal(await stage.getByLabel('演示备注', { exact: true }).inputValue(), '查看帮助时保留的草稿')
         await trigger.hover()
         await assertHelp(page, trigger)
         await page.screenshot({ path: `${outputDir}/dev-ui-supplemental-help-4k.png` })
-        await writeFile(`${outputDir}/dev-ui-supplemental-help.json`, JSON.stringify({ fields, draftPreserved: true, pageHelpRetained: true, warningRetained: true }, null, 2))
+        await writeFile(`${outputDir}/dev-ui-supplemental-help.json`, JSON.stringify({ fields, draftPreserved: true, lineageVerified: true, warningRetained: true }, null, 2))
       },
     },
     {
@@ -268,7 +262,7 @@ export function createSupplementalHelpScenarios({ customerRuntimeEffectiveSessio
         await page.keyboard.press('Escape')
         await popup.waitFor({ state: 'hidden' })
         if (!mobile) {
-          await page.getByRole('button', { name: /^全屏(?:编辑|查看)$/u }).click()
+          await page.getByRole('button', { name: /^专注(?:编辑|查看)$/u }).click()
           const full = page.locator('.erp-role-center-detail--fullscreen')
           await full.getByRole('button', { name: '菜单与操作说明', exact: true }).click()
           popup = await assertHelp(page, trigger)
@@ -285,7 +279,7 @@ export function createSupplementalHelpScenarios({ customerRuntimeEffectiveSessio
     ...[false, true].flatMap((mobile) => ['progress', 'statistics'].map((view) => ({
       auth: 'admin',
       name: `supplemental-help-${view}-${mobile ? 'touch' : 'desktop'}`,
-      path: `/erp/business-dashboard${view === 'statistics' ? '?view=statistics' : ''}`,
+      path: view === 'statistics' ? '/erp/dashboard?summary=statistics' : '/erp/business-dashboard',
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
       verify: async (page) => {

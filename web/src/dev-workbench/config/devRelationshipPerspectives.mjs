@@ -223,7 +223,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     directed: false,
     direction: 'LR',
     caption: '从业务衔接提取“相关”关系，隐去方向；不据此推断先后或后端授权。',
-    destinations: [{ label: '业务与协同流程地图', route: `${DEV_DOCS_ROUTE}?${new URLSearchParams({ path: 'docs/business/workflow/业务与协同流程地图.md' })}` }],
+    destinations: [{ label: '业务与协同流程地图', route: `${DEV_DOCS_ROUTE}?${new URLSearchParams({ path: 'docs/business/页面来源生成入口规则.md' })}` }],
     nodes: [
       { id: 'purchase', label: '采购', description: '可从关联中继续查到货、质检、入库与应付等专题。' },
       { id: 'quality', label: '质检', description: '与采购、库存和生产存在业务衔接，具体结果由各自事实确认。' },
@@ -250,7 +250,7 @@ export const DEV_PROJECT_GRAPH_EXAMPLES = Object.freeze({
     destinations: [{ label: '需求变更', route: DEV_PRODUCT_CORE_ROUTE }, { label: '项目 Skill', route: DEV_PROJECT_SKILLS_ROUTE }],
     nodes: [
       { id: 'project', label: '项目', description: '目录总入口；本图用于定位，不推断产品能力完成状态。' },
-      { id: 'core', label: '产品能力', description: '产品能力与领域边界查产品能力进度台账。' },
+      { id: 'core', label: '产品能力', description: '在用例与覆盖查业务覆盖，在规则与事实查领域边界。' },
       { id: 'customer', label: '客户配置', description: '客户差异以配置、模板和扩展等受控方式承载。' },
       { id: 'engineering', label: '工程交付', description: '汇集质量与交付职责，具体执行仍由正式工具负责。' },
       { id: 'master', label: '主数据', description: '主数据是独立业务真源，在此仅展示目录归属。' },

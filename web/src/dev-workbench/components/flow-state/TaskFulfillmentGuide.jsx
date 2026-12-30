@@ -26,6 +26,10 @@ import {
   selectFulfillmentException,
 } from '../../config/devFulfillmentPresentation.mjs'
 import FulfillmentSubflow, { CountHandoffs } from './FulfillmentSubflow.jsx'
+import BusinessMapInspector from './BusinessMapInspector.jsx'
+import { useBusinessMap } from './BusinessMapLenses.jsx'
+import { modelLibrary } from '../../config/devModelLibrary.mjs'
+import { businessChainCanvasTargets, businessChainActionId } from '../../config/devBusinessChainDesign.mjs'
 import FulfillmentChainCanvas from './FulfillmentChainCanvas.jsx'
 import FulfillmentExceptionDetails from './FulfillmentExceptionDetails.jsx'
 import './taskFulfillmentGuide.css'
@@ -114,6 +118,15 @@ export default function TaskFulfillmentGuide({ businessCatalog }) {
   const filters = readDevFlowRelationFilters(searchParams)
   const filtered = relationFiltersActive(filters)
   const relations = React.useMemo(() => buildFulfillmentRelations(businessCatalog), [businessCatalog])
+  const groups = React.useMemo(() => new Map(relations.map(({ stage, actions }) => [
+    stage.stage, actions.flatMap((action) => {
+      if (!action.step) return []
+      const id = businessChainActionId(action.step.key)
+      const node = modelLibrary.byId.get(id)
+      return [...businessChainCanvasTargets(modelLibrary, node).map((target) => target.id), id]
+    }),
+  ])), [relations])
+  const lenses = useBusinessMap(groups, true, { labels: new Map(steps.map((step) => [step.stage, step.label])) })
   const relationByStage = new Map(relations.map((item) => [item.stage.stage, item]))
   const detailID = React.useId()
   const overviewRef = React.useRef(null)
@@ -222,6 +235,8 @@ export default function TaskFulfillmentGuide({ businessCatalog }) {
   }
   const controls = (
     <BusinessMapToolbar
+      lenses={lenses}
+      surface
       tools={
         <FormulaRefBadge
           modelTopic="atlas"
@@ -235,6 +250,7 @@ export default function TaskFulfillmentGuide({ businessCatalog }) {
         />
       }
     >
+      {lenses.search}
       <BusinessChainRoleFilter
         catalog={businessCatalog}
         actions={filterActions}
@@ -326,6 +342,7 @@ export default function TaskFulfillmentGuide({ businessCatalog }) {
           key={current.stage}
           data-stage-normal={current.stage}
         >
+          <BusinessMapInspector stage={current} models={lenses.cards.get(current.stage)?.items || []} evidence={lenses.evidence} />
           {current.subflow ? (
             <FulfillmentSubflow
               step={current}
@@ -367,27 +384,31 @@ export default function TaskFulfillmentGuide({ businessCatalog }) {
     </section>
   ) : null
   return (
-    <WorkbenchSection className="erp-dev-fulfillment-guide" id="task-fulfillment-guide" controls={controls}>
-      <DevReadingReturn />
-      <p className="erp-dev-fulfillment-guide__scope-bar" role="status">
-        {filtered
-          ? `匹配 ${matchingStages.size} / ${steps.length} 个环节 · 保留上下游位置`
-          : `${steps.length} 个环节 · 点选查看办理流程`}
-        <span>连线表示阅读顺序和约定分支，每个环节均可查阅异常处理。</span>
-      </p>
-      <FulfillmentChainCanvas
-        businessCatalog={businessCatalog}
-        handling={handling}
-        onHandling={(step) => openHandling(step, { rememberOpener: true })}
-        role={role}
-        matchingStages={filtered ? matchingStages : null}
-        selectedStage={detailStep?.stage}
-        selectedGuide={selection?.guide?.key}
-        detailID={detailID}
-        overviewRef={overviewRef}
-        onSelectStage={selectStage}
-        onOpenException={openException}
-      />
+    <WorkbenchSection flat className="erp-dev-fulfillment-guide" id="task-fulfillment-guide">
+      {controls}
+      <div className="erp-map-stage" data-workbench-area="content">
+        <DevReadingReturn />
+        {filtered && (
+          <p className="erp-dev-fulfillment-guide__scope-bar" role="status">
+            {`匹配 ${matchingStages.size} / ${steps.length} 个环节 · 保留上下游位置`}
+            <span>连线表示阅读顺序和约定分支，每个环节均可查阅异常处理。</span>
+          </p>
+        )}
+        <FulfillmentChainCanvas
+          lenses={lenses}
+          businessCatalog={businessCatalog}
+          handling={handling}
+          onHandling={(step) => openHandling(step, { rememberOpener: true })}
+          role={role}
+          matchingStages={filtered ? matchingStages : null}
+          selectedStage={detailStep?.stage}
+          selectedGuide={selection?.guide?.key}
+          detailID={detailID}
+          overviewRef={overviewRef}
+          onSelectStage={selectStage}
+          onOpenException={openException}
+        />
+      </div>
       <AppPanel
         open={showDetail}
         title={title}

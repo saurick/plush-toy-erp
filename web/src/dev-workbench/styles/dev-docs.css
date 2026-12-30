@@ -24,7 +24,6 @@
 .erp-dev-document-workspace__subnav {
   display: flex;
   min-width: 0;
-  padding-inline: 12px;
 }
 
 .erp-dev-docs-view,
@@ -36,14 +35,6 @@
   .erp-dev-document-workspace__header > .erp-dev-page-header__navigation {
     order: 1;
     flex-basis: 100%;
-  }
-
-  .erp-dev-document-workspace__subnav {
-    padding-inline: 0;
-  }
-
-  .erp-dev-docs-controls {
-    padding-inline: var(--erp-layout-panel-inline);
   }
 }
 
@@ -74,20 +65,104 @@
   flex-direction: column;
 }
 
+.erp-dev-document-workspace__subnav:has(.erp-dev-docs-controls) {
+  container: docs-nav / inline-size;
+}
+
+/* 先给页签留出实际宽度，再把余量交给检索区，避免外层按搜索框首选宽度提前换行。 */
+.erp-workbench-toolbar__controls:has(> .erp-dev-docs-controls) {
+  flex-basis: 0;
+}
+
 .erp-dev-docs-controls {
   display: flex;
-  flex: 1 1 auto;
-  inline-size: 24rem;
-  flex-wrap: wrap;
+  flex: 1 1 0;
   align-items: center;
   min-width: 0;
   gap: var(--erp-layout-gap) 8px;
 }
 
 .erp-dev-docs-controls > .erp-dev-docs-search {
-  flex: 1 1 10rem;
-  max-width: min(100%, 400px);
+  flex: 1 1 var(--erp-search-min-width);
+  max-width: 300px;
+}
+
+.erp-dev-docs-scope-switch,
+.erp-dev-docs-controls > :last-child {
+  flex: none;
+}
+
+.erp-dev-docs-quick-filters {
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+
+.erp-dev-docs-quick-filter {
+  flex: 1 1 auto;
+}
+
+/* 页签另占一行，检索条件仍能保持同排。 */
+@container docs-nav (width < 1000px) {
+  .erp-workbench-toolbar__controls:has(> .erp-dev-docs-controls) {
+    flex-basis: 100%;
+  }
+}
+
+@container docs-nav (740px <= width < 900px) {
+  .erp-dev-docs-controls {
+    column-gap: 4px;
+  }
+
+  /* 仅让范围文字在分段内折行，保留完整名称和搜索输入空间。 */
+  .erp-dev-docs-scope-label {
+    max-width: 3em;
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .erp-dev-docs-scope-label[data-scope="core"],
+  .erp-dev-docs-scope-label[data-scope="all"] {
+    max-width: 2em;
+  }
+}
+
+@container docs-nav (width < 740px) {
+  /* 首行按筛选按钮组的实际宽度分配，范围和快筛各占一整行。 */
+  .erp-dev-docs-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: start;
+    column-gap: 6px;
+  }
+
+  .erp-dev-docs-controls > .erp-dev-docs-search {
+    max-width: none;
+    width: 100%;
+  }
+
+  .erp-dev-docs-controls > :last-child {
+    grid-area: 1 / 2;
+  }
+
+  .erp-dev-docs-scope-switch,
+  .erp-dev-docs-quick-filters {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+/* 极窄目录图给搜索框独立一行，预留提交按钮和完整提示文字的宽度。 */
+@container docs-nav (width < 330px) {
+  .erp-dev-docs-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .erp-dev-docs-controls > :last-child {
+    grid-area: 2 / 1;
+    justify-self: start;
+  }
 }
 
 .erp-dev-docs-sync {
@@ -598,7 +673,7 @@
 }
 
 @container dev-docs-reader (max-width: 22rem) {
-  .erp-dev-docs-reader__top-label {
+  .erp-dev-docs-mode-extra {
     display: none;
   }
 }
@@ -625,22 +700,27 @@
 }
 
 @container dev-docs-reader (max-width: 34rem) {
+  .erp-dev-docs-reader__top-label {
+    display: none;
+  }
+
   .erp-dev-docs-reader__toolbar--document .erp-workbench-toolbar__controls {
     padding-inline: calc(var(--erp-page-gap) / 2);
     gap: 0 4px;
   }
 
   .erp-dev-docs-reader__path {
-    order: 1;
-    flex-basis: 9rem;
+    flex-basis: 5rem;
   }
 
   .erp-dev-docs-reader__path > .erp-dev-docs-path__part:last-child {
     max-inline-size: min(55%, 10rem);
   }
 
-  .erp-dev-docs-reader__path + .erp-dev-docs-sync {
-    order: 2;
+  .erp-dev-docs-reader__actions {
+    max-inline-size: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .erp-dev-docs-sync__kind {
@@ -664,31 +744,31 @@
   max-inline-size: 50em;
 }
 
-/* 顶部 SSoT 真源归属与契约实证卡 */
+/* 顶部 SSoT 真源归属与契约实证轻条 */
 .erp-dev-docs-contract {
   display: grid;
-  gap: 8px;
-  margin-block: 0 16px;
-  padding: 10px 14px;
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-business-card-radius);
-  background: var(--erp-surface-bg-soft);
+  gap: 5px;
+  margin-block: 0 14px;
+  padding: 6px 0 9px 12px;
+  border-inline-start: 2px solid var(--erp-border-strong);
+  border-block-end: 1px solid var(--erp-border);
+  background: transparent;
 }
 
 .erp-dev-docs-contract[data-contract-role='boundary-contract'] {
-  border-color: color-mix(in srgb, var(--erp-primary) 26%, var(--erp-border));
+  border-inline-start-color: var(--erp-primary);
 }
 
 .erp-dev-docs-contract[data-contract-role='host-supplement'] {
-  border-color: color-mix(in srgb, var(--erp-visual-info-text) 26%, var(--erp-border));
+  border-inline-start-color: var(--erp-visual-info-text);
 }
 
 .erp-dev-docs-contract[data-contract-role='generated-reference'] {
-  border-color: color-mix(in srgb, var(--erp-visual-success-text) 26%, var(--erp-border));
+  border-inline-start-color: var(--erp-visual-success-text);
 }
 
 .erp-dev-docs-contract[data-contract-role='customer-record'] {
-  border-color: color-mix(in srgb, var(--erp-visual-closed-text) 26%, var(--erp-border));
+  border-inline-start-color: var(--erp-visual-closed-text);
 }
 
 .erp-dev-docs-contract__head {
@@ -696,26 +776,25 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 14px;
+  gap: 6px 12px;
 }
 
 .erp-dev-docs-contract__identity,
 .erp-dev-docs-contract__probes,
-.erp-dev-docs-contract__probe-groups {
+.erp-dev-docs-contract__deep-links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: 6px 8px;
   min-width: 0;
 }
 
 .erp-dev-docs-contract__role {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--erp-primary) 28%, var(--erp-border));
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 5px;
   background: var(--erp-primary-softer);
   color: var(--erp-primary-strong);
   font-size: var(--erp-font-caption);
@@ -724,28 +803,25 @@
 }
 
 .erp-dev-docs-contract__role[data-contract-role='host-supplement'] {
-  border-color: color-mix(in srgb, var(--erp-visual-info-text) 32%, var(--erp-border));
-  background: color-mix(in srgb, var(--erp-visual-info-text) 9%, var(--erp-surface-bg));
+  background: color-mix(in srgb, var(--erp-visual-info-text) 10%, var(--erp-surface-bg));
   color: var(--erp-visual-info-text);
 }
 
 .erp-dev-docs-contract__role[data-contract-role='generated-reference'] {
-  border-color: color-mix(in srgb, var(--erp-visual-success-text) 32%, var(--erp-border));
-  background: color-mix(in srgb, var(--erp-visual-success-text) 9%, var(--erp-surface-bg));
+  background: color-mix(in srgb, var(--erp-visual-success-text) 10%, var(--erp-surface-bg));
   color: var(--erp-visual-success-text);
 }
 
 .erp-dev-docs-contract__role[data-contract-role='customer-record'] {
-  border-color: color-mix(in srgb, var(--erp-visual-closed-text) 32%, var(--erp-border));
-  background: color-mix(in srgb, var(--erp-visual-closed-text) 9%, var(--erp-surface-bg));
+  background: color-mix(in srgb, var(--erp-visual-closed-text) 10%, var(--erp-surface-bg));
   color: var(--erp-visual-closed-text);
 }
 
 .erp-dev-docs-contract__host {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: var(--erp-font-small);
+  gap: 5px;
+  font-size: var(--erp-font-caption);
 }
 
 .erp-dev-docs-contract__host-prefix {
@@ -753,16 +829,17 @@
   font-size: var(--erp-font-caption);
 }
 
-.erp-dev-docs-markdown a.erp-dev-docs-contract__host-link {
+.erp-dev-docs-markdown a.erp-dev-docs-contract__host-link,
+.erp-dev-docs-markdown a.erp-dev-docs-contract__deep-link {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 10px;
-  border: 1px solid color-mix(in srgb, var(--erp-primary) 34%, var(--erp-border));
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--erp-primary) 28%, var(--erp-border));
   border-radius: 999px;
-  background: var(--erp-surface-bg);
+  background: transparent;
   color: var(--erp-primary-strong);
-  font-size: var(--erp-font-small);
+  font-size: var(--erp-font-caption);
   font-weight: 600;
   line-height: 1.5;
   text-decoration: none;
@@ -771,13 +848,22 @@
     border-color 0.16s ease;
 }
 
-.erp-dev-docs-markdown a.erp-dev-docs-contract__host-link:is(:hover, :focus-visible) {
+.erp-dev-docs-markdown a.erp-dev-docs-contract__deep-link {
+  border-color: var(--erp-border);
+  color: var(--erp-text);
+  font-weight: 500;
+}
+
+.erp-dev-docs-markdown a.erp-dev-docs-contract__host-link:is(:hover, :focus-visible),
+.erp-dev-docs-markdown a.erp-dev-docs-contract__deep-link:is(:hover, :focus-visible) {
   background: var(--erp-primary-softer);
   border-color: var(--erp-primary);
+  color: var(--erp-primary-strong);
   text-decoration: none;
 }
 
-.erp-dev-docs-markdown a.erp-dev-docs-contract__host-link:focus-visible {
+.erp-dev-docs-markdown a.erp-dev-docs-contract__host-link:focus-visible,
+.erp-dev-docs-markdown a.erp-dev-docs-contract__deep-link:focus-visible {
   outline: 2px solid var(--erp-primary);
   outline-offset: 1px;
 }
@@ -785,11 +871,10 @@
 .erp-dev-docs-contract__probe-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--erp-border);
-  background: var(--erp-surface-bg);
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--erp-surface-bg-soft);
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
   font-weight: 500;
@@ -797,75 +882,46 @@
 }
 
 .erp-dev-docs-contract__probe-badge[data-probe-state='registered'] {
-  border-color: color-mix(in srgb, var(--erp-visual-info-text) 32%, var(--erp-border));
-  background: color-mix(in srgb, var(--erp-visual-info-text) 8%, var(--erp-surface-bg));
+  background: color-mix(in srgb, var(--erp-visual-info-text) 9%, var(--erp-surface-bg));
   color: var(--erp-visual-info-text);
 }
 
 .erp-dev-docs-contract__probe-badge[data-probe-gap='unbound'] {
-  border-color: var(--erp-warning-border);
   background: var(--erp-warning-bg);
   color: var(--erp-warning-text);
 }
 
-.erp-dev-docs-contract__probe-chip {
-  padding: 1px 7px;
-  border: 1px solid var(--erp-border);
-  border-radius: 999px;
-  background: var(--erp-surface-bg);
+.erp-dev-docs-contract__probe-groups {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
   line-height: 1.45;
 }
 
-.erp-dev-docs-contract__boundaries {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 16px;
+.erp-dev-docs-markdown p.erp-dev-docs-contract__summary {
   margin: 0;
-  padding-block-start: 8px;
-  border-block-start: 1px solid var(--erp-border);
-}
-
-.erp-dev-docs-contract__boundary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-  min-width: 0;
-}
-
-.erp-dev-docs-contract__boundary dt {
-  flex: 0 0 auto;
+  max-inline-size: none;
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
-  font-weight: 600;
-}
-
-.erp-dev-docs-contract__boundary dd {
-  margin: 0;
-  color: var(--erp-text);
-  font-size: var(--erp-font-small);
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
-/* 可视化图谱模式（Visual Atlas） */
+/* 可视化图谱模式（Visual Atlas）：无外框开放式流，去盒子套盒子 */
 .erp-dev-atlas__lead {
-  margin-block: 0 14px;
+  margin-block: 0 12px;
   color: var(--erp-text-muted);
   font-size: var(--erp-font-body);
-  line-height: 1.8;
+  line-height: 1.75;
 }
 
 .erp-dev-atlas__jump {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
-  margin-block: 0 18px;
-  padding: 8px 0;
-  border-block: 1px solid var(--erp-border);
+  gap: 6px 8px;
+  margin-block: 0 14px;
+  padding: 2px 0 8px;
+  border-block-end: 1px solid var(--erp-border);
 }
 
 .erp-dev-atlas__jump-label {
@@ -886,14 +942,14 @@
 .erp-dev-atlas__jump-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 5px;
+  padding: 3px 9px;
   border: 1px solid var(--erp-border);
   border-radius: 999px;
-  background: var(--erp-surface-bg-soft);
+  background: transparent;
   color: var(--erp-text);
   font: inherit;
-  font-size: var(--erp-font-small);
+  font-size: var(--erp-font-caption);
   line-height: 1.4;
   cursor: pointer;
   transition:
@@ -919,33 +975,37 @@
 }
 
 .erp-dev-atlas__jump-count {
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 999px;
-  background: var(--erp-surface-bg);
+  background: var(--erp-surface-bg-soft);
   color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
+  font-size: var(--erp-font-micro);
   font-variant-numeric: tabular-nums;
 }
 
 .erp-dev-atlas__intro {
   display: grid;
   gap: 12px;
-  margin-block-end: 18px;
+  margin-block-end: 16px;
 }
 
 .erp-dev-atlas__sections {
   display: grid;
-  gap: 18px;
+  gap: 20px;
 }
 
 .erp-dev-atlas__section {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
-  padding: 16px 20px;
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-business-card-radius);
-  background: var(--erp-surface-bg);
+  padding: 14px 0 0;
+  border-block-start: 1px solid var(--erp-border);
+  background: transparent;
+}
+
+.erp-dev-atlas__section:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
 }
 
 .erp-dev-atlas__section-head {
@@ -953,9 +1013,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
-  padding-block-end: 10px;
-  border-block-end: 1px solid var(--erp-border);
+  gap: 6px 12px;
+  padding-block-end: 2px;
 }
 
 .erp-dev-atlas__section-title {
@@ -968,6 +1027,7 @@
 
 .erp-dev-atlas__section-title > :is(h2, h3, h4) {
   margin: 0;
+  font-size: 19px;
 }
 
 .erp-dev-atlas__badges {
@@ -981,18 +1041,16 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
+  padding: 1px 7px;
   border-radius: 999px;
   background: var(--erp-surface-bg-soft);
-  border: 1px solid var(--erp-border);
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .erp-dev-atlas__badge[data-asset-kind='diagram'] {
   background: var(--erp-primary-softer);
-  border-color: color-mix(in srgb, var(--erp-primary) 26%, var(--erp-border));
   color: var(--erp-primary-strong);
 }
 
@@ -1001,12 +1059,12 @@
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border: 1px solid var(--erp-border-strong);
+  gap: 4px;
+  padding: 2px 9px;
+  border: 1px solid var(--erp-border);
   border-radius: 6px;
-  background: var(--erp-surface-bg);
-  color: var(--erp-text);
+  background: transparent;
+  color: var(--erp-text-muted);
   font: inherit;
   font-size: var(--erp-font-caption);
   font-weight: 500;
@@ -1035,16 +1093,16 @@
 
 .erp-dev-atlas__section-body {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
 .erp-dev-atlas__section-body > h3 {
-  margin-block: 6px 2px;
+  margin-block: 4px 0;
 }
 
 .erp-dev-atlas__section-body > table {
-  margin-block: 4px;
+  margin-block: 2px 4px;
 }
 
 .erp-dev-atlas__section-body > .erp-markdown-mermaid:not(.erp-markdown-mermaid--fullscreen) {
@@ -1052,8 +1110,7 @@
 }
 
 .erp-dev-atlas__section-links {
-  padding-block-start: 6px;
-  border-block-start: 1px dashed var(--erp-border);
+  padding-block-start: 4px;
   font-size: var(--erp-font-small);
 }
 
@@ -1063,12 +1120,11 @@
 
 .erp-dev-atlas__prose-strip {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   margin-block-start: 20px;
-  padding: 14px 16px;
-  border: 1px dashed var(--erp-border-strong);
-  border-radius: var(--erp-business-card-radius);
-  background: var(--erp-surface-bg-soft);
+  padding-block-start: 14px;
+  border-block-start: 1px dashed var(--erp-border-strong);
+  background: transparent;
 }
 
 .erp-dev-atlas__prose-head {
@@ -1096,20 +1152,20 @@
 
 .erp-dev-atlas__prose-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 6px 10px;
 }
 
 .erp-dev-atlas__prose-item,
 .erp-dev-docs-markdown a.erp-dev-atlas__prose-item {
   display: grid;
   align-content: start;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
-  padding: 8px 11px;
+  padding: 7px 10px;
   border: 1px solid var(--erp-border);
-  border-radius: 8px;
-  background: var(--erp-surface-bg);
+  border-radius: 7px;
+  background: transparent;
   color: var(--erp-text);
   font: inherit;
   text-align: start;
@@ -1157,17 +1213,45 @@
 .erp-dev-atlas__prose-item-excerpt {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
-  line-height: 1.5;
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 @container dev-docs-reader (max-width: 42rem) {
-  .erp-dev-docs-contract__boundaries {
-    grid-template-columns: minmax(0, 1fr);
+  .erp-dev-docs-contract {
+    padding-inline-start: 10px;
+    margin-block-end: 6px;
+  }
+
+  .erp-dev-atlas__jump {
+    flex-wrap: nowrap;
+    padding-block: 0;
+    margin-block-end: 6px;
+  }
+
+  .erp-dev-atlas__jump-list {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 2px;
+  }
+
+  .erp-dev-atlas__jump-pill {
+    flex: none;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+  .erp-dev-atlas__section-title {
+    display: contents;
+  }
+
+  .erp-dev-atlas__section-head {
+    justify-content: flex-start;
+    gap: 4px 8px;
   }
 
   .erp-dev-atlas__section {
-    padding: 12px 14px;
+    padding-block-start: 12px;
   }
 }
 
@@ -1186,12 +1270,12 @@
   font-size: 28px;
 }
 
-.erp-dev-docs-markdown h2 {
+.erp-dev-docs-markdown h2:where(:not(.erp-dev-atlas__section-title > *)) {
   margin-block: 26px 10px;
   font-size: 22px;
 }
 
-.erp-dev-docs-markdown h3 {
+.erp-dev-docs-markdown h3:where(:not(.erp-dev-atlas__section-title > *)) {
   margin-block: 26px 12px;
   font-size: 18px;
 }
@@ -1423,7 +1507,7 @@
   inline-size: min(8rem, 24%);
 }
 
-.erp-doc-guide__bar .erp-search-input {
+.erp-doc-guide__bar .erp-search-input--filter {
   flex: 0 1 18rem;
   min-width: 0;
 }
@@ -1479,7 +1563,7 @@
     display: none;
   }
 
-  .erp-doc-guide__bar .erp-search-input {
+  .erp-doc-guide__bar .erp-search-input--filter {
     flex-basis: 100%;
   }
 }
@@ -1549,6 +1633,14 @@
 .erp-dev-docs-markdown thead th {
   background: var(--erp-surface-bg-soft);
   text-align: start;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+
+@container dev-docs-reader (min-width: 50rem) {
+  .erp-dev-docs-markdown thead th {
+    white-space: nowrap;
+  }
 }
 
 .erp-dev-docs-markdown table :is(th, td) code {

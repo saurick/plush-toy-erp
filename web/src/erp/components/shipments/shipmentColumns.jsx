@@ -1,4 +1,5 @@
 import React from 'react'
+import BusinessSourceDocument from '../business-list/BusinessSourceDocument.jsx'
 import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import { statusTagColors } from '../../utils/businessStatusTone.mjs'
 import BusinessCellStack from '../business-list/BusinessCellStack.jsx'
@@ -106,6 +107,10 @@ function shipmentDatesText(record = {}, { emptyText = '-' } = {}) {
 }
 
 export function buildShipmentColumns({ salesOrdersByID }) {
+  const sourceNumber = (value) => {
+    const order = salesOrdersByID.get(Number(value || 0))
+    return order?.order_no || order?.customer_order_no || ''
+  }
   return applyBusinessColumnSorters([
     {
       defaultPriority: 10,
@@ -120,6 +125,7 @@ export function buildShipmentColumns({ salesOrdersByID }) {
     },
     {
       defaultPriority: 20,
+      align: 'center',
       title: '状态',
       exportTitle: '状态',
       dataIndex: 'status',
@@ -131,6 +137,7 @@ export function buildShipmentColumns({ salesOrdersByID }) {
     },
     {
       defaultPriority: 25,
+      align: 'center',
       title: '财务审批',
       dataIndex: 'finance_release_status',
       taskDetailOrder: 40,
@@ -145,35 +152,26 @@ export function buildShipmentColumns({ salesOrdersByID }) {
     {
       align: 'left',
       defaultPriority: 50,
-      title: '来源单据',
-      exportTitle: '来源单据',
+      title: '销售订单',
+      exportTitle: '销售订单',
       dataIndex: 'sales_order_id',
       taskDetailOrder: 10,
       detailCopyable: true,
-      copyable: {
-        resolveValue: (value) => {
-          const order = salesOrdersByID.get(Number(value || 0))
-          return order?.order_no || order?.customer_order_no || ''
-        },
-      },
+      copyable: { resolveValue: sourceNumber },
       width: 160,
-      sortType: 'number',
-      render: (value) => {
-        const order = salesOrdersByID.get(Number(value || 0))
-        return (
-          order?.order_no ||
-          order?.customer_order_no ||
-          (value ? '已关联订单' : '-')
-        )
-      },
-      exportValue: (record) => {
-        const order = salesOrdersByID.get(Number(record?.sales_order_id || 0))
-        return (
-          order?.order_no ||
-          order?.customer_order_no ||
-          (record?.sales_order_id ? '已关联订单' : '')
-        )
-      },
+      sortType: 'text',
+      sortValue: (row) => sourceNumber(row.sales_order_id),
+      sortTieBreaker: (row) => row.sales_order_id,
+      render: (value) => (
+        <BusinessSourceDocument
+          type="SALES_ORDER"
+          id={value}
+          number={sourceNumber(value)}
+          showType={false}
+          fallback={value ? '已关联订单' : '—'}
+        />
+      ),
+      exportValue: (record) => sourceNumber(record.sales_order_id) || (record.sales_order_id ? '已关联订单' : ''),
     },
     {
       align: 'left',
@@ -283,6 +281,7 @@ export function buildShipmentColumns({ salesOrdersByID }) {
     },
     {
       defaultPriority: 40,
+      align: 'center',
       title: '出货日期',
       exportTitle: '出货日期',
       width: 140,

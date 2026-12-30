@@ -91,6 +91,9 @@ type FinanceAllocation struct {
 	CreatedAt                    time.Time
 }
 type FinanceCreditNote struct {
+	HasReversal                  bool
+	CanReverse                   bool
+	ReversalBlockReason          string
 	BalanceDirection             string
 	SourceType                   *string
 	SourceID                     *int
@@ -192,13 +195,14 @@ type FinanceCreditNoteReverse struct {
 	IdempotencyKey string
 }
 type FinanceCreditNoteFilter struct {
-	Keyword       string
-	Status        string
-	FinanceFactID int
-	Limit         int
-	Offset        int
-	SortBy        string
-	SortDirection string
+	ReversalOfCreditNoteID int
+	Keyword                string
+	Status                 string
+	FinanceFactID          int
+	Limit                  int
+	Offset                 int
+	SortBy                 string
+	SortDirection          string
 }
 
 type FinancePaymentRepo interface {
@@ -306,7 +310,7 @@ func normalizeFinanceCreditNoteListFilter(filter FinanceCreditNoteFilter) (Finan
 	if filter.Status != "" && filter.Status != FinanceAllocationStatusPosted && filter.Status != FinanceAllocationStatusReversed {
 		return FinanceCreditNoteFilter{}, ErrBadParam
 	}
-	if filter.FinanceFactID < 0 || filter.Offset < 0 ||
+	if filter.ReversalOfCreditNoteID < 0 || filter.FinanceFactID < 0 || filter.Offset < 0 ||
 		!validBusinessListSort(filter.SortBy, filter.SortDirection, FinanceRecordSortAmount, FinanceCreditSortNumber) {
 		return FinanceCreditNoteFilter{}, ErrBadParam
 	}

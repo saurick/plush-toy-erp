@@ -1,10 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PermissionCode as P } from '../../common/consts/permissions.generated.mjs'
 import {
-  canReadMonthReview,
-  monthReviewCounts,
-  monthReviewReminder,
   requireMonthReview,
   statementDates,
 } from './financeMonthReview.mjs'
@@ -41,49 +37,6 @@ const saved = {
   ],
 }
 
-test('cash only reads payments, settlement needs both sides and reconciliation', () => {
-  const permissions = [
-    P.FINANCE_REPORT_READ,
-    P.FIELD_FINANCE_SETTLEMENT_READ,
-    P.FINANCE_PAYMENT_READ,
-  ]
-  assert.equal(
-    canReadMonthReview(
-      { permissions, effective_session: { actions: permissions } },
-      'cash'
-    ),
-    true
-  )
-  assert.equal(
-    canReadMonthReview(
-      { permissions, effective_session: { actions: permissions } },
-      'settlement'
-    ),
-    false
-  )
-  permissions.push(
-    P.FINANCE_INVOICE_READ,
-    P.FINANCE_PAYABLE_READ,
-    P.FINANCE_RECEIVABLE_READ,
-    P.FINANCE_RECONCILIATION_READ
-  )
-  assert.equal(
-    canReadMonthReview(
-      { permissions, effective_session: { actions: permissions } },
-      'settlement'
-    ),
-    true
-  )
-  assert.equal(canReadMonthReview({ permissions }, 'cash'), false)
-  assert.equal(
-    canReadMonthReview(
-      { permissions, effective_session: { actions: [P.FINANCE_REPORT_READ] } },
-      'cash'
-    ),
-    false
-  )
-})
-
 test('wrong month, stale receipt, forged completion and malformed counters fail closed', () => {
   assert.equal(
     requireMonthReview(saved, { ...request, expected_revision: 0 }),
@@ -103,31 +56,6 @@ test('wrong month, stale receipt, forged completion and malformed counters fail 
   }
   assert.throws(() =>
     requireMonthReview(saved, { ...request, expected_revision: 1 })
-  )
-})
-
-test('empty periods, pending documents, reopened reviews and confirmed handovers stay distinct', () => {
-  assert.match(monthReviewReminder(empty), /交接依据/u)
-  assert.match(monthReviewReminder(saved), /模拟出纳 已交接/u)
-  assert.match(
-    monthReviewReminder({ ...saved, changed: true, confirmed: false }),
-    /重新核对/u
-  )
-  assert.match(
-    monthReviewReminder({
-      ...empty,
-      can_confirm: false,
-      counts: { pending_check: 2 },
-    }),
-    /单笔对账 2 笔/u
-  )
-  assert.match(
-    monthReviewCounts('cash', { RECEIPT: 3, reverse: 1 }),
-    /收款 3 笔、收付冲销 1 笔/u
-  )
-  assert.match(
-    monthReviewCounts('settlement', { RECEIVABLE: 2, PAYABLE: 1 }),
-    /应收 2 笔、应付 1 笔/u
   )
 })
 

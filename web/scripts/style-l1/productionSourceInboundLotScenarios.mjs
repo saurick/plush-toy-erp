@@ -73,7 +73,7 @@ export function createProductionSourceInboundLotScenarios(deps) {
         })
       },
       verify: async (page) => {
-        await expectHeading(page, '生产订单（MO）')
+        await expectHeading(page, '生产订单')
         await page.getByText('MO-STYLE-L1-20260713', { exact: true }).click()
         const releaseButton = page.getByRole('button', {
           name: '发布',

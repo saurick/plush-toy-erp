@@ -16,6 +16,7 @@ import (
 	"server/internal/data/model/ent/outsourcingorderitem"
 	"server/internal/data/model/ent/process"
 	"server/internal/data/model/ent/productionfact"
+	"server/internal/data/model/ent/productionorder"
 	"server/internal/data/model/ent/productionorderitem"
 	"server/internal/data/model/ent/productionordermaterialrequirement"
 	"server/internal/data/model/ent/productionorderoperation"
@@ -245,58 +246,134 @@ func resolveProductionWIPRouteProcesses(ctx context.Context, client *ent.Client)
 	return resolved, nil
 }
 
-func loadProductionWIPAggregate(ctx context.Context, client *ent.Client, orderID int) (*biz.ProductionWIPAggregate, error) {
-	base, err := loadProductionOrderAggregate(ctx, client, orderID)
+func (r *productionOrderRepo) ListProductionWIP(ctx context.Context, beforeID, limit int) ([]*biz.ProductionWIPAggregate, error) {
+	if r == nil || r.data == nil || r.data.sqldb == nil || beforeID < 0 || limit <= 0 {
+		return nil, biz.ErrBadParam
+	}
+	tx, err := r.data.sqldb.BeginTx(ctx, &stdsql.TxOptions{Isolation: stdsql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = tx.Rollback() }()
+	client := productionWIPClientForSQLTx(r.data, tx)
+	query := client.ProductionOrder.Query().Where(productionorder.Status(biz.ProductionOrderStatusReleased))
+	if beforeID > 0 {
+		query.Where(productionorder.IDLT(beforeID))
+	}
+	orders, err := query.Order(ent.Desc(productionorder.FieldID)).Limit(limit).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := loadProductionWIPOrders(ctx, client, orders)
+	if err != nil {
+		return nil, err
+	}
+	if err = restrictProductionWIPReceipts(ctx, client, rows...); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func loadProductionWIPAggregate(ctx context.Context, client *ent.Client, orderID int) (*biz.ProductionWIPAggregate, error) {
+	order, err := client.ProductionOrder.Get(ctx, orderID)
+	if ent.IsNotFound(err) {
+		return nil, biz.ErrProductionOrderNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := loadProductionWIPOrders(ctx, client, []*ent.ProductionOrder{order})
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+// 按表批量读取，在各订单内独立核验路线、批次与收仓关联。单单办理也用同一投影。
+func loadProductionWIPOrders(ctx context.Context, client *ent.Client, orders []*ent.ProductionOrder) ([]*biz.ProductionWIPAggregate, error) {
+	result := make([]*biz.ProductionWIPAggregate, 0, len(orders))
+	if len(orders) == 0 {
+		return result, nil
+	}
+	orderIDs := make([]int, 0, len(orders))
+	byOrder := make(map[int]*biz.ProductionWIPAggregate, len(orders))
+	for _, order := range orders {
+		aggregate := &biz.ProductionWIPAggregate{
+			ProductionOrderID:      order.ID,
+			ProductionOrder:        entProductionOrderToBiz(order),
+			ProductionOrderItems:   []*biz.ProductionOrderItem{},
+			MaterialRequirements:   []*biz.ProductionOrderMaterialRequirement{},
+			Operations:             []*biz.ProductionOrderOperation{},
+			Batches:                []*biz.ProductionWIPBatch{},
+			OutsourcingAllocations: []*biz.ProductionWIPOutsourcingAllocation{},
+			PackagingConfirmations: []*biz.ProductionPackagingConfirmation{},
+			QualityInspections:     []*biz.ProductionWIPQualityInspectionSummary{},
+		}
+		byOrder[order.ID] = aggregate
+		orderIDs = append(orderIDs, order.ID)
+		result = append(result, aggregate)
+	}
+	items, err := client.ProductionOrderItem.Query().Where(productionorderitem.ProductionOrderIDIn(orderIDs...)).Order(productionorderitem.ByLineNo(), productionorderitem.ByID()).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	plannedByItem := make(map[int]decimal.Decimal, len(items))
+	for _, item := range items {
+		aggregate := byOrder[item.ProductionOrderID]
+		aggregate.ProductionOrderItems = append(aggregate.ProductionOrderItems, entProductionOrderItemToBiz(item))
+		plannedByItem[item.ID] = item.PlannedQuantity
+	}
+	requirements, err := loadProductionOrderMaterialRequirements(ctx, client, orderIDs...)
+	if err != nil {
+		return nil, err
+	}
+	for _, req := range requirements {
+		aggregate := byOrder[req.ProductionOrderID]
+		aggregate.MaterialRequirements = append(aggregate.MaterialRequirements, req)
+	}
 	operationRows, err := client.ProductionOrderOperation.Query().
-		Where(productionorderoperation.ProductionOrderID(orderID)).
+		Where(productionorderoperation.ProductionOrderIDIn(orderIDs...)).
 		Order(ent.Asc(productionorderoperation.FieldProductionOrderItemID), ent.Asc(productionorderoperation.FieldStepNo), ent.Asc(productionorderoperation.FieldID)).
 		All(ctx)
 	if err != nil {
 		return nil, err
 	}
 	batchRows, err := client.ProductionWIPBatch.Query().
-		Where(productionwipbatch.ProductionOrderID(orderID)).
+		Where(productionwipbatch.ProductionOrderIDIn(orderIDs...)).
 		Order(ent.Asc(productionwipbatch.FieldProductionOrderItemID), ent.Asc(productionwipbatch.FieldCreatedAt), ent.Asc(productionwipbatch.FieldID)).
 		All(ctx)
 	if err != nil {
 		return nil, err
 	}
 	confirmationRows, err := client.ProductionPackagingConfirmation.Query().
-		Where(productionpackagingconfirmation.ProductionOrderID(orderID)).
+		Where(productionpackagingconfirmation.ProductionOrderIDIn(orderIDs...)).
 		Order(ent.Asc(productionpackagingconfirmation.FieldProductionOrderItemID), ent.Asc(productionpackagingconfirmation.FieldID)).
 		All(ctx)
 	if err != nil {
 		return nil, err
 	}
-	aggregate := &biz.ProductionWIPAggregate{
-		ProductionOrderID:      orderID,
-		ProductionOrder:        base.Order,
-		ProductionOrderItems:   base.Items,
-		MaterialRequirements:   base.MaterialRequirements,
-		Operations:             make([]*biz.ProductionOrderOperation, 0, len(operationRows)),
-		Batches:                make([]*biz.ProductionWIPBatch, 0, len(batchRows)),
-		OutsourcingAllocations: []*biz.ProductionWIPOutsourcingAllocation{},
-		PackagingConfirmations: make([]*biz.ProductionPackagingConfirmation, 0, len(confirmationRows)),
-		QualityInspections:     []*biz.ProductionWIPQualityInspectionSummary{},
-	}
-	plannedByItem := make(map[int]decimal.Decimal, len(base.Items))
-	for _, item := range base.Items {
-		plannedByItem[item.ID] = item.PlannedQuantity
-	}
+	byBatch := make(map[int]*biz.ProductionWIPAggregate, len(batchRows))
 	for _, row := range operationRows {
+		aggregate := byOrder[row.ProductionOrderID]
+
 		operation := entProductionOrderOperationToBiz(row)
 		operation.PlannedQuantity = plannedByItem[row.ProductionOrderItemID]
 		aggregate.Operations = append(aggregate.Operations, operation)
 	}
 	batchIDs := make([]int, 0, len(batchRows))
 	for _, row := range batchRows {
+		aggregate := byOrder[row.ProductionOrderID]
+		byBatch[row.ID] = aggregate
+
 		batchIDs = append(batchIDs, row.ID)
 		aggregate.Batches = append(aggregate.Batches, entProductionWIPBatchToBiz(row))
 	}
 	for _, row := range confirmationRows {
+		aggregate := byOrder[row.ProductionOrderID]
+
 		aggregate.PackagingConfirmations = append(aggregate.PackagingConfirmations, entProductionPackagingConfirmationToBiz(row))
 	}
 	if len(batchIDs) > 0 {
@@ -313,6 +390,7 @@ func loadProductionWIPAggregate(ctx context.Context, client *ent.Client, orderID
 			return nil, err
 		}
 		for _, receipt := range receipts {
+			aggregate := byBatch[*receipt.ProductionWipBatchID]
 			aggregate.FinishedGoodsReceipts = append(aggregate.FinishedGoodsReceipts, &biz.ProductionWIPReceiptSummary{
 				ID: receipt.ID, ProductionWIPBatchID: *receipt.ProductionWipBatchID,
 				FactNo: receipt.FactNo, Status: receipt.Status, Quantity: receipt.Quantity,
@@ -327,6 +405,8 @@ func loadProductionWIPAggregate(ctx context.Context, client *ent.Client, orderID
 			return nil, err
 		}
 		for _, row := range allocationRows {
+			aggregate := byBatch[row.ProductionWipBatchID]
+
 			aggregate.OutsourcingAllocations = append(aggregate.OutsourcingAllocations, entProductionWIPOutsourcingAllocationToBiz(row))
 		}
 		qualityRows, err := client.QualityInspection.Query().
@@ -353,16 +433,19 @@ func loadProductionWIPAggregate(ctx context.Context, client *ent.Client, orderID
 				}
 				continue
 			}
+			aggregate := byBatch[*row.ProductionWipBatchID]
 			aggregate.QualityInspections = append(aggregate.QualityInspections, &biz.ProductionWIPQualityInspectionSummary{
 				ID: row.ID, ProductionWIPBatchID: *row.ProductionWipBatchID,
 				GateCode: *row.GateCode, Status: row.Status, Result: row.Result,
 			})
 		}
 	}
-	if err := validateProductionWIPAggregateShape(aggregate); err != nil {
-		return nil, err
+	for _, aggregate := range result {
+		if err := validateProductionWIPAggregateShape(aggregate); err != nil {
+			return nil, err
+		}
 	}
-	return aggregate, nil
+	return result, nil
 }
 
 func validateProductionWIPAggregateShape(aggregate *biz.ProductionWIPAggregate) error {

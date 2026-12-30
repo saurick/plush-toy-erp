@@ -83,7 +83,7 @@ export const yoyoosunFieldNumberingConfig = Object.freeze({
           key: "source_no",
           label: "客户订单号",
           decision: "review_required",
-          source: "问题待办.md",
+          source: "字段编号确认清单.md",
           note: "外部来源单号候选，需确认与内部销售订单编号的职责边界。",
         },
         {
@@ -110,7 +110,7 @@ export const yoyoosunFieldNumberingConfig = Object.freeze({
           key: "style_no",
           label: "款式编号",
           decision: "defer_runtime",
-          source: "问题待办.md",
+          source: "字段编号确认清单.md",
           note: "当前作为 SKU / product / template 评审线索，不落 sales_order_items runtime 字段。",
         },
         {

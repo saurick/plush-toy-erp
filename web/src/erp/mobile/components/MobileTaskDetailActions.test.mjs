@@ -32,7 +32,7 @@ test('mobile task keeps source context as text and offers only authorized task a
     if (method === 'list_task_events') {
       return { data: { items: [], truncated: false } }
     }
-    if (method === 'list_attachments') return { data: { items: [] } }
+    if (method === 'list_attachments') return { data: { attachments: [] } }
     if (method === 'get_task_process_context') {
       return {
         data: {
@@ -85,8 +85,11 @@ test('mobile task keeps source context as text and offers only authorized task a
     savedEvidenceRefs: [],
     actionAccess: { sourceAccess },
     selectedCanOperate: true,
+    sourceReadable: true,
     selectedCanUrge: false,
-    onOpenAction: (mode) => actions.push(mode),
+    actionContent: createElement('textarea', { 'aria-label': '处理意见' }),
+    actionFooter: createElement('button', { onClick: () => actions.push('submit') }, '确认提交'),
+    sourcePreview: createElement('p', null, '当前单据资料 CNY'),
   }
   function Frame() {
     const location = useLocation()
@@ -130,7 +133,7 @@ test('mobile task keeps source context as text and offers only authorized task a
     )
   }
   const buttons = () => [
-    ...container.querySelectorAll('.mobile-role-action-bar button'),
+    ...container.querySelectorAll('[data-testid="workflow-task-processing-section"] button'),
   ]
   const button = (label) =>
     buttons().find((node) => node.textContent.trim() === label)
@@ -155,18 +158,22 @@ test('mobile task keeps source context as text and offers only authorized task a
     assert.equal(copied.at(-1), 'SIM-PAYMENT-3')
     assert.equal(actions.length, beforeCopy, '复制编号不触发任务办理')
     assert.equal(container.querySelectorAll('.workflow-task-current__guidance').length, 0, '可办理时由任务信息和按钮表达操作，不重复通用说明')
-    assert.ok(
-      button('选择处理方式'),
-      `${owner} must be able to open the authorized workflow action`
-    )
-    assert.deepEqual(
-      buttons().map((node) => node.textContent.trim()),
-      ['任务附件', '选择处理方式']
-    )
+    const opinion = container.querySelector('textarea[aria-label="处理意见"]')
+    assert.ok(opinion.closest('[data-testid="workflow-task-processing-section"]'))
+    assert.equal(container.querySelector('.mobile-role-action-bar, .mobile-task-action-footer'), null)
+    const row = container.querySelector('.workflow-task-info-card__details .workflow-task-info-card__attachments')
+    assert.equal(row.querySelector('dt').textContent, '任务附件')
+    assert.equal(row.querySelector('dd > span').textContent, '无')
+    assert.ok(row.querySelector('[data-testid="mobile-task-attachment-action"] .anticon svg'))
+    assert.deepEqual([...container.querySelectorAll('.workflow-task-section-heading h3')].filter((node) => !node.closest('[hidden]')).map((node) => node.textContent), ['任务概况', '任务处理', '业务资料'])
+    assert.equal(opinion.compareDocumentPosition(container.querySelector('[aria-label="业务资料"]')), window.Node.DOCUMENT_POSITION_FOLLOWING)
+    assert.equal(container.querySelector('.workflow-task-progress'), null)
+    assert.match(container.querySelector('[aria-label="业务资料"]').textContent, /当前单据资料 CNY/u)
+    assert.deepEqual(buttons().map((node) => node.textContent.trim()), ['确认提交'])
     const before = actions.length
-    await act(async () => button('选择处理方式').click())
+    await act(async () => button('确认提交').click())
     assert.equal(actions.length, before + 1)
-    assert.equal(actions.at(-1), undefined)
+    assert.equal(actions.at(-1), 'submit')
     assert.equal(
       container.querySelector('[data-location]').textContent,
       '/m/boss/tasks'
@@ -178,16 +185,29 @@ test('mobile task keeps source context as text and offers only authorized task a
   await render({ selectedTask: { ...task, id: 8, assignee_id: null } })
   assert.doesNotMatch(container.querySelector('.workflow-task-current').textContent, /林工/u, 'the current assignee is shown without carrying it to a new task')
 
-  await render({ selectedCanOperate: false, selectedCanUrge: true })
+  await render({
+    selectedCanOperate: false,
+    selectedCanUrge: true,
+    actionContent: null,
+    actionFooter: null,
+    collaborationActions: [
+      { key: 'urge', label: '催办任务', onClick: () => actions.push('urge') },
+      { key: 'assign', label: '转交任务', onClick: () => actions.push('assign') },
+    ],
+  })
+  assert.equal(container.querySelector('textarea'), null)
+  assert.match(container.querySelector('[aria-label="业务资料"]').textContent, /只读资料.*当前单据资料 CNY/u)
+
   assert.equal(button('进入单据办理'), undefined)
   assert.equal(button('选择处理方式'), undefined)
-  assert.ok(button('催办任务'))
+  assert.ok(button('催办').querySelector('.anticon svg'))
+  assert.ok(button('转交').querySelector('.anticon svg'))
   assert.equal(container.querySelectorAll('.workflow-task-current__guidance').length, 0, '催办按钮已表达可用动作，不重复普通操作说明')
   assert.deepEqual(
     buttons().map((node) => node.textContent.trim()),
-    ['任务附件', '催办任务']
+    ['催办', '转交']
   )
-  await act(async () => button('催办任务').click())
+  await act(async () => button('催办').click())
   assert.equal(actions.at(-1), 'urge')
   await render({ selectedCanOperate: false, selectedCanUrge: true, supervisedRisk: true })
   assert.match(container.querySelector('.workflow-task-current__guidance').textContent, /可以查看并发起催办/u)
@@ -199,9 +219,9 @@ test('mobile task keeps source context as text and offers only authorized task a
     { loading: true },
     { failed: true },
   ]) {
-    await render({ selectedCanUrge: false, actionAccess: access })
+    await render({ selectedCanUrge: false, collaborationActions: [], actionAccess: access })
     assert.equal(button('选择处理方式'), undefined)
-    assert.equal(button('催办任务'), undefined)
+    assert.equal(button('催办'), undefined)
     if (access.loading) {
       assert.match(container.textContent, /正在确认/u)
       assert.equal(container.querySelectorAll('.workflow-task-current__guidance').length, 0)
@@ -212,15 +232,22 @@ test('mobile task keeps source context as text and offers only authorized task a
     actionAccess: { sourceAccess },
     selectedTask: { ...task, task_status_key: 'done' },
     processingComplete: true,
+    sourceReadable: false,
   })
-  assert.equal(buttons().length, 1, '已结束任务仍可从底栏查看附件')
-  assert.equal(Boolean(container.querySelector('.mobile-role-action-bar [data-testid="mobile-task-attachment-action"]')), true)
+  assert.equal(buttons().length, 0)
+  assert.ok(container.querySelector('.workflow-task-info-card__attachments [data-testid="mobile-task-attachment-action"]'))
+  assert.ok(container.querySelector('[data-testid="workflow-task-processing-section"] [data-testid="workflow-task-action-receipt"]'))
   assert.equal(button('进入单据办理'), undefined)
   assert.equal(
     container.querySelector('[data-location]').textContent,
     '/m/boss/tasks'
   )
-  assert.ok(calls.length > 0)
+  assert.equal(calls.includes('get_tracking'), false)
+  await act(async () => container.querySelector('[data-step-key="related"]').click())
+  assert.equal(container.querySelector('.workflow-task-progress').closest('[hidden]'), null)
+  await act(async () => container.querySelector('[data-step-key="history"]').click())
+  assert.ok(container.querySelector('.workflow-task-progress').closest('[hidden]'))
+  await act(async () => container.querySelector('[data-step-key="detail"]').click())
   assert.deepEqual([...new Set(calls)].sort(), [
     'get_task_process_context',
     'get_tracking',
@@ -235,5 +262,12 @@ test('mobile task keeps source context as text and offers only authorized task a
   assert.match(container.querySelector(summary).textContent, /SIM-PAYMENT-3/u)
   await render({ sourceReadable: false })
   assert.equal(container.querySelectorAll(summary).length, 0)
+  assert.doesNotMatch(container.querySelector('[aria-label="业务资料"]').textContent, /当前单据资料 CNY/u)
   assert.equal(calls.includes('explain_action_access'), false)
+  await render({ sourcePreview: null, selectedTask: { ...task, payload: { amount: '绝密金额' } } })
+  const business = () => container.querySelector('[aria-label="业务资料"]')
+  assert.match(business().textContent, /当前账号无权查看关联单据资料/u)
+  assert.doesNotMatch(business().textContent, /绝密金额/u)
+  await render({ selectedTask: { ...task, source_id: null, source_type: 'business_followup' } })
+  assert.equal(business().lastElementChild.textContent, '无')
 })

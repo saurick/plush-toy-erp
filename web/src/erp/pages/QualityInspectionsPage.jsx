@@ -19,6 +19,7 @@ import { inspectionGroupForRecord, inspectionGroups, inspectionGroupUsesStock } 
 import { qualitySheets } from '../utils/operationWorkbooks.mjs'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
+import useDesktopDocumentAccess from '../hooks/useDesktopDocumentAccess.js'
 import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useWorkflowTaskBusinessBusy from '../hooks/useWorkflowTaskBusinessBusy.js'
@@ -189,6 +190,7 @@ export default function QualityInspectionsPage() {
   const [lotFilter, setLotFilter] = useState('')
   const [pagination, setPagination] = useState({ current: 1, pageSize: DEFAULT_BUSINESS_PAGE_SIZE })
   const [loading, setLoading] = useState(false)
+  const [listFailed, setListFailed] = useState(false)
   const [selectedRow, setSelectedRow] = useState(null)
   const [detailInspection, setDetailInspection] = useState(null)
   const [correctionInspection, setCorrectionInspection] = useState(null)
@@ -333,10 +335,6 @@ export default function QualityInspectionsPage() {
     adminProfile,
     PermissionCode.WAREHOUSE_INVENTORY_READ
   )
-  const canReadShipment = hasActionPermission(
-    adminProfile,
-    PermissionCode.SHIPMENT_READ
-  )
   const activeCustomerKey = adminProfile?.effective_session?.customer?.key || ''
   const selectedSourceType = String(
     selectedRow?.source_type || ''
@@ -346,33 +344,24 @@ export default function QualityInspectionsPage() {
   const canOpenPurchaseReceipts =
     canReadPurchaseReceipt &&
     canOpenRelatedPath(BUSINESS_ROUTE_PATHS.purchaseReceipts)
-  const canOpenShipments =
-    canReadShipment && canOpenRelatedPath(BUSINESS_ROUTE_PATHS.shipments)
-  const hasRelatedCapability =
-    canOpenInventory || canOpenPurchaseReceipts || canOpenShipments
-  const relatedMenuItems = useMemo(() => {
-    if (selectedSourceType === 'PURCHASE_RECEIPT') {
-      return [
-        canOpenPurchaseReceipts
-          ? { key: 'purchase-receipts', label: '采购入库' }
-          : null,
-        canOpenInventory ? { key: 'inventory', label: '库存台账' } : null,
-      ].filter(Boolean)
+  const canOpenDocument = useDesktopDocumentAccess()
+  const relatedMenuItems = []
+  const productionStage = selectedRow
+    ? isProductionStageQualityInspection(selectedRow)
+    : ['PROCESS', 'FINAL'].includes(activeGroup)
+  if (canOpenInventory && !productionStage && (!selectedRow ||
+    (selectedRow.source_type && selectedRow.source_id > 0) || selectedRow.inventory_lot_id > 0)) {
+    relatedMenuItems.push({ key: 'inventory', label: '库存台账' })
+  }
+  if (canReadInspectionList && canOpenDocument(BUSINESS_ROUTE_PATHS.qualityInspections, PermissionCode.QUALITY_INSPECTION_READ)) {
+    if (selectedRow?.correction_of_inspection_id > 0) {
+      relatedMenuItems.push({ key: 'original', label: '更正原质检单' })
     }
-    if (selectedSourceType === 'SHIPMENT') {
-      return [
-        canOpenShipments ? { key: 'shipments', label: '出货单' } : null,
-        canOpenInventory ? { key: 'inventory', label: '库存台账' } : null,
-      ].filter(Boolean)
+    if (selectedRow?.corrected_inspection_id > 0) {
+      relatedMenuItems.push({ key: 'replacement', label: '替代质检单' })
     }
-    if (selectedSourceType === 'PRODUCTION_WIP') return []
-    return canOpenInventory ? [{ key: 'inventory', label: '库存台账' }] : []
-  }, [
-    canOpenInventory,
-    canOpenPurchaseReceipts,
-    canOpenShipments,
-    selectedSourceType,
-  ])
+  }
+  const hasRelatedCapability = relatedMenuItems.length > 0
   const relatedActionAvailability = resolveRelatedRecordActionAvailability({
     authorized: hasRelatedCapability,
     record: selectedRow,
@@ -581,26 +570,14 @@ export default function QualityInspectionsPage() {
   )
 
   const openRelatedTable = ({ key }) => {
-    if (!selectedRow) return
+    if (!selectedRow || !relatedMenuItems.some((item) => item.key === key)) return
     const pathByKey = {
-      'purchase-receipts': relatedDocumentRoute(
-        BUSINESS_ROUTE_PATHS.purchaseReceipts,
-        { receipt_id: selectedRow.purchase_receipt_id },
-        {
-          keyword: selectedRow.source_no,
-          source: 'quality-inspection',
-          fields: ['receipt_no'],
-        }
-      ),
-      shipments: relatedDocumentRoute(
-        BUSINESS_ROUTE_PATHS.shipments,
-        { shipment_id: selectedRow.source_id },
-        {
-          keyword: selectedRow.source_no,
-          source: 'quality-inspection',
-          fields: ['shipment_no'],
-        }
-      ),
+      original: relatedDocumentRoute(BUSINESS_ROUTE_PATHS.qualityInspections, {
+        quality_inspection_id: selectedRow.correction_of_inspection_id,
+      }),
+      replacement: relatedDocumentRoute(BUSINESS_ROUTE_PATHS.qualityInspections, {
+        quality_inspection_id: selectedRow.corrected_inspection_id,
+      }),
       inventory: relatedDocumentRoute(
         BUSINESS_ROUTE_PATHS.inventory,
         {
@@ -662,6 +639,7 @@ export default function QualityInspectionsPage() {
 
   const loadRows = useCallback(async () => {
     const request = beginLatestRequest('rows')
+    setListFailed(false)
     setLoading(true)
     setStatusCounts(null)
     if (!canReadInspectionList) {
@@ -730,6 +708,7 @@ export default function QualityInspectionsPage() {
         setCorrectionInspection(null)
         detailRequestRef.current += 1
       }
+      setListFailed(true)
       showPageLoadError(error, '加载质量检验单')
       return false
     } finally {
@@ -1022,7 +1001,6 @@ export default function QualityInspectionsPage() {
     <ReferenceRecordsProvider component={BusinessPageLayout} adminProfile={adminProfile} handlers={{ ...referenceRecords }} className="erp-quality-inspections-page">
       <PageHeaderCard
         compact
-        helpKey="quality-inspections"
         title={getBusinessDocumentTitle('quality_inspection')}
         viewSwitch={(
           <SlidingTabList
@@ -1273,7 +1251,7 @@ export default function QualityInspectionsPage() {
             }] : []}
             onExport={exportQualityInspections}
             exportDisabled={loading || exporting || total === 0}
-            exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
+            exportState={{ exporting, loading, failed: listFailed }}
             onOpenColumnOrder={openColumnOrder}
           />
         }

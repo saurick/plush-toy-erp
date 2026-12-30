@@ -681,7 +681,7 @@ var debugBusinessChainScenarios = map[string]debugBusinessChainScenario{
 			"当前不生成委外专表和委外成本结算，只生成加工合同、回货检验和入库调试记录。",
 		},
 		nextCheckpoints: []DebugCheckpoint{
-			{Label: "进度看板", Path: "/erp/business-dashboard?view=production", Reason: "核对关联生产单与委外工序进度"},
+			{Label: "交付进度", Path: "/erp/business-dashboard?view=production", Reason: "核对关联生产单与委外工序进度"},
 			{Label: "任务管理", Path: "/erp/task-board", Reason: "核对委外回货检验和入库任务"},
 		},
 		records: []debugRecordTemplate{
@@ -707,7 +707,7 @@ var debugBusinessChainScenarios = map[string]debugBusinessChainScenario{
 			"当前不生成 production_order、shipment_order 或 inventory_txn 专表数据。",
 		},
 		nextCheckpoints: []DebugCheckpoint{
-			{Label: "进度看板", Path: "/erp/business-dashboard", Reason: "核对生产与实际交付进度"},
+			{Label: "交付进度", Path: "/erp/business-dashboard", Reason: "核对生产与实际交付进度"},
 			{Label: "任务管理", Path: "/erp/task-board", Reason: "核对成品抽检和出货放行任务"},
 		},
 		records: []debugRecordTemplate{
@@ -736,7 +736,7 @@ var debugBusinessChainScenarios = map[string]debugBusinessChainScenario{
 			"当前不生成 ar_receivable、ar_invoice、总账或凭证专表。",
 		},
 		nextCheckpoints: []DebugCheckpoint{
-			{Label: "进度看板", Path: "/erp/business-dashboard", Reason: "核对实际出货数量与交期"},
+			{Label: "交付进度", Path: "/erp/business-dashboard", Reason: "核对实际出货数量与交期"},
 			{Label: "任务管理", Path: "/erp/task-board", Reason: "核对应收和开票协同任务"},
 		},
 		records: []debugRecordTemplate{

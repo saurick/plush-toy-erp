@@ -1,4 +1,4 @@
-import { deferSplitMeasure } from '../layout/splitMeasure.mjs'
+import { deferSplitMeasure, SPLIT_RESIZE_START } from '../layout/splitMeasure.mjs'
 
 const SCROLL_OVERFLOW = /^(auto|scroll|overlay)$/u
 const CLIP_OVERFLOW = /^(auto|scroll|overlay|hidden|clip)$/u
@@ -381,6 +381,14 @@ export function mountScrollEdges(doc = document) {
       'data-erp-theme',
     ],
   })
+  // 固定定位的提示会停在旧栏边。调宽前撤下，松手或取消后由正常测量决定是否重新显示。
+  const onSplitStart = ({ target }) => {
+    if (!deferSplitMeasure(target, schedule)) return
+    regions.forEach(({ frame }, element) => {
+      if (frame && target.contains(element)) frame.hidden = true
+    })
+  }
+  doc.addEventListener(SPLIT_RESIZE_START, onSplitStart)
   doc.addEventListener('scroll', schedule, { capture: true, passive: true })
   doc.addEventListener('transitionend', schedule, true)
   doc.addEventListener('animationend', schedule, true)
@@ -399,6 +407,7 @@ export function mountScrollEdges(doc = document) {
     view.cancelAnimationFrame(animationFrame)
     mutation.disconnect()
     resize.disconnect()
+    doc.removeEventListener(SPLIT_RESIZE_START, onSplitStart)
     doc.removeEventListener('scroll', schedule, true)
     doc.removeEventListener('transitionend', schedule, true)
     doc.removeEventListener('animationend', schedule, true)

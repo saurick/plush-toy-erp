@@ -1,11 +1,10 @@
 export const WORKFLOW_TASK_ACTION_STEPS = Object.freeze({
-  action: '任务办理',
-  context: '任务资料',
+  context: '任务详情',
   related: '同单关联',
   history: '处理记录',
 })
 
-export const MOBILE_STEP_KEYS = Object.freeze({ context: 'detail', action: 'process', related: 'related', history: 'history' })
+export const MOBILE_STEP_KEYS = Object.freeze({ context: 'detail', related: 'related', history: 'history' })
 
 export const WORKFLOW_TASK_COLLABORATION_ACTIONS = Object.freeze({
   block: { label: '标记任务受阻', compact: '标记受阻', condition: '任务尚未结束，当前责任人有受阻操作权限时显示；点选原因即可标记，补充说明选填。' },
@@ -63,8 +62,4 @@ export function isWorkflowTaskActionReady({
   }
   if (!requireReason) return true
   return Boolean(String(actionReason || '').trim())
-}
-
-export function getWorkflowTaskActionStepAvailability({ canHandle = false, canRelate = false } = {}) {
-  return { action: canHandle, context: true, related: canRelate, history: true }
 }

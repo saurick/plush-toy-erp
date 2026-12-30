@@ -1,5 +1,4 @@
 import { expect } from 'playwright/test'
-import { openBusinessPageGuide } from './businessPageHelpScenarios.mjs'
 import { businessSplitLayoutButton, collapseBusinessSplit } from './businessSplitActions.mjs'
 import { installBOMMaterialMatchingMocks } from './bomMaterialMatchingScenarios.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
@@ -46,8 +45,7 @@ inputStyle = getComputedStyle(input)
         inputLineHeight: inputStyle.lineHeight,
         textFontWeight: textStyle.fontWeight,
         inputFontWeight: inputStyle.fontWeight,
-        helpGap: help ? help.left - selector.right : null,
-        helpCenterOffset: help ? Math.abs(help.top + help.height / 2 - icon.top - icon.height / 2) : null,
+        hasPageHelp: Boolean(help),
       }
     }))
     assert.equal(titles.length, 1, '当前页面只有一个可见标题选页入口')
@@ -62,10 +60,7 @@ inputStyle = getComputedStyle(input)
       assert.ok(title.inputIconGap >= 6, `搜索输入不侵入图标区域 ${JSON.stringify(title)}`)
       assert.equal(title.inputFontSize, title.textFontSize, '标题与搜索输入字号一致')
       assert.equal(title.inputFontWeight, title.textFontWeight, '标题与搜索输入字重一致')
-      if (title.helpGap !== null) {
-        assert.ok(title.helpGap >= 8 && title.helpGap <= 14, `标题控件与帮助入口间距稳定 ${JSON.stringify(title)}`)
-        assert.ok(title.helpCenterOffset <= 1, `箭头与帮助入口垂直居中 ${JSON.stringify(title)}`)
-      }
+      assert.equal(title.hasPageHelp, false, '分栏标题不再显示业务页帮助图标')
     }
   }
   const assertEmptyTitlePicker = async (page, pane, name) => {
@@ -308,7 +303,7 @@ inputStyle = getComputedStyle(input)
           await page.getByRole('button', { name: '分栏', exact: true }).first().click()
           const left = page.locator('.erp-split-pane--left')
           const right = page.locator('.erp-split-pane--right')
-          await expect(left.getByRole('heading', { name: '委外订单', exact: true })).toBeVisible()
+          await expect(left.getByRole('heading', { name: '委外管理', exact: true })).toBeVisible()
           await assertTitlePickerSpacing(left)
           await assertEmptyTitlePicker(page, right, definition.name)
           await right.locator('.erp-split-page-title .ant-select-selector').click()
@@ -317,14 +312,15 @@ inputStyle = getComputedStyle(input)
           await assertTitlePickerSpacing(right)
           const titleRow = await left.locator('.erp-business-page-header-card__title-row').boundingBox()
           await page.screenshot({ path: `${outputDir}/${definition.name}-header.png`, clip: { x: titleRow.x - 8, y: titleRow.y - 8, width: titleRow.width + 16, height: titleRow.height + 16 } })
-          const helpTrigger = left.getByRole('button', { name: '查看委外订单页面说明', exact: true })
-          await openBusinessPageGuide(page, helpTrigger)
-          const help = page.getByRole('dialog', { name: '委外订单怎么用', exact: true })
-          await expect(help).toBeVisible()
-          await help.getByRole('button', { name: '我知道了', exact: true }).click()
-          await expect(help).toBeHidden()
-          await expect(helpTrigger).toBeFocused()
-          await expect(helpTrigger).toHaveAttribute('aria-expanded', 'false')
+          const source = left.getByRole('button', { name: '数据来源', exact: true })
+          await source.click()
+          const panel = left.getByRole('region', { name: '数据来源' })
+          await expect(panel).toBeVisible()
+          await expect(page.locator('.erp-split-pane--right .erp-lineage-panel')).toHaveCount(0)
+          await panel.getByRole('button', { name: '关闭数据来源' }).click()
+          await expect(panel).toBeHidden()
+          await expect(source).toBeFocused()
+          await expect(source).toHaveAttribute('aria-expanded', 'false')
           await assertNoHorizontalOverflow(page, definition.name)
           await page.screenshot({ path: `${outputDir}/${definition.name}.png`, fullPage: true })
           return
@@ -337,7 +333,7 @@ inputStyle = getComputedStyle(input)
           const left = page.locator('.erp-split-pane--left')
           const right = page.locator('.erp-split-pane--right')
           const name = await left.getByLabel('名称', { exact: true }).elementHandle()
-          for (const label of ['模板打印中心', '工作概览']) {
+          for (const label of ['模板打印中心', '业务汇总']) {
             await right.locator('.erp-split-page-title:visible .ant-select-selector').click()
             await page.locator('.ant-select-dropdown:visible').getByText(label, { exact: true }).click()
             await right.getByRole('heading', { name: label, exact: true }).waitFor()
@@ -360,8 +356,7 @@ inputStyle = getComputedStyle(input)
           await expect(left.getByRole('heading', { name: '物料清单（BOM）', exact: true })).toBeVisible()
           await assertTitlePickerSpacing(left)
           const moduleTabs = left.locator('.erp-business-module-tabs')
-          assert.equal(await moduleTabs.count(), 1, '保留模块导航实例')
-          await expect(moduleTabs).toBeHidden()
+          assert.equal(await moduleTabs.count(), 0, '产品工程单页直达，不挂载外层页签')
           if (narrow) await page.locator('.erp-split-switcher').getByText('右栏', { exact: true }).click()
           await assertEmptyTitlePicker(page, right, definition.name)
           await picker(right).click()
@@ -410,8 +405,8 @@ e = editor.getBoundingClientRect()
           if (narrow) await page.locator('.erp-split-switcher').getByText('左栏', { exact: true }).click()
           await assertTitlePickerSpacing(right)
           await picker(right).click()
-          await page.locator('.ant-select-dropdown:visible').getByText('工作概览', { exact: true }).click()
-          await right.getByRole('heading', { name: '工作概览', exact: true }).waitFor()
+          await page.locator('.ant-select-dropdown:visible').getByText('业务汇总', { exact: true }).click()
+          await right.getByRole('heading', { name: '业务汇总', exact: true }).waitFor()
           if (narrow) await page.locator('.erp-split-switcher').getByText('右栏', { exact: true }).click()
           await expect(editor.getByLabel('订单数量', { exact: true })).toHaveValue('3030')
           await page.screenshot({ path: `${outputDir}/${definition.name}.png`, fullPage: true })

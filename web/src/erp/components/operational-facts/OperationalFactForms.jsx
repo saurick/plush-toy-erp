@@ -6,11 +6,6 @@ import { PermissionCode } from '../../../common/consts/permissions.generated.mjs
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import { formatOperationalFactDecimal } from './operationalFactDecimal.mjs'
 
-export {
-  businessSourceRouteFor,
-  sourceRouteFor,
-} from '../../utils/businessSourceNavigation.mjs'
-
 const STATUS_LABELS = Object.freeze({
   [OperationalFactStatus.DRAFT]: '草稿',
   [OperationalFactStatus.POSTED]: '已过账',
@@ -78,9 +73,6 @@ export const ACTION_PERMISSIONS = Object.freeze({
   outsourcingRead: [PermissionCode.OUTSOURCING_FACT_READ],
   outsourcingPost: [PermissionCode.OUTSOURCING_FACT_POST],
   outsourcingCancel: [PermissionCode.OUTSOURCING_FACT_CANCEL],
-  shipmentWrite: [PermissionCode.SHIPMENT_CREATE],
-  shipmentPost: [PermissionCode.SHIPMENT_SHIP],
-  shipmentCancel: [PermissionCode.SHIPMENT_CANCEL],
   reservationRelease: [PermissionCode.STOCK_RESERVATION_RELEASE],
 })
 
@@ -119,9 +111,9 @@ export function productionFactCancelPermissions(record) {
     : [PermissionCode.PRODUCTION_FACT_CANCEL]
 }
 
-export function operationalFactStatusText(status) {
+export function operationalFactStatusText(status, { emptyText = '-' } = {}) {
   const key = String(status || '').trim()
-  return STATUS_LABELS[key] || (key ? '业务状态' : '-')
+  return STATUS_LABELS[key] || (key ? '业务状态' : emptyText)
 }
 
 export function statusTag(status) {
@@ -140,15 +132,11 @@ export function formatQuantity(value) {
 const RECORD_FALLBACK_LABELS = Object.freeze({
   production: '生产记录已关联',
   outsourcing: '委外记录已关联',
-  shipments: '出货单已关联',
   reservations: '库存预留已关联',
   finance: '财务记录已关联',
 })
 
 export function recordNoForKey(key, record = {}) {
-  if (key === 'shipments') {
-    return record.shipment_no || RECORD_FALLBACK_LABELS.shipments
-  }
   if (key === 'reservations') {
     return record.reservation_no || RECORD_FALLBACK_LABELS.reservations
   }
@@ -187,11 +175,6 @@ export function selectedLabelForKey(key, record) {
   if (key === 'outsourcing') {
     return `${recordNoForKey(key, record)} / ${
       record.supplier_name || '未填写供应商'
-    }`
-  }
-  if (key === 'shipments') {
-    return `${recordNoForKey(key, record)} / 客户 ${
-      record.customer_snapshot || (record.customer_id ? '已关联' : '-')
     }`
   }
   if (key === 'reservations') {

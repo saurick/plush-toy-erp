@@ -1,0 +1,164 @@
+.erp-map-stage {
+  min-width: 0;
+  padding: var(--dev-workbench-panel-padding);
+  background: var(--erp-surface-bg);
+  border-radius: var(--erp-business-card-radius);
+}
+
+[data-compact-canvas] .erp-chain-design__search-tools {
+  flex: 1 1 var(--erp-search-min-width);
+  max-width: min(100%, 268px);
+}
+
+[data-compact-canvas] .erp-map-search {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 176px;
+}
+
+[data-compact-canvas] .erp-dev-relation-filters {
+  flex: 1 1 364px;
+}
+
+[data-compact-canvas] .erp-dev-fulfillment-guide__role-select {
+  flex: 1 1 116px;
+  width: auto;
+  min-width: 0;
+}
+
+.erp-map-brief { display: none; }
+
+@container canvas-tools (width < 1660px) {
+  .erp-map-brief { display: inline; }
+  .erp-map-full, .erp-map-count { display: none; }
+  /* 按钮自身已保留“筛选维度：当前值”的完整无障碍名称。 */
+  .erp-dev-fulfillment-guide__role-select > label { display: none; }
+}
+
+@container canvas-tools (width >= 1660px) {
+  .erp-dev-relation-filters .erp-dev-fulfillment-guide__role-select { flex-basis: 182px; }
+  .erp-workbench-toolbar__controls .erp-dev-relation-filters { flex-basis: 562px; }
+}
+
+.erp-map-level strong { color: var(--map-tone, var(--erp-text-muted)); font-weight: 500; }
+:is(.erp-map-stage, .erp-chain-design__canvas-area) :is(.erp-dev-chain__stage-main, .erp-chain-design__node-body) > strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.erp-map-stage .erp-dev-chain__stage {
+  border-color: var(--erp-border-strong);
+}
+.erp-map-summary {
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  overflow-wrap: anywhere;
+}
+
+:is(.erp-map-stage, .erp-chain-design__canvas-area) [data-map-muted="true"] { opacity: 0.24; }
+
+:is(.erp-map-stage, .erp-chain-design__canvas-area) [data-map-tone] {
+  --map-tone: var(--erp-text-muted);
+}
+:is(.erp-map-stage, .erp-chain-design__canvas-area) :is([data-map-tone="stale"], [data-map-tone="implementation"]),
+.erp-map-inspector [data-signal="stale"] {
+  --map-tone: var(--erp-warning-text);
+}
+:is(.erp-map-stage, .erp-chain-design__canvas-area) :is([data-map-tone="missing"], [data-map-tone="failed"], [data-map-tone="blocked"]),
+.erp-map-inspector :is([data-signal="missing"], [data-signal="failed"], [data-signal="blocked"]) {
+  --map-tone: var(--erp-visual-danger-text);
+}
+:is(.erp-map-stage, .erp-chain-design__canvas-area) :is([data-map-tone="config"], [data-map-tone="definition"]) {
+  --map-tone: var(--erp-visual-success-text);
+}
+:is(.erp-map-stage, .erp-chain-design__canvas-area) :is([data-map-tone="stale"], [data-map-tone="missing"], [data-map-tone="failed"], [data-map-tone="blocked"], [data-map-tone="implementation"], [data-map-tone="definition"], [data-map-tone="config"]) {
+  --map-stroke: color-mix(in srgb, var(--map-tone) 40%, var(--erp-border));
+  --map-fill: color-mix(in srgb, var(--map-tone) 5%, var(--erp-surface-bg));
+}
+.erp-map-stage .erp-dev-chain__stage[data-map-tone]:where(:not([data-selected], [data-connected], :hover, :focus-within)) {
+  border-color: var(--map-stroke, var(--erp-border-strong));
+  background-color: var(--map-fill, var(--erp-surface-bg));
+}
+.erp-chain-design__canvas-area .erp-chain-design__node[data-map-tone] .erp-chain-design__node-body {
+  border-color: var(--map-stroke, var(--chain-node-color, var(--erp-field-border)));
+  background-color: var(--map-fill, var(--chain-body-background, var(--chain-node-fill)));
+}
+.erp-chain-design__canvas-area [data-map-tone] .erp-chain-design__data-face {
+  fill: var(--map-fill, var(--chain-node-fill));
+  stroke: var(--map-stroke, var(--chain-node-color, var(--erp-field-border)));
+}
+:is(.erp-map-stage, .erp-chain-design__canvas-area) .erp-map-signal {
+  color: var(--map-tone);
+  font-weight: 600;
+}
+:is(.erp-map-stage, .erp-chain-design__canvas-area) .erp-map-signal[data-signal="passed"] { color: var(--erp-text-subtle); }
+
+.erp-map-contract {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-column: 1 / -1;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: break-word;
+  color: var(--erp-text-muted);
+  line-height: 1.5;
+}
+.erp-map-contract code, .erp-map-inspector code {
+  display: inline-block;
+  max-width: calc(100% - 6px);
+  margin-inline-end: 6px;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  word-break: normal;
+  white-space: normal;
+}
+
+.erp-map-inspector {
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
+  color: var(--erp-text);
+  line-height: 1.55;
+}
+.erp-map-inspector .erp-map-method {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.erp-map-inspector > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--erp-border);
+}
+.erp-map-inspector h3 { margin: 0; font-size: var(--erp-font-emphasis); }
+.erp-map-inspector p { min-width: 0; margin: 0; color: var(--erp-text-muted); }
+.erp-map-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: var(--erp-font-caption);
+}
+.erp-map-source > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.erp-map-source > .erp-map-filename {
+  font-size: var(--erp-font-body);
+  font-weight: 500;
+  color: var(--erp-text);
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: normal;
+}
+.erp-map-inspector pre { white-space: pre-wrap; overflow-wrap: break-word; }
+.erp-map-level { display: flex; justify-content: space-between; gap: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  .erp-map-inspector { animation: map-inspector-enter 160ms ease-out; }
+}
+@keyframes map-inspector-enter {
+  from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
+}

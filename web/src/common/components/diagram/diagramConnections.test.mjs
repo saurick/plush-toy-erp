@@ -111,7 +111,8 @@ test('自定义渲染器只传数据但不挂载图例时拒绝显示', async (t
 function legendTools(ViewControls, props = {}) {
   return h(ViewControls, {
     label: '金额',
-    readingCanvas: createRef(),
+    fullscreenControl: { active: false },
+    onZoom: () => {},
     readingViewport: createRef(),
     zoom: 1,
     fixedLayoutReason: '步骤顺序',
@@ -192,18 +193,17 @@ test('自绘实例只提供图源和几何，点分离标签、按原线和取�
   const harness = await createReactTestHarness(t)
   const { DiagramViewer } = await import('./DiagramViewer.jsx')
   const { ConnectionPath, ConnectionSurface, ConnectionTarget } = await import('./DiagramConnections.jsx')
-  const readingCanvas = createRef()
   const readingViewport = createRef()
   const renderer = ({ ViewControls }) => h(
     'section',
     { ref: readingViewport, tabIndex: -1 },
-    h(ViewControls, { label: '审核', zoom: 1, readingCanvas, readingViewport, fixedLayoutReason: '固定横向', exportAction: { onClick: () => {} } }),
+    legendTools(ViewControls, { label: '审核', readingViewport, fixedLayoutReason: '固定横向' }),
     h(
       ConnectionSurface,
       null,
       h(
         'svg',
-        { ref: readingCanvas },
+        null,
         h(ConnectionPath, { edge: edges[0], d: 'M0 0H100' }),
         h(ConnectionTarget, { edgeKey: 'a' }, h('text', null, '批准'))
       )
@@ -302,22 +302,13 @@ test('图形查看器直接接收业务图即可选线，部分节点开放操�
 test('独立图例在画布分栏内随算例换项，隐藏后换图仍能从同一个按钮恢复', async (t) => {
   const harness = await createReactTestHarness(t)
   const { DiagramViewer } = await import('./DiagramViewer.jsx')
-  const readingCanvas = createRef()
   const readingViewport = createRef()
   const { ConnectionSurface } = await import('./DiagramConnections.jsx')
   const renderer = ({ ViewControls, legendItems }) => h(
     'div',
     { ref: readingViewport },
-    h(ViewControls, {
-      label: '结余',
-      readingCanvas,
-      readingViewport,
-      zoom: 1,
-      fixedLayoutReason: '固定顺序',
-      onFit: () => {},
-      exportAction: { onClick: () => {} },
-    }),
-    h(ConnectionSurface, { legendItems }, h('svg', { ref: readingCanvas }))
+    legendTools(ViewControls, { label: '结余', readingViewport, fixedLayoutReason: '固定顺序' }),
+    h(ConnectionSurface, { legendItems }, h('svg', null))
   )
   const show = (labels) => harness.render(h(DiagramViewer, {
     renderer, diagramKind: 'illustration', notation: 'waterfall', legendItems: labels.map((label) => ({ label })),

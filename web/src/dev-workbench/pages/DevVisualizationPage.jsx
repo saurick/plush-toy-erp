@@ -1,11 +1,14 @@
 import React, { lazy, Suspense } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
+import inventory from 'virtual:plush-figure-usage'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { FLOW_LABELS } from '@/common/components/diagram/diagramConnections.mjs'
 import ModelingGuide from '../components/flow-state/ModelingGuide.jsx'
 import source from '../../../../docs/design/可视化表达规范.md?raw'
 import { WorkbenchSurface } from '../components/WorkbenchPattern.jsx'
+import { buildFigureUsage } from '../config/devFigureUsage.mjs'
+import DevFigureLibrary from '../components/DevFigureLibrary.jsx'
 import DevVisualizationDirectory from '../components/DevVisualizationDirectory.jsx'
 import { legendTopics, readVisualizationEntries, readVisualizationWireTypes } from '../config/devVisualization.mjs'
 import { resolveVisualizationDocumentView } from '../config/devWorkspaceDocumentViews.mjs'
@@ -13,6 +16,7 @@ import '../styles/dev-visualization.css'
 
 const DevDocumentFigure = lazy(() => import('../components/DevDocumentFigure.jsx'))
 const entries = readVisualizationEntries(source)
+const rows = buildFigureUsage(entries, inventory)
 const wireTypes = readVisualizationWireTypes(source)
 const tasks = [...new Set(entries.map(({ task }) => task))]
 
@@ -29,7 +33,7 @@ function NotationGuide({ value, onChange }) {
         toolbarHost
       )}
       <WorkbenchSurface flush>
-        {flowLabel && <div className="erp-notation-hint"><strong>{flowLabel}</strong> · {topic.hint}</div>}
+        {flowLabel && <div className="erp-notation-hint"><strong>{topic.kind} · {flowLabel}</strong> · {topic.hint}</div>}
         <Suspense fallback={<p role="status">正在打开图例</p>}>
           <DevLegendExamples key={topic.value} topic={topic} wires={wireTypes} />
         </Suspense>
@@ -79,6 +83,8 @@ export default function DevVisualizationPage() {
           value={params.get('legend') ?? (symbolsTopic ? 'symbols' : null)}
           onChange={(value) => updateFilters({ ...(symbolsTopic && { topic: null }), legend: value === 'bpmn' ? null : value })}
         />
+      ) : entries.length && params.get('layout') !== 'table' ? (
+        <DevFigureLibrary rows={rows} query={params.get('q') ?? ''} task={params.get('task')} onChange={updateFilters} />
       ) : (
         <DevVisualizationDirectory
           entries={entries}

@@ -18,7 +18,7 @@ GitLab 宿主上的自建 GitLab、隔离 Runner、备份与 GitHub 单向镜像
 
 本目录维护服务运行定义和配套配置；通用发布、smoke、采证与备份恢复执行逻辑见 [`scripts/deploy`](../../scripts/deploy/README.md)，客户运行合同、配置差异、运维适配和脱敏证据见 [`deployments`](../../deployments/README.md)。客户资料复用同一份生产 Compose。
 
-该目录的 `compose.observability.yml` 是可选独立日志工作台，采集当前工作区和显式启用的登记环境，不推进业务版本或数据库。入口与边界见[集中日志接入与运维](../../docs/engineering/observability/集中日志接入与运维.md)。
+该目录的 `compose.observability.yml` 是可选独立日志工作台，采集当前工作区和显式启用的登记环境，不推进业务版本或数据库。入口与边界见[集中日志接入与运维](../../docs/engineering/observability/日志链路追踪与审计.md#central-logging)。
 
 ## 制品构建与目标预检
 
@@ -28,7 +28,7 @@ GitLab 宿主上的自建 GitLab、隔离 Runner、备份与 GitHub 单向镜像
 
 两个镜像固定为 `linux/amd64`，正式 `RELEASE_VERSION` 由服务端按上海日历日与 Release catalog 唯一推导，并与同一 40 位 `GIT_SHA` 内置到镜像；前端静态包在编译时写入同一组身份。后台和手机端通过公开只读 `system.version` 核对前后端是否来自同一次构建。本地开发明确显示为本地版本，不作为发布证据。
 
-Docker save 结果用 zstd level 3 预压缩但保持现有归档文件名，manifest 同时记录压缩方式、压缩前后字节数与耗时、OCI config content ID、归档 checksum、实际发布依赖 SBOM（含最终镜像 Debian 系统包、PDF 验证、漏洞与体积结果）、migration 序列和客户配置源指纹。
+Docker save 结果用 `zstd -1 -T0` 流式压缩，保留原有 .tar 文件名及历史 level 3 制品校验，manifest 同时记录压缩方式、压缩前后字节数与耗时、OCI config content ID、归档 checksum、实际发布依赖 SBOM（含最终镜像 Debian 系统包、PDF 验证、漏洞与体积结果）、migration 序列和客户配置源指纹。
 
 目标机只允许加载 / 拉取 manifest 中的固定制品；Docker `.Id` 因 classic / containerd image store 差异只允许读回为该 config digest 或同一归档的唯一 OCI manifest digest，不能放宽 tag、平台、版本身份或归档 checksum。
 
@@ -60,7 +60,7 @@ promotion 会在同一份受保护 env 备份边界内，把 PostgreSQL、Jaeger
 
 根域 `yoyoosun.net` 临时 `302` 跳转到未来可能使用的 `erp.yoyoosun.net`，但不会把它登记为生产 target；`admin.yoyoosun.net` 退役后也不进入目标、检查、发布或回滚矩阵。
 
-目标 registry、只读 preflight、operation 和安全边界见 `scripts/deploy/README.md` 与 `docs/engineering/持续交付设计.md`。
+目标 registry、只读 preflight、operation 和安全边界见 `scripts/deploy/README.md` 与 `docs/engineering/部署约定.md#ci-主链`。
 
 ## 宿主机迁移与存量数据审计
 

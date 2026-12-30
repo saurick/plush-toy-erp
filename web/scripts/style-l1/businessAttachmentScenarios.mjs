@@ -50,7 +50,7 @@ export function createBusinessAttachmentScenarios({
     })
     return {
       name: `business-attachment-manager-${key}`,
-      path: '/erp/production/scheduling',
+      path: '/erp/task-board?mode=todo',
       auth: 'admin',
       themeMode,
       effectiveSession: readonly
@@ -72,13 +72,13 @@ export function createBusinessAttachmentScenarios({
           source_id: 501,
           source_no: 'SHIP-ATTACHMENT-L1',
           task_status_key: 'ready',
-          owner_role_key: 'finance',
-          required_capability_key: 'workflow.task.approve',
+          owner_role_key: 'pmc',
+          required_capability_key: 'workflow.task.complete',
           process_instance_id: 701,
           process_node_instance_id: 702,
           process_definition_revision_id: 703,
           version: 2,
-          payload: { approval_scope: 'shipment_finance_release' },
+          payload: {},
         },
       ],
       beforeNavigate: async (page) => {
@@ -162,21 +162,9 @@ export function createBusinessAttachmentScenarios({
         })
       },
       verify: async (page) => {
-        await page
-          .getByText('style-l1-attachment-review', { exact: true })
-          .first()
-          .click()
+        await page.getByRole('button', { name: '查看附件交互验收详情', exact: true }).click()
         const openManager = async (expected = '产品正面图.png') => {
-          let trigger = page.locator(
-            '[data-business-action-key="workflow-task-attachments"]:visible'
-          )
-          if (!(await trigger.count())) {
-            await page.getByRole('button', { name: /^更多操作，共/u }).click()
-            trigger = page.locator(
-              '[data-business-action-key="workflow-task-attachments"]:visible'
-            )
-          }
-          await trigger.click()
+          await page.getByTestId('workflow-task-attachment-action').click()
           const dialog = page.getByRole('dialog', {
             name: '任务附件',
             exact: true,

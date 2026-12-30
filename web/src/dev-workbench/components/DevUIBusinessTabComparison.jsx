@@ -66,37 +66,13 @@ const PRODUCTION_VIEWS = [
   },
   {
     value: 'execution',
-    label: '生产执行',
+    label: '生产执行与异常',
     object: '执行批次',
     action: '查看批次',
-    responsibility: '执行：跟进工序批次、内外发安排与质检进展。',
+    responsibility: '跟进工序、回货、生产记录和异常处置。此处以工序批次为例。',
     rows: [
       { number: 'WIP-DEMO-001', summary: '云朵小熊 · 缝制 60 件' },
       { number: 'WIP-DEMO-002', summary: '水手企鹅 · 包装 40 件' },
-    ],
-  },
-  {
-    value: 'records',
-    label: '生产记录',
-    object: '生产记录',
-    action: '查看记录',
-    responsibility:
-      '记录：核对领料、退料和成品收仓草稿；过账与入库各按原业务办理。',
-    rows: [
-      { number: 'PF-DEMO-001', summary: '云朵小熊领料 · 草稿' },
-      { number: 'PF-DEMO-002', summary: '水手企鹅收仓 · 草稿' },
-    ],
-  },
-  {
-    value: 'exceptions',
-    label: '异常处理',
-    object: '处置申请',
-    action: '查看处置',
-    responsibility:
-      '处置：核对异常申请、审批决定与执行记录；审批通过后仍需按条件显式执行。',
-    rows: [
-      { number: 'EX-DEMO-001', summary: '缝制不合格 6 件 · 待审批' },
-      { number: 'EX-DEMO-002', summary: '补料重做 4 件 · 待执行' },
     ],
   },
 ]
@@ -151,7 +127,7 @@ function ComparisonPage({ business, entries }) {
       <h4>{production ? '生产：切换办理职责' : '采购：切换查看角度'}</h4>
       <p className="erp-dev-tab-comparison__reason">
         {production
-          ? '计划、执行、记录与处置各有业务对象和操作，入口靠近标题。'
+          ? '计划与执行分开办理。工序、生产记录和异常处理在执行页内切换。'
           : '同一批采购单，查单与跟进共用业务范围，分类与搜索放在一起。'}
       </p>
       <BusinessPageLayout>

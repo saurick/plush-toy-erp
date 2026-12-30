@@ -26,7 +26,7 @@
 - `/__dev` 工具各由控制台入口装配。测试数据准备使用 loopback Bridge 的固定 profile 调用既有 seed 和验收入口，保持与正式菜单、RBAC 及生产构建隔离。
 - 配置文件里的测试通常锁住展示合同和入口边界，不证明目标环境 release evidence、真实账号 RBAC 或客户验收完成。
 
-业务对象类型、名称与所属模块来自 `server/internal/biz/workflow_task_catalog.json.documents` 的同源生成目录，由 `businessModules.mjs` 统一接入：菜单标签由页面 `title` 派生，列表标题、任务关联信息和“单据类型”选项复用 `getBusinessDocumentTitle()`；`section_key` 对应既有业务菜单分组，任务筛选复用其顺序和名称。入库办理等汇总入口内的具体记录使用各自登记的名称；打印模板名称沿用纸面合同。
+业务对象类型、名称与所属模块来自 `server/internal/biz/workflow_task_catalog.json.documents` 的同源生成目录，由 `businessModules.mjs` 统一接入：菜单标签由页面 `title` 派生，列表标题、任务关联信息和“单据类型”选项复用 `getBusinessDocumentTitle()`；`section_key` 保留单据分类，任务筛选独立区分采购与委外、仓储与出货。收货入库等汇总入口内的具体记录使用各自登记的名称；打印模板名称沿用纸面合同。
 
 ## 打印模板说明
 

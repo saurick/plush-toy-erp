@@ -2,9 +2,9 @@ import React from 'react'
 import SearchMatch from '@/common/components/SearchMatch'
 import { progressDeliveryDetails, progressQuantity } from '../../utils/businessProgress.mjs'
 import ProgressMetricHint from './ProgressMetricHint.jsx'
-import { ProgressDocumentNumber, ProgressLineDueDate, ProgressLineProduct, ProgressLineRemaining, ProgressLineStatus, ProgressOpenButton } from './ProgressCompactContent.jsx'
+import { ProgressDocumentNumber, ProgressLineDueDate, ProgressLineProduct, ProgressLineRemaining, ProgressLineStatus } from './ProgressCompactContent.jsx'
 
-export function progressDeliveryColumns(snapshotAt, onOpen) {
+export function progressDeliveryColumns(snapshotAt, sourceLinks) {
   return [
     {
       title: '订单与客户',
@@ -13,7 +13,7 @@ export function progressDeliveryColumns(snapshotAt, onOpen) {
       className: 'erp-progress-line-identity',
       render: (number, row) => (
         <div className="erp-progress-identity">
-          <ProgressDocumentNumber number={number} className="erp-progress-reference" />
+          <ProgressDocumentNumber sourceID={sourceLinks ? row.line.sales_order_id : undefined} number={number} className="erp-progress-reference" />
           <span className="erp-progress-customer">{row.customer || '客户未填写'}</span>
         </div>
       ),
@@ -25,9 +25,7 @@ export function progressDeliveryColumns(snapshotAt, onOpen) {
       className: 'erp-progress-line-product',
       render: (product, row) => (
         <ProgressLineProduct row={row}>
-          <ProgressOpenButton row={row} onOpen={() => onOpen(row, 'lines')}>
-            <SearchMatch>{product || '产品名称未填写'}</SearchMatch>
-          </ProgressOpenButton>
+          <SearchMatch>{product || '产品名称未填写'}</SearchMatch>
         </ProgressLineProduct>
       ),
     },

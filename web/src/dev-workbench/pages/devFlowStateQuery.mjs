@@ -47,8 +47,16 @@ export function approvalDefinitionURL(definition, nodeKey) {
   return `${DEV_BUSINESS_RULES_ROUTE}?${params}`
 }
 
-export function stateRuleURL(flowKey) {
-  return `${DEV_BUSINESS_RULES_ROUTE}?${new URLSearchParams({ view: 'states', flow: flowKey })}`
+export function stateRuleURL(flowKey, { transition, state } = {}) {
+  const params = new URLSearchParams({ view: 'states', flow: flowKey })
+  if (transition && state) throw new Error('状态和转换不能同时定位')
+  if (transition) params.set(DEV_FLOW_STATE_QUERY_KEYS.transition, transition)
+  if (state) params.set(DEV_FLOW_STATE_QUERY_KEYS.state, state)
+  return `${DEV_BUSINESS_RULES_ROUTE}?${params}`
+}
+
+export function decisionRuleURL(decision) {
+  return `${DEV_BUSINESS_RULES_ROUTE}?${new URLSearchParams({ view: 'decisions', decision })}`
 }
 
 const keys = DEV_FLOW_STATE_QUERY_KEYS

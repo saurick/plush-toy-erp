@@ -867,7 +867,7 @@ export function createAuthenticationEntryScenarios({
         await page.locator('#password').fill('style-l1-password')
         await page.getByRole('button', { name: /^登\s*录$/ }).click()
         await waitForPath(page, '/erp/dashboard')
-        await expectHeading(page, '工作概览')
+        await expectHeading(page, '业务汇总')
 
         const rememberedEntry = await page.evaluate(() =>
           window.localStorage.getItem('erp:last_entry_target')
@@ -930,7 +930,7 @@ export function createAuthenticationEntryScenarios({
           await page.getByRole('button', { name: /^登\s*录$/ }).click()
           await waitForPath(page, destination)
         }
-        await expectHeading(page, '工作概览')
+        await expectHeading(page, '业务汇总')
       },
     },
     {
@@ -1113,7 +1113,7 @@ export function createAuthenticationEntryScenarios({
         await confirmation.getByRole('button', { name: /切\s*换/u }).click()
         await waitForPath(page, '/erp/dashboard')
         await page.setViewportSize({ width: 1440, height: 900 })
-        await expectHeading(page, '工作概览')
+        await expectHeading(page, '业务汇总')
         assert.equal(
           await page.evaluate(() =>
             window.localStorage.getItem('erp:last_entry_target')

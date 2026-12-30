@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import useWorkflowTaskBusinessResult from '../../hooks/useWorkflowTaskBusinessResult.js'
 import { message } from '@/common/utils/antdApp'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
@@ -16,11 +16,23 @@ export function useOperationalFactMutations({
   const reportBusinessResult = useWorkflowTaskBusinessResult()
   const activeCustomerKey = adminProfile?.effective_session?.customer?.key || ''
 
+  // 回执属于提交时的单据，刷新始终属于此刻的页签与筛选。
+  const activeQuery = useRef(null)
+  useLayoutEffect(() => {
+    activeQuery.current = { key: currentActiveKey, loadRows }
+    return () => { activeQuery.current = null }
+  }, [currentActiveKey, loadRows])
+
   const [saving, setSaving] = useState(false)
 
   const [financeCancelOpen, setFinanceCancelOpen] = useState(false)
 
   const [financeCancelReason, setFinanceCancelReason] = useState('')
+
+  useLayoutEffect(() => {
+    setFinanceCancelOpen(false)
+    setFinanceCancelReason('')
+  }, [currentActiveKey, activeSelectedRow?.id, activeSelectedRow?.version])
 
   const runRowAction = async (
     config,
@@ -72,25 +84,30 @@ export function useOperationalFactMutations({
       }
       resultUnknown = true
     }
-    const refreshedRows = await loadRows(currentActiveKey)
+    const query = activeQuery.current
+    const refresh = query?.loadRows(query.key)
+    const successText = ['production', 'outsourcing', 'finance'].includes(currentActiveKey) && ['post', 'cancel'].includes(actionKey)
+      ? operationalFactActionPresentation(currentActiveKey, row, actionKey).success
+      : `${actionLabel}已完成`
+    const receipt = row.fact_no || row.shipment_no || row.reservation_no
+    const resultText = receipt ? `${receipt} · ${successText}` : successText
+    if (!resultUnknown) message.success(resultText)
+    const refreshedRows = await refresh
     if (resultUnknown) {
-      confirmedRecord = refreshedRows?.find((record) =>
+      confirmedRecord = query?.key === currentActiveKey && refreshedRows?.find((record) =>
         matchesOperationalFactLifecycleResult(record, attempt, targetStatus)
       )
       if (!confirmedRecord) {
         message.warning(
-          '暂时无法确认操作结果，已清除当前选择；请刷新核对后再决定是否重试'
+          '暂时无法确认操作结果，请刷新原单核对后再决定是否重试'
         )
         setSaving(false)
         return false
       }
     }
-    const successText = ['production', 'outsourcing', 'finance'].includes(currentActiveKey) && ['post', 'cancel'].includes(actionKey)
-      ? operationalFactActionPresentation(currentActiveKey, row, actionKey).success
-      : `${actionLabel}已完成`
     if (currentActiveKey === 'production' || currentActiveKey === 'finance') await reportBusinessResult(successText, confirmedRecord)
-    message.success(resultUnknown ? `已重新读取并确认：${successText}` : successText)
-    if (!refreshedRows) {
+    if (resultUnknown) message.success(`已重新读取并确认：${resultText}`)
+    if (!refreshedRows && activeQuery.current === query) {
       message.warning(`${successText}，请稍后刷新查看最新结果`)
     }
     setSaving(false)
@@ -98,6 +115,7 @@ export function useOperationalFactMutations({
   }
 
   const confirmFinanceCancellation = async () => {
+    if (!activeSelectedRow?.id) return
     const reason = financeCancelReason.trim()
     if (!reason) {
       message.error('请填写业务原因')

@@ -669,7 +669,7 @@ async function scenarioBrowserEvidenceFixture() {
   return { ...fixture, dataset: datasetReport, components, componentDigests };
 }
 
-test("shared scenario browser is explicit, keeps 50 targets, and rejects other origins", () => {
+test("shared scenario browser is explicit, keeps 51 targets, and rejects other origins", () => {
   const options = parseManualAcceptanceBrowserArgs([
     "--plan",
     "--scenario-demo-shared-local",
@@ -681,7 +681,7 @@ test("shared scenario browser is explicit, keeps 50 targets, and rejects other o
   const plan = buildManualAcceptanceBrowserPlan(options);
   assert.equal(options.scenarioDemoSharedLocal, true);
   assert.equal(plan.target, "scenario-demo");
-  assert.equal(plan.targets.length, 50);
+  assert.equal(plan.targets.length, 51);
   assert.equal(plan.writesBusinessData, false);
   assert.equal(plan.recordsLegalNoticeAcknowledgement, true);
   for (const backendURL of [
@@ -1010,7 +1010,7 @@ test("shared authenticated identity uses the permitted session read and rejects 
   );
 });
 
-test("manual acceptance browser plan covers all 50 catalog targets and ten formal accounts", () => {
+test("manual acceptance browser plan covers all 51 catalog targets and ten formal accounts", () => {
   const plan = buildManualAcceptanceBrowserPlan({
     baseURL: "http://127.0.0.1:15200",
     backendURL: "http://localhost:8300",
@@ -1021,16 +1021,16 @@ test("manual acceptance browser plan covers all 50 catalog targets and ten forma
   assert.equal(plan.writesBusinessData, false);
   assert.equal(plan.recordsLegalNoticeAcknowledgement, true);
   assert.equal(plan.clicksBusinessWriteActions, false);
-  assert.equal(plan.summary.totalTargets, 50);
+  assert.equal(plan.summary.totalTargets, 51);
   assert.deepEqual(plan.summary, {
     entryPages: 2,
-    desktopPages: 29,
+    desktopPages: 30,
     mobileRolePages: 9,
     printPreviewPages: 5,
     printWorkspacePages: 5,
-    totalTargets: 50,
+    totalTargets: 51,
   });
-  assert.equal(plan.targets.length, 50);
+  assert.equal(plan.targets.length, 51);
   assert.equal(plan.formalAccounts.length, 10);
   assert.equal(FORMAL_BROWSER_ACCOUNTS.length, 10);
   assert.equal(EXCEPTION_BROWSER_ACCOUNTS.length, 3);
@@ -1040,7 +1040,7 @@ test("manual acceptance browser plan covers all 50 catalog targets and ten forma
   );
   assert.equal(
     plan.targets.filter((item) => item.group === "desktop").length,
-    29,
+    30,
   );
   const productionOrders = plan.targets.find(
     (item) => item.group === "desktop" && item.key === "production-orders",
@@ -1242,7 +1242,7 @@ test("CLI help and active docs keep isolated defaults and explicit shared browse
   assert.match(help, /customer-trial-133/u);
   assert.match(help, /--target-attestation-json/u);
 
-  for (const file of ["scripts/qa/README.md", "docs/engineering/testing/全页面试用验收数据.md"]) {
+  for (const file of ["scripts/qa/README.md", "docs/engineering/testing/自动化测试策略.md"]) {
     const document = await fs.readFile(path.resolve(repoRoot, file), "utf8");
     assert.doesNotMatch(
       document,
@@ -1485,7 +1485,7 @@ test("remote browser evidence binds the exact readiness batch and canonical repo
     runtimeAttestation,
   };
   const targets = [
-    ...Array.from({ length: 40 }, (_, index) => ({
+    ...Array.from({ length: 41 }, (_, index) => ({
       id: `desktopPages:query-${index}`,
       catalogGroup: "desktopPages",
       dataStatus: "pass",
@@ -1559,8 +1559,8 @@ test("remote browser evidence binds the exact readiness batch and canonical repo
       },
     },
     summary: {
-      totalTargets: 50,
-      passedTargetData: 40,
+      totalTargets: 51,
+      passedTargetData: 41,
       failedTargetData: 0,
       notProvenTargetData: 10,
       queryChecksPassed: true,
@@ -2663,10 +2663,10 @@ test("page-data contract and readiness expose current-batch list identifiers", (
   );
 });
 
-test("no-search current-batch pages use only their exact visible business number", () => {
+test("异常与收付款按本批精确单号检索，避免在其他分页查找当前单据", () => {
   const plan = buildManualAcceptanceBrowserPlan({});
   for (const [targetKey, identifier] of [
-    ["production-exceptions", "TEST-YS-260716V5-SCYC001"],
+    ["exception-decisions", "TEST-YS-260716V5-SCYC001"],
     ["finance-payments", "TEST-YS-260716V5-SK903"],
   ]) {
     const target = plan.targets.find((item) => item.key === targetKey);
@@ -2681,7 +2681,7 @@ test("no-search current-batch pages use only their exact visible business number
           },
         },
       ),
-      { mode: "visible_exact_business_number", identifier },
+      { mode: "exact_business_number", identifier },
     );
   }
 
@@ -2790,9 +2790,9 @@ test("task board waits for its loaded search control before current-batch filter
     filterStart,
   );
   const filterSource = source.slice(filterStart, filterEnd);
-  const taskBoardIndex = filterSource.indexOf('target.key === "task-board"');
+  const taskBoardIndex = filterSource.indexOf('["task-board", "scheduling-tasks"].includes(target.key)');
   const exactSearchIndex = filterSource.indexOf(
-    'getByPlaceholder("订单 / 产品 / 物料 / 款号", {',
+    'getByPlaceholder("搜单号、产品、物料", {',
   );
   const visibleWaitIndex = filterSource.indexOf(
     'state: "visible"',
@@ -3129,6 +3129,28 @@ test("mobile task evidence waits for each lazy-loaded tab before reading zero", 
   assert.doesNotMatch(source, /已加载\\s\*\(\\d\+\)\\s\*条已办/u);
 });
 
+test("分开核对实际领料、销售预留和两侧的单笔核对，不混入其他来源", () => {
+  const ids = currentBatchFactIdentifiers({
+    referenceRecords: {
+      productionFacts: [
+        { fact_type: "REWORK", fact_no: "R1" },
+        { fact_type: "MATERIAL_ISSUE", fact_no: "M1" },
+      ],
+      stockReservations: [{ reservation_no: "Y1" }],
+      financeFacts: [
+        { id: 1, fact_type: "PAYABLE" },
+        { id: 2, fact_type: "RECEIVABLE" },
+        { id: 3, source_id: 1, fact_type: "RECONCILIATION", status: "POSTED", fact_no: "P1" },
+        { id: 4, source_id: 2, fact_type: "RECONCILIATION", status: "SETTLED", fact_no: "C1" },
+      ],
+    },
+  });
+  assert.equal(ids.outbound, "M1");
+  assert.equal(ids["inventory-reservations"], "Y1");
+  assert.equal(ids["customer-checks"], "C1");
+  assert.equal(ids["supplier-checks"], "P1");
+});
+
 test("production order identifier prefers current visible records", () => {
   const identifiers = currentBatchFactIdentifiers({
     referenceRecords: {
@@ -3267,7 +3289,7 @@ test("business print proof searches canonical current-batch records before exact
   assert.match(source, /getByTestId\("legal-notice-acknowledge"\)/u);
   assert.match(source, /gate\.waitFor\(\{ state: "hidden"/u);
   assert.match(source, /legalNoticeAcknowledged/u);
-  assert.match(source, /filter\.mode !== "visible_exact_business_number"/u);
+  assert.match(source, /mode: "exact_business_number"/u);
   assert.match(source, /decision\?\.decision_no \|\| decision\?\.decisionNo/u);
   assert.match(source, /records\.financePayments/u);
   assert.match(source, /attempt <= 3/u);
@@ -3472,6 +3494,15 @@ test("record quantity verification selects unrestricted history through the visi
   };
   const page = {
     getByRole(role, { name, exact }) {
+      if (role === "group") {
+        assert.deepEqual([name, exact], ["记录范围", true]);
+        return {
+          getByRole(kind, options) {
+            assert.deepEqual([kind, options], ["button", { name: "全部", exact: true }]);
+            return button("全部");
+          },
+        };
+      }
       if (role === "dialog") {
         assert.equal(name, "筛选条件");
         assert.equal(exact, true);
@@ -3488,9 +3519,19 @@ test("record quantity verification selects unrestricted history through the visi
     },
     locator() { return missing; },
   };
-  const scope = await prepareListQuantityScope(page, { key: "products" });
-  assert.deepEqual(actions, ["筛选", "不限", "收起", "scope=all"]);
-  assert.equal(scope.lifecycle, "all");
+  for (const [key, steps] of [
+    ["products", ["全部"]],
+    ["customers", ["全部"]],
+    ["processes", ["全部"]],
+    ["suppliers", ["筛选", "收起", "全部"]],
+    ["materials", ["筛选", "收起", "全部"]],
+    ["sales-orders", ["筛选", "不限", "收起"]],
+  ]) {
+    actions.length = 0;
+    const scope = await prepareListQuantityScope(page, { key });
+    assert.deepEqual(actions, [...steps, "scope=all"], key);
+    assert.equal(scope.lifecycle, "all");
+  }
 });
 
 test("historical readiness evidence cannot override a current DOM minimum failure", () => {
@@ -3616,7 +3657,7 @@ test("plan mode needs no password and starts no browser", () => {
   );
   assert.equal(result.status, 0, result.stderr);
   const plan = JSON.parse(result.stdout);
-  assert.equal(plan.summary.totalTargets, 50);
+  assert.equal(plan.summary.totalTargets, 51);
   assert.equal(plan.writesDatabase, true);
   assert.equal(plan.formalAccounts.length, 10);
 });

@@ -15,6 +15,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { releaseDocumentSummary } from "./release-documents.mjs";
 
 import {
   assertReleaseArtifactManifest,
@@ -72,10 +73,11 @@ if (command === "docker") {
   const outputIndex = args.indexOf("-o");
   const target = args[outputIndex + 1];
   if (
-    outputIndex !== 3 ||
+    outputIndex !== 4 ||
     args[0] !== "--quiet" ||
-    args[1] !== "-3" ||
-    args[2] !== "--force" ||
+    args[1] !== "-1" ||
+    args[2] !== "-T0" ||
+    args[3] !== "--force" ||
     args.at(-1) !== "-"
   ) {
     process.stderr.write("unexpected zstd stream arguments", () => process.exit(65));
@@ -712,6 +714,11 @@ test("release artifact builder normalizes the source hash and writes complete ch
       },
       {
         repoRoot: root,
+        readDocuments: (directory, options) => {
+          assert.equal(directory, realpathSync(root));
+          assert.equal(options.verify, true);
+          return releaseDocumentSummary(documentReport(), options);
+        },
         runSourceArchiveReleaseCheck: async () => ({
           commit,
           releaseVersion,
@@ -809,7 +816,7 @@ test("release artifact builder normalizes the source hash and writes complete ch
       manifest.images.every(
         (image) =>
           image.archive.compression === "zstd" &&
-          image.archive.compressionLevel === 3 &&
+          image.archive.compressionLevel === 1 &&
           Number.isSafeInteger(image.archive.compressionDurationMs) &&
           Number.isSafeInteger(image.archive.uncompressedSizeBytes),
       ),
@@ -835,4 +842,37 @@ test("release artifact help is runnable without building", async () => {
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /linux\/amd64/u);
   assert.match(result.stdout, /CycloneDX/u);
+});
+
+function documentReport() {
+  return {
+    format: "plush.document-check.v1",
+    generators: { api: "passed", dictionary: "passed" },
+    entries: ["verified", "unchanged", "unbound"].map((state) => ({ state })),
+    broken: [],
+  };
+}
+
+test("正式打包只接受同版文档核对，失败时不启动源码打包或 Docker", async () => {
+  const report = documentReport();
+  const check = (input) => releaseDocumentSummary(input, { verify: true });
+  assert.equal(check(report).ready, true);
+  assert.equal(releaseDocumentSummary({ ...report, generators: null }).ready, true);
+  for (const input of [
+    null, { ...report, entries: [] }, { ...report, broken: ["missing"] },
+    { ...report, generators: null },
+    { ...report, generators: { api: "passed", dictionary: "failed" } },
+    { ...report, generators: { api: "failed", dictionary: "passed" } },
+    ...["blocked", "review", "unverified", "unknown"].map((state) => ({
+      ...report, entries: [...report.entries, { state, file: "private.md" }],
+    })),
+  ]) {
+    const summary = check(input);
+    assert.doesNotMatch(JSON.stringify(summary), /private.md/u);
+    await assert.rejects(buildReleaseArtifact({}, {
+      readDocuments: () => summary,
+      runSourceArchiveReleaseCheck: () => assert.fail("不应启动构建"),
+    }), { code: "release_documents_not_ready" });
+  }
+  assert.equal(releaseDocumentSummary(report, { exitCode: 1 }).ready, false);
 });

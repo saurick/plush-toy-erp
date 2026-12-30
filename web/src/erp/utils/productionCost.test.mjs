@@ -10,9 +10,19 @@ import {
   matchingCostReceipt,
   savedCostFields,
   trialFromCost,
+  costTrialReviewState,
   updateCostTrial,
   versionImpact,
 } from './productionCost.mjs'
+
+test('已有新版时先带回新版，同时保留来源变化的重核提示', () => {
+  const current = { latestRevision: 3, costReceipt: { revision: 3 } }
+  assert.deepEqual(costTrialReviewState(current), { newer: false, hint: '' })
+  assert.match(costTrialReviewState({ ...current, sourceChanged: true }).hint, /来源已变化.*用料核对/u)
+  const prior = { ...current, latestRevision: 4 }
+  assert.match(costTrialReviewState(prior).hint, /带回第 4 版/u)
+  assert.match(costTrialReviewState({ ...prior, sourceChanged: true }).hint, /来源已变化.*带回第 4 版.*用料核对/u)
+})
 
 test('未来月份按北京时间月初开放保存', () => {
   assert.equal(isFutureCostMonth('2027-01', new Date('2026-12-31T15:59:59Z')), true)

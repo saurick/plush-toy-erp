@@ -61,6 +61,15 @@ test('统计与进度的本单任务入口同时核对菜单、有效页面和�
   account.effective_session.pages = ['task-board']
   const source = { adminProfile: account, allowedMenuPaths }
   assert.equal(typeof progressTaskNavigation(source), 'function')
+  let saved
+  let target
+  const taskHistory = { index: 7, read: () => ({ filter: 'right' }), write: (state) => { saved = state } }
+  const navigate = (_, options) => { target = options.state }
+  progressTaskNavigation({ ...source, taskHistory }, navigate, { current: { scrollTop: 93 } })(42, { rowID: 2 })
+  assert.equal(saved.filter, 'right')
+  assert.equal(saved.progressReturn.scrollTop, 93)
+  assert.equal(saved.progressReturn.triggerKey, 'progress-tasks')
+  assert.equal(target.progressOrigin.index, 7)
   assert.equal(progressTaskNavigation({ ...source, allowedMenuPaths: [] }), undefined)
   account.effective_session.pages = []
   assert.equal(progressTaskNavigation(source), undefined)

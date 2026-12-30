@@ -1,19 +1,12 @@
-import {
-  getUtilityNavigationSections,
-  getNavigationSections,
-} from '../config/seedData.mjs'
+import { getNavigationSections } from '../config/seedData.mjs'
 import { businessModuleDefinitions } from '../config/businessModules.mjs'
 import {
   groupSidebarNavigationSections,
   projectBusinessModuleSections,
 } from './businessModuleGroups.mjs'
 import { getSidebarNavigationSections } from '../config/customerMenuConfig.mjs'
-import { getHistoryCenterSources } from './historyRecordCatalog.mjs'
 
-const navigationItems = [
-  ...getNavigationSections(),
-  ...getUtilityNavigationSections(),
-].flatMap((section) => section.items)
+const navigationItems = getNavigationSections().flatMap((section) => section.items)
 const pageEntries = [...businessModuleDefinitions, ...navigationItems]
 const entryByPath = new Map(pageEntries.map((item) => [item.path, item]))
 const entryByKey = new Map(pageEntries.map((item) => [item.key, item]))
@@ -73,10 +66,7 @@ export function getPermissionPageAccessReason(page = {}) {
 
 export function buildPermissionNavigationPlacement({
   access = null,
-  navigationSections = [
-    ...getNavigationSections(),
-    ...getUtilityNavigationSections(),
-  ],
+  navigationSections = getNavigationSections(),
 } = {}) {
   if (access?.is_final !== true) {
     return { sections: [], pages: [] }
@@ -86,22 +76,11 @@ export function buildPermissionNavigationPlacement({
       .filter((page) => page?.effective === true)
       .map((page) => page.path)
   )
-  const permissions = new Set((Array.isArray(access.permissions) ? access.permissions : [])
-    .filter((permission) => permission.effective === true)
-    .map((permission) => permission.permission_key))
-  const historyAvailable = getHistoryCenterSources({
-    visibleMenuPaths: navigationSections.flatMap((section) => section.items)
-      .filter((item) => effectivePaths.has(item.path)).map((item) => item.path),
-    canReadPermission: (permission) => permissions.has(permission),
-  }).length > 0
   const visibleSections = getSidebarNavigationSections(
     navigationSections.map((section) => ({
       ...section,
       items: section.items.filter(
-        (item) =>
-          item.access === 'history'
-            ? historyAvailable
-            : effectivePaths.has(item.path)
+        (item) => effectivePaths.has(item.path)
       ),
     }))
   )

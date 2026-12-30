@@ -101,6 +101,9 @@ export function DiffPanel({ rows, baseline, route, baselineSelect, controlsHost,
       </Checkbox>
       {compact ? valueHelp : null}
       {compact ? locationHelp : null}
+      <Text type="secondary" role="status">
+        显示 {visibleRows.length} 项 · 全部字段差异 {changedCount} 项
+      </Text>
     </WorkbenchToolbar>
   )
   const table = (
@@ -175,9 +178,6 @@ export function DiffPanel({ rows, baseline, route, baselineSelect, controlsHost,
   return (
     <>
       {controlsHost && createPortal(controls, controlsHost)}
-      <Text type="secondary" role="status">
-        显示 {visibleRows.length} 项 · 全部字段差异 {changedCount} 项
-      </Text>
       {table}
       {visibleRows.length > 0 && (
         <AppPagination

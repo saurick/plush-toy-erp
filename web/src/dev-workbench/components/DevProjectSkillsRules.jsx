@@ -285,7 +285,7 @@ export default function DevProjectRules({ params, updateQuery, skills, loading, 
       <WorkbenchSection
         separate
         actions={health}
-        title="操作边界"
+        aria-label="操作边界"
         description={
           <span role="status">
             {visible.length === rows.length ? rows.length : `${visible.length} / ${rows.length}`} 个场景

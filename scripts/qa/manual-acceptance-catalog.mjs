@@ -18,11 +18,22 @@ import {
   isSupportedPrintWorkspaceTemplate,
 } from "../../web/src/erp/utils/printWorkspace.js";
 
-const EXPECTED_DESKTOP_PAGE_COUNT = 29;
+const EXPECTED_DESKTOP_PAGE_COUNT = 25;
 const EXPECTED_MOBILE_PAGE_COUNT = 9;
 const EXPECTED_PRINT_TEMPLATE_COUNT = 5;
 const FORMAL_TRIAL_ACCOUNT_COUNT = 10;
-const SESSION_TRIAL_PAGE_KEYS = new Set(["production-monthly-cost", "finance-month-end-check"]);
+// 验收目标按场景区分。同一页的任务、进度或账款视图独立读回，不登记为菜单。
+const DESKTOP_SCENARIOS = Object.freeze({
+  "global-dashboard": { search: "?summary=sales-orders" },
+  "business-dashboard": { search: "?view=orders&scope=all", role: "boss" },
+  "scheduling-tasks": { page: "task-board", search: "?mode=all&q=source-production-scheduling-", title: "排产确认", role: "pmc" },
+  "production-progress": { search: "?display=list", title: "生产记录", role: "production" },
+  "exception-decisions": { page: "production-progress", search: "?display=exceptions", title: "异常处理", role: "boss" },
+  "inventory-reservations": { page: "inventory", search: "?view=reservations", title: "库存预留", role: "warehouse" },
+  outbound: { search: "?warehouse_view=material-issue", role: "warehouse" },
+  "customer-checks": { page: "receivables", search: "?workspace=records", title: "客户单笔核对", role: "finance" },
+  "supplier-checks": { page: "payables", search: "?workspace=records", title: "供应商单笔核对", role: "finance" },
+});
 
 export const MANUAL_ACCEPTANCE_SHIPMENT_FACT_COUNT = 51;
 export const MANUAL_ACCEPTANCE_SHIPMENT_LONG_RECORD_COUNT = 1;
@@ -86,27 +97,44 @@ const ENTRY_PLANS = Object.freeze({
   },
 });
 
+function accountChecks(party, page) {
+  return {
+    isList: true,
+    minimumRecords: 45,
+    minimumRecordUnit: party + "对账记录",
+    keyStates: ["草稿", "已过账", "已结清", "已取消", "期间对账", "账款调整"],
+    whatToDo: [
+      "你要在“" + page + "”的单笔核对中按往来单位、对账单号、状态和日期查找" + party + "的记录。",
+      "你要比较金额、手续费和币种，核对期间余额和账款调整中的原红冲和反向红冲。",
+    ],
+    whatToSee: [
+      "应看到本页仅列出对应往来方，单笔核对不改变实际收付款，两侧账款调整合计九条红冲记录。",
+      "应看到取消保留原记录，反向红冲可通过关联单号回到原红冲。",
+    ],
+  };
+}
+
 const DESKTOP_PLANS = Object.freeze({
   "global-dashboard": {
     isList: false,
     minimumRecords: 18,
     minimumRecordUnit: "销售订单汇总中不同的本批订单",
     keyStates: ["销售订单汇总", "材料汇总", "收付款汇总", "没有汇总权限"],
-    whatToDo: ["你要在工作概览按本批单号查询销售订单汇总，再打开一条明细核对来源订单。", "你要用有收付款读取权限的账号查看当天已入账金额，并点选一个币种的收款或付款核对明细。", "你要用没有汇总查看权限、可以办理任务的岗位登录电脑版。"],
+    whatToDo: ["你要在业务汇总按本批单号查询销售订单汇总，再打开一条明细核对来源订单。", "你要用有收付款读取权限的账号查看当天已入账金额，并点选一个币种的收款或付款核对明细。", "你要用没有汇总查看权限、可以办理任务的岗位登录电脑版。"],
     whatToSee: ["应看到汇总中的单号和产品与来源订单一致。", "应看到收付款明细的收付日期、币种、方向和已入账状态与所点金额一致。", "应看到只有任务入口的岗位登录后直接进入待我处理。"],
   },
   "business-dashboard": {
     isList: false,
     minimumRecords: 20,
-    minimumRecordUnit: "可查看的业务记录与待办事项",
-    keyStates: ["基础资料", "业务单据", "办理结果", "需要关注", "暂不可用"],
+    minimumRecordUnit: "本批订单交付记录",
+    keyStates: ["交付中", "已交齐", "逾期", "受阻"],
     whatToDo: [
-      "你要查看基础资料、业务单据、办理结果和需要关注四类数字，再打开几项业务明细。",
-      "你要对照进入后的页面数量，确认刷新后数字和可用状态仍一致。",
+      "你要在交付进度查看订单交付，按交期筛选并打开一张订单。",
+      "你要在业务追溯中核对订单、生产、质检和出货，再从侧栏打开业务汇总。",
     ],
     whatToSee: [
-      "应看到每类数字各自统计，客户、订单、生产、出货和待办等项目都有可以核对的数量。",
-      "应看到数字暂不可用时有清楚说明，不会把不同类别直接相加或显示内部字段。",
+      "应看到订单号、交期、已出与待交数量与原单一致，待办数量不代替出货数量。",
+      "应看到任务管理、交付进度和业务汇总按各自权限独立显示，不能读取时不显示虚构的零值。",
     ],
   },
   "task-board": {
@@ -228,7 +256,7 @@ const DESKTOP_PLANS = Object.freeze({
     minimumRecordUnit: "采购订单",
     keyStates: ["草稿", "已提交", "已批准", "已关闭", "已取消", "临近到货"],
     whatToDo: [
-      "你要按供应商、采购单号、状态和到货日期查找，并打开材料较多的订单。",
+      "你要从采购管理切换订单列表与采购跟进，按供应商、采购单号、状态和到货日期查找，并打开材料较多的订单。",
       "你要新建草稿、增删材料明细、修改数量与单价，提交后再打开采购合同。",
     ],
     whatToSee: [
@@ -298,11 +326,11 @@ const DESKTOP_PLANS = Object.freeze({
     minimumRecordUnit: "委外订单",
     keyStates: ["草稿", "已提交", "已确认", "已关闭", "已取消", "临近回货"],
     whatToDo: [
-      "你要按加工厂、合同号、状态和回货日期查找，并打开工序较多的订单。",
+      "你要从委外管理切换委外加工单与加工明细，按加工厂、合同号、状态和回货日期查找，并打开工序较多的订单。",
       "你要新建草稿、增删工序明细、修改数量与单价，确认内容后打开加工合同和作业指导书。",
     ],
     whatToSee: [
-      "应看到加工厂、产品、工序、数量、单价、金额和回货日期在各处一致。",
+      "应看到加工厂、产品、工序、数量、单价、金额和回货日期在各处一致。按普通委外或工序委外筛选时，合同类型只影响列表范围，重置后显示全部合同。",
       "应看到确认合同只表示委外内容已经确认，不会提前显示已经发料、回货、质检或付款。",
     ],
   },
@@ -333,7 +361,7 @@ const DESKTOP_PLANS = Object.freeze({
     minimumRecordUnit: "生产进度记录",
     keyStates: ["待处理", "已经登记", "已经取消", "领料", "成品入库", "返工"],
     whatToDo: [
-      "你要按产品、订单、类型、状态和日期查找，分别打开领料、成品入库和返工记录。",
+      "你要在生产执行与异常按权限核对生产执行与工序回货，切到生产记录按产品、订单、类型、状态和日期查找，分别打开领料、成品入库和返工记录。",
       "你要从正式生产任务、仓库业务操作形成的记录或已准备的试用记录中，核对数量、单位、仓库和备注。",
     ],
     whatToSee: [
@@ -341,13 +369,13 @@ const DESKTOP_PLANS = Object.freeze({
       "应看到取消后的数量变化有相反记录可追查，原记录不会被直接抹掉。",
     ],
   },
-  "production-scheduling": {
+  "scheduling-tasks": {
     isList: true,
     minimumRecords: 45,
     minimumRecordUnit: "生产订单发布后生成的排程协同任务",
     keyStates: ["可执行", "已完成"],
     whatToDo: [
-      "你要按任务编号、状态、责任岗位和到期日期查找，打开正常排程、缺料、插单和延期任务。",
+      "你要在任务管理的任务查询按任务编号、状态、责任岗位和到期日期查找，打开正常排程、缺料、插单和延期任务。",
       "你要完成一条资料齐全的排程任务，阻塞一条缺料任务并填写具体原因，再催办一条临近到期任务。",
     ],
     whatToSee: [
@@ -355,7 +383,7 @@ const DESKTOP_PLANS = Object.freeze({
       "应看到完成排程只表示协同安排已处理，不会提前显示已经领料、完工或入库。",
     ],
   },
-  "production-exceptions": {
+  "exception-decisions": {
     isList: true,
     minimumRecords: 73,
     minimumRecordUnit: "正式生产异常申请及其审批任务",
@@ -373,7 +401,7 @@ const DESKTOP_PLANS = Object.freeze({
       "待执行",
     ],
     whatToDo: [
-      "你要按异常类型与状态查找，用报告中的正式审批任务编号定位同一条申请。",
+      "你要在生产执行与异常的异常处理按异常类型与状态查找，用报告中的正式审批任务编号定位同一条申请。",
       "你要核对数量、生产订单、质检或物料来源、目标工序与加工厂、审批意见和流程轨迹；超领再查看剩余可领额度。",
     ],
     whatToSee: [
@@ -382,6 +410,20 @@ const DESKTOP_PLANS = Object.freeze({
     ],
   },
   outbound: {
+    isList: true,
+    minimumRecords: 45,
+    minimumRecordUnit: "生产领料记录",
+    keyStates: ["草稿", "已过账", "已取消", "委外发料"],
+    whatToDo: [
+      "你要在发料领用选择生产领料，查看生产订单下达后形成的发料记录。",
+      "你要切换到委外发料，核对材料、仓库、批次和本次发出数量。",
+    ],
+    whatToSee: [
+      "应看到发料只对应生产订单或委外加工单，不提供无来源的新建入口。",
+      "应看到草稿不改变账面库存，正式过账后可追查对应库存流水。",
+    ],
+  },
+  "inventory-reservations": {
     isList: true,
     minimumRecords: 45,
     minimumRecordUnit: "库存预留记录",
@@ -394,8 +436,8 @@ const DESKTOP_PLANS = Object.freeze({
       "不同数量",
     ],
     whatToDo: [
-      "你要先选择“库存预留”页签，再按预留单号、产品、规格、仓库、状态和日期查找，打开生效中与已释放记录。",
-      "你要从出货单处理形成的库存预留或已准备的试用记录中，对照库存台账核对预留量与可用量。",
+      "你要在库存台账选择“库存预留”，再按预留单号、产品、规格、仓库、状态和日期查找，打开生效中与已释放记录。",
+      "你要从销售订单形成的库存预留或已准备的试用记录中，对照库存台账核对预留量与可用量。",
     ],
     whatToSee: [
       "应看到预留数量与可用量关系清楚，预留不足时给出可执行的中文说明。",
@@ -423,20 +465,8 @@ const DESKTOP_PLANS = Object.freeze({
       "应看到只有确认出货后才显示已经出货；取消已出货记录时保留可追查的相反记录。",
     ],
   },
-  reconciliation: {
-    isList: true,
-    minimumRecords: 45,
-    minimumRecordUnit: "对账记录",
-    keyStates: ["草稿", "已过账", "已结清", "已取消", "客户往来", "供应商往来"],
-    whatToDo: [
-      "你要按往来单位、对账单号、状态和日期查找，分别打开客户往来与供应商往来记录。",
-      "你要比较金额、手续费和币种，再打开草稿、已过账、已结清和已取消记录。",
-    ],
-    whatToSee: [
-      "应看到往来单位、金额、手续费、币种和状态清楚，金额合计可以核对；页面不显示没有来源依据的账期。",
-      "应看到过账、结清或取消只改变当前记录进度，不会被显示成已经付款或已经收款。",
-    ],
-  },
+  "customer-checks": accountChecks("客户", "应收与对账"),
+  "supplier-checks": accountChecks("供应商和加工厂", "应付与对账"),
   payables: {
     isList: true,
     minimumRecords: 45,
@@ -450,7 +480,7 @@ const DESKTOP_PLANS = Object.freeze({
       "委外回货来源",
     ],
     whatToDo: [
-      "你要按供应商、来源单号、状态和日期查找，分别打开采购入库与委外回货来源的记录。",
+      "你要按供应商、来源单号、状态和日期查找，分别打开采购入库与委外回货来源的记录，再对照采购三单核对和采购待调整。",
       "你要核对金额、手续费、币种和来源，再比较草稿、已过账、已结清和已取消记录。",
     ],
     whatToSee: [
@@ -482,7 +512,7 @@ const DESKTOP_PLANS = Object.freeze({
   "finance-payments": {
     isList: true,
     minimumRecords: 148,
-    minimumRecordUnit: "收付款记录（另有 9 条红冲记录）",
+    minimumRecordUnit: "收付款记录",
     keyStates: [
       "订单首款",
       "往来结算",
@@ -491,30 +521,14 @@ const DESKTOP_PLANS = Object.freeze({
       "已收款",
       "已付款",
       "已冲销",
-      "红冲",
-      "反向红冲",
     ],
     whatToDo: [
-      "你要按订单首款、往来结算和退款分类，比较草稿、待执行、退回、已收款、已付款、已冲销和已取消，再切换到红冲记录。",
-      "你要核对往来单位、收付方向、金额、币种和核销明细，并打开一组原红冲与反向红冲记录。",
+      "你要按订单首款、往来结算和退款分类，比较草稿、待执行、退回、已收款、已付款、已冲销和已取消。",
+      "你要核对往来单位、收付方向、金额、币种和核销明细。",
     ],
     whatToSee: [
-      "应看到 148 条收付款记录和九条红冲记录；首款可退余额、原核销、退款与冲销都能回到各自来源核对。",
-      "应看到已批准不等于已经收付，已冲销记录保留原核销及相反记录；反向红冲通过关联单号回到原红冲，不覆盖历史。",
-    ],
-  },
-  invoices: {
-    isList: true,
-    minimumRecords: 45,
-    minimumRecordUnit: "开票记录",
-    keyStates: ["草稿", "已过账", "已取消", "不开票", "多种发票类别"],
-    whatToDo: [
-      "你要按往来单位、记录号、状态和日期查找，打开不开票与不同发票类别的记录。",
-      "你要核对金额、手续费、币种、发票类别和出货来源，再比较草稿、已过账和已取消三种进度。",
-    ],
-    whatToSee: [
-      "应看到往来单位、来源、记录号、金额、手续费、币种、发票类别和状态清楚，合计数字可以核对。",
-      "应看到页面只记录业务开票进度，不会把它描述成报税或会计凭证已经完成。",
+      "应看到 148 条收付款记录；首款可退余额、原核销、退款与冲销都能回到各自来源核对。",
+      "应看到已批准不等于已经收付，已冲销记录保留原核销及相反记录。",
     ],
   },
   "print-center": {
@@ -894,13 +908,9 @@ export function buildManualAcceptanceCatalog() {
   const routeOnlyItemKeys = [
     ...(yoyoosunMenuConfig.desktopMenu?.routeOnlyItemKeys || []),
   ];
-  const nonSidebarItemKeys = [
-    ...new Set([...hiddenItemKeys, ...routeOnlyItemKeys]),
-  ];
   const formalSections = getNavigationSections(yoyoosunMenuConfig);
   const formalDesktopItems = formalSections.flatMap((section) =>
     section.items
-      .filter((item) => !SESSION_TRIAL_PAGE_KEYS.has(item.key))
       .map((item) => ({ ...item, sectionTitle: section.title })),
   );
   const businessModuleKeys = new Set(
@@ -955,26 +965,42 @@ export function buildManualAcceptanceCatalog() {
     createAcceptanceItem(item, ENTRY_PLANS[item.key], roleByKey),
   );
 
-  const desktopTechnical = formalDesktopItems.map((item) => {
-    const plan = DESKTOP_PLANS[item.key];
-    assertSource(plan, `桌面页 ${item.key} 缺少验收方案`);
+  const desktopTechnical = formalDesktopItems.flatMap((item) => {
+    const pageKey = item.key;
     assertSource(
-      businessModuleKeys.has(item.key) || navigationItemRegistry[item.key],
-      `桌面页 ${item.key} 不在当前业务模块或导航登记中`,
+      businessModuleKeys.has(pageKey) || navigationItemRegistry[pageKey],
+      '未登记的验收页面 ' + pageKey,
     );
-    return createTechnicalItem({
-      key: item.key,
-      title: item.label,
-      route: item.path,
-      section: item.sectionTitle,
-      roleKeys: getRoleKeysForDesktopPage(item.key, roles),
-      plan,
-      source: businessModuleKeys.has(item.key)
-        ? "businessModules+seedData+yoyoosunMenu"
-        : "seedData+yoyoosunMenu",
-      menuHidden: nonSidebarItemKeys.includes(item.key),
+    const rolesForPage = getRoleKeysForDesktopPage(pageKey, roles);
+    const keys = [
+      pageKey,
+      ...Object.keys(DESKTOP_SCENARIOS).filter((key) => DESKTOP_SCENARIOS[key].page === pageKey),
+    ];
+    return keys.map((key) => {
+      const scenario = DESKTOP_SCENARIOS[key] || {};
+      assertSource(DESKTOP_PLANS[key], '缺少验收方案 ' + key);
+      assertSource(!scenario.role || rolesForPage.includes(scenario.role), '验收岗位无页面权限 ' + key);
+      return {
+        ...createTechnicalItem({
+          key,
+          title: scenario.title || item.label,
+          route: item.path + (scenario.search || ""),
+          section: item.sectionTitle,
+          roleKeys: scenario.role ? [scenario.role] : rolesForPage,
+          plan: DESKTOP_PLANS[key],
+          source: businessModuleKeys.has(pageKey)
+            ? "businessModules+seedData+yoyoosunMenu"
+            : "seedData+yoyoosunMenu",
+          menuHidden: routeOnlyItemKeys.includes(pageKey),
+        }),
+        pageKey,
+      };
     });
   });
+  assertSource(
+    new Set(desktopTechnical.map((item) => item.route)).size === Object.keys(DESKTOP_PLANS).length,
+    "桌面验收场景缺失或路由重复",
+  );
   const desktopAcceptance = desktopTechnical.map((item) =>
     createAcceptanceItem(item, DESKTOP_PLANS[item.key], roleByKey),
   );
@@ -1075,7 +1101,7 @@ export function buildManualAcceptanceCatalog() {
     ...workspaceTechnical,
   ];
   const formalDesktopKeys = new Set(desktopTechnical.map((item) => item.key));
-  nonSidebarItemKeys.forEach((hiddenKey) =>
+  routeOnlyItemKeys.forEach((hiddenKey) =>
     assertSource(
       formalDesktopKeys.has(hiddenKey),
       `侧栏不展示页 ${hiddenKey} 仍应进入正式路由验收目录`,
@@ -1106,17 +1132,18 @@ export function buildManualAcceptanceCatalog() {
     summary: {
       entryPages: entryTechnical.length,
       desktopPages: desktopTechnical.length,
+      desktopRoutes: formalDesktopItems.length,
       mobileRolePages: mobileTechnical.length,
       printPreviewPages: previewTechnical.length,
       printWorkspacePages: workspaceTechnical.length,
       totalScenarios: allTechnical.length,
-      hiddenDesktopPagesCovered: nonSidebarItemKeys.length,
+      hiddenDesktopPagesCovered: routeOnlyItemKeys.length,
     },
     technicalManifest: {
       sourceFiles: [...SOURCE_FILES],
-      hiddenDesktopKeys: nonSidebarItemKeys,
+      hiddenDesktopKeys: routeOnlyItemKeys,
       routeOnlyDesktopKeys: routeOnlyItemKeys,
-      excludedDesktopKeys: [],
+      excludedDesktopKeys: hiddenItemKeys,
       entries: entryTechnical,
       desktopPages: desktopTechnical,
       mobileRolePages: mobileTechnical,
@@ -1200,7 +1227,7 @@ ${catalog.meta.purpose}
 | 范围 | 数量 |
 | --- | ---: |
 | 登录与入口 | ${catalog.summary.entryPages} |
-| 桌面后台 | ${catalog.summary.desktopPages} |
+| 桌面后台场景 | ${catalog.summary.desktopPages} |
 | 岗位任务端 | ${catalog.summary.mobileRolePages} |
 | 模板预览 | ${catalog.summary.printPreviewPages} |
 | 打印工作台 | ${catalog.summary.printWorkspacePages} |

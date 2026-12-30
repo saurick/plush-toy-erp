@@ -1,11 +1,12 @@
 import { createPortal } from 'react-dom'
 import React, { useEffect, useState } from 'react'
 import { Alert, Checkbox, Input, Space, Spin, Tag, Typography } from 'antd'
+import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
 import {
   getActionErrorMessage,
   getPageLoadErrorMessage,
 } from '@/common/utils/errorMessage'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
+import { PageViewTabs } from '../PageTabHierarchy.jsx'
 import { PermissionCode as P } from '@/common/consts/permissions.generated.mjs'
 import { isSourceActionPermissionDenied } from '../../utils/sourceActionAccess.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
@@ -65,7 +66,7 @@ export function CostReviewTabs({ includeMaterials = false, section, onChange }) 
   ]
   if (includeMaterials) options.unshift({ value: 'materials', label: '用料核对' })
   return (
-    <SlidingTabList
+    <PageViewTabs
       horizontalScroll
       aria-label={includeMaterials ? '核对内容' : '成本核对明细'}
       value={section}
@@ -99,7 +100,7 @@ function CostReport({ record, edit, update, busy = false, dirty = false, preview
   const summary = (
     <div className="cost-review-tools">
       <Space wrap size={12}>
-        {!actions && <strong>{record.order_no} · {record.period}</strong>}
+        {!actions && <strong><BusinessCopyField label="工单号" value={record.order_no} /> · {record.period}</strong>}
         {dirty ? <Tag color="orange" role="status">已修改，待试算</Tag> : outcome(record, preview)}
         {!dirty && (
           <>
@@ -331,11 +332,11 @@ function CostReport({ record, edit, update, busy = false, dirty = false, preview
 }
 
 const historyColumns = [
-  { title: '工单', dataIndex: 'order_no', width: 180, widthGrow: 2 },
-  { title: '版本', dataIndex: 'revision', width: 88 },
+  { title: '工单', dataIndex: 'order_no', copyable: true, width: 180, widthGrow: 2 },
+  { align: 'center', title: '版本', dataIndex: 'revision', width: 88 },
   { title: '核对人', dataIndex: 'actor', width: 115, widthGrow: 1 },
-  { title: '时间', key: 'time', width: 186, render: (_, row) => time(row) },
-  { title: '状态', key: 'status', width: 116, render: (_, row) => outcome(row) },
+  { align: 'center', title: '时间', key: 'time', width: 186, render: (_, row) => time(row) },
+  { align: 'center', title: '状态', key: 'status', width: 116, render: (_, row) => outcome(row) },
   { title: '归集', dataIndex: 'total', align: 'right', width: 120, widthGrow: 1, render: value },
   { title: '完工', dataIndex: 'finished', align: 'right', width: 120, widthGrow: 1, render: value },
 ]

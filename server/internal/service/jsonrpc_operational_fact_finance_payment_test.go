@@ -21,6 +21,7 @@ type financePaymentServiceRepo struct {
 	allocationCalls        int
 	candidateCalls         int
 	reverseAllocationCalls int
+	reverseCreditCalls     int
 }
 
 func (r *financePaymentServiceRepo) AllocateFinancePayment(_ context.Context, _ *biz.FinancePaymentAllocate, _ int) (*biz.FinancePayment, error) {
@@ -147,7 +148,8 @@ func (r *financePaymentServiceRepo) CreateFinanceCreditNote(_ context.Context, _
 	return &biz.FinanceCreditNote{ID: 1}, nil
 }
 func (r *financePaymentServiceRepo) ReverseFinanceCreditNote(_ context.Context, _ *biz.FinanceCreditNoteReverse, _ int, _ string) (*biz.FinanceCreditNote, error) {
-	return &biz.FinanceCreditNote{ID: 2}, nil
+	r.reverseCreditCalls++
+	return &biz.FinanceCreditNote{ID: 2, FinanceFactID: 9}, nil
 }
 func (r *financePaymentServiceRepo) GetFinancePayment(_ context.Context, _ int) (*biz.FinancePayment, error) {
 	r.paymentReads++
@@ -161,7 +163,7 @@ func (r *financePaymentServiceRepo) ListFinancePayments(_ context.Context, filte
 	return []*biz.FinancePayment{r.item}, 1, nil
 }
 func (r *financePaymentServiceRepo) GetFinanceCreditNote(_ context.Context, id int) (*biz.FinanceCreditNote, error) {
-	return &biz.FinanceCreditNote{ID: id, CreditNoteNo: "CN-RPC-1", Status: "POSTED", Amount: decimal.NewFromInt(10), Currency: "CNY"}, nil
+	return &biz.FinanceCreditNote{ID: id, FinanceFactID: 9, CreditNoteNo: "CN-RPC-1", Status: "POSTED", Amount: decimal.NewFromInt(10), Currency: "CNY"}, nil
 }
 func (r *financePaymentServiceRepo) ListFinanceCreditNotes(_ context.Context, filter biz.FinanceCreditNoteFilter) ([]*biz.FinanceCreditNote, int, error) {
 	r.creditFilter = filter
@@ -192,6 +194,36 @@ func (r *financePaymentServiceRepo) ListFinanceFactsForAccess(_ context.Context,
 		return nil, 0, err
 	}
 	return []*biz.FinanceFact{item}, 1, nil
+}
+
+func TestFinanceCreditReversalRequiresActionAndMatchingSourceAccess(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		permissions []string
+		allowed     bool
+	}{
+		{"read only", []string{biz.PermissionFinanceReceivableRead}, false},
+		{"no source", []string{biz.PermissionFinanceCreditNoteReverse}, false},
+		{"wrong ledger", []string{biz.PermissionFinanceCreditNoteReverse, biz.PermissionFinancePayableRead}, false},
+		{"receivable", []string{biz.PermissionFinanceCreditNoteReverse, biz.PermissionFinanceReceivableRead}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &financePaymentServiceRepo{}
+			admin := workflowJSONRPCAdmin([]string{biz.FinanceRoleKey}, tc.permissions...)
+			d := newOperationalFactJSONRPCTestDataWithRepo(t, admin, repo)
+			params := mustJSONRPCStruct(t, map[string]any{
+				"credit_note_id": float64(1), "credit_note_no": "CN-RPC-REVERSE", "reason": "红字单有误", "idempotency_key": "cn-reverse",
+			})
+			_, result, err := d.handleOperationalFact(workflowJSONRPCAdminContext(), "reverse_finance_credit_note", "reverse-credit", params)
+			want, calls := errcode.PermissionDenied.Code, 0
+			if tc.allowed {
+				want, calls = errcode.OK.Code, 1
+			}
+			if err != nil || result == nil || result.Code != want || repo.reverseCreditCalls != calls {
+				t.Fatalf("reverse credit: result=%v calls=%d err=%v", result, repo.reverseCreditCalls, err)
+			}
+		})
+	}
 }
 
 func TestOperationalFactFinancePaymentCreateAndListContract(t *testing.T) {

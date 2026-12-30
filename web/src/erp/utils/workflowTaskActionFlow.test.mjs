@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  getWorkflowTaskActionStepAvailability,
+  WORKFLOW_TASK_ACTION_STEPS,
+  MOBILE_STEP_KEYS,
   isWorkflowTaskActionReady,
   orderWorkflowTaskActions,
   workflowTaskCollaborationModes,
@@ -57,13 +58,11 @@ test('mobile ordering preserves permissions, single-action access and empty stat
   )
 })
 
-test('办理与关联页签独立按能力开放，资料与记录常驻', () => {
-  for (const canHandle of [true, false]) {
-    for (const canRelate of [true, false]) {
-      assert.deepEqual(getWorkflowTaskActionStepAvailability({ canHandle, canRelate }),
-        { action: canHandle, context: true, related: canRelate, history: true })
-    }
-  }
+test('电脑与手机共用固定三页签，办理和关联能力只决定正文', () => {
+  assert.deepEqual(Object.entries(WORKFLOW_TASK_ACTION_STEPS), [
+    ['context', '任务详情'], ['related', '同单关联'], ['history', '处理记录'],
+  ])
+  assert.deepEqual(Object.keys(MOBILE_STEP_KEYS), Object.keys(WORKFLOW_TASK_ACTION_STEPS))
 })
 
 test('confirmation requires an allowed action and any required reason', () => {

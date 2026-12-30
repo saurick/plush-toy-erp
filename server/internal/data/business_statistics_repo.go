@@ -335,16 +335,16 @@ func (r *businessStatisticsRepo) StatisticsSources(ctx context.Context, q biz.Bu
 		}
 		projection := `id,number,customer,product,product_count,due_date,
  CASE WHEN overdue=1 THEN 'overdue' ELSE delivery_status END,owner,unit,
- CAST(ordered_quantity AS TEXT),CAST(shipped_quantity AS TEXT),CAST(CASE WHEN missing_amount=0 THEN amount END AS TEXT),''`
+ CAST(ordered_quantity AS TEXT),CAST(shipped_quantity AS TEXT),CAST(CASE WHEN missing_amount=0 THEN amount END AS TEXT),'','',0`
 		if q.Report == "receivables" {
-			projection = `id,fact_no,group_name,'',0,due_date,aging,'','',NULL,NULL,CAST(balance AS TEXT),source_number`
+			projection = `id,fact_no,group_name,'',0,due_date,aging,'','',NULL,NULL,CAST(balance AS TEXT),source_number,COALESCE(source_type,''),COALESCE(source_id,0)`
 		}
 		args = append(args, q.Limit, q.Offset)
 		order := "overdue DESC,CASE WHEN due_date IS NULL THEN 1 ELSE 0 END,due_date,id"
-		statement := cte + `, source_scope AS (SELECT * FROM selected` + where + `), source_page(ordinal,id,number,customer,product,product_count,due_date,status,owner,unit,ordered_quantity,shipped_quantity,amount,source_number) AS (
+		statement := cte + `, source_scope AS (SELECT * FROM selected` + where + `), source_page(ordinal,id,number,customer,product,product_count,due_date,status,owner,unit,ordered_quantity,shipped_quantity,amount,source_number,source_type,source_id) AS (
  SELECT ROW_NUMBER() OVER(ORDER BY ` + order + `),` + projection + ` FROM source_scope` + fmt.Sprintf(" ORDER BY "+order+" LIMIT $%d OFFSET $%d", len(args)-1, len(args)) + `)
  SELECT 0 AS section,COUNT(*) AS total,MIN(group_name) AS group_name,` + invalid + ` AS invalid,0 AS ordinal,
- 0 AS id,'' AS number,'' AS customer,'' AS product,0 AS product_count,NULL AS due_date,'' AS status,'' AS owner,'' AS unit,NULL AS ordered_quantity,NULL AS shipped_quantity,NULL AS amount,'' AS source_number FROM source_scope
+ 0 AS id,'' AS number,'' AS customer,'' AS product,0 AS product_count,NULL AS due_date,'' AS status,'' AS owner,'' AS unit,NULL AS ordered_quantity,NULL AS shipped_quantity,NULL AS amount,'' AS source_number,'' AS source_type,0 AS source_id FROM source_scope
  UNION ALL SELECT 1,0,'',0,source_page.* FROM source_page ORDER BY section,ordinal`
 		if r.reader.data.sqlDialect == dialect.SQLite {
 			statement = statisticsBindParameter.ReplaceAllString(statement, `?${1}`)
@@ -359,7 +359,7 @@ func (r *businessStatisticsRepo) StatisticsSources(ctx context.Context, q biz.Bu
 			var product, due, ordered, shipped, amount sql.NullString
 			var section, total, invalid, ordinal int
 			var groupName sql.NullString
-			if err = rows.Scan(&section, &total, &groupName, &invalid, &ordinal, &row.ID, &row.Number, &row.Customer, &product, &row.ProductCount, &due, &row.Status, &row.Owner, &row.Unit, &ordered, &shipped, &amount, &row.SourceNumber); err != nil {
+			if err = rows.Scan(&section, &total, &groupName, &invalid, &ordinal, &row.ID, &row.Number, &row.Customer, &product, &row.ProductCount, &due, &row.Status, &row.Owner, &row.Unit, &ordered, &shipped, &amount, &row.SourceNumber, &row.SourceType, &row.SourceID); err != nil {
 				return err
 			}
 			if invalid > 0 {

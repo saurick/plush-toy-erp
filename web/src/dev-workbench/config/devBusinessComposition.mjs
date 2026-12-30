@@ -3,6 +3,7 @@ import {
   CHAIN_DESIGN_TYPES,
 } from './devBusinessChainDesign.mjs'
 import { isBusinessChainStep } from './devBusinessChainDesignView.mjs'
+import { defaultChainCanvasTargets, isSplitGroup } from './devBusinessChainMap.mjs'
 import { describeDevBusinessChainStep } from './devBusinessChainProjection.mjs'
 import { buildDecisionCatalog } from './devDecisionCatalog.mjs'
 import { BUSINESS_RULES } from './devBusinessRules.mjs'
@@ -296,7 +297,18 @@ export function standardActionKey(node, byId) {
   ])
 }
 
-export function modelDirectoryCounts(nodes, byId = new Map(nodes.map((node) => [node.id, node]))) {
+export function modelCanvasRole(node, canvasNodeIds) {
+  if (node.representedBy) return 'references'
+  if (isSplitGroup(node)) return 'splitGroups'
+  if (canvasNodeIds.has(node.id)) return 'canvasNodes'
+  if (node.processNode) return 'variants'
+  throw new Error(`登记项缺少画布归属：${node.id}`)
+}
+
+// 数组调用只统计命中项。画布归属必须从完整库投影，不能让检索顺序改变变体代表。
+export function modelDirectoryCounts(source, byId = source.byId) {
+  const nodes = Array.isArray(source) ? source : source.nodes
+  byId ??= new Map(nodes.map((node) => [node.id, node]))
   const counts = Object.fromEntries(Object.keys(modelEntryLabels).map((key) => [key, 0]))
   const definitions = new Set()
   let contracts = 0
@@ -308,11 +320,17 @@ export function modelDirectoryCounts(nodes, byId = new Map(nodes.map((node) => [
       definitions.add(key)
     }
   }
-  return {
+  const directory = {
     entries: counts,
     standard: definitions.size,
     roles: { all: nodes.length, action: contracts, carrier: nodes.length - contracts },
   }
+  if (Array.isArray(source)) return directory
+  const canvasTargets = defaultChainCanvasTargets(source)
+  const canvasNodeIds = new Set(canvasTargets.values())
+  const totals = { canvasNodes: 0, splitGroups: 0, references: 0, variants: 0 }
+  for (const node of nodes) totals[modelCanvasRole(node, canvasNodeIds)]++
+  return { ...directory, registered: nodes.length, canvasNodeIds, canvasTargets, ...totals }
 }
 
 export function classifyBusinessNodeRole(node) {

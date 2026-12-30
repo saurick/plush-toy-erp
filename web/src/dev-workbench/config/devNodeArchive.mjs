@@ -58,6 +58,15 @@ export function resolveArchivePane(pane, detail) {
 }
 
 const unique = (values) => [...new Set(values.filter(Boolean))]
+// 只去掉同一行已经显示的完整段，保留同名登记的不同流程和父级信息。
+const labelParts = (values) => values.filter(Boolean).flatMap((text) => text.split('·').map((part) => part.trim()))
+export function archiveSubtitle(title, ...values) {
+  const shown = new Set(labelParts([title]))
+  return unique(labelParts(values)).filter((part) => !shown.has(part)).join(' · ')
+}
+
+export const archiveLabel = (...values) => archiveSubtitle('', ...values)
+
 function actionView(catalog, step) {
   const states = businessChainStepStates(catalog, step)
   const changes = step.stateTransitionRefs.map(({ machineKey, transitionKey }) => {
@@ -206,6 +215,40 @@ function archivePosition(library, entry) {
   return incoming.length || outgoing.length ? { ...position, incoming, outgoing } : position
 }
 
+// 拓扑把引用端点归并到标准定义。档案优先回到本位置实际连接的登记项，
+// 避免从退款草稿点进首款的同名提交动作。其余接续和跨链关系沿用组合投影。
+function archivePortNodes(library, entry) {
+  const { node, incoming, outgoing } = entry
+  const adjacent = library.relations.filter((edge) => edge.from === node.id || edge.to === node.id)
+  const resolve = (edges, side) => {
+    const endpoints = adjacent.filter((edge) => edge[side] !== node.id).map((edge) => edge[side])
+    const positions = Map.groupBy(endpoints, (id) => library.byId.get(id)?.representedBy || id)
+    const ids = node.representedBy ? endpoints : edges.flatMap((edge) => positions.get(edge[side]) || [edge[side]])
+    const nodes = unique(ids).map((id) => library.byId.get(id)).filter(Boolean)
+    return nodes.map((item) => {
+      if (!item.parentId || archiveSubtitle(item.label, item.variantLabel) || !nodes.some((other) => other !== item && other.label === item.label)) return item
+      return { ...item, parentLabel: library.byId.get(item.parentId)?.label }
+    })
+  }
+  return [resolve(incoming, 'from'), resolve(outgoing, 'to')]
+}
+
+function approvalReferences(catalog, parts) {
+  const references = new Map()
+  const add = (definitionKey, nodeKey) => {
+    const flow = catalog.processDefinitions.find((item) => item.key === definitionKey)
+    const step = flow?.nodes.find((item) => item.key === nodeKey)
+    if (!step) throw new Error(`未登记的审批节点：${definitionKey}/${nodeKey}`)
+    references.set(`${definitionKey}:${nodeKey}`, { flow, step })
+  }
+  for (const part of parts) {
+    const process = part.node.processNode || part.source?.processNode
+    if (process) add(process.definitionKey, process.nodeKey)
+    for (const ref of part.step?.processNodeRefs || []) add(ref.processDefinitionKey, ref.nodeKey)
+  }
+  return [...references.values()]
+}
+
 export function archiveDetail(catalog, library, composition, entry) {
   const readPosition = (item) => nodeArchive(catalog, library, archivePosition(library, item))
   const model = readPosition(entry)
@@ -214,7 +257,7 @@ export function archiveDetail(catalog, library, composition, entry) {
     const target = composition.get(id)
     if (!ref || !target) throw new Error('流程分组的成员未登记')
     const part = readPosition(target)
-    const label = [ref.label, ref.variantLabel || part.node.variantLabel].filter(Boolean).join(' · ')
+    const label = archiveLabel(ref.label, ref.variantLabel || part.node.variantLabel)
     return { ...part, ref, label }
   })
   const actions = members.length ? members.filter((part) => part.action) : model.action ? [model] : []
@@ -276,12 +319,15 @@ export function archiveDetail(catalog, library, composition, entry) {
       ),
     (t) => `${t.flow.key}/${t.key}`
   )
-  const ports = [
-    model.entry.incoming.map((edge) => library.byId.get(edge.from)?.label),
-    model.entry.outgoing.map((edge) => library.byId.get(edge.to)?.label),
-  ].map((values) => unique(values))
+  // 同名登记可能属于不同流程。页内选择保留端点 ID，文本摘要才按名称去重。
+  const portNodes = archivePortNodes(library, model.entry)
+  const ports = portNodes.map((nodes) => unique(nodes.map((node) => node.label)))
   return {
     model,
+    portNodes,
+    parents: library.nodes.filter((item) => item.splitInto?.includes(entry.node.id)),
+    reusedBy: library.nodes.filter((item) => item.representedBy === entry.node.id),
+    approvals: approvalReferences(catalog, [model, ...members]),
     members,
     actions,
     tables,

@@ -1,7 +1,10 @@
-.erp-dev-task-handling__header {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 8;
+/* 窄窗页签另起一行，页头随正文滚动，避免缩窗后遮住首行筛选。 */
+@media (min-width: 561px) {
+  .erp-dev-task-handling__header {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 8;
+  }
 }
 
 .erp-dev-task-handling__content {
@@ -33,9 +36,8 @@
   gap: 6px 8px;
 }
 .erp-dev-task-filters__groups .erp-search-input {
-  flex: 1 1 165px;
+  flex: 1 1 var(--erp-search-min-width);
   max-inline-size: 300px;
-  min-inline-size: 0;
 }
 .erp-dev-task-matrix .ant-table-cell {
   overflow-wrap: anywhere;

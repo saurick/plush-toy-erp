@@ -74,7 +74,7 @@ title: '调整金额',
 field: 'amount',
       firstRow: 'CN-QSORT-1',
 ascendingRow: 'CN-QSORT-51',
-      rows: rowsFor((id) => ({ id, credit_note_no: `CN-QSORT-${id}`, status: 'POSTED', amount: String(52 - id), currency: 'CNY', balance_direction: 'DECREASE' })),
+      rows: rowsFor((id) => ({ id, finance_fact_type: 'RECEIVABLE', credit_note_no: `CN-QSORT-${id}`, status: 'POSTED', amount: String(52 - id), currency: 'CNY', balance_direction: 'DECREASE' })),
     },
     {
       name: 'warehouse-work-quantity-server-sort',

@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises'
+import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { openBusinessTableTool, readListWorkbook } from './businessTableTools.mjs'
+import { readStyleL1BuildExpectation } from './systemRpcMocks.mjs'
 
 export function createBusinessColumnSettingsScenarios({
   assert,
@@ -11,10 +13,15 @@ export function createBusinessColumnSettingsScenarios({
   const headerSelector =
     '.erp-business-data-table-card .ant-table-thead:not([aria-hidden="true"]) .erp-module-column-header-text'
   const labels = (page) => page.locator(headerSelector).allTextContents()
+  // 自带预览绑定发布版本，连接本地开发站点时核对全选默认值。
+  const isLocalDevelopment = async (page) =>
+    (await page.locator('script[src="/@vite/client"]').count()) > 0 &&
+    (await readStyleL1BuildExpectation(page)).status.key === 'local'
   const open = async (page) => {
     await openBusinessTableTool(page, '列设置')
     const dialog = page.getByRole('dialog', { name: /^列设置/u })
     await dialog.locator('[role="list"] input[type="checkbox"]:focus').waitFor()
+    await waitForFiniteAnimations(page, { selector: '.erp-business-action-modal--columns' })
     return dialog
   }
   const save = async (page, dialog) => {
@@ -28,13 +35,14 @@ export function createBusinessColumnSettingsScenarios({
       completeHandle
     )
     assert.equal(await complete.getAttribute('aria-busy'), 'false')
-    const response = page.waitForResponse(
-      (res) =>
-        res.url().includes('/rpc/admin') &&
-        res.request().postDataJSON()?.method === 'set_erp_column_order'
-    )
-    await complete.click()
-    const result = await response
+    const [result] = await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          res.url().includes('/rpc/admin') &&
+          res.request().postDataJSON()?.method === 'set_erp_column_order'
+      ),
+      complete.click(),
+    ])
     await dialog.waitFor({ state: 'hidden' })
     return result.request().postDataJSON().params
   }
@@ -145,7 +153,9 @@ export function createBusinessColumnSettingsScenarios({
       verify: async (page) => {
         await page.locator(headerSelector).first().waitFor()
         const defaults = await labels(page)
+        const localDev = await isLocalDevelopment(page)
         let dialog = await open(page)
+        if (localDev) assert.equal(defaults.length, await dialog.getByRole('checkbox').count())
         await dialog.getByText(`已选 ${defaults.length} / ${await dialog.getByRole('checkbox').count()} 列`, { exact: true }).waitFor()
         const colorCheckbox = dialog.getByRole('checkbox', {
           name: '颜色',
@@ -309,11 +319,16 @@ export function createBusinessColumnSettingsScenarios({
           await page.locator(headerSelector).first().waitFor()
           const before = await labels(page)
           dialog = await open(page)
+          const count = await dialog.getByRole('checkbox').count()
+          if (localDev) {
+            assert.equal(before.length, count, `${url} 本地开发默认显示全部可选列`)
+            assert.equal(await dialog.getByRole('checkbox', { checked: true }).count(), count)
+          }
           if (optional) {
-            assert(!before.includes(optional), `${url} 辅助列默认不勾选`)
+            assert.equal(before.includes(optional), localDev, `${url} ${optional} 默认显隐`)
             const option = dialog.getByRole('checkbox', { name: optional, exact: true })
-            assert(!(await option.isChecked()), `${url} 可在列设置中开启 ${optional}`)
-            const count = await dialog.getByRole('checkbox').count()
+            assert.equal(await option.isChecked(), localDev, `${url} ${optional} 默认勾选`)
+            if (localDev) await option.uncheck()
             await dialog.getByRole('button', { name: '全部显示', exact: true }).click()
             await save(page, dialog)
             assert.equal((await labels(page)).length, count, `${url} 全部显示应覆盖所有可选列`)
@@ -362,7 +377,20 @@ export function createBusinessColumnSettingsScenarios({
       name: 'business-column-settings-dark-narrow',
       path: '/erp/master/materials',
       auth: 'admin',
-      effectiveSession: customerRuntimeEffectiveSession,
+      adminProfile: {
+        id: 72,
+        username: 'style-l1-new-warehouse',
+        is_super_admin: false,
+        roles: [{ role_key: 'warehouse', name: '仓库' }],
+        permissions: ['material.read', 'product.read'],
+        erp_preferences: {},
+      },
+      effectiveSession: {
+        ...customerRuntimeEffectiveSession,
+        roles: ['warehouse'],
+        pages: ['materials', 'products'],
+        actions: ['material.read', 'product.read'],
+      },
       themeMode: 'dark',
       viewport: { width: 760, height: 900 },
       verify: async (page) => {
@@ -396,6 +424,17 @@ export function createBusinessColumnSettingsScenarios({
             .evaluate((node) => node === document.activeElement),
           '关闭后焦点回到入口'
         )
+        await gotoScenarioPath(page, '/erp/master/products', { waitUntil: 'domcontentloaded' })
+        await page.locator(headerSelector).first().waitFor()
+        const localDev = await isLocalDevelopment(page)
+        const products = await open(page)
+        const englishName = products.getByRole('checkbox', { name: '英文品名', exact: true })
+        assert.equal(await englishName.isChecked(), localDev, '无偏好的普通账号沿用当前环境默认值')
+        await englishName.setChecked(!localDev)
+        await products.getByRole('button', { name: '恢复默认', exact: true }).click()
+        assert.equal(await englishName.isChecked(), localDev)
+        await products.press('Escape')
+        await products.waitFor({ state: 'hidden' })
       },
     },
   ]

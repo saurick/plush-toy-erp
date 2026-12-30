@@ -23,23 +23,25 @@ export default function BackupRetentionPanel({ scope, retention, stale, selected
       <WorkbenchRecordList
         aria-label="备份保留记录清单"
         filters={(
-          <WorkbenchToolbar tools={retention ? <DevTimestamp value={retention.generatedAt} action="轮换核对于" /> : undefined}>
-            {scope}
-            <Segmented
-              aria-label="备份环境"
-              options={[
-                'demo',
-                'test',
-                'erp',
-                { label: 'GitLab', value: 'gitlab' },
-              ]}
-              value={environment}
-              onChange={setEnvironment}
-            />
-          </WorkbenchToolbar>
-        )}
-        tableHeader={retentionUnverified && (
-          <Alert type="warning" showIcon message="最新轮换状态暂未确认，以下为已有记录" />
+          <>
+            <WorkbenchToolbar tools={retention ? <DevTimestamp value={retention.generatedAt} action="轮换核对于" /> : undefined}>
+              {scope}
+              <Segmented
+                aria-label="备份环境"
+                options={[
+                  'demo',
+                  'test',
+                  'erp',
+                  { label: 'GitLab', value: 'gitlab' },
+                ]}
+                value={environment}
+                onChange={setEnvironment}
+              />
+            </WorkbenchToolbar>
+            {retentionUnverified && (
+              <Alert type="warning" showIcon message="最新轮换状态暂未确认，以下为已有记录" />
+            )}
+          </>
         )}
         selectedKey={selectedKey}
         onOpen={onOpenBackup}

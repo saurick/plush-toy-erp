@@ -1,5 +1,5 @@
 import React, { useId, useLayoutEffect, useRef, useState } from 'react'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
+import { PageViewTabs } from '../PageTabHierarchy.jsx'
 import './trackingReading.css'
 
 // 只在第一次选择时读取资料。父级按账号、对象和查询版本更换实例。
@@ -29,7 +29,7 @@ export default function TrackingReading({ heading, tabs, footer, scrollRef, labe
     <section className={`tracking-reading ${className}`} aria-label={label}>
       <header className="tracking-reading__header">
         {heading}
-        <SlidingTabList aria-label="详情查阅" horizontalScroll options={options} value={active} onChange={change} />
+        <PageViewTabs aria-label="详情查阅" horizontalScroll options={options} value={active} onChange={change} />
       </header>
       <div ref={scroller} className={`tracking-reading__body ${bodyClass}`}>
         {tabs.map(({ value, children }, index) => (

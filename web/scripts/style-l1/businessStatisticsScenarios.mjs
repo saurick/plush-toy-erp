@@ -1,6 +1,7 @@
 import { setTimeout as pause } from 'node:timers/promises'
 import { dateFilterButton, manualDateInputs, openDateFilter } from './dateFilterActions.mjs'
 import { chooseSelectOption } from './selectControlActions.mjs'
+import { progressFixtureData } from './businessProgressFixtures.mjs'
 import { statisticsFixtureData } from './businessStatisticsFixtures.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 
@@ -229,6 +230,20 @@ export function createBusinessStatisticsScenarios({
           .locator('.erp-statistics-table tbody tr.ant-table-row')
           .first()
           .waitFor()
+        const separation = await stats.evaluate((board) => {
+          const header = board.querySelector('.erp-business-page-header-card').getBoundingClientRect()
+          const tools = board.querySelector('.erp-statistics-toolbar').getBoundingClientRect()
+          const body = board.querySelector('.erp-statistics-content')
+          const rect = body.getBoundingClientRect()
+          const gap = innerWidth < 768 ? 9 : 6
+          return [tools.top - header.bottom - gap, rect.top - tools.bottom - gap, body.querySelector('thead').getBoundingClientRect().top - rect.top - body.clientTop]
+        })
+        assert(separation.every((value) => Math.abs(value) <= 1), JSON.stringify(separation))
+        if (narrow) {
+          const buttons = stats.locator('.erp-statistics-toolbar').getByRole('group', { name: '表格横向查看' })
+          await buttons.getByRole('button', { name: '向右查看列' }).waitFor()
+          assert.equal(await stats.locator('.erp-statistics-content .app-table-scroll-buttons').count(), 0)
+        }
         assert.equal(
           calls.filter((call) => call.method === 'list_progress').length,
           0
@@ -238,6 +253,9 @@ export function createBusinessStatisticsScenarios({
           /订单总数\s*48/
         )
         assert.equal(await stats.locator('.erp-statistics-chart').count(), 0, '默认先显示可核对的汇总表')
+        const firstRow = stats.locator('.erp-statistics-table tbody tr.ant-table-row').first()
+        assert.equal(await firstRow.getAttribute('data-row-action'), null)
+        assert.notEqual(await firstRow.evaluate((row) => getComputedStyle(row).cursor), 'pointer')
         const views = stats.locator('.erp-business-visual-switch')
         assert.deepEqual(await views.locator('.ant-segmented-item').allTextContents(), ['表格', '图表'])
         const riskTone = await stats.locator('.erp-statistics-table .erp-statistics-danger:not(:disabled)').first().evaluate((button) => ({
@@ -350,8 +368,39 @@ export function createBusinessStatisticsScenarios({
         }
         await stats.getByRole('button', { name: '返回汇总', exact: true }).waitFor()
         await stats.locator('.erp-statistics-body[aria-busy="false"] .ant-table-row').first().waitFor()
+        await firstRow.locator('button[data-task-entry]').waitFor()
+        assert.equal(await firstRow.evaluate((row) => getComputedStyle(row).cursor), 'pointer')
         assert.equal(calls.at(-1).method, 'list_delivery_statistics_sources')
         assert.equal(calls.at(-1).params.source_status, 'done')
+        if (restricted) {
+          const [source] = statisticsFixtureData(calls.at(-1).params, { sources: true, restricted }).rows
+          await page.route('**/rpc/business', async (route) => {
+            const { id, method, params } = route.request().postDataJSON()
+            if (method !== 'get_progress') return route.fallback()
+            assert.equal(params.id, source.id)
+            const detail = progressFixtureData(params, { detail: true, restricted })
+            Object.assign(detail.row, {
+              order_no: source.number, product: source.product, customer: source.customer, due_date: source.due_date,
+              ordered_quantity: source.ordered_quantity, shipped_quantity: source.shipped_quantity, remaining_quantity: '0',
+              unit: source.unit, overdue: false, due_soon: false, blocked: false,
+            })
+            detail.lineage.stages[0].documents[0].number = source.number
+            await route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data: detail } } })
+          })
+          await firstRow.locator('button[data-task-entry]').click()
+          const drawer = page.locator('.erp-progress-drawer--desktop')
+          const summary = drawer.locator('[aria-label="单据摘要"]')
+          await summary.getByText('待交 0 只', { exact: true }).waitFor()
+          assert.doesNotMatch(await summary.innerText(), /订购|晨星礼品/u)
+          assert.match(await summary.innerText(), /已生效/u)
+          await drawer.getByRole('button', { name: '展开宽屏' }).click()
+          await summary.getByText(source.customer, { exact: true }).waitFor()
+          assert.match(await summary.innerText(), /订购/u)
+          await drawer.getByRole('button', { name: '恢复分栏' }).click()
+          await summary.getByText('核对口径', { exact: true }).waitFor()
+          await drawer.getByRole('button', { name: '关闭订单进度' }).click()
+          await drawer.waitFor({ state: 'hidden' })
+        }
         assert.equal(await stats.locator('.erp-statistics-filters').count(), 0)
         assert.match(await stats.locator('.erp-statistics-context-label').innerText(), /按客户.+2026-10-01 至 2026-10-31.+CNY/u)
         await page.getByRole('tooltip').waitFor({ state: 'hidden' })
@@ -382,6 +431,8 @@ export function createBusinessStatisticsScenarios({
           // The chart mode belongs to statistics and must survive leaving the view.
           await page.getByRole('tab', { name: '销售订单汇总', exact: true }).click()
           await page.waitForURL((url) => url.searchParams.get('summary') === 'sales-orders')
+          await page.getByRole('tab', { name: '销售订单汇总', exact: true, selected: true }).waitFor()
+          await stats.waitFor({ state: 'hidden' })
           assert.equal(await stats.isVisible(), false)
           await page.getByRole('tab', { name: '经营统计', exact: true }).click()
           await stats.locator('.erp-statistics-chart').waitFor()
@@ -611,6 +662,8 @@ export function createBusinessStatisticsScenarios({
           await stats.locator('.erp-statistics-table tbody').innerText(),
           /12,000.00/
         )
+        await firstRow.locator('button[data-task-entry]').waitFor()
+        assert.equal(await firstRow.evaluate((row) => getComputedStyle(row).cursor), 'pointer')
         await stats
           .getByRole('button', { name: '返回汇总', exact: true })
           .click()

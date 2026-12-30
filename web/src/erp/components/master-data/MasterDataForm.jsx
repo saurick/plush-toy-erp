@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { AutoComplete, Form, Input, InputNumber, Switch } from 'antd'
+import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
 import { supplierRoles, supplierTypeForRoles } from '../../utils/supplierRoles.mjs'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import Select from '@/common/components/select/AppSelect'
@@ -330,7 +331,8 @@ export function MasterDataFormFields({
             name="product_id"
             rules={[{ required: true, message: '请选择产品' }]}
           >
-            <Select
+            <RemoteReferenceSelect
+              referenceType="products"
               allowClear={productSKUParentField.allowClear}
               disabled={productSKUParentField.disabled}
               optionFilterProp="label"
@@ -685,7 +687,8 @@ export function MasterDataFormFields({
               label={<BusinessHelpLabel label="可加工工序" description="记录该加工厂声明可承接的工序，用于资料查询；具体订单仍需逐行选择工序。" />}
               name="process_ids"
             >
-              <Select
+              <RemoteReferenceSelect
+                referenceType="processes"
                 allowClear
                 disabled={!canEditSupplierProcesses}
                 mode="multiple"

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { LeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Spin } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
 import { isReadAccessDenied } from '@/common/consts/errorCodes'
@@ -134,7 +135,7 @@ export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, mobi
       <WorkflowProgressMarker status={item.task_status_key} />
       <div className="workflow-business-chain__task-content">
         <div className="workflow-business-chain__task-heading">
-          <Button type="link" disabled={opening || appending} onClick={() => openTask(item)}>{item.name}</Button>
+          <Button className="erp-icon-action" icon={recordActionIcons.openSource} type="link" disabled={opening || appending} onClick={() => openTask(item)}>{item.name}</Button>
           <span className="workflow-business-chain__responsibility">{item.responsibilityLabel}</span>
         </div>
         <div className="workflow-business-chain__references">
@@ -158,7 +159,7 @@ export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, mobi
       footer={<div className="erp-workflow-tracking-footer-actions"><Button icon={<ReloadOutlined aria-hidden />} disabled={opening || appending || !id} onClick={() => setReload((value) => value + 1)}>刷新进度</Button>{id ? <TaskCopyButton text={new URL(workflowTaskLinkPath(id), window.location.origin).href} label="任务链接" showLabel /> : null}</div>}
     >
       {!id ? <Alert type="error" message="任务链接无效" /> : !current ? <Spin tip="正在读取任务链"><div className="erp-workflow-tracking-loading" /></Spin> : current.error ? (
-        <Alert type="error" showIcon message="无法打开任务链" description="任务不存在、当前账号无权查看，或读取暂时失败。请核对账号后重试。" action={<Button onClick={() => setReload((value) => value + 1)}>重新读取</Button>} />
+        <Alert type="error" showIcon message="无法打开任务链" description="任务不存在、当前账号无权查看，或读取暂时失败。请核对账号后重试。" action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setReload((value) => value + 1)}>重新读取</Button>} />
       ) : (
         <div className="workflow-business-chain erp-workflow-tracking-detail" aria-label="分享任务链" aria-busy={opening}>
           {opening ? <p role="status">正在打开任务…</p> : null}
@@ -177,7 +178,7 @@ export default function WorkflowTaskLinkDrawer({ profile, taskOpen = false, mobi
               onMore={append}
             />
           )}
-          {!mobile && data.truncated && <Button loading={appending} disabled={opening} onClick={append}>继续加载关联任务</Button>}
+          {!mobile && data.truncated && <Button className="erp-icon-action" icon={recordActionIcons.more} loading={appending} disabled={opening} onClick={append}>继续加载关联任务</Button>}
         </div>
       )}
     </AppPanel>

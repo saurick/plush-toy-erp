@@ -73,6 +73,8 @@ type BusinessStatisticsBoard struct {
 }
 
 type BusinessStatisticsSource struct {
+	SourceType      string  `json:"source_type"`
+	SourceID        int     `json:"source_id"`
 	ID              int     `json:"id"`
 	Number          string  `json:"number"`
 	Customer        string  `json:"customer"`

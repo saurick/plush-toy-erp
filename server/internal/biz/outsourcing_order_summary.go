@@ -5,7 +5,29 @@ import "context"
 // Summary rows project existing contract lines; they do not own business facts.
 type OutsourcingOrderSummaryFilter struct {
 	OutsourcingOrderFilter
-	ProcessID int
+	FlowAccess OutsourcingFlowAccess
+	ProcessID  int
+}
+
+type OutsourcingFlowAccess struct {
+	Full, Quality, WIP bool
+	Schedule           DeliverySchedule
+}
+
+type OutsourcingFlow struct {
+	ProgressDwell
+	ProductionID int    `json:"-"`
+	ItemID       int    `json:"item_id"`
+	Number       string `json:"order_no"`
+	Line         int    `json:"line_no"`
+	Unit         string `json:"unit"`
+	Batch        string `json:"batch_no,omitempty"`
+	BatchUnit    string `json:"batch_unit,omitempty"`
+	Issued       string `json:"issued_quantity"`
+	Returned     string `json:"returned_quantity"`
+	Good         string `json:"good_quantity"`
+	Remaining    string `json:"outstanding_quantity"`
+	Transit      string `json:"in_transit_quantity"`
 }
 
 type OutsourcingOrderSummaryRow struct {

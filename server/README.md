@@ -143,7 +143,7 @@ macOS 用当前用户的 `launchd` 和仓库专属的「Plush ERP 开发后端�
 
 用 `make dev_logs ARGS=--log-full` 展开传输字段。指定 `--log-match` 或 `--log-level=DEBUG` 也能看到符合筛选的快速请求。保留原有 JSON 文件、监控指标和超时策略。写入时对敏感键、嵌套字段和凭据文本做脱敏，完整视图同样不展示受限内容。
 
-默认将结构化记录显示为动作、结果、耗时、原因和请求编号提示。长编号取前 12 个字符便于查找。完整追踪号、调用位置、嵌套字段和结构化堆栈在 `--log-full` 中查看。终端筛选不会删除原始记录。机器检索在仓库根目录使用 `node scripts/read-dev-logs.mjs server --lines 200`，可用 `--log-match` 搜索请求编号。见[本机终端与机器读取](../docs/engineering/observability/集中日志接入与运维.md#local-readable-logs)。
+默认将结构化记录显示为动作、结果、耗时、原因和请求编号提示。长编号取前 12 个字符便于查找。完整追踪号、调用位置、嵌套字段和结构化堆栈在 `--log-full` 中查看。终端筛选不会删除原始记录。机器检索在仓库根目录使用 `node scripts/read-dev-logs.mjs server --lines 200`，可用 `--log-match` 搜索请求编号。见[本机终端与机器读取](../docs/engineering/observability/日志链路追踪与审计.md#local-readable-logs)。
 
 普通 `DEBUG msg=` 文本使用同一级别筛选。保留 panic、未识别的诊断和多行堆栈，隐藏数据库密码和终端控制字符。查看器先筛选本次启动到健康、就绪及业务验证完成的记录，再从最近 50 行筛选运行日志并继续跟随。
 
@@ -169,7 +169,7 @@ make dev_restart ARGS='--log-match="request_id=req-42"'
 
 SQL DEBUG 保留语句但移除绑定参数，无法解析的 SQL 诊断不透传原文。数据库等待只在首次失败、错误变化或每 10 秒记录重试，最终超时仍报告失败。
 
-可使用[集中日志工作台](../docs/engineering/observability/集中日志接入与运维.md)按 `local-dev` 环境查询同一批原始日志，并关联请求和已采样 Trace；后端仍使用现有日志路径，控制台不自动重启服务。Vite 启动入口同时在 `output/dev-workbench/web-logs/` 保存有上限的终端日志副本。
+可使用[集中日志工作台](../docs/engineering/observability/日志链路追踪与审计.md#central-logging)按 `local-dev` 环境查询同一批原始日志，并关联请求和已采样 Trace；后端仍使用现有日志路径，控制台不自动重启服务。Vite 启动入口同时在 `output/dev-workbench/web-logs/` 保存有上限的终端日志副本。
 
 ### 首次配置与终端跟随
 

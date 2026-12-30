@@ -1,6 +1,7 @@
 import React from 'react'
 import { LinkOutlined } from '@ant-design/icons'
 import { Button, Popover } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import WorkflowTaskIcon from './WorkflowTaskIcon.jsx'
 import './workflowTaskEventTrail.css'
 
@@ -34,7 +35,7 @@ function WorkflowEventAuditDetails({ item }) {
         </dl>
       )}
     >
-      <Button ref={trigger} type="text" size="small" className="workflow-task-event-trail__audit-trigger" aria-label={detailLabel} aria-expanded={open} onKeyDown={closeOnEscape}>详情</Button>
+      <Button icon={recordActionIcons.view} ref={trigger} type="text" size="small" className="erp-icon-action workflow-task-event-trail__audit-trigger" aria-label={detailLabel} aria-expanded={open} onKeyDown={closeOnEscape}>详情</Button>
     </Popover>
   )
 }

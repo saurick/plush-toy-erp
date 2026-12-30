@@ -1,5 +1,6 @@
 import React from 'react'
 import { Alert, Button, Spin } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import { WORKFLOW_TASK_RECEIPT_OUTCOMES, workflowTaskRecordedResult } from '../../utils/workflowTaskReceipt.mjs'
 import { getWorkflowTaskStatusMeta } from '../../utils/workflowTaskBoard.mjs'
@@ -15,7 +16,7 @@ function ReceiptItems({ items, count, title }) {
   ) : null
 }
 
-export default function WorkflowTaskReceipt({ task: sourceTask, events = [], state = 'ready', receipt = null, sourceReadback }) {
+export default function WorkflowTaskReceipt({ task: sourceTask, events = [], state = 'ready', receipt = null }) {
   const task = sourceTask || {}
   const result = receipt ? null : workflowTaskRecordedResult(task, events)
   const status = getWorkflowTaskStatusMeta(task)
@@ -54,7 +55,15 @@ export default function WorkflowTaskReceipt({ task: sourceTask, events = [], sta
         </dl>
       ) : state === 'ready' ? <p>尚未记录本任务的办理结果。</p> : null}
       <ReceiptItems title="本次业务明细" items={items} count={receipt?.itemCount} />
-      {sourceReadback?.state === 'loading' ? <Spin size="small" /> : sourceReadback?.state === 'error' ? <Alert type="warning" message="来源资料暂时无法读取" action={<Button onClick={sourceReadback.retry}>重新读取</Button>} /> : null}
+      {taskReadPending ? <Alert type="warning" message="业务结果已保存，任务状态尚未确认。请返回办理重新读取任务，暂不重复提交业务。" /> : null}
+    </section>
+  )
+}
+
+export function WorkflowTaskSourceReadback({ sourceReadback }) {
+  return (
+    <>
+      {sourceReadback?.state === 'loading' ? <Spin size="small" /> : sourceReadback?.state === 'error' ? <Alert type="warning" message="来源资料暂时无法读取" action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={sourceReadback.retry}>重新读取</Button>} /> : null}
       {sourceReadback?.summary ? (
         <section className="workflow-task-receipt__source-details" aria-label="来源业务当前资料">
           <h3>来源业务当前资料</h3>
@@ -65,7 +74,6 @@ export default function WorkflowTaskReceipt({ task: sourceTask, events = [], sta
           <ReceiptItems title="业务明细" items={sourceReadback.summary.items} count={sourceReadback.summary.itemCount} />
         </section>
       ) : null}
-      {taskReadPending ? <Alert type="warning" message="业务结果已保存，任务状态尚未确认。请返回办理重新读取任务，暂不重复提交业务。" /> : null}
-    </section>
+    </>
   )
 }

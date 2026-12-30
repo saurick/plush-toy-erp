@@ -92,8 +92,10 @@ test('FL_outsourcing_subject_form__wires_product_and_material_sources masterData
   const editorSource = readERPSource(
     '../components/outsourcing-orders/useOutsourcingOrderEditor.mjs'
   )
+  assert.doesNotMatch(editorSource, /\blistAll(?:Materials|Products)\b/u)
+  assert.match(formSource, /<RemoteReferenceSelect\s+referenceType="materials"/u)
+  assert.match(formSource, /as=\{RemoteReferenceSelect\}\s+referenceType="products"/u)
   for (const sourceText of [
-    'listAllMaterials',
     'buildOutsourcingOrderSubjectSwitchValues',
     'buildOutsourcingOrderItemSourceValuesFromProduct',
     'buildOutsourcingOrderItemSourceValuesFromMaterial',
@@ -137,7 +139,7 @@ test('FL_outsourcing_subject_form__wires_product_and_material_sources masterData
     readERPSource(
       '../components/outsourcing-orders/useOutsourcingSourceFacts.jsx'
     ),
-    /label: '来源产品订单编号',\s*value: item\?\.product_order_no_snapshot,\s*\},\s*\.\.\.\(isMaterial/u
+    /label: '来源产品订单编号',\s*copyable: true,\s*value: item\?\.product_order_no_snapshot,\s*\},\s*\.\.\.\(isMaterial/u
   )
 })
 
@@ -150,7 +152,9 @@ test('FL_supplier_processing_profile__wires_address_and_process_capabilities mas
     '../components/master-data/masterDataColumns.jsx'
   )
 
-  assert.match(pageSource, /加载可加工工序/u)
+  assert.match(pageSource, /processes: \{ enabled: effectiveType === 'suppliers' && canReadProcesses,\s*ids: records\.flatMap\(\(row\) => row\.process_ids/u)
+  assert.match(pageSource, /canEditSupplierProcesses=\{canReadProcesses\}/u)
+  assert.match(formSource, /<RemoteReferenceSelect\s+referenceType="processes"/u)
   assert.match(pageSource, /supplierProcessOptions/u)
   assert.match(formSource, /label="经营 \/ 加工地址"/u)
   assert.match(formSource, /name="address"/u)

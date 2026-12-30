@@ -87,7 +87,12 @@ test('shipment page exposes exact upstream and downstream record routes', () => 
     source,
     /businessSourceInventoryRouteFor\(\s*'shipments',\s*selectedRow\.id,/u
   )
-  assert.match(source, /sales_order_id:\s*selectedRow\.sales_order_id/u)
+  const columns = readFileSync(new URL('../components/shipments/shipmentColumns.jsx', import.meta.url), 'utf8')
+  assert.match(columns, /<BusinessSourceDocument\s+type="SALES_ORDER"\s+id=\{value\}\s+number=\{sourceNumber\(value\)\}\s+showType=\{false\}/u)
+  assert.doesNotMatch(source, /key: 'sales-order'|来源销售订单/u)
+  for (const key of ['inventory', 'receivables', 'invoices', 'quality-inspections']) {
+    assert.ok(source.includes(`key: '${key}'`))
+  }
   assert.match(source, /source_type:\s*'SHIPMENT'/u)
   assert.match(source, /source_id:\s*selectedRow\.id/u)
   assert.match(source, /BUSINESS_ROUTE_PATHS\.receivables/u)
@@ -104,7 +109,7 @@ test('shipment related records are permission-filtered and fail closed without a
     assert.equal(source.includes(`'${permission}'`), true, permission)
   }
   assert.match(source, /if \(!selectedRow\?\.id\) return \[\]/u)
-  assert.match(source, /if \(!selectedRow\?\.id\) return/u)
+  assert.match(source, /if \(!selectedRow\?\.id \|\| !relatedMenuItems\.some\(\(item\) => item\.key === key\)\) return/u)
   assert.match(
     source,
     /resolveRelatedRecordActionAvailability\(\{[\s\S]{0,160}authorized: hasRelatedCapability,[\s\S]{0,160}record: selectedRow,[\s\S]{0,160}itemCount: relatedMenuItems\.length/u

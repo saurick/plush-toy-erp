@@ -151,10 +151,8 @@ export function createTaskFlowRecordScenarios({
             if (body.method !== 'list_task_events') return route.fallback()
             if (body.params.scope !== 'flow')
               return reply({ items: own, truncated: false })
-            if (failFlow) {
-              failFlow = false
-              return reply({}, 500)
-            }
+            // 手机进入详情时可能重新挂载，故障持续到用户主动重试。
+            if (failFlow) return reply({}, 500)
             if (body.params.before_event_id) {
               assert.equal(body.params.before_event_id, 8901)
               if (failOlder) {
@@ -179,6 +177,7 @@ export function createTaskFlowRecordScenarios({
           const detail = mobile
             ? page.getByTestId('mobile-task-detail-screen')
             : page.locator('.erp-task-action-drawer')
+          await page.getByRole('tablist', { name: '任务处理步骤' }).getByRole('tab', { name: '处理记录', exact: true }).click()
           const records = detail.getByTestId('workflow-task-event-trail')
           await records.locator('.workflow-task-event-trail__body').first().waitFor()
           await records
@@ -250,7 +249,10 @@ export function createTaskFlowRecordScenarios({
             assert.equal(await trigger.getAttribute('aria-expanded'), 'false')
             assert.equal(await detail.isVisible(), true, '点击说明外的任务内容只关闭说明')
           }
+          const steps = page.getByRole('tablist', { name: '任务处理步骤' })
+          await steps.getByRole('tab', { name: '同单关联', exact: true }).click()
           await checkScopeHelp('order', 0)
+          await steps.getByRole('tab', { name: '处理记录', exact: true }).click()
           await checkScopeHelp('records', 2)
           const scopeRoot = records.getByRole('group', { name: '处理记录范围', exact: true })
           const ownRecords = scopeRoot.getByRole('button', { name: '只看本任务', exact: true })
@@ -289,6 +291,7 @@ export function createTaskFlowRecordScenarios({
           }
           await relatedRecords.click()
           await records.getByRole('heading', { name: '处理记录', exact: true }).waitFor()
+          failFlow = false
           assert.equal(await relatedRecords.getAttribute('aria-pressed'), 'true')
           await records
             .getByRole('button', { name: '重新读取', exact: true })
@@ -472,7 +475,7 @@ async function assertRecordHeaderLayout(records, assert, mobile) {
         top: headBox.y + inset('Top'),
         bottom: headBox.bottom - inset('Bottom'),
       },
-      label: box(node.querySelector('.workflow-task-event-trail__heading-label')),
+      label: box(head.querySelector('.work-section-title')),
       scope: box(node.querySelector('.workflow-task-event-trail__scope')),
       content: box(head.nextElementSibling),
       clientWidth: node.clientWidth,

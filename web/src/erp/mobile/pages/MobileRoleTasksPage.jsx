@@ -7,9 +7,11 @@ import React, {
   useState,
 } from 'react'
 import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
+import { recordActionIcons } from '../../components/business-list/recordActionIcons.jsx'
 import { taskNeedsDesktop } from '../../utils/taskHandlingPolicy.mjs'
 import { getWorkbenchSummaryOptions } from '../../utils/workbenchSummary.mjs'
 import { canOpenMobileTaskBusiness, canReadTaskBusinessSource, resolveMobileTaskBusinessEntry } from '../utils/mobileTaskBusiness.mjs'
+import { canHandleWorkflowTaskBusiness } from '../../utils/workflowTaskBusinessAccess.mjs'
 import { workflowTaskBusinessContract } from '../../utils/workflowTaskBusinessContract.mjs'
 import { normalizeTaskListFilters } from '../../utils/workflowTaskListFilters.mjs'
 import WorkflowTaskLinkDrawer from '../../components/workflow/WorkflowTaskLinkDrawer.jsx'
@@ -128,14 +130,6 @@ function createMobileRoleTaskViewCounters() {
   return Object.fromEntries(
     Object.values(MOBILE_ROLE_TASK_VIEW_KEYS).map((viewKey) => [viewKey, 0])
   )
-}
-
-function isTaskSubview(screen) {
-  return screen === 'task-data'
-}
-
-function taskSubview(screen, taskID, scopeKey) {
-  return isTaskSubview(screen) ? { screen, taskID, scopeKey } : null
 }
 
 export default function MobileRoleTasksPage() {
@@ -314,9 +308,6 @@ export default function MobileRoleTasksPage() {
       : null)
   )
   const [selectedLinkedTaskID, setSelectedLinkedTaskID] = useState(() => initialHistoryState[MOBILE_TASK_HISTORY_LINKED_KEY] || null)
-  const [taskFlow, setTaskFlow] = useState(() =>
-    taskSubview(initialHistoryScreen, initialHistoryState[MOBILE_TASK_HISTORY_TASK_KEY], taskScopeKey)
-  )
   const [detailAction, setDetailAction] = useState(() =>
     initialHistoryScreen === 'action'
       ? initialHistoryState[MOBILE_TASK_HISTORY_ACTION_KEY] || null
@@ -444,7 +435,8 @@ export default function MobileRoleTasksPage() {
     enabled: Boolean(canMountCustomerTasks && selectedTask && !selectedTaskActionsEnabled && resolveMobileTaskBusinessEntry(selectedTask)),
   })
   const taskFormAccess = selectedTaskActionsEnabled ? selectedTaskActionAccess : taskFormReadAccess
-  const canOpenTaskForm = canOpenMobileTaskBusiness(selectedTask, adminProfile, taskFormAccess.sourceAccess)
+  const canOpenTaskForm = canOpenMobileTaskBusiness(selectedTask, adminProfile, taskFormAccess.sourceAccess) &&
+    canHandleWorkflowTaskBusiness(selectedTask, adminProfile, selectedTaskActionAccess)
   const previousSelectedTaskIDRef = useRef(selectedTaskID)
   useEffect(() => {
     if (previousSelectedTaskIDRef.current === selectedTaskID) return
@@ -984,7 +976,6 @@ export default function MobileRoleTasksPage() {
     )
     lastFocusedTaskIDRef.current = restoredTaskID
     currentTaskScreenRef.current = restoredScreen
-    setTaskFlow(taskSubview(restoredScreen, restoredTaskID, taskScopeKey))
     restoringHistoryTaskRef.current = Boolean(restoredTaskID)
     restoreListStateRef.current = !restoredScreen
     setActiveMainTabKey(
@@ -1164,7 +1155,10 @@ export default function MobileRoleTasksPage() {
         currentState[MOBILE_TASK_HISTORY_SCREEN_KEY] === screen &&
         String(currentState[MOBILE_TASK_HISTORY_TASK_KEY] || '') ===
           String(taskID || '')
-      const replaceScreen = sameScreen || replace
+      // 原位办理只更新草稿历史，返回一次就回到原列表。
+      const inPlace = screen === 'action' && currentState[MOBILE_TASK_HISTORY_SCREEN_KEY] === 'detail' &&
+        currentState[MOBILE_TASK_HISTORY_TASK_KEY] === taskID
+      const replaceScreen = sameScreen || replace || inPlace
       const nextState = {
         ...currentState,
         [MOBILE_TASK_HISTORY_FACT_FORM_KEY]: factForm,
@@ -1276,6 +1270,9 @@ export default function MobileRoleTasksPage() {
     usesMaterialReviewForm &&
     !materialTaskSettled &&
     canProcessEngineeringMaterialTask(adminProfile, selectedTask)
+  const canEditSource = canOpenTaskForm && !usesMaterialReviewForm
+  const canActInline = selectedTaskActionAccess.source === 'backend' &&
+    (canEditSource || (selectedTaskActionAccess.canHandle && (selectedCanComplete || selectedCanReject || canProcessMaterial)))
   const setMaterialBusy = useCallback((value) => {
     materialBusyRef.current = value
   }, [])
@@ -1394,17 +1391,6 @@ export default function MobileRoleTasksPage() {
     ]
   )
 
-  const handleOpenRecordedAction = useCallback((target = detailTask) => {
-    if (!target || !isTerminalWorkflowTask(target) || materialBusyRef.current) return
-    retainLinkedTask(target)
-    setSelectedLinkedTaskID(target.id)
-    setSelectedTaskID(target.id)
-    clearActionReceipt()
-    setTaskFormMode(false)
-    setDetailAction('done')
-    pushMobileTaskScreen({ action: 'done', screen: 'action', taskID: target.id, linked: true })
-  }, [clearActionReceipt, detailTask, pushMobileTaskScreen, retainLinkedTask])
-
   const openTaskForm = () => {
     const current = selectedTask || taskFormReceipt?.task || actionReceipt?.task
     if (!current || !resolveMobileTaskBusinessEntry(current) || !workflowTaskBusinessContract(current).containedBusiness) return
@@ -1433,12 +1419,16 @@ export default function MobileRoleTasksPage() {
   }, [])
 
   const handleDetailBack = useCallback(async () => {
-    const willPop = window.history.state?.[MOBILE_TASK_HISTORY_SCREEN_KEY] === 'detail' && Number(window.history.state?.[MOBILE_TASK_HISTORY_DEPTH_KEY] || 0) > 0
+    // 原位办理完成后详情已只读，浏览历史仍是同一任务的办理页。
+    const { state } = window.history
+    const screen = state?.[MOBILE_TASK_HISTORY_SCREEN_KEY] === 'action' &&
+      state[MOBILE_TASK_HISTORY_TASK_KEY] === selectedTaskID ? 'action' : 'detail'
+    const willPop = state?.[MOBILE_TASK_HISTORY_SCREEN_KEY] === screen && Number(state[MOBILE_TASK_HISTORY_DEPTH_KEY] || 0) > 0
     if (!willPop && taskFormLeaveGuard.current && !(await taskFormLeaveGuard.current())) return
     clearMobileTaskDraftBackup(taskScopeKey, selectedTaskID)
     receiptDetailSnapshotRef.current = null
     setReceiptDetailSnapshot(null)
-    handleScreenBack('detail', () => {
+    handleScreenBack(screen, () => {
       restoreListStateRef.current = true
       clearActionReceipt()
       setDetailAction(null)
@@ -1446,26 +1436,12 @@ export default function MobileRoleTasksPage() {
       currentTaskScreenRef.current = ''
     })
   }, [clearActionReceipt, handleScreenBack, selectedTaskID, taskScopeKey])
-  const openTaskFlow = (screen) => {
-    const taskID = detailTask?.id
-    if (!taskID || !isTaskSubview(screen) || isTaskSubview(currentTaskScreenRef.current)) return
-    if (currentTaskScreenRef.current !== 'detail') {
-      pushMobileTaskScreen({ screen: 'detail', taskID, replace: true })
-    }
-    pushMobileTaskScreen({ screen, taskID })
-    setTaskFlow(taskSubview(screen, taskID, taskScopeKey))
-  }
-  const closeTaskFlow = () => handleScreenBack(taskFlow?.screen, () => {
-    currentTaskScreenRef.current = 'detail'
-    setTaskFlow(null)
-  })
   useEffect(() => {
     if (!sharedHandlingID || selectedTask?.id !== sharedHandlingID || selectedTaskActionAccess.loading) return
     setSharedHandlingID(null)
     if (taskNeedsDesktop(selectedTask) || isTerminalWorkflowTask(selectedTask)) return
-    if (selectedTaskActionAccess.source === 'backend' && selectedTaskActionAccess.canHandle) handleOpenSelectedTaskAction()
-    else handleDetailBack()
-  }, [sharedHandlingID, selectedTask, selectedTaskActionAccess, handleOpenSelectedTaskAction, handleDetailBack])
+    if (canActInline) handleOpenSelectedTaskAction()
+  }, [sharedHandlingID, selectedTask, selectedTaskActionAccess, canActInline, handleOpenSelectedTaskAction])
   const handleActionBack = useCallback(async () => {
     if (actionBusy || materialBusyRef.current) return
     if (fromTracking && selectedTask && detailAction && !usesMaterialReviewForm && !taskFormMode && !selectedTaskReceipt) {
@@ -1479,13 +1455,10 @@ approvedQuantity: detailApprovedQuantityValue,
       }
     }
     flushMobileTaskDraftHistory()
-    handleScreenBack('action', () => {
-      setTaskFormMode(false)
-      setDetailAction(null)
-      currentTaskScreenRef.current = 'detail'
-    })
+    if (window.history.state?.[MOBILE_TASK_HISTORY_DEPTH_KEY] > 0) window.history.back()
+    else await handleDetailBack()
   }, [actionBusy, detailAction, detailApprovedQuantityValue, detailReasonValue, flushMobileTaskDraftHistory, fromTracking,
-    handleScreenBack, selectedTask, selectedTaskReceipt, taskAccessScopeKey, taskFormMode, usesMaterialReviewForm])
+    handleDetailBack, selectedTask, selectedTaskReceipt, taskAccessScopeKey, taskFormMode, usesMaterialReviewForm])
   const handleReceiptBackToList = useCallback(async () => {
     if (actionBusy || materialBusyRef.current) return
     restoreListStateRef.current = true
@@ -1564,10 +1537,9 @@ approvedQuantity: detailApprovedQuantityValue,
   const showTaskBusinessReceipt = useCallback((receipt) => {
     setTaskFormReceipt({ ...receipt, scopeKey: taskScopeKey })
     setTaskFormMode(false)
-    const state = window.history.state || {}
-    window.history.replaceState({ ...state, [MOBILE_TASK_HISTORY_SCREEN_KEY]: 'receipt', [MOBILE_TASK_HISTORY_RECEIPT_KEY]: null, [MOBILE_TASK_HISTORY_FACT_FORM_KEY]: false }, '')
+    pushMobileTaskScreen({ screen: 'receipt', taskID: receipt.task.id })
     currentTaskScreenRef.current = 'receipt'
-  }, [taskScopeKey])
+  }, [taskScopeKey, pushMobileTaskScreen])
 
   const handleViewSelectedTaskReceipt = useCallback(async () => {
     if (selectedTaskBusinessReceipt) {
@@ -1596,7 +1568,7 @@ approvedQuantity: detailApprovedQuantityValue,
       [MOBILE_TASK_HISTORY_ACTION_KEY]: actionReceipt.action || '',
       [MOBILE_TASK_HISTORY_RECEIPT_KEY]: actionReceipt,
     }
-    if (currentState[MOBILE_TASK_HISTORY_SCREEN_KEY] === 'action') {
+    if (currentState[MOBILE_TASK_HISTORY_SCREEN_KEY] === 'receipt') {
       window.history.replaceState(nextState, '')
       currentTaskScreenRef.current = 'receipt'
       return
@@ -1632,14 +1604,6 @@ approvedQuantity: detailApprovedQuantityValue,
         if (!sameTaskStep || previousScreen !== targetScreen) window.history.forward()
         return
       }
-      if (sameTaskStep && (
-        (isTaskSubview(previousScreen) && targetScreen === 'detail') ||
-        (previousScreen === 'detail' && isTaskSubview(targetScreen))
-      )) {
-        currentTaskScreenRef.current = targetScreen
-        setTaskFlow(taskSubview(targetScreen, targetTaskID, taskScopeKey))
-        return
-      }
       if (!sameTaskStep && taskFormLeaveGuard.current) {
         const allowed = await taskFormLeaveGuard.current()
         if (!active) return
@@ -1651,7 +1615,6 @@ approvedQuantity: detailApprovedQuantityValue,
       if (previousScreen === 'action') {
         backupMobileTaskDraft()
       }
-      setTaskFlow(sameScope ? taskSubview(targetScreen, targetTaskID, taskScopeKey) : null)
       if (!sameScope) {
         receiptBackIntentRef.current = ''
         currentTaskScreenRef.current = ''
@@ -1691,11 +1654,11 @@ approvedQuantity: detailApprovedQuantityValue,
       )
       const viewingReceiptDetail =
         previousScreen === 'receipt' &&
-        targetScreen === 'detail' &&
+        (targetScreen === 'detail' || targetScreen === 'action') &&
         receiptBackIntentRef.current === 'detail'
       if (
         previousScreen === 'receipt' &&
-        targetScreen === 'detail' &&
+        (targetScreen === 'detail' || targetScreen === 'action') &&
         receiptBackIntentRef.current !== 'detail'
       ) {
         receiptBackIntentRef.current = ''
@@ -1718,7 +1681,7 @@ approvedQuantity: detailApprovedQuantityValue,
         restoreActionReceipt(historyState[MOBILE_TASK_HISTORY_RECEIPT_KEY])
         return
       }
-      if (targetScreen === 'action') {
+      if (targetScreen === 'action' && !viewingReceiptDetail) {
         receiptDetailSnapshotRef.current = null
         setReceiptDetailSnapshot(null)
         const targetAction =
@@ -1758,8 +1721,12 @@ approvedQuantity: detailApprovedQuantityValue,
         }
         return
       }
-      if (targetScreen === 'detail' || isTaskSubview(targetScreen)) {
-        if (!viewingReceiptDetail) {
+      if (targetScreen === 'detail' || viewingReceiptDetail) {
+        if (viewingReceiptDetail) {
+          currentTaskScreenRef.current = 'detail'
+          setTaskFormMode(false)
+          window.history.replaceState({ ...historyState, [MOBILE_TASK_HISTORY_SCREEN_KEY]: 'detail', [MOBILE_TASK_HISTORY_FACT_FORM_KEY]: false }, '')
+        } else {
           receiptDetailSnapshotRef.current = null
           setReceiptDetailSnapshot(null)
         }
@@ -1916,13 +1883,13 @@ approvedQuantity: detailApprovedQuantityValue,
     ...(sourceAssignmentAccess.can_reassign ? ['assign'] : []),
   ]).map((mode) => ({ key: mode, label: getWorkflowTaskActionMeta(selectedTask, mode).title, onClick: (trigger) => { collaborationTriggerRef.current = trigger; setCollaborationOpen(mode) } }))
 
-  const renderTaskAction = (preloadSource = false) => (
+  const renderTaskAction = (detailProps) => (
     <MobileTaskActionScreen
       collaborationActions={sourceCollaborationActions}
-      taskBusinessForm={taskFormMode || preloadSource}
+      detailProps={detailProps}
       canManageAttachments={selectedCanOperate && hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_UPDATE)}
       renderSourceAction={
-        (taskFormMode || preloadSource) ? (render) => <Outlet
+        taskFormMode ? (render) => <Outlet
           key={`${taskAccessScopeKey}:${selectedTask.id}`}
           context={{ ...shellContext,
 taskFactHandling: {
@@ -1984,12 +1951,10 @@ render,
       approvedQuantity={detailApprovedQuantityValue}
       availableActions={availableActions}
       busy={actionBusy}
-      canViewReceipt={Boolean(selectedTaskReceipt || selectedTaskBusinessReceipt)}
       hasActionCapability={selectedHasActionCapability}
       onActionChange={(action) => handleTaskAction(selectedTask, action)}
       onApprovedQuantityChange={updateDetailApprovedQuantity}
       onBack={handleActionBack}
-      onOpenTaskForm={!taskFormMode && canOpenTaskForm ? openTaskForm : null}
       onReasonChange={updateDetailReason}
       onRetryAccess={selectedTaskActionAccess.retry}
       onSubmit={submitDetailAction}
@@ -1997,99 +1962,102 @@ render,
           selectedTaskReceipt || selectedTaskBusinessReceipt ? handleViewSelectedTaskReceipt : null
         }
       reason={detailReasonValue}
-      recordedReceipt={selectedTaskReceipt}
       selectedAction={detailAction}
       task={selectedTask}
     />
   )
   const sourceEntry = resolveMobileTaskBusinessEntry(selectedTask)
-  const preloadTaskBusiness = Boolean(sourceEntry && selectedTask && !taskNeedsDesktop(selectedTask) && !isTerminalWorkflowTask(selectedTask) && !usesMaterialReviewForm && workflowTaskBusinessContract(selectedTask).containedBusiness)
-  // 每次选中只自动打开一次，返回资料或切换查阅页签时不重新打开编辑器。
+  // 仅在首次选中且后台确认本岗可办理后初始化草稿。
   const openedAction = useRef(null)
   useEffect(() => {
     if (!selectedTaskID) openedAction.current = null
-    if (sharedHandlingID) { openedAction.current = selectedTaskID; return }
+    if (sharedHandlingID) return
     if (!canMountCustomerTasks || selectedTask?.id !== selectedTaskID || !selectedTaskID || openedAction.current === selectedTaskID) return
-    if (detailAction || actionReceipt || taskFlow || selectedTaskReceipt || selectedTaskBusinessReceipt) {
+    if (detailAction || actionReceipt || selectedTaskReceipt || selectedTaskBusinessReceipt) {
       openedAction.current = selectedTaskID
       return
     }
     if (taskNeedsDesktop(selectedTask) || isTerminalWorkflowTask(selectedTask) ||
-      selectedTaskActionAccess.loading || !selectedCanOperate || !selectedTaskActionAccess.canHandle) return
+      !canActInline) return
     openedAction.current = selectedTaskID
     handleOpenSelectedTaskAction()
-  }, [canMountCustomerTasks, selectedTask, selectedTaskID, detailAction, actionReceipt, taskFlow, selectedTaskReceipt, selectedTaskBusinessReceipt,
-    sharedHandlingID, selectedTaskActionAccess, selectedCanOperate, handleOpenSelectedTaskAction])
+  }, [canMountCustomerTasks, selectedTask, selectedTaskID, detailAction, actionReceipt, selectedTaskReceipt, selectedTaskBusinessReceipt,
+    sharedHandlingID, selectedTaskActionAccess, canActInline, handleOpenSelectedTaskAction])
 
   const renderTaskDetail = () => {
     const receiptSnapshotOnly = Boolean(receiptDetailTask && !selectedTask)
-    return (
-      <MobileTaskDetailScreen
-        collaborationActions={receiptSnapshotOnly ? [] : sourceCollaborationActions}
-        canReviewMaterial={selectedTaskActionAccess.source === 'backend' && selectedTaskActionAccess.canHandle}
-        flowOpen={taskFlow?.taskID === detailTask?.id && taskFlow?.scopeKey === taskScopeKey && taskFlow.screen}
-        onOpenFlow={openTaskFlow}
-        onCloseFlow={closeTaskFlow}
-        backLabel={taskDetailBackLabel}
-        sourceReadable={!receiptSnapshotOnly && canReadTaskBusinessSource(selectedTask, adminProfile, taskFormAccess.sourceAccess)}
-        actionAccess={
-          receiptSnapshotOnly
-            ? {
-                failed: false,
-                loading: false,
-                readonlyReason:
-                  '本次办理已经结束，当前按可信结果回执只读展示。',
-              }
-            : selectedTaskActionAccess
-        }
-        onBack={handleDetailBack}
-        processingComplete={receiptSnapshotOnly || materialTaskSettled}
-        onOpenAction={receiptSnapshotOnly ? null : handleOpenSelectedTaskAction}
-        onOpenRecordedAction={isTerminalWorkflowTask(detailTask) && !canOpenTaskForm ? () => handleOpenRecordedAction(detailTask) : null}
-        onOpenTaskForm={!receiptSnapshotOnly && canOpenTaskForm && !usesMaterialReviewForm ? openTaskForm : null}
-        onViewReceipt={
-          receiptSnapshotOnly && receiptDetailSnapshot
-            ? () => restoreActionReceipt(receiptDetailSnapshot)
-            : selectedTaskReceipt || selectedTaskBusinessReceipt
-              ? handleViewSelectedTaskReceipt
-              : null
-        }
-        roleLabel={roleLabel}
-        savedEvidenceRefs={
-          receiptSnapshotOnly &&
-          Array.isArray(receiptDetailSnapshot?.evidence_refs)
-            ? receiptDetailSnapshot.evidence_refs
-            : savedEvidenceRefs
-        }
-        selectedCanManageAttachments={
-          receiptSnapshotOnly
-            ? false
-            : selectedCanOperate &&
-              hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_UPDATE)
-        }
-        selectedHasActionCapability={
-          receiptSnapshotOnly ? false : selectedHasActionCapability
-        }
-        selectedCanOperate={receiptSnapshotOnly ? false : selectedCanOperate}
-        selectedCanUrge={receiptSnapshotOnly ? false : selectedCanUrge}
-        supervisedRisk={activeTaskViewKey === MOBILE_ROLE_TASK_VIEW_KEYS.RISK && riskScope === 'supervised' && detailTask?.owner_role_key !== activeRoleKey}
-        selectedSeverity={detailSeverity}
-        selectedTask={detailTask}
-        sourcePreview={!receiptSnapshotOnly && sourceEntry && !usesMaterialReviewForm && !preloadTaskBusiness ? (
-          <Outlet
-            key={`${taskAccessScopeKey}:${selectedTask.id}`}
-            context={{
-              ...shellContext,
-              taskFactHandling: { task: selectedTask, profile: adminProfile, roleKey: activeRoleKey, sourceOnly: true },
-            }}
-          />
-        ) : null}
-      />
-    )
+    const editing = !receiptSnapshotOnly && detailAction && !taskNeedsDesktop(selectedTask) &&
+      !isTerminalWorkflowTask(selectedTask) && canActInline && (!taskFormMode || canEditSource)
+    const hasInlineSource = editing && (taskFormMode || canProcessMaterial)
+    const pendingEditor = !detailAction && !selectedTaskReceipt && !selectedTaskBusinessReceipt &&
+      !taskNeedsDesktop(detailTask) && !isTerminalWorkflowTask(detailTask) &&
+      (selectedTaskActionAccess.loading || canEditSource)
+    const detailProps = {
+      selectedTask: detailTask,
+      selectedSeverity: detailSeverity,
+      backLabel: taskDetailBackLabel,
+      onBack: handleDetailBack,
+      actionAccess: receiptSnapshotOnly ? null : selectedTaskActionAccess,
+      processingComplete: receiptSnapshotOnly || materialTaskSettled,
+      collaborationActions: receiptSnapshotOnly ? [] : sourceCollaborationActions,
+      canReviewMaterial: selectedTaskActionAccess.source === 'backend' && selectedTaskActionAccess.canHandle,
+      onOpenAction: receiptSnapshotOnly ? null : handleOpenSelectedTaskAction,
+      selectedCanManageAttachments: !receiptSnapshotOnly && selectedCanOperate &&
+        hasActionPermission(adminProfile, PermissionCode.WORKFLOW_TASK_UPDATE),
+      selectedCanOperate: !receiptSnapshotOnly && selectedCanOperate,
+      readOnly: !hasInlineSource,
+      selectedCanUrge: !receiptSnapshotOnly && selectedCanUrge,
+      supervisedRisk: activeTaskViewKey === MOBILE_ROLE_TASK_VIEW_KEYS.RISK && riskScope === 'supervised' && detailTask?.owner_role_key !== activeRoleKey,
+      savedEvidenceRefs: receiptSnapshotOnly && Array.isArray(receiptDetailSnapshot?.evidence_refs) ? receiptDetailSnapshot.evidence_refs : savedEvidenceRefs,
+      onViewReceipt: receiptSnapshotOnly && receiptDetailSnapshot
+        ? () => restoreActionReceipt(receiptDetailSnapshot)
+        : selectedTaskReceipt || selectedTaskBusinessReceipt ? handleViewSelectedTaskReceipt : null,
+      sourceReadAccess: receiptSnapshotOnly ? null : taskFormAccess,
+      sourcePending: Boolean(sourceEntry && pendingEditor),
+      // 用料审批的专属核对表独立校验用料和销售单读权，不把它当成通用单据读取授权。
+      sourceReadable: !receiptSnapshotOnly && usesMaterialReviewForm && !sourceEntry
+        ? undefined : !receiptSnapshotOnly && canReadTaskBusinessSource(selectedTask, adminProfile, taskFormAccess.sourceAccess),
+      sourcePreview: !receiptSnapshotOnly && sourceEntry && !usesMaterialReviewForm && !hasInlineSource && !pendingEditor ? (
+        <Outlet
+          key={`${taskAccessScopeKey}:${selectedTask.id}`}
+          context={{
+            ...shellContext,
+            taskFactHandling: { task: selectedTask, profile: adminProfile, roleKey: activeRoleKey, sourceOnly: true },
+          }}
+        />
+      ) : null,
+    }
+    return editing ? renderTaskAction(detailProps) : <MobileTaskDetailScreen {...detailProps} />
   }
 
   const stepTask = detailTask || actionReceipt?.task || selectedTaskBusinessReceipt?.task
-  const renderTaskStep = (step, content) => <MobileTaskStepPanels task={stepTask} scopeKey={`${taskAccessScopeKey}:${stepTask?.id}`} version={stepTask?.version} activeStep={step} panels={preloadTaskBusiness ? { detail: renderTaskDetail(), action: renderTaskAction(true) } : undefined} overlay={collaborationOpen && selectedTask ? <BusinessTaskActions collaborationTask={selectedTask} collaborationAction={collaborationOpen} adminProfile={adminProfile} allowCreate={false} onCollaborationClose={() => { setCollaborationOpen(''); if (collaborationTriggerRef.current?.isConnected) collaborationTriggerRef.current.focus({ preventScroll: true }) }} onCreated={(updated) => { retainLinkedTask(updated); setSelectedLinkedTaskID(updated.id); refreshTasksAfterMutation({ canonicalTask: updated }).catch(() => {}) }} /> : null}>{content}</MobileTaskStepPanels>
+  const renderTaskStep = (step, content) => (
+    <MobileTaskStepPanels
+      task={stepTask}
+      scopeKey={`${taskAccessScopeKey}:${stepTask?.id}:${stepTask?.source_type}:${stepTask?.source_id}`}
+      version={stepTask?.version}
+      activeStep={step}
+      overlay={collaborationOpen && selectedTask ? (
+        <BusinessTaskActions
+          collaborationTask={selectedTask}
+          collaborationAction={collaborationOpen}
+          adminProfile={adminProfile}
+          allowCreate={false}
+          onCollaborationClose={() => {
+            setCollaborationOpen('')
+            if (collaborationTriggerRef.current?.isConnected) collaborationTriggerRef.current.focus({ preventScroll: true })
+          }}
+          onCreated={(updated) => {
+            retainLinkedTask(updated)
+            setSelectedLinkedTaskID(updated.id)
+            refreshTasksAfterMutation({ canonicalTask: updated }).catch(() => {})
+          }}
+        />
+      ) : null}
+    >
+      {content}
+    </MobileTaskStepPanels>
+  )
 
   const renderCurrentTaskScreen = () => {
     if (
@@ -2103,14 +2071,16 @@ render,
           className="mobile-role-tasks-page mobile-linked-task-feedback"
           aria-label="关联任务"
         >
-          <button type="button" onClick={handleDetailBack}>
+          <button className="erp-icon-action" type="button" onClick={handleDetailBack}>
+            {recordActionIcons.back}
             {taskDetailBackLabel}
           </button>
           <p role={linkedTask?.error ? 'alert' : 'status'}>
             {linkedTask?.error || '正在读取关联任务…'}
           </p>
           {linkedTask?.error && (
-            <button type="button" onClick={() => loadLinkedTask(selectedTaskID)}>
+            <button className="erp-icon-action" type="button" onClick={() => loadLinkedTask(selectedTaskID)}>
+              {recordActionIcons.reload}
               重试
             </button>
           )}
@@ -2160,15 +2130,8 @@ render,
           statusLabel={actionReceipt.statusLabel}
           onBackToList={handleReceiptBackToList}
           onOpenTaskForm={['confirmed', 'recorded'].includes(actionReceipt.status) && resolveMobileTaskBusinessEntry(actionReceipt.task) && workflowTaskBusinessContract(actionReceipt.task).containedBusiness ? openTaskForm : null}
-          onOpenProcess={
-            isTerminalWorkflowTask(actionReceipt.task)
-              ? () => handleOpenRecordedAction(actionReceipt.task)
-              : actionReceiptRetryable &&
-            selectedTask &&
-            availableActions.includes(actionReceipt.action)
-              ? handleReturnToActionFromReceipt
-              : null
-          }
+          onOpenProcess={actionReceiptRetryable && selectedTask && availableActions.includes(actionReceipt.action)
+            ? handleReturnToActionFromReceipt : null}
           onRetryConfirm={
             !actionReceiptRetryable || !selectedTask || !detailAction
               ? null
@@ -2195,11 +2158,6 @@ render,
           taskRecoveryPending={receiptTaskRecoveryPending}
         />
       ))
-    }
-
-    if (selectedTask && detailAction && !taskNeedsDesktop(selectedTask) && !isTerminalWorkflowTask(selectedTask) &&
-      (selectedTaskActionAccess.canHandle || selectedCanUrge || canProcessMaterial)) {
-      return renderTaskStep('action', renderTaskAction())
     }
 
     if (detailTask) {

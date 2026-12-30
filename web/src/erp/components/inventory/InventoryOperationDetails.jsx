@@ -1,5 +1,6 @@
 import React from 'react'
 import { Descriptions } from 'antd'
+import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
 import { PRODUCT_SKU_LABEL } from '../../utils/referenceSelectOptions.mjs'
 import BusinessDetailsModal from '../business-list/BusinessDetailsModal.jsx'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
@@ -8,17 +9,18 @@ import Table from '@/common/components/table/AppTable'
 import ProductIdentity from '../master-data/ProductIdentity.jsx'
 import { getTaskOverviewProducts } from '../../utils/workflowTaskIdentity.mjs'
 
+const fields = [
+  { key: 'number', title: '作业单号', detailValue: (row) => <BusinessCopyField label="作业单号" value={row.operation_no} /> },
+  { key: 'reason', title: '业务原因', detailValue: (row) => row.reason },
+  { key: 'scope', title: '作业范围', detailValue: (row) => `${row.items?.length || 0} 行库存` },
+]
+
 export default function InventoryOperationDetails({ operation, overviewTask, dialog }) {
   const count = operation?.operation_type === 'CYCLE_COUNT'
   const transfer = operation?.operation_type === 'TRANSFER'
   const overviewProducts = getTaskOverviewProducts(overviewTask, 'inventory_operation', operation?.id)
   const historyType = operation?.operation_type === 'MANUAL_ADJUSTMENT' && !overviewTask
     ? 'inventory_operation' : undefined
-  const fields = [
-    { key: 'number', title: '作业单号', detailValue: (row) => row.operation_no },
-    { key: 'reason', title: '业务原因', detailValue: (row) => row.reason },
-    { key: 'scope', title: '作业范围', detailValue: (row) => `${row.items?.length || 0} 行库存` },
-  ]
   const lines = (
     <>
       {count ? <div className="erp-business-inline-note">逐行核对账面数、实盘数与差异。零差异也保留完成记录；批准后由仓库确认盘点并更新库存，库存变化时须重新盘点。</div> : null}
@@ -40,11 +42,11 @@ export default function InventoryOperationDetails({ operation, overviewTask, dia
             : name
         },
       },
-      { title: PRODUCT_SKU_LABEL, dataIndex: 'sku_code', render: (value) => value || '—' },
+      { title: PRODUCT_SKU_LABEL, dataIndex: 'sku_code', render: (value) => <BusinessCopyField label={PRODUCT_SKU_LABEL} value={value}>{value || '—'}</BusinessCopyField> },
       { title: transfer ? '来源仓库' : '仓库', dataIndex: 'warehouse_name', render: (value) => value || '名称暂不可用' },
       ...(transfer ? [{ title: '目标仓库', dataIndex: 'to_warehouse_name', render: (value) => value || '名称暂不可用' }] : []),
-      { title: '批次', dataIndex: 'lot_no', render: (value, row) => value || (row.from_lot_id ? '批次暂不可用' : '未分批次') },
-      { title: '单位', dataIndex: 'unit_name' },
+      { title: '批次', dataIndex: 'lot_no', render: (value, row) => <BusinessCopyField label="批次" value={value}>{value || (row.from_lot_id ? '批次暂不可用' : '未分批次')}</BusinessCopyField> },
+      { align: 'center', title: '单位', dataIndex: 'unit_name' },
       ...(count ? [
         { title: '账面数量', dataIndex: 'expected_quantity', align: 'right' },
         { title: '实盘数量', dataIndex: 'counted_quantity', align: 'right' },

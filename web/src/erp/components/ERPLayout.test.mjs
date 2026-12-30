@@ -401,7 +401,7 @@ test('ERPLayout: 自带标题卡的业务页不叠加布局标题', async () => 
     true
   )
   assert.equal(
-    hasSelfContainedBusinessPageHead('/erp/production/records'),
+    hasSelfContainedBusinessPageHead('/erp/production/progress'),
     true
   )
   assert.equal(

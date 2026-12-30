@@ -21,7 +21,7 @@ test('空的选填说明省略，历史必填缺失如实显示未记录', async
   assert.match(document.querySelector('.workflow-task-event-trail__audit').textContent, /催办说明未补充说明/u)
 })
 
-test('任务业务资料保留所有有值字段、数值零和否，省略选填空值并沿用字段权限', async (t) => {
+test('任务业务资料保留所有有值字段、数值零和否，标明选填空值并沿用字段权限', async (t) => {
   const harness = await businessFormHarness(t)
   const { default: Details } = await import('../../components/business-list/BusinessRecordDetails.jsx')
   const columns = [
@@ -36,12 +36,13 @@ test('任务业务资料保留所有有值字段、数值零和否，省略选�
   await harness.render(h(Details, { presentation: 'mobile-task', columns, record }))
   assert.equal(document.querySelector('.ant-descriptions') === null, true)
   const fields = [...document.querySelectorAll('.mobile-task-facts__table > dl > div')]
-  assert.deepEqual(fields.map((field) => field.querySelector('dt').textContent), ['单号', '数量（个）', '金额（USD）', '冻结'])
-  assert.deepEqual(fields.slice(1).map((field) => field.querySelector('dd').textContent), ['0', '0.00', '否'])
+  assert.deepEqual(fields.map((field) => field.querySelector('dt').textContent), ['单号', '数量（个）', '金额（USD）', '冻结', '包装要求'])
+  assert.deepEqual(fields.slice(1).map((field) => field.querySelector('dd').textContent), ['0', '0.00', '否', '无'])
   assert.ok(fields[0].classList.contains('mobile-task-facts__field--wide'))
   assert.doesNotMatch(document.body.textContent, /无权读取|不可泄露/u)
   assert.equal(document.querySelector('.mobile-task-facts__empty') === null, true)
-  assert.doesNotMatch(document.body.textContent, /包装要求|未填写信息/u)
+  assert.match(document.body.textContent, /包装要求无/u)
+  assert.doesNotMatch(document.body.textContent, /未填写信息/u)
   await harness.render(h(Details, { columns, record }))
   assert.ok(document.querySelector('.ant-descriptions'))
   assert.match(document.body.textContent, /包装要求/u)
@@ -64,20 +65,22 @@ test('销售订单缺值在原字段显示统一状态，金额更新与权限�
   assert.equal(document.querySelectorAll('.mobile-task-facts__status[data-missing-tone="warning"]').length, 2)
   assert.equal(document.querySelector('.mobile-task-facts__note').textContent, '计税方式、运费条件尚未补齐。')
   assert.equal(document.querySelectorAll('.mobile-task-facts button').length, 0)
-  assert.doesNotMatch(document.querySelector('.mobile-task-facts').textContent, /未填写信息|联系人|产品单价.*未齐/u)
+  assert.match(document.querySelector('.mobile-task-facts').textContent, /联系人无/u)
+  assert.doesNotMatch(document.querySelector('.mobile-task-facts').textContent, /未填写信息|产品单价.*未齐/u)
   await harness.render(h(Details, { presentation: 'mobile-task', columns, record: { ...record, order_total: '0', tax_mode: 'NONE', freight_terms: 'EXCLUDED', quoted_freight_amount: '' } }))
   assert.match(document.body.textContent, /订单总额CNY 0/u)
   assert.deepEqual([...document.querySelectorAll('.mobile-task-facts__status')].map((node) => node.textContent), ['待补充'])
   assert.match(document.querySelector('.mobile-task-facts__status').closest('div').textContent, /报价运费/u)
   await harness.render(h(Details, { presentation: 'mobile-task', columns, record: { currency: 'CNY', tax_mode: 'NONE', freight_terms: 'INCLUDED' } }))
   assert.equal(document.querySelectorAll('.mobile-task-facts__status').length, 0)
-  assert.doesNotMatch(document.body.textContent, /订单总额|暂未生成|待补充/u)
+  assert.match(document.body.textContent, /订单总额无/u)
+  assert.doesNotMatch(document.body.textContent, /暂未生成|待补充/u)
   const totalColumn = buildSalesOrderColumns().find((column) => column.dataIndex === 'order_total')
   await harness.render(h(Details, { presentation: 'mobile-task', columns: [{ ...totalColumn, hiddenByEffectiveFieldPolicy: true }], record }))
   assert.doesNotMatch(document.body.textContent, /订单总额|暂未生成|待补充/u)
 })
 
-test('明确的缺值原因沿用字段展示，切换委外资料后清除状态和空备注', async (t) => {
+test('明确的缺值原因沿用字段展示，切换委外资料后清除旧状态并标明空备注', async (t) => {
   const harness = await businessFormHarness(t)
   const { default: Details } = await import('../../components/business-list/BusinessRecordDetails.jsx')
   const columns = [
@@ -92,7 +95,8 @@ test('明确的缺值原因沿用字段展示，切换委外资料后清除状�
   assert.equal(document.querySelector('.mobile-task-facts__status') === null, true)
   await harness.render(h(Details, { presentation: 'mobile-task', columns: [{ title: '退货数量', dataIndex: 'quantity' }, { title: '备注', dataIndex: 'note' }], record: { quantity: 80, note: null } }))
   assert.match(document.body.textContent, /退货数量80/u)
-  assert.doesNotMatch(document.body.textContent, /备注|待补充|收货要求|未填写/u)
+  assert.match(document.body.textContent, /备注无/u)
+  assert.doesNotMatch(document.body.textContent, /待补充|收货要求|未填写/u)
   assert.equal(document.querySelectorAll('.mobile-task-facts__status, .mobile-task-facts__note').length, 0)
 })
 
@@ -145,7 +149,7 @@ test('跟进要求和已完成反馈进入共享任务概况，空要求与零�
   const overview = () => document.querySelector('[aria-label="任务信息"]')
   const business = () => document.querySelector('[aria-label="业务资料"]')
   await render({ ...task, payload })
-  assert.match(business().textContent, /未关联业务单据/u)
+  assert.equal(business().textContent, '业务资料无')
   assert.equal(overview().querySelector('.erp-workflow-followup-details p').textContent, '包装要求')
   assert.doesNotMatch(overview().textContent, /已核对/u)
   await render({ ...task, task_status_key: 'done', payload })
@@ -170,14 +174,16 @@ test('手机回执去重相同意见，同时保留不同说明、未知结果�
   assert.equal(fields().filter((text) => text === '规格已核对。').length, 1)
   assert.match(document.querySelector('[data-outcome="unknown"]').textContent, /尚未确认本次提交是否生效/u)
   assert.match(document.querySelector('.workflow-task-receipt__heading').textContent, /已知状态：/u)
-  assert.ok(harness.button('重新确认结果'))
-  assert.ok(harness.button('查看任务附件'))
+  assert.ok(harness.button('重新确认结果').querySelector('.anticon svg'))
+  assert.ok(harness.button('重新确认结果').closest('[data-testid="workflow-task-processing-section"]'))
+  assert.ok(harness.button('附件').closest('.workflow-task-info-card__attachments'))
+  assert.ok(harness.button('附件'))
   await harness.render(h(Receipt, { ...props, reason: '仓库尚未复核。', outcome: 'failed' }))
   assert.ok(fields().includes('规格已核对。'))
   assert.ok(fields().includes('仓库尚未复核。'))
   assert.equal(document.querySelector('[data-outcome="failed"]').getAttribute('role'), 'alert')
   assert.match(document.querySelector('[data-outcome="failed"]').textContent, /本次操作未完成/u)
-  assert.deepEqual([...document.querySelectorAll('[data-step-key]')].map((tab) => tab.textContent), ['任务资料', '处理记录'])
+  assert.deepEqual([...document.querySelectorAll('[data-step-key]')].map((tab) => tab.textContent), ['任务详情', '同单关联', '处理记录'])
 })
 
 test('手机最近记录与完整记录共用事件表达，审计详情保留精确时间与版本', async (t) => {

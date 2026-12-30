@@ -7,6 +7,7 @@ import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import {
   createProductionReworkFromCompletion,
   listAllProductionFacts,
+  readProductionFact,
   listProductionOrderMaterialRequirements,
   saveProductionCompletionDraft,
   saveProductionMaterialIssueDraft,
@@ -143,13 +144,8 @@ export function useProductionFactActions({
     productionDraftEditRequestRef.current = requestID
     setProductionDraftEditLoading(true)
     try {
-      const exactData = await listAllProductionFacts({
-        keyword: String(record.id),
-      })
+      const fresh = await readProductionFact(record.id)
       if (productionDraftEditRequestRef.current !== requestID) return
-      const fresh = (exactData?.production_facts || []).find(
-        (item) => Number(item?.id || 0) === Number(record.id)
-      )
       if (
         !fresh ||
         fresh.status !== OperationalFactStatus.DRAFT ||
@@ -341,11 +337,8 @@ export function useProductionFactActions({
         await save(request, context.record)
       } catch (error) {
         if (!isSourceBusinessActionResultUnknown(error)) throw error
-        const data = await listAllProductionFacts({
-          keyword: String(context.record.id),
-        })
         const confirmed = findOperationalFactDraftSaveResult(
-          data?.production_facts,
+          [await readProductionFact(context.record.id)],
           request,
           context.record,
           context.action
@@ -380,19 +373,13 @@ export function useProductionFactActions({
     productionReworkRequestRef.current = requestID
     setProductionReworkLoading(true)
     try {
-      const data = await listAllProductionFacts({
-        source_type: 'PRODUCTION_FACT',
-        source_id: source.id,
-      })
+      const fresh = await readProductionFact(source.id)
       if (productionReworkRequestRef.current !== requestID) return
-      const facts = Array.isArray(data?.production_facts)
-        ? data.production_facts
-        : []
-      if (!isProductionReworkEligible(source, facts)) {
+      if (fresh.version !== source.version || !isProductionReworkEligible(fresh)) {
         message.warning('当前完工记录已没有可返工数量，请刷新后核对')
         return
       }
-      setProductionReworkContext({ source, facts })
+      setProductionReworkContext({ source: fresh })
     } catch (error) {
       if (productionReworkRequestRef.current === requestID) {
         message.error(getActionErrorMessage(error, '加载返工来源'))
@@ -479,14 +466,13 @@ export function useProductionFactActions({
 
   const submitProductionRework = async (values) => {
     const source = productionReworkContext?.source
-    const facts = productionReworkContext?.facts || []
     if (productionReworkInFlightRef.current || !source?.id) return
 
     const scope = `production-rework:${source.id}`
     let attempt
     try {
       const payload = {
-        ...buildProductionReworkPayload(values, source, facts),
+        ...buildProductionReworkPayload(values, source),
         customer_key: activeCustomerKey || undefined,
       }
       attempt = productionReworkAttemptsRef.current.prepare(scope, payload)

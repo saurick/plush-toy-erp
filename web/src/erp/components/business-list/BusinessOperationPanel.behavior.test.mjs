@@ -16,6 +16,45 @@ test('配置摘要与页面操作同行，不能生成筛选入口或记录操�
   assert.equal(document.querySelector('.erp-business-operation-panel__selection, .erp-business-operation-panel__quick, .erp-business-operation-panel__filter'), null)
 })
 
+test('列表汇总归操作区，隐藏记录操作时仍可见，撤下后不占位', async (t) => {
+  const harness = await businessFormHarness(t)
+  const { BusinessOperationPanel } = await import('./BusinessListLayout.jsx')
+  const render = (summary) => harness.render(createElement(BusinessOperationPanel, {
+    actions: createElement('button', null, '查询'), showSelection: false, summary,
+  }))
+  await render(createElement('span', null, '合计 0 张'))
+  const panel = document.querySelector('.erp-business-operation-panel')
+  assert.equal(panel.querySelector('.erp-business-operation-panel__summary[data-toolbar-surface]').textContent, '合计 0 张')
+  assert.equal(panel.querySelector('.erp-business-operation-panel__selection'), null)
+  await render(null)
+  assert.equal(panel.querySelector('.erp-business-operation-panel__summary'), null)
+})
+
+test('记录范围外露时可直接单选，非法范围恢复当前，普通列表保留原面板', async (t) => {
+  const harness = await businessFormHarness(t)
+  const { BusinessOperationPanel } = await import('./BusinessListLayout.jsx')
+  const { default: LifecycleScopeFilter } = await import('./LifecycleScopeFilter.jsx')
+  const changes = []
+  const render = (inline, value) => harness.render(createElement(BusinessOperationPanel, {
+    filters: createElement(LifecycleScopeFilter, {
+      inline, value, onChange: (scope) => changes.push(scope),
+    }),
+  }))
+  await render(true, 'invalid')
+  const quick = document.querySelector('[aria-label="快捷筛选"] [aria-label="记录范围"]')
+  assert.equal(quick.querySelectorAll('button').length, 3)
+  assert.equal(quick.querySelector('[aria-pressed="true"]').textContent, '当前记录')
+  assert.equal(document.querySelector('button[aria-label="筛选"]'), null)
+  await harness.click(harness.button('历史记录'))
+  await render(true, 'history')
+  assert.equal(harness.button('历史记录').getAttribute('aria-pressed'), 'true')
+  await harness.click(harness.button('全部记录'))
+  assert.deepEqual(changes, ['history', 'all'])
+  await render(false, 'all')
+  assert.equal(document.querySelector('[aria-label="快捷筛选"]'), null)
+  assert.ok(document.querySelector('button[aria-label="筛选"]'))
+})
+
 test('共享筛选只在存在可清空的条件时显示直接清空入口', async (t) => {
   const harness = await businessFormHarness(t)
   const { BusinessOperationPanel, BusinessSearchInput, SelectFilter } = await import('./BusinessListLayout.jsx')

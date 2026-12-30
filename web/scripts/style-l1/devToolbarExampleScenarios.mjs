@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { readXlsxWorkbook } from '../../src/erp/utils/xlsxWorkbook.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { assertBusinessToolbarSpacing } from './businessTableAssertions.mjs'
 import { usageRow } from './devSampleUsageAssertions.mjs'
 import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 
@@ -66,8 +67,8 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
         assert.equal(await purchase.locator('tbody tr.ant-table-row').count(), 2, '输入仍是草稿')
         await purchaseSearch.press('Enter')
         assert.equal(await purchase.locator('tbody tr.ant-table-row').count(), 1)
-        await purchase.getByRole('tab', { name: '采购跟进', exact: true }).click()
-        assert.deepEqual(await purchase.locator('tbody tr.ant-table-row td:first-child').allTextContents(), purchaseNumbers, '采购跟进仍围绕同一批单据')
+        await purchase.getByRole('tab', { name: '采购明细', exact: true }).click()
+        assert.deepEqual(await purchase.locator('tbody tr.ant-table-row td:first-child').allTextContents(), purchaseNumbers, '采购明细仍围绕同一批单据')
         await purchaseSearch.fill('没有匹配内容')
         await purchaseSearch.press('Enter')
         await purchase.getByText('暂无匹配记录', { exact: true }).waitFor()
@@ -82,15 +83,13 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
         assert.equal(await purchaseSearch.inputValue(), 'PO-DEMO-001')
         assert.equal(await purchase.locator('tbody tr.ant-table-row').count(), 1)
         await purchaseSearch.fill('未提交草稿')
-        await purchase.getByRole('tab', { name: '采购跟进', exact: true }).click()
+        await purchase.getByRole('tab', { name: '采购明细', exact: true }).click()
         await waitForSearch('采购对照搜索', '')
         assert.equal(await purchaseSearch.inputValue(), '', '不同视图不串用未提交草稿')
 
         for (const [label, object, action] of [
           ['生产订单', '生产单', '查看计划'],
-          ['生产执行', '执行批次', '查看批次'],
-          ['生产记录', '生产记录', '查看记录'],
-          ['异常处理', '处置申请', '查看处置'],
+          ['生产执行与异常', '执行批次', '查看批次'],
         ]) {
           await production.getByRole('tab', { name: label, exact: true }).click()
           await production.getByRole('columnheader', { name: object, exact: true }).waitFor()
@@ -99,18 +98,18 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
           await detail.getByText('本地虚构样例，仅演示查看，不办理真实业务。', { exact: true }).waitFor()
           await verifySingleSectionAndClose(detail)
         }
-        await production.getByRole('tab', { name: '生产执行', exact: true }).click()
+        await production.getByRole('tab', { name: '生产执行与异常', exact: true }).click()
         await productionSearch.fill('WIP-DEMO-001')
         await productionSearch.press('Enter')
         assert.equal(await production.locator('tbody tr.ant-table-row').count(), 1)
-        await production.getByRole('tab', { name: '异常处理', exact: true }).click()
+        await production.getByRole('tab', { name: '生产订单', exact: true }).click()
         await waitForSearch('生产对照搜索', '')
         assert.equal(await productionSearch.inputValue(), '')
-        await production.getByRole('tab', { name: '生产执行', exact: true }).click()
+        await production.getByRole('tab', { name: '生产执行与异常', exact: true }).click()
         await waitForSearch('生产对照搜索', 'WIP-DEMO-001')
         assert.equal(await productionSearch.inputValue(), 'WIP-DEMO-001')
-        await production.getByRole('tab', { name: '生产执行', exact: true }).press('ArrowRight')
-        assert.equal(await production.getByRole('tab', { name: '生产记录', exact: true }).getAttribute('aria-selected'), 'true')
+        await production.getByRole('tab', { name: '生产执行与异常', exact: true }).press('ArrowLeft')
+        assert.equal(await production.getByRole('tab', { name: '生产订单', exact: true }).getAttribute('aria-selected'), 'true')
         assert.equal(await purchaseSearch.evaluate((node, previous) => node === previous, purchaseInput), true)
         assert.equal(await productionSearch.evaluate((node, previous) => node === previous, productionInput), true)
 
@@ -140,12 +139,12 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
         assert.equal(await purchaseSearch.inputValue(), '')
         assert.equal(await productionSearch.inputValue(), '')
         const motion = []
-        for (const [selector, target] of [['[aria-label="采购对照查询视角"]', 1], ['[aria-label="生产对照办理入口"]', 3]]) {
+        for (const [selector, target] of [['[aria-label="采购对照查询视角"]', 1], ['[aria-label="生产对照办理入口"]', 1]]) {
           motion.push(await verifyMobileNavigationMotion(page, assert, selector, target))
           motion.push(await verifyMobileNavigationMotion(page, assert, selector, 0, true))
         }
-        await purchase.getByRole('tab', { name: '采购跟进', exact: true }).click()
-        await production.getByRole('tab', { name: '异常处理', exact: true }).click()
+        await purchase.getByRole('tab', { name: '采购明细', exact: true }).click()
+        await production.getByRole('tab', { name: '生产订单', exact: true }).click()
         await comparison.scrollIntoViewIfNeeded()
         await page.screenshot({ path: `${outputDir}/dev-ui-purchase-production-tabs-4k.png` })
         await writeFile(`${outputDir}/dev-ui-purchase-production-tabs.json`, JSON.stringify({ geometry, motion, businessRequests: requests.get(page) }, null, 2))
@@ -221,12 +220,15 @@ export function createDevToolbarExampleScenarios({ assert, assertNoHorizontalOve
         await search.fill('云朵')
         assert.equal(await inventory.locator('tbody tr.ant-table-row').count(), 5, '输入草稿不自动提交')
         await switchBusiness(page, '采购订单')
+        const [purchase] = await assertBusinessToolbarSpacing(current(page), '采购订单样例')
+        assert.ok(purchase?.primaryGap, '应测到新建采购订单与前一个列表工具的间距')
         await current(page).getByRole('button', { name: '新建采购订单', exact: true }).click()
         await current(page).getByRole('status', { name: '组合样例操作结果' }).filter({ hasText: '主动作示意' }).waitFor()
         await current(page).getByRole('button', { name: /草稿，共 4 条/u }).click()
         assert.equal(await current(page).locator('tbody tr.ant-table-row').count(), 4)
-        await current(page).getByRole('tab', { name: '采购跟进', exact: true }).click()
+        await current(page).getByRole('tab', { name: '采购明细', exact: true }).click()
         assert.equal(await current(page).getByRole('button', { name: '新建采购订单', exact: true }).count(), 0)
+        await assertBusinessToolbarSpacing(current(page), '采购明细样例')
         assert.equal(await current(page).getByRole('group', { name: '采购订单快捷条件', exact: true }).count(), 0)
         await switchBusiness(page, '任务管理待办')
         await current(page).getByRole('button', { name: /常规待办，共 4 条/u }).click()

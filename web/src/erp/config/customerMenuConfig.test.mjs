@@ -50,14 +50,14 @@ test('customerMenuConfig: 侧栏隐藏内部入口但保留其路由注册', () 
       items: [
         { key: 'production-orders', path: '/erp/production/orders' },
         {
-          key: 'production-scheduling',
-          path: '/erp/production/scheduling',
+          key: 'internal-detail',
+          path: '/erp/internal/detail',
           sidebarVisible: false,
         },
         { key: 'production-progress', path: '/erp/production/progress' },
         {
-          key: 'production-exceptions',
-          path: '/erp/production/exceptions',
+          key: 'internal-review',
+          path: '/erp/internal/review',
           sidebarVisible: false,
         },
       ],
@@ -66,8 +66,8 @@ test('customerMenuConfig: 侧栏隐藏内部入口但保留其路由注册', () 
   const configured = applyCustomerMenuConfig(baseSections, {
     desktopMenu: {
       routeOnlyItemKeys: [
-        'production-scheduling',
-        'production-exceptions',
+        'internal-detail',
+        'internal-review',
       ],
       sections: [
         {
@@ -83,8 +83,8 @@ test('customerMenuConfig: 侧栏隐藏内部入口但保留其路由注册', () 
     [
       'production-orders',
       'production-progress',
-      'production-scheduling',
-      'production-exceptions',
+      'internal-detail',
+      'internal-review',
     ]
   )
   assert.deepEqual(

@@ -762,3 +762,17 @@ test('printWorkspace: 独立窗口保留来源配置版本并只使用当前会�
     }
   }
 })
+
+test('浏览器直接抛出打开异常时同样提示允许弹窗并重试', () => {
+  const previous = globalThis.window
+  globalThis.window = {
+    location: { origin: 'http://127.0.0.1:4173' },
+    open() { throw new Error('window.open rejected') },
+  }
+  try {
+    assert.throws(() => openPrintWorkspaceWindow(MATERIAL_PURCHASE_CONTRACT_TEMPLATE_KEY), /允许弹窗后重试/u)
+  } finally {
+    if (previous === undefined) delete globalThis.window
+    else globalThis.window = previous
+  }
+})

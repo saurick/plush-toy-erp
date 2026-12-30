@@ -1,6 +1,7 @@
-import React, { useCallback, useContext } from 'react'
+import React from 'react'
 import { BranchesOutlined } from '@ant-design/icons'
 import { ConfigProvider } from 'antd'
+import { useDiagramPopupContainer } from './useDiagramFullscreen.js'
 import SupplementalHelp from '../help/SupplementalHelp.jsx'
 import { diagramNotations, resolveDiagramNotation } from './diagramNotation.mjs'
 
@@ -17,23 +18,15 @@ export function DiagramHeading({ title, notation, section, counts, metadata, chi
   )
 }
 
-export default function DiagramNotationHelp({ notation, metadata }) {
+export default function DiagramNotationHelp({ notation, metadata, toolbar = false }) {
   const guide = diagramNotations[resolveDiagramNotation({ notation })]
-  const { getPopupContainer } = useContext(ConfigProvider.ConfigContext)
-  // 原生全屏和手动弹出层都位于顶层，挂在 body 下的提示会被遮住。
-  const container = useCallback((trigger) => {
-    const doc = trigger.ownerDocument
-    const viewer = trigger.closest('[data-mermaid-fullscreen="true"][popover]')
-    if (viewer) return viewer
-    return doc.fullscreenElement?.contains(trigger)
-      ? doc.fullscreenElement
-      : getPopupContainer?.(trigger) ?? doc.body
-  }, [getPopupContainer])
+  const container = useDiagramPopupContainer()
   return (
     <ConfigProvider getPopupContainer={container}>
       <span data-diagram-notation={notation} className="erp-diagram-notation-badge">
         <SupplementalHelp
           key={notation}
+          toolbar={toolbar}
           aria-label="查看图形规范"
           label="图形规范"
           title={guide.title}

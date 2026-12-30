@@ -21,7 +21,7 @@ import { DEV_DELIVERY_TARGETS } from './devDelivery.mjs'
 import { DEV_CUSTOMER_SCOPE_REGISTRY } from './devCustomerScope.mjs'
 import { TASK_HANDLING_ROWS } from './devTaskHandling.mjs'
 
-// References join the capability ledger to existing chains; they carry no status or rules.
+// References join capabilities to existing chains; they carry no status or rules.
 export const PRODUCT_CORE_CHAIN_REFERENCES = Object.freeze([
   ['Workflow、ProcessRuntime 与业务事实边界', ['sales_to_production', 'purchase_to_inventory', 'outsourcing_to_inventory', 'delivery_to_settlement', 'finance_payment_and_reversal', 'production_exception']],
   ['主数据、SKU、BOM 与固定生产路线', ['sales_to_production', 'production_to_inventory']],
@@ -44,9 +44,9 @@ export function changeReference(record) {
   return { capability: matched?.capability, direct: matched?.chainKeys || [] }
 }
 
-export const PRODUCT_CAPABILITY_LEDGER = Object.freeze({
-  path: 'docs/product/产品能力进度台账.md',
-  headingId: '能力状态',
+export const PRODUCT_CAPABILITY_EVIDENCE = Object.freeze({
+  path: 'docs/README.md',
+  headingId: 'capability-evidence',
 })
 
 export function isProductCoreReadingDestination(value) {

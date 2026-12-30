@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { Alert, Button, Spin } from 'antd'
 import { useLocation } from 'react-router-dom'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
-import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
-import useBusinessPageContext, { BusinessPageContext, TaskBusinessInformationContext } from '../../hooks/useBusinessPageContext.js'
+import useBusinessPageContext, { BusinessPageContext } from '../../hooks/useBusinessPageContext.js'
 import WorkflowTaskBusinessPage from './WorkflowTaskBusinessPage.jsx'
 import { canHandleWorkflowTaskBusiness } from '../../utils/workflowTaskBusinessAccess.mjs'
 import { taskNeedsDesktop } from '../../utils/taskHandlingPolicy.mjs'
@@ -34,7 +33,6 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
   const parent = useBusinessPageContext()
   const overlay = useOverlayScope()
   const overlayOwner = useRef(Symbol('task-business-workspace'))
-  const information = React.useContext(TaskBusinessInformationContext)
   const location = useLocation()
   const { device = 'mobile', task: expected, profile, roleKey, sourceOnly = false, render, onReceipt, onOpenTask, onTaskRead, onBack } = controls
   const taskCenterPath = device === 'mobile' ? `/m/${roleKey}/tasks` : `${location.pathname}${location.search}`
@@ -102,11 +100,6 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
   const entry = resolveMobileTaskBusinessEntry(actual)
   const identityMatches = actual?.source_type === expected.source_type && actual?.source_id === expected.source_id
   const allowed = identityMatches && (sourceOnly || contract.containedBusiness) && canReadTaskBusinessSource(actual, profile, access.sourceAccess)
-  const releaseInformation = information?.release
-  const informationScope = information?.scopeKey
-  React.useLayoutEffect(() => {
-    if (!allowed) releaseInformation?.(informationScope)
-  }, [allowed, releaseInformation, informationScope])
   const needsBusinessProcess = !sourceOnly && allowed && actual?.task_status_key === WorkflowTaskStatus.DONE && Boolean(actual.process_instance_id) && currentResult?.taskReadState !== 'loading'
   useEffect(() => {
     const controller = new AbortController()
@@ -122,6 +115,7 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
   const sameBusinessProcessSource = businessProcess?.task?.id === actual?.id && businessProcess?.task?.source_type === actual?.source_type && businessProcess?.task?.source_id === actual?.source_id && businessProcess?.profileID === profile.id
   const inventoryReview = mode === 'inventory'
   const readOnly = sourceOnly || inventoryReview || (device === 'mobile' && taskNeedsDesktop(actual)) || currentResult?.taskReadState === 'error' || !canHandleWorkflowTaskBusiness(actual, profile, access, currentBusinessProcess?.failed ? null : currentBusinessProcess?.context)
+  const readingSource = sourceOnly || (mode === 'source' && readOnly)
   const commands = useMemo(() => sourceOnly ? [] : mobileTaskRelatedCommands(actual, profile, access.sourceAccess, { readOnly: readOnly || device === 'mobile' }).filter((item) => contract.relatedKinds.includes(item.kind)), [sourceOnly, actual, profile, access.sourceAccess, readOnly, device, contract])
   const command = commands.find((item) => item.kind === mode)
   useEffect(() => {
@@ -145,7 +139,7 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
   const scope = `${profile.id}:${roleKey}:${expected.id}:${canonical}:${lineID || ''}:${mode}`
   const scopeRef = useRef(scope)
   scopeRef.current = scope
-  const sourceReadKey = `${informationScope || scope}:${retry}`
+  const sourceReadKey = `${scope}:${expected.version}:${retry}`
   const sourceReadKeyRef = useRef(sourceReadKey)
   sourceReadKeyRef.current = sourceReadKey
   const reportSourceReadError = useCallback((error) => {
@@ -185,11 +179,10 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
     if (!(await confirmLeave())) return
     try {
       await readCurrentTask()
-      if (next !== 'source') information?.retain(information.scopeKey)
       setResultError('')
       setMode(next)
     } catch (error) { if (active.current) setResultError(getActionErrorMessage(error, '读取当前任务状态')) }
-  }, [confirmLeave, readCurrentTask, information])
+  }, [confirmLeave, readCurrentTask])
   const confirmResultTask = useCallback(async (receipt) => {
     const sequence = ++resultSequence.current
     setResult({ ...receipt, taskReadState: 'loading' })
@@ -254,7 +247,7 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
     adminProfile: profile,
     allowedMenuPaths,
     visibleMenuPaths: allowedMenuPaths,
-    registerPageRefresh: sourceOnly ? undefined : parent?.registerPageRefresh,
+    registerPageRefresh: readingSource ? undefined : parent?.registerPageRefresh,
     pageUIState,
     registerPageLeaveGuard,
     taskSourceParams,
@@ -269,14 +262,13 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
       task: actual,
       overviewTask: expected,
       mode,
-      contract: sourceOnly || inventoryReview ? { ...contract, actionKeys: [] } : contract,
+      contract: readingSource || inventoryReview ? { ...contract, actionKeys: [] } : contract,
       readOnly,
-      sourceOnly,
+      sourceOnly: readingSource,
       processing: readingResult,
       formEditing,
-      information: inventoryReview ? null : information,
       sourceFailure: sourceFailure?.key === sourceReadKey ? sourceFailure : null,
-      reportSourceReadError: sourceOnly ? reportSourceReadError : undefined,
+      reportSourceReadError: readingSource ? reportSourceReadError : undefined,
       retrySource: readTaskAgain,
       materialDraftRef: controls.materialDraftRef,
       materialChoice: controls.materialChoice,
@@ -292,10 +284,10 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
       taskCenterPath,
     },
   }), [
-    parent, profile, allowedMenuPaths, sourceOnly, pageUIState, registerPageLeaveGuard,
+    parent, profile, allowedMenuPaths, sourceOnly, readingSource, pageUIState, registerPageLeaveGuard,
     taskSourceParams, setTaskSourceParams, sourcePath, scope, actual, expected, taskCenterPath, entry, currentResult,
     command, relatedReady, mode, inventoryReview, related.source, selected, device, contract, readOnly, readingResult,
-    formEditing, information, sourceFailure, sourceReadKey, reportSourceReadError, readTaskAgain,
+    formEditing, sourceFailure, sourceReadKey, reportSourceReadError, readTaskAgain,
     controls.materialDraftRef, controls.materialChoice, controls.collaborationExternal, controls.onCollaboration, reportBusinessBusy,
     actionHost, onResult, openResult, navigate, confirmLeave,
   ])
@@ -305,13 +297,13 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
     <AppEmpty variant="inline" state="loading" description="正在读取业务资料…" />
   ) : failed ? (
     <AppEmpty variant="inline" state="error" description="任务资料暂时无法读取">
-      <Button size="small" onClick={readTaskAgain}>重新读取</Button>
+      <Button className="erp-icon-action" icon={recordActionIcons.reload} size="small" onClick={readTaskAgain}>重新读取</Button>
     </AppEmpty>
   ) : !identityMatches ? (
     <AppEmpty variant="inline" state="error" description="任务关联单据已变化，请返回任务列表重新打开。" />
   ) : access.failed || !access.sourceAccess?.resolved ? (
     <AppEmpty variant="inline" state="error" description="暂时无法确认来源单据的查看权限" detail={access.sourceAccess?.source === 'backend' ? access.sourceAccess.reason : undefined}>
-      <Button size="small" onClick={readTaskAgain}>重新读取</Button>
+      <Button className="erp-icon-action" icon={recordActionIcons.reload} size="small" onClick={readTaskAgain}>重新读取</Button>
     </AppEmpty>
   ) : !entry || !access.sourceAccess.applicable ? (
     <AppEmpty variant="inline" description="当前任务的来源单据无法定位" />
@@ -319,21 +311,19 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
     <AppEmpty variant="inline" state="denied" description="当前账号无权查看此单据的业务资料" />
   ) : null
   const businessPage = <BusinessPageContext.Provider key={scope} value={context}>{renderPage ? renderPage(context) : <WorkflowTaskBusinessPage />}</BusinessPageContext.Provider>
-  if (sourceOnly) return informationStatus || <div hidden>{businessPage}</div>
+  if (sourceOnly) return informationStatus || businessPage
 
-  const relatedActions = mode === 'source' ? (
+  const relatedActions = mode === 'source' && commands.length ? (
     <div className="mobile-task-business-actions">
-      {commands.map((item) => <Button key={item.kind} onClick={() => changeMode(item.kind)}>{item.label}</Button>)}
+      {commands.map((item) => <Button className="erp-icon-action" icon={recordActionIcons.handle} key={item.kind} onClick={() => changeMode(item.kind)}>{item.label}</Button>)}
     </div>
   ) : null
   const content = (
     <section className="mobile-task-business__content" data-testid="mobile-task-fact-form" data-task-business-page="true" data-business-form-host data-handler-mode={mode} data-source-type={actual?.source_type} data-source-id={actual?.source_id} data-result-state={currentResult?.taskReadState || ''} data-readonly={readOnly}>
-      {information?.host && informationStatus ? createPortal(informationStatus, information.host) : null}
-      {checking ? <Spin /> : failed || !allowed ? <Alert type="warning" showIcon message="暂时无法确认任务办理资料或权限，请重新读取。" action={<Button onClick={readTaskAgain}>重新读取</Button>} /> : (
+      {informationStatus || (
         <>
-          {processFailed ? <Alert type="warning" showIcon message="暂时无法确认后续办理步骤，当前只读查看。" action={<Button onClick={() => setRetry((value) => value + 1)}>重新读取</Button>} /> : null}
-          {related.error || resultError ? <Alert type="warning" showIcon message={related.error || resultError} action={<Button onClick={() => currentResult?.taskReadState === 'error' ? confirmResultTask(currentResult) : setRetry((value) => value + 1)}>重新读取</Button>} /> : null}
-          {readOnly && !formEditing && mode === 'source' && !processFailed && !resultError && !(device === 'mobile' && taskNeedsDesktop(actual)) ? <p role="status">{isTerminalWorkflowTask(actual) ? '本次任务已结束。' : '当前账号没有本次业务办理权限。'}</p> : null}
+          {processFailed ? <Alert type="warning" showIcon message="暂时无法确认后续办理步骤，当前只读查看。" action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setRetry((value) => value + 1)}>重新读取</Button>} /> : null}
+          {related.error || resultError ? <Alert type="warning" showIcon message={related.error || resultError} action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => currentResult?.taskReadState === 'error' ? confirmResultTask(currentResult) : setRetry((value) => value + 1)}>重新读取</Button>} /> : null}
           {mode === 'inventory' && related.source ? <label>核对本次入库批次<Select placeholder="核对本次入库批次" aria-label="核对本次入库批次" value={lineID} options={related.source.items.map((item) => ({ value: item.id, label: item.lot_no || item.material_name_snapshot || `收货第 ${item.line_no} 行` }))} onChange={async (id) => { if (await confirmLeave()) setLineID(id ?? null) }} /></label> : null}
           {related.loading ? <Spin /> : relatedReady ? businessPage : null}
           {relatedActions}
@@ -350,7 +340,7 @@ export default function WorkflowTaskBusinessWorkspace({ controls, renderPage }) 
     canViewReceipt: Boolean(currentResult),
     onViewReceipt: openResult,
     footer: !formEditing && contract.workflowConfirmation && !readOnly && controls.onConfirmTask
-      ? <Button type="primary" onClick={controls.onConfirmTask}>{contract.workflowConfirmation}</Button>
+      ? <Button className="erp-icon-action" icon={recordActionIcons.confirm} type="primary" onClick={controls.onConfirmTask}>{contract.workflowConfirmation}</Button>
       : null,
     content,
   })

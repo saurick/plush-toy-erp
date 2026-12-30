@@ -1,14 +1,17 @@
 import { useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Tag } from 'antd'
 import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { ToolbarButton as Button } from '@/common/components/ToolbarButton.jsx'
 import FixedFilterPicker from '@/common/components/select/FixedFilterPicker.jsx'
 import { PermissionLabel } from '@/common/consts/permissions.generated.mjs'
 import { DecisionTable } from '../../components/flow-state/DecisionRulesView.jsx'
-import { NodeReferences } from '../../components/flow-state/BusinessNodeFlow.jsx'
+import { DevReferenceLink } from '../../components/DevReadingNavigation.jsx'
+import { archiveLabel, archiveSubtitle } from '../../config/devNodeArchive.mjs'
+import { decisionRuleURL, stateRuleURL } from '../devFlowStateQuery.mjs'
 import { CarrierBoundary } from '../../components/flow-state/BusinessChainDesignDetails.jsx'
 import { describeFactBoundary } from '../../config/devChainEvidenceLabels.mjs'
-import { Slice, TextRow } from './ModelParts.jsx'
+import { LinkRow, Slice, TextRow } from './ModelParts.jsx'
 import { Paths } from './StepTransitions.jsx'
 
 const titleOf = (part) => part.label || part.node.label
@@ -57,19 +60,30 @@ export function MemberTable({ members, delivery = false }) {
   )
 }
 
-export function Inputs({ detail }) {
-  const { model, members, ports } = detail
+export function NodeLinks({ nodes, onSelectNode }) {
+  return nodes.map(({ id, label, variantLabel, parentLabel }) => {
+    const title = archiveLabel(label, variantLabel)
+    return (
+      <LinkRow key={id} data-node-target={id} sub={archiveSubtitle(title, parentLabel)} onClick={() => onSelectNode(id)}>
+        {title}
+      </LinkRow>
+    )
+  })
+}
+
+export function Inputs({ detail, onSelectNode }) {
+  const { model, members, portNodes } = detail
   const { node, action, purchase, entry, states } = model
   return (
     <>
       <Slice title={action || members.length ? '输入与输出' : '来源与去向'}>
-        {ports[0].length > 0 && <TextRow title="上游来源">{ports[0].join('、')}</TextRow>}
+        {!!portNodes[0].length && <TextRow title="上游来源"><NodeLinks nodes={portNodes[0]} onSelectNode={onSelectNode} /></TextRow>}
         {action && <TextRow title="输入对象">{entry.contract.fiveTuple.input.join('、')}</TextRow>}
         {action && <TextRow title="输出结果">{entry.contract.fiveTuple.output.join('、')}</TextRow>}
         {!!states.before.length && <TextRow title="办理前提">{labelStates(states.before)}</TextRow>}
         {purchase && <TextRow title="适用范围">{purchase.scope}</TextRow>}
-        {!action && !ports[0].length && <TextRow title="来源依据">{node.input || model.overview}</TextRow>}
-        {!action && !!ports[1].length && <TextRow title="输出去向">{ports[1].join('、')}</TextRow>}
+        {!action && !portNodes[0].length && <TextRow title="来源依据">{node.input || model.overview}</TextRow>}
+        {!!portNodes[1].length && <TextRow title="输出去向"><NodeLinks nodes={portNodes[1]} onSelectNode={onSelectNode} /></TextRow>}
       </Slice>
       {members.length ? (
         <MemberTable members={members} delivery />
@@ -81,7 +95,8 @@ export function Inputs({ detail }) {
 }
 
 function BoundDecisions({ tables }) {
-  const [selectedKey, choose] = useState()
+  const { state } = useLocation()
+  const [selectedKey, choose] = useState(state?.flowRestoreFrame?.sourceContext?.archiveDecision)
   const current = tables.find((item) => item.value.key === selectedKey) || tables[0]
   const selected = current.value
   return (
@@ -101,7 +116,9 @@ function BoundDecisions({ tables }) {
         </div>
       )}
       <Owners items={current.owners} />
-      <strong>{selected.label}</strong>
+      <DevReferenceLink underline to={decisionRuleURL(selected.key)} captureSourceContext={() => ({ archiveDecision: selected.key })}>
+        规则与事实 · 决策规则 · {selected.label}
+      </DevReferenceLink>
       <p>{selected.scope}</p>
       {selected.check.valid ? (
         <div className="erp-dev-tool-table-wrap erp-node-contract__decision">
@@ -134,13 +151,25 @@ export function Rules({ detail }) {
   )
 }
 
+function StateLinks({ items, capture }) {
+  return items.map(({ machineKey, stateKey, object, label }) => (
+    <p key={`${machineKey}:${stateKey}`}>
+      <DevReferenceLink underline to={stateRuleURL(machineKey, { state: stateKey })} captureSourceContext={capture}>
+        规则与事实 · 状态流转 · {archiveLabel(object, label)}
+      </DevReferenceLink>
+    </p>
+  ))
+}
+
 export function States({ detail }) {
-  const [edge, pick] = useState()
+  const { state } = useLocation()
+  const [edge, pick] = useState(state?.flowRestoreFrame?.sourceContext?.archiveTransition)
   const { model, members, changes, facts } = detail
   const { node, states } = model
   const active = changes.find((x) => x.value.uid === edge) || changes[0]
   const flows = [...new Set(changes.map((x) => x.value.flow))]
   const flow = active?.value.flow
+  const capture = () => ({ archiveTransition: active?.value.uid })
   return (
     <>
       {flows.length > 1 && (
@@ -165,9 +194,13 @@ export function States({ detail }) {
           {facts.length > 0 && `另有 ${facts.length} 类关联事实，可在「账本事实」查阅。`}
         </p>
       )}
-      {!!states.before.length && <TextRow title="办理前提">{labelStates(states.before)}</TextRow>}
-      {!!states.after.length && <TextRow title="结果状态">{labelStates(states.after)}</TextRow>}
-      <p>完整生命周期请在「规则与事实 · 状态流转」查阅。</p>
+      {active && (
+        <DevReferenceLink underline to={stateRuleURL(flow.key, { transition: active.value.key })} captureSourceContext={capture}>
+          规则与事实 · 状态流转 · {archiveLabel(flow.label, active.value.label)}
+        </DevReferenceLink>
+      )}
+      {!!states.before.length && <TextRow title="办理前提"><StateLinks items={states.before} capture={capture} /></TextRow>}
+      {!!states.after.length && <TextRow title="结果状态"><StateLinks items={states.after} capture={capture} /></TextRow>}
       {!active && !states.before.length && !states.after.length && (
         <TextRow title="核对对象">
           {model.source?.label || node.label} · 按所属动作核对，不能从相邻节点推断转换。
@@ -177,8 +210,8 @@ export function States({ detail }) {
   )
 }
 
-export function Facts({ detail }) {
-  const { model, members, facts, ports, actions } = detail
+export function Facts({ detail, onSelectNode }) {
+  const { model, members, facts, portNodes, actions } = detail
   const { node, entry, purchase, action } = model
   const [key, choose] = useState()
   const current = facts.find(({ value }) => value.factKey === key) ?? facts[0]
@@ -201,7 +234,9 @@ export function Facts({ detail }) {
           </>
         )}
         {members.length > 0 && (
-          <TextRow title="关联结果">{ports[1].join('、') || node.output || '按成员分别查看'}</TextRow>
+          <TextRow title="关联结果">
+            {portNodes[1].length ? <NodeLinks nodes={portNodes[1]} onSelectNode={onSelectNode} /> : node.output || '按成员分别查看'}
+          </TextRow>
         )}
         {!purchase && action && <TextRow title="办理结果">{node.output || model.ports[1]}</TextRow>}
         {!!limits.length && (
@@ -255,7 +290,6 @@ export function Roles({ detail }) {
           ? '完成协同任务不会自动产生过账事实。办理权限见「准入规则」。'
           : '业务载体本身没有独立办理动作。'}
       </TextRow>
-      <NodeReferences uses={model.entry.uses} />
     </Slice>
   )
 }

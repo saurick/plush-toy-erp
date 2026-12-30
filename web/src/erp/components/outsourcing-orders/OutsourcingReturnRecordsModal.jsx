@@ -1,12 +1,8 @@
-import {
-  AuditOutlined,
-  EditOutlined,
-  EyeOutlined,
-  RollbackOutlined,
-  StopOutlined,
-} from '@ant-design/icons'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Space, Tag } from 'antd'
+import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
+import { quantityUnitName } from '../../utils/unitQuantity.mjs'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { PRODUCT_SKU_LABEL } from '../../utils/referenceSelectOptions.mjs'
 import { OperationalFactStatus } from '../../../common/consts/statuses.generated.mjs'
 import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
@@ -84,6 +80,7 @@ function isPostedReturnReceipt(fact) {
 }
 
 export default function OutsourcingReturnRecordsModal({
+  unitOptions = [],
   open,
   order,
   facts = [],
@@ -177,23 +174,27 @@ export default function OutsourcingReturnRecordsModal({
     {
       title: '业务单号',
       dataIndex: 'fact_no',
+      render: (value) => <BusinessCopyField label="委外业务单号" value={value} />,
       width: 180,
     },
     {
-      title: '业务类型',
+      align: 'center',
+title: '业务类型',
       dataIndex: 'fact_type',
       width: 110,
       render: (value) =>
         FACT_TYPE_LABELS[String(value || '').toUpperCase()] || '-',
     },
     {
-      title: '状态',
+      align: 'center',
+title: '状态',
       dataIndex: 'status',
       width: 100,
       render: statusTag,
     },
     {
-      title: '质检状态',
+      align: 'center',
+title: '质检状态',
       key: 'quality_gate',
       width: 120,
       render: (_value, fact) => {
@@ -206,27 +207,26 @@ export default function OutsourcingReturnRecordsModal({
       },
     },
     { align: 'right', title: '数量', dataIndex: 'quantity', width: 120 },
+    { align: 'center', title: '单位', key: 'unit', width: 88, render: (_, row) => quantityUnitName(row, unitOptions), detailValue: (row) => quantityUnitName(row, unitOptions) },
     {
       align: 'left',
       title: PRODUCT_SKU_LABEL,
       key: 'product_sku',
       width: 240,
       className: 'erp-product-identity-cell',
-      render: (_value, fact) =>
-        normalizedFactType(fact) === 'RETURN_RECEIPT' ? (
-          <ProductIdentity
-            productId={fact.subject_id}
-            name="委外回货产品"
-            compact
-          >
-            {outsourcingFactProductSKUText(fact)}
-          </ProductIdentity>
-        ) : (
-          outsourcingFactProductSKUText(fact)
-        ),
+      render: (_value, fact) => (
+        <BusinessCopyField label={PRODUCT_SKU_LABEL} value={fact.sku_code_snapshot}>
+          {normalizedFactType(fact) === 'RETURN_RECEIPT' ? (
+            <ProductIdentity productId={fact.subject_id} name="委外回货产品" compact>
+              {outsourcingFactProductSKUText(fact)}
+            </ProductIdentity>
+          ) : outsourcingFactProductSKUText(fact)}
+        </BusinessCopyField>
+      ),
     },
     {
-      title: '发生时间',
+      align: 'center',
+title: '发生时间',
       dataIndex: 'occurred_at',
       width: 170,
       render: formatDateTime,
@@ -245,6 +245,7 @@ export default function OutsourcingReturnRecordsModal({
         <Space wrap>
           {selectedDraft && canPostFact ? (
             <Button
+              icon={recordActionIcons.confirm}
               type="primary"
               loading={actionLoading === `post:${selected.id}`}
               disabled={loading || actionBusy}
@@ -256,7 +257,7 @@ export default function OutsourcingReturnRecordsModal({
           ) : null}
           {selectedDraftEditable ? (
             <Button
-              icon={<EditOutlined aria-hidden="true" />}
+              icon={recordActionIcons.edit}
               className="erp-action-button"
               disabled={loading || actionBusy}
               onClick={() => onEditFact?.(selected)}
@@ -266,7 +267,7 @@ export default function OutsourcingReturnRecordsModal({
           ) : null}
           {selectedDraft && canCancelFact ? (
             <Button
-              icon={<StopOutlined aria-hidden="true" />}
+              icon={recordActionIcons.cancel}
               className="erp-action-button"
               danger
               loading={actionLoading === `cancel:${selected.id}`}
@@ -278,7 +279,7 @@ export default function OutsourcingReturnRecordsModal({
           ) : null}
           {selectedPosted && canCancelFact ? (
             <Button
-              icon={<RollbackOutlined aria-hidden="true" />}
+              icon={recordActionIcons.reverse}
               className="erp-action-button"
               danger
               loading={actionLoading === `cancel:${selected.id}`}
@@ -290,6 +291,7 @@ export default function OutsourcingReturnRecordsModal({
           ) : null}
           {canCreateQualityInspection ? (
             <Button
+              icon={recordActionIcons.inspect}
               disabled={
                 !selectedPostedReturn ||
                 hasActiveQualityInspection ||
@@ -305,7 +307,7 @@ export default function OutsourcingReturnRecordsModal({
           selectedPostedReturn &&
           selectedQualityInspection ? (
             <Button
-              icon={<AuditOutlined aria-hidden="true" />}
+              icon={recordActionIcons.inspect}
               className="erp-action-button"
               onClick={() =>
                 onViewQualityInspection?.(selectedQualityInspection)
@@ -319,13 +321,13 @@ export default function OutsourcingReturnRecordsModal({
             </Button>
           ) : null}
           {canViewDisposition && selectedPostedReturn ? (
-            <Button onClick={() => onViewDisposition?.(selected)}>
+            <Button icon={recordActionIcons.disposition} onClick={() => onViewDisposition?.(selected)}>
               返厂处置
             </Button>
           ) : null}
           {canViewPayable ? (
             <Button
-              icon={<EyeOutlined aria-hidden="true" />}
+              icon={recordActionIcons.view}
               className="erp-action-button"
               disabled={!selectedPostedReturn || loading || actionBusy}
               onClick={() => onViewPayable?.(selected)}
@@ -335,6 +337,7 @@ export default function OutsourcingReturnRecordsModal({
           ) : null}
           {canCreatePayable ? (
             <Button
+              icon={recordActionIcons.payable}
               type="primary"
               disabled={!selectedPayableEligible || loading || actionBusy}
               onClick={() => onGeneratePayable?.(selected)}
@@ -357,7 +360,7 @@ export default function OutsourcingReturnRecordsModal({
       /> : null}
       {taskBusiness ? (
         <section aria-label="本次委外记录">
-          <Space wrap>{orderFacts.map((fact) => <Button key={fact.id} aria-pressed={selected?.id === fact.id} onClick={() => setSelected(fact)}>{fact.fact_no}</Button>)}</Space>
+          <Space wrap>{orderFacts.map((fact) => <BusinessCopyField key={fact.id} label="委外业务单号" value={fact.fact_no}><Button aria-pressed={selected?.id === fact.id} onClick={() => setSelected(fact)}>{fact.fact_no}</Button></BusinessCopyField>)}</Space>
           {selected ? <BusinessRecordDetails columns={columns} record={selected} presentation="mobile-task" /> : <p>选择本次办理记录</p>}
         </section>
       ) : <Table

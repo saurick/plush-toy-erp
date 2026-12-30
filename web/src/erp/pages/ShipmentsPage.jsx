@@ -12,6 +12,7 @@ import {
   Tag,
   Typography,
 } from 'antd'
+import { BusinessCopyField } from '../components/business-list/BusinessCopyButton.jsx'
 import { shipmentExport } from '../components/business-list/recordWorkbookActions.mjs'
 import { isEffectiveFieldVisible } from '../utils/adminProfileSync.mjs'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
@@ -43,7 +44,6 @@ import { shipmentApprovalSource } from '../utils/shipmentApproval.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import {
   ShipmentStatus,
-  SalesOrderItemStatus,
   ShipmentFinanceReleaseStatus,
   OperationalFactStatus,
 } from '../../common/consts/statuses.generated.mjs'
@@ -415,8 +415,12 @@ export default function ShipmentsPage() {
     adminProfile,
     PermissionCode.QUALITY_INSPECTION_READ
   )
+  const canViewInventory = hasActionPermission(
+    adminProfile,
+    PermissionCode.WAREHOUSE_INVENTORY_READ
+  )
   const canCreateFinishedGoodsQualityInspection =
-    !mobileTaskExecution && canRead &&
+    !mobileTaskExecution && canRead && canViewInventory &&
     canViewQualityInspections &&
     hasActionPermission(adminProfile, PermissionCode.QUALITY_INSPECTION_CREATE)
   const canViewSalesOrders = hasActionPermission(
@@ -429,10 +433,6 @@ export default function ShipmentsPage() {
   )
   const canImportSalesOrderSource =
     (canCreate || canUpdate) && canViewSalesOrders && canViewSalesOrderItems
-  const canViewInventory = hasActionPermission(
-    adminProfile,
-    PermissionCode.WAREHOUSE_INVENTORY_READ
-  )
   const canViewReceivables = hasActionPermission(
     adminProfile,
     PermissionCode.FINANCE_RECEIVABLE_READ
@@ -454,7 +454,6 @@ export default function ShipmentsPage() {
     canOpenRelatedPath(BUSINESS_ROUTE_PATHS.qualityInspections)
   const [inspectionNotice, showInspection] = useCreatedDocumentNotice(selectedRow?.id, canOpenQualityInspections)
   const hasRelatedCapability =
-    canOpenSalesOrders ||
     canOpenInventory ||
     canOpenReceivables ||
     canOpenInvoices ||
@@ -462,9 +461,6 @@ export default function ShipmentsPage() {
   const relatedMenuItems = useMemo(() => {
     if (!selectedRow?.id) return []
     const items = []
-    if (canOpenSalesOrders && selectedRow.sales_order_id) {
-      items.push({ key: 'sales-order', label: '来源销售订单' })
-    }
     if (canOpenInventory) {
       items.push({ key: 'inventory', label: '库存记录' })
     }
@@ -483,22 +479,12 @@ export default function ShipmentsPage() {
     canOpenInvoices,
     canOpenQualityInspections,
     canOpenReceivables,
-    canOpenSalesOrders,
     selectedRow,
   ])
   const openRelatedRecord = useCallback(
     ({ key }) => {
-      if (!selectedRow?.id) return
+      if (!selectedRow?.id || !relatedMenuItems.some((item) => item.key === key)) return
       const paths = {
-        'sales-order': relatedDocumentRoute(
-          BUSINESS_ROUTE_PATHS.salesOrders,
-          { sales_order_id: selectedRow.sales_order_id },
-          {
-            keyword: selectedRow.sales_order_no,
-            source: 'shipment',
-            fields: ['sales_order_no'],
-          }
-        ),
         inventory: businessSourceInventoryRouteFor(
           'shipments',
           selectedRow.id,
@@ -537,7 +523,7 @@ export default function ShipmentsPage() {
       }
       if (paths[key]) navigate(paths[key])
     },
-    [navigate, selectedRow]
+    [navigate, relatedMenuItems, selectedRow]
   )
   const customerOptions = useMemo(
     () => uniqueReferenceOptions(customers, customerOption),
@@ -696,6 +682,15 @@ export default function ShipmentsPage() {
 
   const loadRows = useCallback(async () => {
     const request = beginLatestRequest('rows')
+    if (!canRead) {
+      setRows([])
+      setSelectedRow(null)
+      setTotal(0)
+      setStatusCounts(null)
+      setLoading(false)
+      request.finish()
+      return false
+    }
     setLoading(true)
     setRowsLoadFailed(false)
     setStatusCounts(null)
@@ -762,7 +757,7 @@ export default function ShipmentsPage() {
         request.finish()
       }
     }
-  }, [beginLatestRequest, pagination, reportSourceReadError, routeShipmentID, shipmentListParams, shipmentSort, sourceOnly])
+  }, [beginLatestRequest, canRead, pagination, reportSourceReadError, routeShipmentID, shipmentListParams, shipmentSort, sourceOnly])
 
   const clearRouteContext = useCallback(
     (keys) => {
@@ -784,6 +779,12 @@ export default function ShipmentsPage() {
 
   const loadReferenceOptions = useCallback(async () => {
     const request = beginLatestRequest('shipment-references')
+    if (!canRead) {
+      setUnits([])
+      setWarehouses([])
+      request.finish()
+      return false
+    }
     try {
       const [unitResult, warehouseResult] = await Promise.all([
         listAllUnits({}, { signal: request.signal }),
@@ -798,7 +799,7 @@ export default function ShipmentsPage() {
       showPageLoadError(error, '加载出货单位和仓库')
       return false
     } finally { request.finish() }
-  }, [beginLatestRequest, canViewInventory])
+  }, [beginLatestRequest, canRead, canViewInventory])
 
   useEffect(() => {
     loadReferenceOptions()
@@ -823,7 +824,7 @@ export default function ShipmentsPage() {
       {
         title: '销售订单号',
         width: 160,
-        render: (_, item) => item.order_no || '-',
+        render: (_, item) => <BusinessCopyField label="销售订单号" value={item.order_no}>{item.order_no || '-'}</BusinessCopyField>,
       },
       {
         title: '来源行',
@@ -884,10 +885,20 @@ export default function ShipmentsPage() {
           ),
       },
       {
-        title: '状态',
-        dataIndex: 'line_status',
-        width: 100,
-        render: (value) => value === SalesOrderItemStatus.OPEN ? '待出货' : '已关闭',
+        title: '单位',
+        align: 'center',
+        dataIndex: 'unit_name',
+        width: 80,
+        render: (value) => value?.trim() || '待核对',
+      },
+      {
+        title: '订单行状态', align: 'center', dataIndex: 'lineStatusLabel', width: 110,
+      },
+      {
+        title: '出货条件',
+        dataIndex: 'disabledReason',
+        width: 160,
+        render: (reason) => reason || '可出货',
       },
     ],
     [productOptions, productSKUOptions]
@@ -1456,10 +1467,11 @@ export default function ShipmentsPage() {
 
   return (
     <ReferenceRecordsProvider component={BusinessPageLayout} adminProfile={adminProfile} handlers={{ customers: mergeCustomers, sales_orders: mergeSalesOrders, products: mergeProducts, product_skus: mergeProductSKUs, inventory_lots: mergeInventoryLots }} inWorkspace className="erp-shipments-page">
-      <PageHeaderCard compact helpKey="shipments" title={getBusinessDocumentTitle('shipment')} />
+      <PageHeaderCard compact title={getBusinessDocumentTitle('shipment')} />
       {inspectionNotice}
 
       <BusinessOperationPanel
+        lineage={{ pageKey: 'shipments' }}
         inWorkspace
         compact
         onClearFilters={clearFilters}
@@ -1577,15 +1589,7 @@ export default function ShipmentsPage() {
             )] : []}
             onExport={exportRows}
             exportDisabled={loading || exporting || total === 0}
-            exportDisabledReason={
-              exporting
-                ? '正在准备导出，请稍候'
-                : loading
-                  ? '出货单加载完成后可导出'
-                  : total === 0
-                    ? '当前筛选没有可导出的出货单'
-                    : ''
-            }
+            exportState={{ exporting, loading, failed: rowsLoadFailed }}
             onOpenColumnOrder={openColumnOrder}
           />
         }

@@ -23,6 +23,10 @@ test('table copy text rejects objects and visible empty placeholders', () => {
   assert.equal(normalizeBusinessTableCopyText('-'), '')
   assert.equal(normalizeBusinessTableCopyText('—'), '')
   assert.equal(normalizeBusinessTableCopyText('任务已关联'), '')
+  for (const label of ['已关联', '未编号记录', '按明细核对']) {
+    assert.equal(normalizeBusinessTableCopyText(label), '')
+    assert.equal(normalizeBusinessTableCopyText([label, 'SKU-02']), 'SKU-02')
+  }
 })
 
 test('table copy config can resolve snapshot and nested-path values', () => {

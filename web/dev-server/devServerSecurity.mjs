@@ -248,11 +248,16 @@ export function isLocalNetworkReadRequest(request) {
   )
 }
 
+export const EVIDENCE_WRITE_DENIED = Object.freeze({
+  status: 'blocked',
+  message: '控制台只查阅验证记录。提交结果由 GitLab CI 提供，本机检查通过项目正式入口执行。',
+})
+
 export function isDevWorkbenchRequest(request) {
   return (
     (isLoopbackRemoteAddress(request.socket?.remoteAddress) &&
       isLoopbackHostHeader(request.headers?.host)) ||
-    (['GET', 'POST'].includes(request.method) &&
+    (['GET', 'HEAD', 'POST'].includes(request.method) &&
       (isLocalNetworkRequest(request) || isTrustedHttpsProxyRequest(request)))
   )
 }

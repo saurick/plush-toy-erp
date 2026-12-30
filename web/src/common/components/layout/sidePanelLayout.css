@@ -55,6 +55,16 @@
   display: none;
 }
 
+/* 内联展开全宽编辑：隐藏左侧主表和分割条，不卸载来源 DOM，也不引入遮罩弹窗。 */
+.app-side-layout[data-panel-maximized='true'][data-split-layout] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-side-layout[data-panel-maximized='true'] > .app-side-source,
+.app-side-layout[data-panel-maximized='true'] > .app-split-divider {
+  display: none;
+}
+
 .app-side-layout[data-document-flow] > .app-side-source {
   overflow: visible;
 }

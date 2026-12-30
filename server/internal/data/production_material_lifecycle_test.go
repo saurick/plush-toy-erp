@@ -205,7 +205,7 @@ func TestProductionMaterialReturnAfterHandworkPostsAndReversesOriginalBatch(t *t
 		t.Fatal(err)
 	}
 	input := &biz.ProductionMaterialReturnCreate{
-		FactNo: "RETURN", SourceIssueID: issue.ID, Quantity: decimal.NewFromInt(5),
+		SourceIssueID: issue.ID, Quantity: decimal.NewFromInt(5),
 		Reason: "模拟退回完工剩余布料", IdempotencyKey: "return-draft",
 	}
 	if _, err := facts.CreateProductionMaterialReturn(ctx, input); !errors.Is(err, biz.ErrProductionMaterialReturnNotReady) {
@@ -227,6 +227,10 @@ func TestProductionMaterialReturnAfterHandworkPostsAndReversesOriginalBatch(t *t
 	if err != nil || created.Status != biz.OperationalFactStatusDraft ||
 		created.SourceID == nil || *created.SourceID != issue.ID || created.LotID == nil || *created.LotID != lotID {
 		t.Fatalf("handwork complete, before finished-goods receipt should permit original-batch draft: %#v %v", created, err)
+	}
+	draftReplay, err := facts.CreateProductionMaterialReturn(ctx, input)
+	if err != nil || draftReplay.ID != created.ID || draftReplay.FactNo != created.FactNo || len(created.FactNo) < 16 || created.FactNo[:4] != "PRT-" || created.FactNo == "PRT-"+input.IdempotencyKey {
+		t.Fatalf("server numbering draftReplay: %+v %v", draftReplay, err)
 	}
 	checkReview := func(wantReturn, wantNet string, count int) {
 		t.Helper()

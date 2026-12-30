@@ -17,7 +17,13 @@ type purchaseFollowupRPCRepo struct {
 func (r *purchaseFollowupRPCRepo) ListPurchaseFollowups(_ context.Context, q biz.PurchaseFollowupQuery) (*biz.PurchaseFollowupBoard, error) {
 	r.calls++
 	r.query = q
-	return &biz.PurchaseFollowupBoard{Rows: []*biz.PurchaseFollowupRow{}, Counts: map[string]int{}, Days: map[string]int{}, AsOfDate: "2026-10-26", Access: q.Access}, nil
+	board := &biz.PurchaseFollowupBoard{Rows: []*biz.PurchaseFollowupRow{}, Counts: map[string]int{}, Days: map[string]int{}, AsOfDate: "2026-10-26", Access: q.Access}
+	if !q.ReceiptScope() {
+		board.Rows = append(board.Rows, &biz.PurchaseFollowupRow{Key: "purchase_order:1:2", Kind: "unscheduled", SourceType: "purchase_order", SourceID: 1, SourceNo: "PO-DEMO", OrderID: 1, OrderNo: "PO-DEMO", LineID: 2, LineNo: "1", SupplierID: 3, SupplierName: "示例供应商", MaterialCode: "DEMO", MaterialName: "面料", UnitName: "米", PurchasedQuantity: "10", Quantity: "6", DateSource: "expected"})
+		board.Counts = map[string]int{"po_stage": 1, "unscheduled": 1}
+		board.Total = 1
+	}
+	return board, nil
 }
 func TestPurchaseFollowupsRPCEnforcesSourceAndCategoryPermissions(t *testing.T) {
 	for _, tc := range []struct {
@@ -28,7 +34,8 @@ func TestPurchaseFollowupsRPCEnforcesSourceAndCategoryPermissions(t *testing.T) 
 		calls       int
 	}{
 		{"minimal", []string{biz.PermissionPurchaseOrderRead, biz.PermissionPurchaseReceiptRead}, "all", errcode.OK.Code, 1},
-		{"no_receipt", []string{biz.PermissionPurchaseOrderRead}, "all", errcode.PermissionDenied.Code, 0},
+		{"po_only", []string{biz.PermissionPurchaseOrderRead}, "all", errcode.OK.Code, 1},
+		{"receipt_only", []string{biz.PermissionPurchaseReceiptRead, biz.PermissionQualityInspectionRead}, "pr_stage", errcode.OK.Code, 1},
 		{"no_order", []string{biz.PermissionPurchaseReceiptRead}, "all", errcode.PermissionDenied.Code, 0},
 		{"hidden_price", []string{biz.PermissionPurchaseOrderRead, biz.PermissionPurchaseReceiptRead}, "missing_price", errcode.PermissionDenied.Code, 0},
 		{"hidden_quality", []string{biz.PermissionPurchaseOrderRead, biz.PermissionPurchaseReceiptRead}, "rejected", errcode.PermissionDenied.Code, 0},
@@ -43,7 +50,7 @@ func TestPurchaseFollowupsRPCEnforcesSourceAndCategoryPermissions(t *testing.T) 
 			if err != nil || res.Code != tc.want || repo.calls != tc.calls {
 				t.Fatalf("result=%+v err=%v calls=%d", res, err, repo.calls)
 			}
-			if repo.calls > 0 && (repo.query.Access.Quality || repo.query.Access.Commercial || repo.query.Access.Finance) {
+			if repo.calls > 0 && (repo.query.Access.Quality != (tc.name == "receipt_only") || repo.query.HideOrder != (tc.name == "receipt_only") || repo.query.Access.Commercial || repo.query.Access.Finance) {
 				t.Fatal("ungranted categories exposed")
 			}
 		})

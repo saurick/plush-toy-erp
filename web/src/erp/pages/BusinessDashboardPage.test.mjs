@@ -109,7 +109,7 @@ test('business dashboard remains valid JSX', async () => {
 })
 
 test('progress lists and details share independently previewable product identities', () => {
-  assert.match(source, /<AppTable\s+className=\{`erp-progress-table/u)
+  assert.match(source, /<AppTable(?=\s)[^<>]*?\sclassName=\{`erp-progress-table(?=\$\{|\s|`)/u)
   assert.match(source, /pagination=\{false\}/u)
   assert.match(source, /<WorkflowTaskPagination\s+recordLabel="进度"/u)
   assert.doesNotMatch(source, /ProgressOrderProducts|productPage|<tbody|<tr\b/u)
@@ -141,7 +141,7 @@ test('progress lists and details share independently previewable product identit
   assert.match(progressContent, /<BusinessProductGallery\b[^>]*loadProducts=\{loadProducts\}/u)
   assert.match(progressContent, /row\.linked_product_count > 1\s*&&\s*canReadDocumentProductGallery/u)
   assert.match(progressContent, /<ProductIdentity\b[^>]*thumbnail=\{gallery \?\? placeholder\}/u)
-  assert.match(source, /<ProgressIdentity row=\{row\}/u)
+  assert.match(source, /<ProgressIdentity sourceID=\{row\.id\} row=\{row\}/u)
   assert.match(summary, /<ProgressProductIdentity row=\{row\}/u)
   assert.match(mobileSummary, /<BusinessProgressSummary/u)
   assert.match(drawer, /<BusinessProgressHeader/u)
@@ -181,28 +181,11 @@ test('business product images share the standard size and retain compact control
   )
 })
 
-test('mobile progress restores history details without replaying the opening motion', () => {
-  assert.match(
-    mobilePanel,
-    /const \[suppressDetailOpenMotion, setSuppressDetailOpenMotion\] = useState\(\s*Boolean\(initial\.selection\)\s*\)/u
-  )
-  assert.match(
-    mobilePanel,
-    /setSuppressDetailOpenMotion\(Boolean\(restored\.selection\)\)[\s\S]*?setSelection\(restored\.selection\)/u
-  )
-  assert.match(
-    mobilePanel,
-    /const open = \(row, section\) => \{[\s\S]*?setSuppressDetailOpenMotion\(false\)/u
-  )
-  assert.match(
-    mobilePanel,
-    /<BusinessProgressDrawer[\s\S]*?suppressOpenMotion=\{suppressDetailOpenMotion\}/u
-  )
+test('手机进度共用全屏详情，历史恢复与新打开使用同一条路径', () => {
+  assert.match(mobilePanel, /<BusinessProgressDrawer\s+mobile\b/u)
+  assert.match(mobilePanel, /setSelection\(restored\.selection\)/u)
   assert.doesNotMatch(mobilePanel, /sourceOrderNo|openProductionFromDetail/u)
-  assert.match(
-    drawer,
-    /const surfaceProps = mobile[\s\S]*?suppressOpenMotion,/u
-  )
+  assert.doesNotMatch(mobilePanel + drawer, /suppress(?:Detail)?OpenMotion/u)
 })
 
 test('progress details group records without navigation to source documents', async () => {
@@ -220,6 +203,17 @@ test('progress details group records without navigation to source documents', as
     drawer,
     /aria-label="生产执行记录分类"[\s\S]*?role="tabpanel"/u
   )
-  assert.doesNotMatch(drawer, /查看业务明细|查看关联任务/u)
+  assert.doesNotMatch(drawer, /查看业务明细|查看关联任务|OrderStageDirectory/u)
   assert.match(drawer, /erp-progress-detail-scroll/u)
+  assert.match(source, /showStatus=\{view === 'orders' \? row\.status !== 'active' : row\.status !== 'RELEASED'\}/u)
+  assert.match(source, /showReason=\{false\}/u)
+})
+
+test('桌面进度选行与打开分离，键盘动作和返回焦点归操作区', () => {
+  assert.match(source, /<SelectionActionBar[\s\S]*<SelectionClearAction/u)
+  assert.match(source, /rowSelection=\{rowSelection\}/u)
+  assert.match(source, /onOpenRecord: loading \? undefined : openPrimary/u)
+  for (const action of ['progress-details', 'progress-products', 'progress-lines', 'progress-tasks']) assert.ok(source.includes(action))
+  assert.doesNotMatch(progressContent + source + salesDelivery, /data-progress-products|erp-progress-task-entry|ProgressOpenButton|erp-progress-row-open/u)
+  assert.match(drawer, /inlineProduction && activeTab === 'overview'[\s\S]*data-progress-stage="lines"/u)
 })

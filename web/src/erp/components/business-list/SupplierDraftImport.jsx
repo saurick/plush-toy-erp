@@ -4,6 +4,7 @@ import { isEffectiveFieldVisible } from '../../utils/adminProfileSync.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import { supplierDraft, supplierHeaders } from '../../utils/draftWorkbooks.mjs'
 import {
+  listAllProducts, listAllProcesses, listAllProductSKUs,
   listAllMaterials,
   listAllSuppliers,
   listAllUnits,
@@ -32,7 +33,15 @@ export default function SupplierDraftImport({
   const prices = allowed(PermissionCode.FIELD_PROCUREMENT_COMMERCIAL_READ)
   const prepare = async (rows, signal) => {
     let refs = outsourcingReferences
-    if (!refs) {
+    if (outsourcing) {
+      const opts = { signal }
+      const [partners, materials, products, skus, processes] = await Promise.all([
+        listAllSuppliers({ active_only: true, supplier_types: ['outsourcing', 'mixed'] }, opts),
+        listAllMaterials({ active_only: true }, opts), listAllProducts({ active_only: true }, opts),
+        listAllProductSKUs({}, opts), listAllProcesses({ active_only: true }, opts),
+      ])
+      refs = { ...refs, suppliers: partners.suppliers, materials: materials.materials, products: products.products, skus: skus.product_skus, processes: processes.processes }
+    } else {
       const opts = { signal }
       const [supplierData, materialData, unitData] = await Promise.all([
         listAllSuppliers({ active_only: true }, opts),

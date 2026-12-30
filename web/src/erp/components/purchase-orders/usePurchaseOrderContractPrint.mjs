@@ -19,7 +19,7 @@ import {
   SUPPLIER_CONTACT_OWNER_TYPE,
 } from '../../utils/sourcePartySnapshots.mjs'
 import { getPrintTemplateByKey } from '../../config/printTemplates.mjs'
-import { buildMaterialPurchaseContractDraftFromPurchaseOrder } from '../../utils/purchaseOrderPrintDraft.mjs'
+import { buildMaterialPurchaseContractDraftFromPurchaseOrder, purchasePrintSourceLabel } from '../../utils/purchaseOrderPrintDraft.mjs'
 import {
   completeMaterialPurchaseContractDraft,
   mergeSnapshotMissingFields,
@@ -246,17 +246,11 @@ export function usePurchaseOrderContractPrint({
           signal: controller.signal,
         })
         if (controller.signal.aborted) return
-        const emptyOrders = contracts.filter(
-          (contract) => !contract?.items?.length
+        const emptyOrders = contracts.flatMap(({ record, draft }, index) =>
+          draft?.lines?.length ? [] : [purchasePrintSourceLabel(record, index, draft?.supplierName || uniqueRecords[index]?.supplier_name)]
         )
         if (emptyOrders.length > 0) {
-          const orderNos = emptyOrders
-            .slice(0, 3)
-            .map(
-              ({ record }) =>
-                String(record?.purchase_order_no || '').trim() ||
-                `采购订单 ${record?.id || ''}`.trim()
-            )
+          const orderNos = emptyOrders.slice(0, 3)
           message.warning(
             `${orderNos.join('、')}${
               emptyOrders.length > orderNos.length

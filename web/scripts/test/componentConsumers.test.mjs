@@ -26,6 +26,16 @@ test('JSX modules and exported component functions have a consumer outside tests
   }
 })
 
+test('ERP 详情页签样例和交付进度引用相同的共享组件', () => {
+  const { components, registered } = scanComponentUsage(root)
+  for (const name of ['PageViewTabs', 'PageTabContent']) {
+    assert(registered.has(name), name)
+    const { calls } = components.get(name)[0]
+    assert(calls.some(({ file }) => file.endsWith('/BusinessProgressDrawer.jsx')), name)
+    assert(calls.some(({ file }) => file.endsWith('/DevControlStandards.jsx')), name)
+  }
+})
+
 function fixture(t) {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'plush-component-usage-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))

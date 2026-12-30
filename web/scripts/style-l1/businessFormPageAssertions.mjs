@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { layoutSpacing, tableCellBlock } from '../../src/common/theme/erpLayoutSpacing.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertLineItemGroupHeaderInteraction } from './businessLineItemDisclosureAssertions.mjs'
 import { parseRgb } from './colorAssertions.mjs'
@@ -45,7 +46,7 @@ export async function assertBusinessFormPage(page, editor) {
   await assertBusinessNoteTextAreas(editor)
   await assertEditorTableHeadersCentered(editor)
   assert.equal(await editor.getByRole('button', { name: '刷新当前页', exact: true }).count(), 0, '整页表单不提供会丢弃编辑内容的常驻刷新')
-  const fullscreen = editor.getByRole('button', { name: /^(全屏编辑|全屏查看|退出全屏)$/u })
+  const fullscreen = editor.getByRole('button', { name: /^(专注编辑|专注查看|退出专注)$/u })
   const desktop = page.viewportSize().width >= 768 && !new URL(page.url()).pathname.startsWith('/m/')
   await fullscreen.waitFor({ state: desktop ? 'visible' : 'hidden' })
   assert.equal(await fullscreen.count(), desktop ? 1 : 0)
@@ -173,6 +174,7 @@ export async function assertSharedLineTableSurface(editor) {
         const headers = [...table.querySelectorAll('thead th')].filter((cell) => getComputedStyle(cell).display === 'table-cell' && cell.getBoundingClientRect().width > 0)
         return {
           headerGap,
+          density: table.closest('[data-erp-density]')?.dataset.erpDensity,
           shared: table.hasAttribute('data-business-line-table'),
           label: table.getAttribute('aria-label') || table.closest('[data-form-section]')?.dataset.formSection,
           frame: { border: frame.borderTopWidth, radius: frame.borderTopLeftRadius },
@@ -198,7 +200,9 @@ export async function assertSharedLineTableSurface(editor) {
       assert.equal(header.border, '1px', `列头保留底部分隔线：${detail}`)
       assert.ok(header.height >= 40, `列头保留相同最小高度：${detail}`)
       assert.equal(header.fontSize, header.expectedFontSize, `列头沿用所属主题的统一说明字号：${detail}`)
-      assert.equal(header.padding, '8px 6px', `列头沿用统一内边距：${detail}`)
+      assert.ok(['standard', 'compact'].includes(table.density), `明细表缺少有效密度：${detail}`)
+      const expected = `${tableCellBlock(table.density)}px ${layoutSpacing.editorCellInline}px`
+      assert.equal(header.padding, expected, `列头沿用${table.density}密度内边距：${detail}`)
     }
   }
   return tables

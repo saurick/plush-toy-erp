@@ -531,6 +531,11 @@ function AuditEventDetail({ event, onShowDocument, documentTrigger }) {
 
 export default function AuditLogsPage() {
   const outletContext = useOutletContext()
+  // 换账号或权限范围时，连同已打开的排障详情一起丢弃上次查询。
+  return <AuditLogRecords key={adminAccessRequestIdentity(outletContext?.adminProfile)} outletContext={outletContext} />
+}
+
+function AuditLogRecords({ outletContext }) {
   const adminProfile = outletContext?.adminProfile
   const beginLatestRequest = useLatestRequestCoordinator()
   const screens = Grid.useBreakpoint()
@@ -885,7 +890,7 @@ export default function AuditLogsPage() {
 
   return (
     <BusinessPageLayout className="erp-audit-records-page">
-      <PageHeaderCard compact title="操作审计日志" helpKey="system-audit-logs" />
+      <PageHeaderCard compact title="操作审计日志" />
       <BusinessOperationPanel
         compact
         contentSwitch={!screens.md && (
@@ -978,6 +983,7 @@ export default function AuditLogsPage() {
           <BusinessListToolbarActions
             onExport={exportRows}
             exportDisabled={loading || exporting || !total || dateRangeInvalid}
+            exportState={{ exporting, loading, invalid: dateRangeInvalid, failed: loadError }}
             onOpenColumnOrder={openColumnOrder}
           />
         }

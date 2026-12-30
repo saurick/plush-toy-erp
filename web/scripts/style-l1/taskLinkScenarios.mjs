@@ -140,11 +140,11 @@ export function createTaskLinkScenarios(deps) {
           await handling.waitFor({ state: 'visible' })
           if (mobile) {
             await handling.getByRole('heading', { name: '选择处理方式', exact: true }).waitFor()
-            await handling.getByRole('button', { name: '返回任务详情', exact: true }).click()
+            await page.locator('.mobile-task-flow-header').getByRole('tab', { name: '任务详情', selected: true }).waitFor()
             const detail = page.getByTestId('mobile-task-detail-screen')
             await detail.waitFor()
             await assertTaskMenuCopy(page, detail, '任务链接', `${new URL(page.url()).origin}/task-link/${openedID}`)
-            await detail.getByRole('button', { name: '返回任务列表', exact: true }).click()
+            await page.locator('.mobile-task-flow-header').getByRole('button', { name: '返回任务列表', exact: true }).click()
           } else {
             await handling.locator('.erp-task-action-drawer__action-prompt').getByText('选择处理方式', { exact: true }).waitFor()
             await handling.getByRole('tab', { name: /核对任务/u }).click()
@@ -256,8 +256,8 @@ function createTaskLinkRecipientScenarios(deps) {
           await (mobile ? handling.getByRole('heading', { name: '选择处理方式', exact: true }) : handling.locator('.erp-task-action-drawer__action-prompt').getByText('选择处理方式', { exact: true })).waitFor()
           assert.ok(calls.some((call) => call.method === 'get_task' && call.params.task_id === 301))
           if (mobile) {
-            await handling.getByRole('button', { name: '返回任务详情', exact: true }).click()
-            await page.getByTestId('mobile-task-detail-screen').getByRole('button', { name: '返回任务列表', exact: true }).click()
+            await page.locator('.mobile-task-flow-header').getByRole('tab', { name: '任务详情', selected: true }).waitFor()
+            await page.locator('.mobile-task-flow-header').getByRole('button', { name: '返回任务列表', exact: true }).click()
           } else await handling.getByRole('button', { name: '返回列表', exact: true }).click()
         }
         await chain.getByRole('heading', { name: '当前待办', exact: true }).waitFor()
@@ -272,7 +272,7 @@ function createTaskLinkRecipientScenarios(deps) {
             const detail = page.getByTestId('mobile-task-detail-screen')
             await detail.waitFor({ state: 'visible' })
             assert.equal(await handling.isVisible(), false)
-            await detail.getByRole('button', { name: '返回任务列表', exact: true }).click()
+            await page.locator('.mobile-task-flow-header').getByRole('button', { name: '返回任务列表', exact: true }).click()
           } else {
             await drawer.waitFor({ state: 'visible' })
             await drawer.locator('#erp-task-action-step-context').waitFor({ state: 'visible' })

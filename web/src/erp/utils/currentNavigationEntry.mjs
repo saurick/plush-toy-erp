@@ -3,7 +3,7 @@ import { hasActionPermission } from './masterDataOrderView.mjs'
 import { progressBoardAccess, progressBoardViews } from './progressBoardAccess.mjs'
 import { desktopSummaryOptions } from './workbenchSummary.mjs'
 import { filterNavigationSectionsByAdminProfile } from './adminProfileSync.mjs'
-import { getNavigationSections, getUtilityNavigationSections } from '../config/seedData.mjs'
+import { getNavigationSections } from '../config/seedData.mjs'
 import { getSidebarNavigationSections } from '../config/customerMenuConfig.mjs'
 import { resolveMenuPermissionKey } from '../config/menuPermissions.mjs'
 
@@ -54,7 +54,7 @@ export function resolveDesktopLoginHome(profile) {
   const allowedMenuPaths = (profile.menus || []).map((menu) =>
     resolveMenuPermissionKey(typeof menu === 'string' ? menu : menu?.path || '')).filter(Boolean)
   const sections = filterNavigationSectionsByAdminProfile({
-    navigationSections: [...getNavigationSections(), ...getUtilityNavigationSections()],
+    navigationSections: getNavigationSections(),
     adminProfile: profile,
     allowedMenuPaths,
     isSuperAdmin: profile.is_super_admin === true,

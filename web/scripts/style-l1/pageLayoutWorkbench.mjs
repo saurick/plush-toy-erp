@@ -1,7 +1,9 @@
 import { expect } from 'playwright/test'
+import { DEV_WORKSPACE_DOMAINS } from '../../src/dev-workbench/config/devWorkspaceDomains.mjs'
 import { DEV_WORKSPACE_TOOLS, resolveDevWorkspaceTool } from '../../src/dev-workbench/config/devWorkspaceTools.mjs'
 import { readPageMetrics } from './pageLayoutMetrics.mjs'
 import { installChangeList } from './devBusinessNavigationAcceptance.mjs'
+import { installContractReviewFixture } from './devWorkbenchDirectoryScenarios.mjs'
 import { checkDensitySample } from './pageLayoutDensity.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { installDeliverySummaryRoute } from './devVersionCenterScenarios.mjs'
@@ -12,8 +14,9 @@ import { selectAppearance } from './devWorkbenchThemeScenarios.mjs'
 import { chooseNodeObject } from './modelWorkspaceMenu.mjs'
 import { measureWorkbenchAreas, workbenchAreas as selectors } from './pageLayoutAreas.mjs'
 
-export async function auditWorkbenchLayouts(page, density) {
+export async function auditWorkbenchLayouts(page, density, theme) {
   if (density) await installChangeList(page)
+  await installContractReviewFixture(page)
   await installDeliverySummaryRoute(page)
   await installDatabaseMigrationFixture(page)
   await installPermissionRelationshipMock(page)
@@ -23,6 +26,7 @@ export async function auditWorkbenchLayouts(page, density) {
   if (!new URL(origin).pathname.startsWith('/__dev/')) await page.goto(new URL('/__dev/product-core', origin).href)
   const root = page.locator('.erp-dev-workspace-page').first()
   for (const [mode, width] of [['light', 1440], ['dark', 1024]]) {
+    if (theme && mode !== theme) continue
     await page.setViewportSize({ width, height: 900 })
     await selectAppearance(page, mode, 'blue')
     for (const tool of DEV_WORKSPACE_TOOLS) {
@@ -36,7 +40,11 @@ export async function auditWorkbenchLayouts(page, density) {
         if (actualTitle !== (view.standaloneDocument ? view.label : tool.label)) {
           throw new Error(`${route} 未进入目标工作区，实际标题为 ${actualTitle}`)
         }
-        await expect(root.locator('.erp-dev-workspace-nav__secondary [aria-current="page"]')).toHaveText(tool.label)
+        const domain = DEV_WORKSPACE_DOMAINS.find((item) => item.tools.includes(tool))
+        await expect(root.locator('.erp-dev-workspace-nav__secondary')).toHaveCount(5)
+        await expect(root.locator('.erp-dev-workspace-nav__routes a')).toHaveCount(17)
+        const group = root.getByRole('group', { name: `${domain.label}工作入口`, exact: true })
+        await expect(group.locator('a[aria-current="page"]')).toHaveText(tool.label)
         if (tool.key === 'customer-config' && view.primaryLabel) {
           await root.getByRole('tab', { name: view.label, selected: true, exact: true }).waitFor()
         }

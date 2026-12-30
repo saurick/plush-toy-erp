@@ -94,6 +94,33 @@ export async function assertMobileSearchAffordance(locator, action) {
   return metrics
 }
 
+// 量按钮外框，避免把图标、文字内边距或换行后的首项算成相邻按钮。
+export async function assertTabSpacing(strips, label) {
+  const errors = await strips.evaluateAll((roots) => roots.flatMap((root) => {
+    const strip = root.matches('.erp-sliding-tabs')
+      ? root.querySelector(':scope > .ant-tabs-nav .ant-tabs-nav-list')
+      : root
+    if (!strip) return []
+    const items = [...strip.querySelectorAll(':scope > [role="tab"], :scope > .ant-tabs-tab')]
+      .map((item) => item.getBoundingClientRect()).filter((box) => box.width && box.height)
+    if (items.length < 2) return []
+    const style = getComputedStyle(strip)
+    // 控制台预览和弹层可能整体缩放，换算回页签条自身的 CSS 像素。
+    const scale = strip.getBoundingClientRect().width / strip.offsetWidth
+    const gaps = []
+    for (let i = 1; i < items.length; i++) {
+      const a = items[i - 1]
+      const b = items[i]
+      if (Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)) {
+        gaps.push((Math.max(a.left, b.left) - Math.min(a.right, b.right)) / scale)
+      }
+    }
+    if (style.columnGap === '8px' && style.rowGap === '8px' && gaps.every((gap) => Math.abs(gap - 8) <= 0.5)) return []
+    return [{ strip: root.getAttribute('aria-label') || root.className, gap: style.gap, gaps }]
+  }))
+  assert.deepEqual(errors, [], label + ' 相邻页签按钮间距应为 8px')
+}
+
 async function readSelectionAffordance(locator) {
   await waitForFiniteAnimations(locator.page())
   const metric = await locator.evaluate((root) => {
@@ -168,10 +195,21 @@ function assertSelectionText(metric, selectedBackground = metric.background, oth
 
 export async function assertContentTabAffordance(locator) {
   const metric = await readSelectionAffordance(locator)
+  await assertTabSpacing(locator, '页签外观')
   assert.equal(metric.trackBackground, 'rgba(0, 0, 0, 0)', '内容 Tab 使用透明底')
   assert.equal(metric.indicatorBackground, 'rgba(0, 0, 0, 0)', '下划线不叠加选中底块')
   assert(metric.shadow.includes('0px -2px 0px 0px inset'), `内容 Tab 必须有 2px 下划线: ${JSON.stringify(metric)}`)
   assertSelectionText(metric)
+}
+
+export async function assertBoxedTabAffordance(locator) {
+  const metric = await readSelectionAffordance(locator)
+  await assertTabSpacing(locator, '页签外观')
+  assert.equal(await locator.evaluate((root) => root.classList.contains('erp-navigation-tabs--boxed')), true)
+  assert.equal(await locator.getByRole('tab').first().evaluate((tab) => getComputedStyle(tab).borderTopWidth), '1px')
+  assert.doesNotMatch(metric.shadow, /-2px/u)
+  assert.deepEqual(parseRgb(metric.indicatorBackground), parseRgb(metric.expectedSelected))
+  assertSelectionText(metric, metric.indicatorBackground)
 }
 
 export const assertTabsAffordance = assertContentTabAffordance

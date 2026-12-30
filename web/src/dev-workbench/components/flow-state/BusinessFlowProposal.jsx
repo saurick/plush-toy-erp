@@ -42,7 +42,7 @@ export function ReadingHelp() {
           <section>
             <strong>BPMN 生产流程 · 环节与分支</strong>
             <p>方框加号表示子流程，点选后可在右栏查步骤，窄屏用「返回阶段图」切回。顺序流用实线箭头。起点带空心菱形的线按条件进入，带斜线的是默认路径。余料退仓可单独办理。</p>
-            <p>逐步试走只演示办理顺序，实际进度请在 ERP 中查看。</p>
+            <p>点选环节、步骤和分支可查看去向，实际进度请在 ERP 中查看。</p>
           </section>
           <section>
             <strong>按岗位看交接</strong>

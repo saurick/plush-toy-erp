@@ -252,10 +252,10 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	add(PermissionERPWorkbenchRead,
 		riskTasks,
 		menuPermissionSurface("global-dashboard", "role-workbench", "业务汇总", "dashboard-content", "业务汇总内容", permissionControlPage, "允许进入并查看", nil, businessUsageConditions),
-		menuPermissionSurface("global-dashboard", "workbench-summary", "业务汇总汇总", "workbench-summary-list", "按来源权限查看汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options", "list_engineering_material_requests"), businessUsageConditions),
+		menuPermissionSurface("global-dashboard", "workbench-summary", "业务汇总", "workbench-summary-list", "按来源权限查看汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options", "list_engineering_material_requests"), businessUsageConditions),
 	)
 	add(PermissionERPBusinessDashboardRead,
-		menuPermissionSurface("business-dashboard", "business-overview", "业务总览", "business-dashboard-content", "交付进度内容", permissionControlPage, "允许进入并查看", permissionMethods("business", "list_progress", "list_progress_owner_options", "get_progress", "list_progress_tasks"), businessUsageConditions),
+		menuPermissionSurface("business-dashboard", "business-overview", "交付进度", "business-dashboard-content", "交付进度内容", permissionControlPage, "允许进入并查看", permissionMethods("business", "list_progress", "list_progress_owner_options", "get_progress", "list_progress_tasks"), businessUsageConditions),
 		menuPermissionSurface("global-dashboard", "business-statistics", "经营统计", "business-statistics-content", "交付汇总与应收账龄", permissionControlSection, "按来源与字段权限查看", permissionMethods("business", "get_delivery_statistics", "list_delivery_statistics_sources", "get_receivable_statistics", "list_receivable_statistics_sources"), businessUsageConditions),
 	)
 	addMenu(PermissionERPPrintTemplateRead, "print-center", "print-templates", "打印模板", "print-template-list", "模板打印中心", permissionControlPage, "允许进入并查看", nil, businessUsageConditions)
@@ -334,13 +334,13 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	add(PermissionSalesOrderRead,
 		salesDeliverySurface,
 		salesDeliveryChangeHistory,
-		menuPermissionSurface("global-dashboard", "workbench-summary", "业务汇总汇总", "sales-order-summary", "销售订单产品明细汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options"), businessUsageConditions),
+		menuPermissionSurface("global-dashboard", "workbench-summary", "业务汇总", "sales-order-summary", "销售订单产品明细汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options"), businessUsageConditions),
 		menuPermissionSurface("sales-orders", "sales-orders", "销售订单", "sales-order-list", "销售订单列表和详情", permissionControlPage, "允许进入并查看", salesOrderReadMethods, businessUsageConditions),
 		menuPermissionSurface("shipments", "shipment-source", "销售订单来源", "shipment-source-order-reference", "出货单可导入的销售订单", permissionControlSection, "允许查看", permissionMethods("operational_fact", "list_shipment_source_candidates", "create_shipment_with_items"), businessUsageConditions),
 	)
 	add(PermissionEngineeringMaterialRead,
 		menuPermissionSurface("sales-orders", "sales-order-actions", "销售订单", "engineering-material-read", "查看工程用料汇总", permissionControlForm, "查看工程用料汇总", permissionMethods("sales_order", "get_engineering_material_request"), businessUsageConditions),
-		menuPermissionSurface("global-dashboard", "workbench-summary", "业务汇总汇总", "material-summary-list", "材料汇总清单与详情", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_engineering_material_requests", "get_engineering_material_request"), businessUsageConditions),
+		menuPermissionSurface("global-dashboard", "workbench-summary", "业务汇总", "material-summary-list", "材料汇总清单与详情", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_engineering_material_requests", "get_engineering_material_request"), businessUsageConditions),
 	)
 	addMenu(PermissionEngineeringMaterialSubmit, "sales-orders", "sales-order-actions", "销售订单", "engineering-material-submit", "提交工程用料审批", permissionControlForm, "提交工程用料审批", permissionMethods("sales_order", "submit_engineering_material_request"), businessUsageConditions)
 	addMenu(PermissionEngineeringMaterialBossApprove, "sales-orders", "sales-order-actions", "销售订单", "engineering-material-boss_approve", "审核工程用料", permissionControlForm, "审核工程用料", permissionMethods("sales_order", "boss_review_engineering_material_request"), businessUsageConditions)
@@ -361,7 +361,7 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 		menuPermissionSurface("sales-orders", "sales-order-items", "订单明细", "sales-order-export-lines", "订单明细与交付对账", permissionControlButton, "允许导出订单行", permissionMethods("sales_order", "export_sales_orders"), businessUsageConditions),
 		salesDeliverySurface,
 		salesDeliveryChangeHistory,
-		menuPermissionSurface("global-dashboard", "workbench-summary", "业务汇总汇总", "sales-order-summary-items", "销售订单产品明细汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options"), businessUsageConditions),
+		menuPermissionSurface("global-dashboard", "workbench-summary", "业务汇总", "sales-order-summary-items", "销售订单产品明细汇总", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_summary", "list_sales_order_summary_filter_options"), businessUsageConditions),
 		menuPermissionSurface("sales-orders", "sales-order-items", "订单明细", "sales-order-item-list", "销售订单明细", permissionControlSection, "允许查看", permissionMethods("sales_order", "list_sales_order_items"), businessUsageConditions),
 		menuPermissionSurface("shipments", "shipment-source", "销售订单来源", "shipment-source-item-reference", "出货单可导入的销售订单行", permissionControlSection, "允许查看", permissionMethods("operational_fact", "list_shipment_source_candidates", "create_shipment_with_items"), businessUsageConditions),
 	)
@@ -374,8 +374,6 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	workflowTaskReadSurfaces = append(
 		workflowTaskReadSurfaces,
 		menuPermissionSurface("shipments", "shipment-approval", "财务审批", "shipment-approval", "查看审批", permissionControlButton, "允许查看当前出货单的审批流程", permissionMethods("workflow", "list_tracking", "get_tracking"), workflowUsageConditions),
-		menuPermissionSurface("production-scheduling", "production-scheduling", "排产确认", "production-scheduling-task-list", "排产确认任务列表和详情", permissionControlPage, "允许进入并查看", permissionMethods("workflow", "list_tasks"), workflowUsageConditions),
-		menuPermissionSurface("production-exceptions", "production-exceptions", "异常处理", "production-exception-task-list", "异常处理任务列表和详情", permissionControlPage, "允许进入并查看", permissionMethods("workflow", "list_tasks"), workflowUsageConditions),
 	)
 	workflowTaskCreateSurfaces := []PermissionUsageSurface{}
 	for _, pageKey := range []string{"sales-orders", "accessories-purchase", "processing-contracts", "production-orders", "shipments"} {
@@ -388,8 +386,6 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	add(PermissionWorkflowTaskRead, workflowTaskReadSurfaces...)
 	add(PermissionWorkflowTaskSupervise,
 		menuPermissionSurface("task-board", "task-supervision", "协同任务", "cross-role-task-list", "跨岗位任务监督", permissionControlSection, "允许只读查看其他责任岗位任务", permissionMethods("workflow", "list_tasks", "get_task_board", "get_workbench"), workflowUsageConditions),
-		menuPermissionSurface("production-scheduling", "task-supervision", "排产确认", "cross-role-scheduling-list", "跨岗位排产确认任务监督", permissionControlSection, "允许只读查看其他责任岗位排产确认任务", permissionMethods("workflow", "list_tasks"), workflowUsageConditions),
-		menuPermissionSurface("production-exceptions", "task-supervision", "异常处理", "cross-role-exception-list", "跨岗位异常处理任务监督", permissionControlSection, "允许只读查看其他责任岗位异常任务", permissionMethods("workflow", "list_tasks"), workflowUsageConditions),
 	)
 
 	add(PermissionWorkflowTaskUpdate, taskSurface("update-task", "更新、阻塞和恢复任务", permissionControlForm, "显示并允许更新", permissionMethods("workflow", "block_task_action", "resume_task_action", "urge_task")))
@@ -401,7 +397,7 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	// Purchase, outsourcing and inbound.
 	purchaseOrderReceiptProgressMethods := permissionMethods("purchase_order", "get_purchase_order_receipt_progress")
 	add(PermissionPurchaseOrderRead,
-		menuPermissionSurface("accessories-purchase", "purchase-orders", "采购订单", "purchase-followups", "采购跟进", permissionControlPage, "按原单据、仓库范围及类别权限读取跟进事项", permissionMethods("purchase_order", "list_purchase_followups"), businessUsageConditions),
+		menuPermissionSurface("accessories-purchase", "purchase-orders", "采购订单", "purchase-followups", "采购明细", permissionControlPage, "按采购明细核对交期，商业字段另验权限", permissionMethods("purchase_order", "list_purchase_followups"), businessUsageConditions),
 		menuPermissionSurface("accessories-purchase", "purchase-orders", "采购订单", "purchase-order-list", "采购订单列表和详情", permissionControlPage, "允许进入并查看", append(permissionMethods("purchase_order", "get_purchase_order", "list_purchase_orders", "list_purchase_order_items"), purchaseOrderReceiptProgressMethods...), businessUsageConditions),
 		menuPermissionSurface("inbound", "purchase-order-source", "采购订单来源", "purchase-receipt-source-reference", "采购入库可读取的采购订单与明细", permissionControlSection, "允许查看", append(permissionMethods("purchase", "create_purchase_receipt_from_purchase_order", "add_purchase_receipt_item", "post_purchase_rejection_disposition"), permissionMethods("customer_config", "start_material_supply_purchase_order_process")...), businessUsageConditions),
 	)
@@ -460,9 +456,9 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 		menuPermissionSurface("production-progress", "production-fact-actions", "生产记录与成品入库", "confirm-finished-goods-inbound", "核对并确认成品入库", permissionControlButton, "显示并允许核对、确认或撤销", permissionMethods("operational_fact", "save_production_completion_draft", "post_production_fact", "cancel_production_fact"), businessUsageConditions),
 	)
 	add(PermissionWarehouseOutboundRead,
-		menuPermissionSurface("outbound", "warehouse-outbound", "库存预留", "outbound-content", "库存预留内容", permissionControlPage, "允许进入并查看", nil, businessUsageConditions),
+		menuPermissionSurface("inventory", "warehouse-outbound", "库存预留", "outbound-content", "库存预留内容", permissionControlSection, "允许查阅预留", permissionMethods("operational_fact", "list_stock_reservations"), []string{"还须具备库存台账或销售订单读取权限"}),
 	)
-	addMenu(PermissionWarehouseOutboundConfirm, "outbound", "warehouse-outbound", "库存预留", "confirm-outbound", "确认生产领料出库或纠错", permissionControlButton, "显示并允许确认或取消领料", permissionMethods("operational_fact", "post_production_fact", "cancel_production_fact"), businessUsageConditions)
+	addMenu(PermissionWarehouseOutboundConfirm, "outbound", "warehouse-outbound", "发料领用", "confirm-outbound", "确认生产领料出库或纠错", permissionControlButton, "显示并允许确认或取消领料", permissionMethods("operational_fact", "post_production_fact", "cancel_production_fact"), businessUsageConditions)
 	warehouseAdjustmentCreateMethods := append(
 		permissionMethods("inventory", "create_inventory_operation", "save_inventory_operation_draft", "post_inventory_operation", "cancel_inventory_operation", "get_inventory_operation", "list_inventory_operations"),
 		permissionMethods("customer_config", "start_inventory_adjustment_approval_process", "get_inventory_adjustment_approval_process", "execute_inventory_adjustment_submit", "execute_inventory_adjustment_post")...,
@@ -474,7 +470,7 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	)
 	add(PermissionStockReservationRelease,
 		menuPermissionSurface("sales-orders", "inventory-reservations", "库存预留", "release-sales-order-reservation", "释放销售订单库存预留", permissionControlButton, "显示并允许释放", permissionMethods("operational_fact", "release_stock_reservation"), businessUsageConditions),
-		menuPermissionSurface("outbound", "warehouse-outbound", "库存预留", "release-stock-reservation", "释放库存预留", permissionControlButton, "显示并允许释放", permissionMethods("operational_fact", "release_stock_reservation"), businessUsageConditions),
+		menuPermissionSurface("inventory", "warehouse-outbound", "库存预留", "release-stock-reservation", "释放库存预留", permissionControlButton, "显示并允许释放", permissionMethods("operational_fact", "release_stock_reservation"), businessUsageConditions),
 	)
 
 	shipmentReadMethods := append(permissionMethods("operational_fact", "get_shipment", "list_shipments"), permissionMethods("customer_config", "start_finished_goods_delivery_process")...)
@@ -482,7 +478,6 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	add(PermissionShipmentRead,
 		menuPermissionSurface("sales-orders", "sales-order-items", "订单明细", "sales-order-export-delivery", "交付对账表", permissionControlButton, "允许核对实际出货批次", permissionMethods("sales_order", "export_sales_orders"), businessUsageConditions),
 		menuPermissionSurface("shipments", "shipments", "出货单", "shipment-list", "出货单列表", permissionControlPage, "允许进入并查看", shipmentReadMethods, businessUsageConditions),
-		menuPermissionSurface("outbound", "shipment", "销售出货", "shipment-list", "出货单列表", permissionControlSection, "允许查看", shipmentReadMethods, businessUsageConditions),
 	)
 	addMenu(PermissionShipmentCreate, "shipments", "shipments", "出货单", "create-shipment", "创建出货单或提交出货审批", permissionControlButton, "显示并允许办理", shipmentCreateMethods, businessUsageConditions)
 	addMenu(PermissionShipmentUpdate, "shipments", "shipments", "出货单", "update-shipment", "编辑尚未进入质检或审批的出货草稿", permissionControlButton, "显示并允许编辑", permissionMethods("operational_fact", "list_shipment_source_candidates", "save_shipment_draft"), businessUsageConditions)
@@ -505,13 +500,13 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	addMenu(PermissionQualityInspectionUpdate, "quality-inspections", "quality-actions", "质检动作", "decide-quality-inspection", "提交、判定或取消质检", permissionControlButton, "显示并允许处理", permissionMethods("quality", "submit_quality_inspection", "pass_quality_inspection", "reject_quality_inspection", "cancel_quality_inspection"), businessUsageConditions)
 	add(PermissionQualityExceptionHandle,
 		menuPermissionSurface("quality-inspections", "quality-actions", "质量检验", "correct-quality-inspection-result", "发起纠正复检", permissionControlButton, "显示并允许处理", permissionMethods("quality", "correct_quality_inspection_result"), append(append([]string{}, businessUsageConditions...), "保留原判定证据，无生效下游事实时生成独立复检单")),
-		menuPermissionSurface("production-exceptions", "quality-exceptions", "品质异常", "handle-quality-exception", "处理品质异常", permissionControlButton, "显示并允许处理", permissionMethods("quality", "correct_quality_inspection_result"), append(append([]string{}, businessUsageConditions...), "仅允许撤销无已生效下游事实的判定，并生成新的待检单")),
+		menuPermissionSurface("production-progress", "quality-exceptions", "品质异常", "handle-quality-exception", "处理品质异常", permissionControlButton, "显示并允许处理", permissionMethods("quality", "correct_quality_inspection_result"), append(append([]string{}, businessUsageConditions...), "仅允许撤销无已生效下游事实的判定，并生成新的待检单")),
 		menuPermissionSurface("processing-contracts", "outsourcing-related-records", "委外订单", "create-outsourcing-return-disposition", "登记委外不合格返厂处置", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "create_outsourcing_return_disposition"), businessUsageConditions),
 	)
-	addMenu(PermissionProductionExceptionExecute, "production-exceptions", "production-risks", "异常处理", "execute-production-exception", "执行或冲正已批准的异常方案", permissionControlButton, "显示并允许办理", append(permissionMethods("operational_fact", "reverse_production_exception"), permissionMethods("customer_config", "execute_production_exception_process")...), businessUsageConditions)
-	addMenu(PermissionProductionExceptionSubmit, "production-exceptions", "production-risks", "异常处理", "submit-production-exception", "提出或撤回质量异常处置方案", permissionControlButton, "显示并允许处理", append(permissionMethods("operational_fact", "get_production_exception", "list_production_exceptions", "get_production_exception_context", "submit_production_exception", "cancel_production_exception"), permissionMethods("customer_config", "start_production_exception_approval_process")...), businessUsageConditions)
-	addMenu(PermissionProductionOverIssueSubmit, "production-exceptions", "production-risks", "异常处理", "submit-production-over-issue", "申请或撤回生产超领", permissionControlButton, "显示并允许处理", append(permissionMethods("operational_fact", "get_production_exception", "list_production_exceptions", "submit_production_exception", "cancel_production_exception"), permissionMethods("customer_config", "start_production_exception_approval_process")...), businessUsageConditions)
-	addMenu(PermissionProductionExceptionApprove, "production-exceptions", "production-risks", "异常处理", "approve-production-exception", "审批或驳回生产异常方案", permissionControlButton, "显示并允许处理", append(permissionMethods("operational_fact", "get_production_exception", "list_production_exceptions"), permissionMethods("workflow", "complete_task_action")...), businessUsageConditions)
+	addMenu(PermissionProductionExceptionExecute, "production-progress", "production-risks", "异常处理", "execute-production-exception", "执行或冲正已批准的异常方案", permissionControlButton, "显示并允许办理", append(permissionMethods("operational_fact", "reverse_production_exception"), permissionMethods("customer_config", "execute_production_exception_process")...), businessUsageConditions)
+	addMenu(PermissionProductionExceptionSubmit, "production-progress", "production-risks", "异常处理", "submit-production-exception", "提出或撤回质量异常处置方案", permissionControlButton, "显示并允许处理", append(permissionMethods("operational_fact", "get_production_exception", "list_production_exceptions", "get_production_exception_context", "submit_production_exception", "cancel_production_exception"), permissionMethods("customer_config", "start_production_exception_approval_process")...), businessUsageConditions)
+	addMenu(PermissionProductionOverIssueSubmit, "production-progress", "production-risks", "异常处理", "submit-production-over-issue", "申请或撤回生产超领", permissionControlButton, "显示并允许处理", append(permissionMethods("operational_fact", "get_production_exception", "list_production_exceptions", "submit_production_exception", "cancel_production_exception"), permissionMethods("customer_config", "start_production_exception_approval_process")...), businessUsageConditions)
+	addMenu(PermissionProductionExceptionApprove, "production-progress", "production-risks", "异常处理", "approve-production-exception", "审批或驳回生产异常方案", permissionControlButton, "显示并允许处理", append(permissionMethods("operational_fact", "get_production_exception", "list_production_exceptions"), permissionMethods("workflow", "complete_task_action")...), businessUsageConditions)
 
 	// Finance.
 	addMenu(PermissionFinancePayableRead, "payables", "payables", "应付管理", "payable-list", "应付列表和详情", permissionControlPage, "允许进入并查看", append(permissionMethods("operational_fact", "list_finance_facts", "get_finance_fact"), permissionMethods("customer_config", "execute_finance_payment_post")...), businessUsageConditions)
@@ -527,35 +522,49 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 		menuPermissionSurface("receivables", "receivables", "应收管理", "receivable-list", "应收列表和详情", permissionControlPage, "允许进入并查看", append(permissionMethods("operational_fact", "list_finance_facts", "get_finance_fact"), permissionMethods("customer_config", "execute_finance_payment_post")...), businessUsageConditions),
 	)
 	addMenu(PermissionFinanceReceivableConfirm, "receivables", "receivable-actions", "应收动作", "confirm-receivable", "生成、确认或取消应收", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "create_receivable_from_shipment", "post_finance_fact", "cancel_finance_fact"), businessUsageConditions)
-	addMenu(PermissionFinanceReconciliationRead, "reconciliation", "reconciliation", "对账管理", "reconciliation-list", "对账列表和详情", permissionControlPage, "允许进入并查看", permissionMethods("operational_fact", "list_finance_facts", "get_finance_fact"), businessUsageConditions)
+	add(PermissionFinanceReconciliationRead,
+		menuPermissionSurface("receivables", "reconciliation", "应收与对账", "reconciliation-list", "对账列表和详情", permissionControlPage, "允许进入并查看", permissionMethods("operational_fact", "list_finance_facts", "get_finance_fact"), businessUsageConditions),
+		menuPermissionSurface("payables", "reconciliation", "应付与对账", "reconciliation-list", "对账列表和详情", permissionControlPage, "允许进入并查看", permissionMethods("operational_fact", "list_finance_facts", "get_finance_fact"), businessUsageConditions),
+	)
 	add(PermissionFinanceReconciliationConfirm,
-		menuPermissionSurface("reconciliation", "reconciliation-actions", "对账动作", "confirm-reconciliation", "从已过账财务记录生成、确认、完成或取消单笔核对", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "create_reconciliation_from_finance_fact", "post_finance_fact", "settle_finance_fact", "cancel_finance_fact"), businessUsageConditions),
-		menuPermissionSurface("finance-month-end-check", "month-end-actions", "月末检查", "save-month-review", "提交、复核或退回月末往来、来源、出纳和汇交", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "save_finance_month_review"), businessUsageConditions),
+		PermissionUsageSurface{ControlKey: "finance-month-save", ControlLabel: "月末对账复核接口", ControlType: permissionControlBackend, Effect: "按权限复核对账", BackendMethods: permissionMethods("operational_fact", "save_finance_month_review"), Conditions: businessUsageConditions},
+		menuPermissionSurface("receivables", "reconciliation-actions", "对账动作", "confirm-reconciliation", "从已过账财务记录生成、确认、完成或取消单笔核对", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "create_reconciliation_from_finance_fact", "post_finance_fact", "settle_finance_fact", "cancel_finance_fact"), businessUsageConditions),
+		menuPermissionSurface("payables", "reconciliation-actions", "对账动作", "confirm-reconciliation", "从已过账财务记录生成、确认、完成或取消单笔核对", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "create_reconciliation_from_finance_fact", "post_finance_fact", "settle_finance_fact", "cancel_finance_fact"), businessUsageConditions),
 	)
 	add(PermissionFinanceCostConfirm,
+		PermissionUsageSurface{ControlKey: "finance-cost-review", ControlLabel: "月末成本复核接口", ControlType: permissionControlBackend, Effect: "按权限复核成本", BackendMethods: permissionMethods("operational_fact", "save_finance_month_review"), Conditions: businessUsageConditions},
 		menuPermissionSurface("production-monthly-cost", "production-monthly-cost", "月度成本", "save-cost-review", "保存工单成本核对", permissionControlButton, "按月保存核对版本，不生成财务过账", permissionMethods("production_order", "save_production_cost_review"), businessUsageConditions),
-		menuPermissionSurface("finance-month-end-check", "month-cost-actions", "工单成本复核", "review-month-cost", "提交、复核或退回工单成本", permissionControlButton, "按月登记核对依据", permissionMethods("operational_fact", "save_finance_month_review"), businessUsageConditions),
 	)
 	add(PermissionFinanceReportRead,
+		PermissionUsageSurface{ControlKey: "finance-month-review", ControlLabel: "月末复核接口", ControlType: permissionControlBackend, Effect: "按权限读取复核记录", BackendMethods: permissionMethods("operational_fact", "get_finance_month_review"), Conditions: businessUsageConditions},
 		menuPermissionSurface("production-monthly-cost", "production-monthly-cost", "月度成本", "monthly-cost-trial", "选择工单并试算月度成本", permissionControlPage, "允许试算及核对工单用料", permissionMethods("production_order", "get_production_order"), append(append([]string{}, businessUsageConditions...), "还须具备生产计划或在制读取权限")),
-		menuPermissionSurface("finance-month-end-check", "finance-month-end-check", "月末检查", "month-end-check", "查看月末检查和交接事项", permissionControlPage, "允许进入并查看", permissionMethods("operational_fact", "get_finance_month_review", "save_finance_month_review"), append(append([]string{}, businessUsageConditions...), "关联单据和收付款沿用各自读取权限")),
 	)
 	financePaymentReadMethods := append(
-		permissionMethods("operational_fact", "list_finance_payments", "get_finance_payment", "get_finance_statement", "list_finance_source_adjustments", "list_finance_credit_notes", "get_finance_credit_note", "list_finance_payment_allocation_candidates"),
+		permissionMethods("operational_fact", "list_finance_payments", "get_finance_payment", "list_finance_payment_allocation_candidates"),
 		permissionMethods("customer_config", "start_finance_payment_approval_process", "get_finance_payment_approval_process", "execute_finance_payment_post")...,
 	)
-	addMenu(PermissionFinancePaymentRead, "finance-payments", "finance-payments", "收付款核销", "finance-payment-list", "收付款单与红冲记录列表、详情", permissionControlPage, "允许进入并查看", financePaymentReadMethods, businessUsageConditions)
+	accountReadMethods := permissionMethods("operational_fact", "get_finance_statement", "list_finance_credit_notes", "get_finance_credit_note")
+	add(PermissionFinancePaymentRead,
+		menuPermissionSurface("finance-payments", "finance-payments", "收付款核销", "finance-payment-list", "收付款单与核销明细", permissionControlPage, "允许进入并查看", financePaymentReadMethods, businessUsageConditions),
+		menuPermissionSurface("receivables", "customer-accounts", "客户账款", "customer-statement", "客户期间对账与账款调整", permissionControlSection, "按应收和来源权限查阅", accountReadMethods, businessUsageConditions),
+		menuPermissionSurface("payables", "supplier-accounts", "供应账款", "supplier-statement", "供应期间对账、采购待调整与账款调整", permissionControlSection, "按应付和来源权限查阅", append(accountReadMethods, permissionMethods("operational_fact", "list_finance_source_adjustments")...), businessUsageConditions),
+	)
 	addMenu(PermissionFinancePaymentCreate, "finance-payments", "finance-payment-actions", "收付款动作", "create-finance-payment", "创建真实收付款单、启动审批或按生命周期约束取消", permissionControlButton, "显示并允许创建或取消", append(permissionMethods("operational_fact", "create_finance_payment", "cancel_finance_payment"), permissionMethods("customer_config", "start_finance_payment_approval_process")...), businessUsageConditions)
 	addMenu(PermissionFinancePaymentApprove, "finance-payments", "finance-payment-actions", "收付款动作", "approve-finance-payment", "审批或驳回收付款", permissionControlButton, "显示并允许审批", permissionMethods("workflow", "complete_task_action"), businessUsageConditions)
 	addMenu(PermissionFinancePaymentPost, "finance-payments", "finance-payment-actions", "收付款动作", "post-finance-payment", "审批后确认实收实付，并抵扣应收应付", permissionControlButton, "显示并允许处理", append(permissionMethods("customer_config", "execute_finance_payment_post"), permissionMethods("operational_fact", "allocate_finance_payment")...), businessUsageConditions)
 	addMenu(PermissionFinancePaymentReverse, "finance-payments", "finance-payment-actions", "收付款动作", "reverse-finance-payment", "冲正已过账收付款", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "reverse_finance_payment", "reverse_finance_allocation"), businessUsageConditions)
-	addMenu(PermissionFinanceCreditNoteCreate, "finance-payments", "finance-credit-note-actions", "财务红冲", "create-finance-credit-note", "创建应收应付红冲单", permissionControlButton, "显示并允许创建", permissionMethods("operational_fact", "create_finance_credit_note", "create_finance_source_adjustment"), businessUsageConditions)
-	addMenu(PermissionFinanceCreditNoteReverse, "finance-payments", "finance-credit-note-actions", "财务红冲", "reverse-finance-credit-note", "反向红冲错误红冲单", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "reverse_finance_credit_note"), businessUsageConditions)
+	add(PermissionFinanceCreditNoteCreate,
+		menuPermissionSurface("receivables", "finance-credit-note-actions", "财务红冲", "create-finance-credit-note", "创建应收应付红冲单", permissionControlButton, "显示并允许创建", permissionMethods("operational_fact", "create_finance_credit_note"), businessUsageConditions),
+		menuPermissionSurface("payables", "finance-credit-note-actions", "财务红冲", "create-finance-credit-note", "创建应收应付红冲单", permissionControlButton, "显示并允许创建", permissionMethods("operational_fact", "create_finance_credit_note", "create_finance_source_adjustment"), businessUsageConditions),
+	)
+	add(PermissionFinanceCreditNoteReverse,
+		menuPermissionSurface("receivables", "finance-credit-note-actions", "财务红冲", "reverse-finance-credit-note", "反向红冲错误红冲单", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "reverse_finance_credit_note"), businessUsageConditions),
+		menuPermissionSurface("payables", "finance-credit-note-actions", "财务红冲", "reverse-finance-credit-note", "反向红冲错误红冲单", permissionControlButton, "显示并允许处理", permissionMethods("operational_fact", "reverse_finance_credit_note"), businessUsageConditions),
+	)
 
 	// PMC and production.
 	add(PermissionPMCPlanRead,
 		menuPermissionSurface("production-orders", "production-orders", "生产订单", "production-order-list", "生产订单列表和详情", permissionControlPage, "允许进入并查看", append(permissionMethods("production_order", "get_production_order", "list_production_orders", "list_production_order_reference_options"), permissionMethods("customer_config", "start_production_exception_approval_process", "get_production_exception_approval_process")...), businessUsageConditions),
-		menuPermissionSurface("production-scheduling", "production-planning", "排产确认", "production-schedule", "排产确认内容", permissionControlPage, "允许进入并查看", nil, businessUsageConditions),
 	)
 	addMenu(PermissionPMCPlanCreate, "production-orders", "production-orders", "生产订单", "create-production-order", "新建生产订单", permissionControlButton, "显示并允许创建", permissionMethods("production_order", "create_production_order"), businessUsageConditions)
 	addMenu(PermissionPMCPlanUpdate, "production-orders", "production-order-actions", "生产动作", "update-production-order", "编辑、发布、调整计划、关闭或取消生产订单", permissionControlForm, "显示并允许处理", permissionMethods("production_order", "save_production_order", "release_production_order", "adjust_production_order_plan", "close_production_order", "cancel_production_order"), businessUsageConditions)
@@ -568,7 +577,7 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 		menuPermissionSurface("outbound", "material-issue", "生产领料", "material-issue-list", "生产领料记录", permissionControlSection, "允许查看", permissionMethods("operational_fact", "list_production_facts"), businessUsageConditions),
 		menuPermissionSurface("production-orders", "production-related-records", "关联生产记录", "production-fact-reference", "查看订单关联生产记录", permissionControlSection, "允许查看", append(permissionMethods("operational_fact", "list_production_facts"), permissionMethods("customer_config", "execute_production_exception_process")...), businessUsageConditions),
 		menuPermissionSurface("production-progress", "production-progress", "生产记录", "production-fact-list", "生产记录列表", permissionControlPage, "允许进入并查看", permissionMethods("operational_fact", "list_production_facts"), businessUsageConditions),
-		menuPermissionSurface("production-exceptions", "production-risks", "异常处理", "production-exception-decision-list", "异常处理申请", permissionControlSection, "允许查看", permissionMethods("operational_fact", "get_production_exception", "list_production_exceptions"), businessUsageConditions),
+		menuPermissionSurface("production-progress", "production-risks", "异常处理", "production-exception-decision-list", "异常处理申请", permissionControlSection, "允许查看", permissionMethods("operational_fact", "get_production_exception", "list_production_exceptions"), businessUsageConditions),
 	)
 	productionWIPReadMethods := append(
 		permissionMethods("production_order", "get_production_order", "list_production_orders"),
@@ -576,8 +585,9 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	)
 	productionWIPReadMethods = append(productionWIPReadMethods, permissionMethods("customer_config", "start_production_exception_approval_process", "get_production_exception_approval_process", "execute_production_exception_process")...)
 	add(PermissionProductionWIPRead,
+		menuPermissionSurface("production-progress", "production-execution", "生产执行", "production-wip-list", "跨单查看生产中订单的产品工序和当前事项", permissionControlSection, "允许查看", permissionMethods("production_wip", "list_production_wip", "get_production_wip"), businessUsageConditions),
 		menuPermissionSurface("production-orders", "production-wip", "工序办理", "view-production-wip", "查看生产订单、路线、在制批次和质量关口", permissionControlSection, "允许查看", productionWIPReadMethods, businessUsageConditions),
-		menuPermissionSurface("inbound", "warehouse-production-work", "工序回货", "warehouse-return-work", "按在制批次查询工序回货及检验去向", permissionControlSection, "允许查看", permissionMethods("production_wip", "list_warehouse_production_work"), businessUsageConditions),
+		menuPermissionSurface("production-progress", "warehouse-production-work", "工序回货", "warehouse-return-work", "按在制批次查询工序回货及检验去向", permissionControlSection, "允许查看", permissionMethods("production_wip", "list_warehouse_production_work"), businessUsageConditions),
 	)
 	for _, permission := range []string{PermissionPMCPlanRead, PermissionProductionWIPRead} {
 		usage := out[permission]
@@ -607,8 +617,8 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 	addMenu(PermissionProductionReworkCreate, "production-progress", "production-fact-actions", "生产记录动作", "create-production-rework", "发起返工", permissionControlButton, "显示并允许发起", permissionMethods("operational_fact", "create_production_rework_from_completion", "save_production_rework_from_completion_draft"), businessUsageConditions)
 	addMenu(PermissionProductionFactPost, "production-progress", "production-fact-actions", "生产记录动作", "post-production-fact", "确认返工记录", permissionControlButton, "显示并允许确认", permissionMethods("operational_fact", "post_production_fact"), businessUsageConditions)
 	addMenu(PermissionProductionFactCancel, "production-progress", "production-fact-actions", "生产记录动作", "cancel-production-fact", "取消返工或待入库完工报告", permissionControlButton, "显示并允许取消", permissionMethods("operational_fact", "cancel_production_fact"), businessUsageConditions)
-	addMenu(PermissionPMCRiskRead, "production-exceptions", "production-risks", "异常处理", "production-risk-list", "查看异常处理申请", permissionControlPage, "允许进入并查看", permissionMethods("operational_fact", "get_production_exception", "list_production_exceptions"), businessUsageConditions)
-	addMenu(PermissionPMCRiskHandle, "production-exceptions", "production-risks", "异常处理", "handle-production-risk", "跟进异常处理", permissionControlButton, "显示并允许处理", nil, businessUsageConditions)
+	addMenu(PermissionPMCRiskRead, "production-progress", "production-risks", "异常处理", "production-risk-list", "查看异常处理申请", permissionControlPage, "允许进入并查看", permissionMethods("operational_fact", "get_production_exception", "list_production_exceptions"), businessUsageConditions)
+	addMenu(PermissionPMCRiskHandle, "production-progress", "production-risks", "异常处理", "handle-production-risk", "跟进异常处理", permissionControlButton, "显示并允许处理", nil, businessUsageConditions)
 
 	// Mobile role entry permissions use explicit routes, not string-derived paths.
 	addMobile := func(permissionKey string, roleKey string, pageLabel string, path string) {
@@ -630,7 +640,14 @@ func buildBuiltinPermissionUsages() map[string]PermissionUsage {
 		if permission == PermissionFinanceInvoiceConfirm {
 			methods = permissionMethods("purchase", "save_purchase_invoice_check")
 		}
+		usage.Surfaces = append(usage.Surfaces, menuPermissionSurface("payables", "invoice-checks", "应付与对账", "invoice-check", "采购三单核对", permissionControlSection, "按发票权限查看或保存核对结果", methods, []string{"须同时具备对账、应付、发票、采购和收货读取权限，保存另需发票确认权限"}))
 		usage.Surfaces = append(usage.Surfaces, menuPermissionSurface("inbound", "purchase-receipts", "采购入库", "invoice-check", "三单核对", permissionControlButton, "按发票权限查看或保存核对结果", methods, []string{"须同时可读采购订单、采购入库、应付和发票，保存另需发票确认权限。差异不阻止付款。"}))
+		out[permission] = usage
+	}
+
+	for _, permission := range []string{PermissionPurchaseReceiptRead, PermissionWarehouseInboundRead, PermissionQualityInspectionRead, PermissionFinancePayableRead} {
+		usage := out[permission]
+		usage.Surfaces = append(usage.Surfaces, menuPermissionSurface("inbound", "purchase-receipts", "采购入库", "receipt-review", "收货核对", permissionControlSection, "收货或入库读取且可读质检，整单核对应付另验商业字段与应付读取", permissionMethods("purchase_order", "list_purchase_followups"), businessUsageConditions))
 		out[permission] = usage
 	}
 

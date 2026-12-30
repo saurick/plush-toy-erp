@@ -125,8 +125,8 @@ export function createSalesOrderExportScenarios({ assert, customerRuntimeEffecti
         assert.equal(row['收货地址'], '-', '真实横杠作为文本保留')
         await page.getByText('已导出 1 条采购订单', { exact: true }).waitFor()
         page.purchaseExportRows[0] = { ...page.purchaseExportRows[0], supplier_id: 0, supplier_snapshot: {} }
-        await page.getByText('采购跟进', { exact: true }).click()
-        await page.getByRole('region', { name: '采购跟进' }).locator('[data-business-view-panel="followup"]').getByText('PO-EXPORT-EMPTY', { exact: true }).waitFor()
+        await page.getByRole('tab', { name: '采购明细', exact: true }).click()
+        await page.getByRole('region', { name: '采购明细' }).locator('[data-business-view-panel="followup"]').getByText('PO-EXPORT-EMPTY', { exact: true }).waitFor()
         const arrivalDownloadPromise = page.waitForEvent('download')
         await page.getByRole('button', { name: '导出当前结果', exact: true }).click()
         const arrivalDownload = await arrivalDownloadPromise
@@ -135,7 +135,7 @@ export function createSalesOrderExportScenarios({ assert, customerRuntimeEffecti
         const arrivalRow = Object.fromEntries(arrivalHeader.map((label, index) => [label, arrivalValues[index]]))
         assert.equal(arrivalRow['供应商'], '')
         assert.equal(arrivalRow['交期'], '')
-        assert.equal(arrivalRow['需跟进事项'], '未排交期')
+        assert.equal(arrivalRow['到货状态'], '未排交期')
       },
     },
     {
@@ -199,63 +199,6 @@ export function createSalesOrderExportScenarios({ assert, customerRuntimeEffecti
         await openExport(page)
         await download
         assert.equal(state.downloads, 1, '失败后可重新导出')
-      },
-    },
-    {
-      ...base,
-      path: '/erp/history?source=sales_orders&keyword=EXPORT',
-      effectiveSession: {
-        ...customerRuntimeEffectiveSession,
-        pages: [...new Set([...customerRuntimeEffectiveSession.pages, 'history-records'])],
-      },
-      name: 'sales-order-export-history',
-      verify: async (page) => {
-        await page.getByText('EXPORT-001', { exact: true }).waitFor()
-        const download = page.waitForEvent('download')
-        await openExport(page)
-        const workbookRows = await readListWorkbook(await download)
-        const workbookText = workbookRows.flat().join('\n')
-        assert.deepEqual(page.salesExportState.requests, [{ keyword: 'EXPORT', lifecycle_scope: 'history' }])
-        assert.equal(workbookRows.length, 252)
-        assert(workbookText.includes('EXPORT-251') && workbookText.includes('已关闭'))
-        const [header, , secondRow] = workbookRows
-        assert.equal(secondRow[header.indexOf('摘要')], '')
-      },
-    },
-    {
-      ...base,
-      path: '/erp/history?source=customers&keyword=HISTORY',
-      effectiveSession: {
-        ...customerRuntimeEffectiveSession,
-        pages: [...new Set([...customerRuntimeEffectiveSession.pages, 'history-records'])],
-      },
-      name: 'sales-order-export-preserves-other-history',
-      beforeNavigate: async (page) => {
-        await beforeNavigate(page)
-        page.customerHistoryRequests = []
-        const rows = Array.from({ length: 201 }, (_, index) => ({ id: index + 1, code: `HISTORY-${index + 1}`, name: '历史模拟客户', is_active: false }))
-        await page.route('**/rpc/masterdata', async (route) => {
-          const { id, method, params = {} } = route.request().postDataJSON()
-          if (method !== 'list_customers') return route.fallback()
-          page.customerHistoryRequests.push(params)
-          await route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(stylePaginatedRpcData(rows, 'customers', params)) } })
-        })
-      },
-      verify: async (page) => {
-        await page.getByText('HISTORY-1', { exact: true }).waitFor()
-        const download = page.waitForEvent('download')
-        await openExport(page)
-        const workbookRows = await readListWorkbook(await download)
-        const workbookText = workbookRows.flat().join('\n')
-        assert(workbookText.includes('HISTORY-201'))
-        assert.equal(workbookRows.length, 202)
-        const [header, firstRow] = workbookRows
-        assert.equal(firstRow[header.indexOf('摘要')], '')
-        assert.equal(firstRow[header.indexOf('最后更新')], '')
-        const requests = page.customerHistoryRequests.filter((params) => params.limit === 200)
-        assert.deepEqual(requests.map((params) => params.offset), [0, 200])
-        assert(requests.every((params) => params.lifecycle_scope === 'history'))
-        assert.deepEqual(page.salesExportState.requests, [])
       },
     },
     {

@@ -1,5 +1,6 @@
 // 仅合并拖动范围内的辅助测量。左右栏与可见浮层仍逐帧响应。
 const active = new Map()
+export const SPLIT_RESIZE_START = 'app:split-resize-start'
 
 export function beginSplitResize(root) {
   const pending = new Set()
@@ -14,6 +15,7 @@ export function beginSplitResize(root) {
   }
   for (const { table, width } of tables) table.style.minWidth = `${width}px`
   active.set(root, pending)
+  root.dispatchEvent(new root.ownerDocument.defaultView.Event(SPLIT_RESIZE_START, { bubbles: true }))
   return () => {
     for (const { table, minWidth } of tables) table.style.minWidth = minWidth
     active.delete(root)

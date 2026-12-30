@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"server/internal/biz"
 
 	v1 "server/api/jsonrpc/v1"
 	"server/internal/errcode"
@@ -27,6 +28,26 @@ func (d *jsonrpcDispatcher) handleMasterData(
 	}
 
 	switch method {
+	case "suggest_business_number":
+		if !jsonRPCParamsAllowed(pm, "kind") {
+			return id, invalidParamResult(), nil
+		}
+		kind, ok := productionOrderRequiredString(pm, "kind", 32)
+		permission, module := biz.BusinessNumberAccess(kind)
+		if !ok || permission == "" {
+			return id, invalidParamResult(), nil
+		}
+		if res := d.RequireAdminPermission(ctx, permission); res != nil {
+			return id, res, nil
+		}
+		if res := d.requireCustomerConfigModulesEnabled(ctx, "", module); res != nil {
+			return id, res, nil
+		}
+		number, err := d.masterDataUC.SuggestBusinessNumber(ctx, kind)
+		if err != nil {
+			return id, d.mapMasterDataError(ctx, err), nil
+		}
+		return id, okData(map[string]any{"suggested_no": number}), nil
 	case "list_payment_methods", "list_payment_method_options", "create_payment_method", "update_payment_method", "delete_payment_method":
 		return d.handlePaymentMethodSuggestions(ctx, method, id, pm)
 	case "save_customer_with_contacts",

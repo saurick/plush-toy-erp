@@ -156,3 +156,13 @@ test('purchase receipt quantity display and sorting use exact numeric helpers', 
   assert.match(source, /formatQuantity\(item\?\.quantity\)/u)
   assert.doesNotMatch(source, /decimalNumber\(item\?\.quantity\)/u)
 })
+
+test('采购入库在具名列定位采购订单，关联菜单只提供下游和台账', () => {
+  assert.match(source, /title: '采购订单',[\s\S]*?dataIndex: 'purchase_order_no',[\s\S]*?copyable: true,[\s\S]*?sortType: 'text'/u)
+  assert.match(source, /<BusinessSourceDocument\s+type="PURCHASE_ORDER"\s+id=\{record\.purchase_order_id\}\s+number=\{record\.purchase_order_no\}\s+showType=\{false\}/u)
+  assert.match(source, /exportValue: \(record\) => record\.purchase_order_no \|\| ''/u)
+  assert.doesNotMatch(source, /key: 'purchase-orders'|'purchase-orders': relatedDocumentRoute/u)
+  for (const key of ['quality-inspections', 'inventory', 'exception-records']) {
+    assert.ok(source.includes(`key: '${key}'`))
+  }
+})

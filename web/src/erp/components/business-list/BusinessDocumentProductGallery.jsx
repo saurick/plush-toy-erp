@@ -128,7 +128,7 @@ function GalleryCell({ source, documentID, version, revision, title, read, showI
       content = gallery
     }
   } else if (state === 'failed') {
-    content = <button type="button" className="erp-product-gallery__retry" onClick={(event) => { event.stopPropagation(); setState('loading'); setAttempt((value) => value + 1) }} onDoubleClick={(event) => event.stopPropagation()}><ReloadOutlined aria-hidden="true" />重试图片</button>
+    content = <button data-business-cell-interaction="preview" type="button" className="erp-product-gallery__retry" onClick={(event) => { event.stopPropagation(); setState('loading'); setAttempt((value) => value + 1) }} onDoubleClick={(event) => event.stopPropagation()}><ReloadOutlined aria-hidden="true" />重试图片</button>
   } else if (state === 'ready') {
     content = <span className="erp-document-product-gallery__empty">暂无关联产品</span>
   } else {

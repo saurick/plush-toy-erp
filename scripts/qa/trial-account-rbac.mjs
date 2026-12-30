@@ -165,7 +165,7 @@ const usage = `用法:
   验证 10 个 demo_* 账号能通过真实 /rpc/auth admin_login + me，并核对:
   - 单一预期角色
   - 对应 mobile.<role>.access
-  - 至少一个真实电脑端菜单；老板额外包含工作概览和进度看板
+  - 至少一个真实电脑端菜单；老板额外包含任务管理、交付进度和业务汇总
   - 无 debug.* 权限
   - 非 super admin
   - 未禁用
@@ -301,7 +301,7 @@ export const collectAccountFailures = (admin, spec) => {
     failures.push("no recognized desktop menu");
   }
   if (expectedRole === "boss") {
-    for (const requiredPath of ["/erp/dashboard", "/erp/business-dashboard"]) {
+    for (const requiredPath of ["/erp/task-board", "/erp/business-dashboard", "/erp/dashboard"]) {
       if (!desktopMenuPaths.includes(requiredPath)) {
         failures.push(`boss missing desktop menu ${requiredPath}`);
       }
@@ -353,7 +353,7 @@ export const buildInputTemplate = () => ({
     "admin_login + me succeeds for every expected demo account",
     "each role account has exactly one expected role and one matching mobile.<role>.access permission",
     "demo_admin has no mobile.* permission",
-    "every demo account has a recognized desktop menu and demo_boss includes workbench plus business dashboard",
+    "every demo account has a recognized desktop menu and demo_boss includes task management, delivery progress and business summaries",
     "no checked trial account has debug.* permission, is_super_admin=true, or disabled=true",
     "browser smoke report proves desktop menu projection, mobile task entry access, demo_admin mobile denial, and DEV-only sanitized effective session diagnostic readback",
     "optional --report output is sanitized and must not contain passwords, access tokens, or raw Authorization headers",

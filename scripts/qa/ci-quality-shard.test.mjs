@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -107,13 +107,15 @@ test("offline installs wait only on busy slots and preserve failures", (t) => {
     'echo "install args=$*"',
     'exit "$INSTALL_STATUS"',
   ].join("\n"), { mode: 0o700 });
-  const run = (lock, install) => spawnSync("bash", [script], {
+  const run = (lock, install, extra = {}) => spawnSync("bash", [script], {
     env: {
       ...process.env,
       HOME: home,
       PATH: `${home}:${process.env.PATH}`,
       LOCK_STATUS: String(lock),
       INSTALL_STATUS: String(install),
+      PLUSH_PNPM_STORE_MODE: "",
+      ...extra,
     },
     encoding: "utf8",
     timeout: 5000,
@@ -126,6 +128,46 @@ test("offline installs wait only on busy slots and preserve failures", (t) => {
   assert.equal(failure.status, 70);
   assert.doesNotMatch(failure.stdout, /install args/u);
   assert.equal(run(0, 75).status, 75);
+  const untrusted = run(0, 0, { PLUSH_PNPM_STORE_MODE: "host", CI_COMMIT_REF_PROTECTED: "false" });
+  assert.equal(untrusted.status, 2);
+  assert.doesNotMatch(untrusted.stdout, /install args/u);
+  assert.match(helper, /--store-dir "\$store" --verify-store-integrity --package-import-method=copy/u);
+});
+
+test("host store is seeded only by prepare and its readiness is bound to the lockfile", (t) => {
+  // The Shell Runner uses GNU stat and mv. Exercise the same path via small command fixtures on macOS.
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "ci-store-")));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const source = join(home, "output/cache/gitlab/pnpm-store");
+  mkdirSync(join(source, "v10"), { recursive: true });
+  mkdirSync(join(home, "web"));
+  writeFileSync(join(home, "web/pnpm-lock.yaml"), "fixture");
+  for (const [command, body] of Object.entries({
+    flock: "exit 0",
+    pnpm: 'echo "$*"',
+    ...(process.platform === "darwin" ? {
+      stat: 'exec /usr/bin/stat -f "%u:%Lp" "$3"',
+      mv: 'exec /bin/mv "$3" "$4"',
+      sha256sum: 'exec shasum -a 256 "$@"',
+    } : {}),
+  })) writeFileSync(join(home, command), "#!/bin/sh\n" + body + "\n", { mode: 0o700 });
+  const run = (job, ...args) => spawnSync("bash", [join(import.meta.dirname, "ci-pnpm-install.sh"), ...args], {
+    cwd: home, encoding: "utf8", timeout: 5000,
+    env: {
+      ...process.env, HOME: home, PATH: home + ":" + process.env.PATH,
+      CI_PROJECT_PATH: "saurick/plush-toy-erp", CI_COMMIT_REF_PROTECTED: "true", CI_COMMIT_BRANCH: "main",
+      CI_PIPELINE_SOURCE: "push", CI_PROJECT_DIR: home, CI_JOB_NAME: job,
+      PLUSH_PNPM_STORE_MODE: "host", PNPM_STORE_PATH: source,
+    },
+  });
+  assert.notEqual(run("quality_web_build", "--seed").status, 0);
+  const seeded = run("prepare", "--seed");
+  assert.equal(seeded.status, 0, seeded.stderr);
+  const installed = run("quality_web_build");
+  assert.equal(installed.status, 0, installed.stderr);
+  assert.match(installed.stdout, /--offline --store-dir .*\/[a-f0-9]{64} --verify-store-integrity --package-import-method=copy/u);
+  writeFileSync(join(home, "web/pnpm-lock.yaml"), "other");
+  assert.notEqual(run("quality_web_build").status, 0);
 });
 
 test("Security uses the bounded audit-only retry wrapper", () => {

@@ -92,3 +92,16 @@ export function resolveProductionOrderDetailAccess({
     unreadableSources,
   }
 }
+
+export function productionPlanReviewAccess(review, { adminID, canUpdate, canDecideReview, canRequestReview }) {
+  const pending = Boolean(review && !review.decision)
+  const eligible = pending && canUpdate && Number(adminID) > 0 && Number(review.applicant_id) > 0
+  const own = Number(review?.applicant_id) === Number(adminID)
+  const canApprove = Boolean(eligible && canDecideReview && !own)
+  const canWithdraw = Boolean(eligible && canRequestReview && own)
+  return {
+    canApprove,
+    canWithdraw,
+    label: !pending ? '查看变更结果' : canApprove ? '审批在制变更' : canWithdraw ? '撤回在制变更' : '查看在制变更',
+  }
+}

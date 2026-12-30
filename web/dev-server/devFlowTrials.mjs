@@ -318,7 +318,7 @@ export function createFlowHandler({ root, localWorkbench, testingService, sendJs
   return async (req, res, url) => {
     const fail = (status, message) => sendJson(res, status, { status: 'failed', message })
     if (!isLocalWorkbenchRequest(req, localWorkbench)) return fail(403, '请在本机独立控制台打开')
-    if (req.method !== 'GET') {
+    if (!['GET', 'HEAD'].includes(req.method)) {
       res.setHeader('Allow', 'GET')
       return fail(405, '这里只能查阅已有方案与试跑记录。')
     }

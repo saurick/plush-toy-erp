@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { mergedDocumentTargets } from '../../../../scripts/docs/workbench-documents.mjs'
 import { extractMarkdownHeadings } from '../../common/components/markdown/anchors.mjs'
 import { buildDevDocsApiReading, DEV_DOCS_API_FIELDS_ID } from './devDocsApiReading.mjs'
 
@@ -25,6 +26,21 @@ test('控制台只把文档、回执与流水线作为查阅入口', () => {
     'https://git.example.com/p/-/commit/abc123/pipelines', 'https://git.example.com/p/-/pipelines/41/test_report',
     '/__dev/api/report?artifact=receipt.json', 'https://example.com/guide.html',
   ]) assert.equal(isWorkbenchImplementationLink(link), false, link)
+})
+
+test('已合并文档的旧 URL 受正式目录准入限制，保留章节定位', () => {
+  for (const [path, target] of Object.entries(mergedDocumentTargets)) {
+    const [destination, headingId = ''] = target.split('#')
+    const docs = [{ path: destination }]
+    assert.equal(resolveDevDocsBookmark([], path), null)
+    assert.equal(resolveDevDocsBookmark([{ path: destination, bookmarks: {} }], path), null)
+    assert.deepEqual(resolveDevDocsBookmark(docs, path), { path: destination, headingId })
+    if (headingId === 'design-rationale') {
+      assert.deepEqual(resolveDevDocsBookmark(docs, path, 'composite-cell-layout'), {
+        path: destination, headingId: 'composite-cell-rationale',
+      })
+    }
+  }
 })
 
 test('旧书签只允许跳到已收录的正式章节，保留目录查询与未知地址反馈', () => {
@@ -215,7 +231,7 @@ test('resolveDevDocsMarkdownHref: 解析同文档和相对 Markdown 深链', () 
   assert.deepEqual(
     resolveDevDocsMarkdownHref(
       '../当前真源与交接顺序.md#前端入口',
-      'docs/engineering/项目治理地图.md'
+      'docs/engineering/模块实施治理.md'
     ),
     {
       path: 'docs/当前真源与交接顺序.md',
@@ -223,12 +239,12 @@ test('resolveDevDocsMarkdownHref: 解析同文档和相对 Markdown 深链', () 
     }
   )
   assert.deepEqual(
-    resolveDevDocsMarkdownHref('../../AGENTS.md', 'docs/product/README.md'),
+    resolveDevDocsMarkdownHref('../../AGENTS.md', 'docs/architecture/README.md'),
     { path: 'AGENTS.md', headingId: '' }
   )
   assert.deepEqual(
-    resolveDevDocsMarkdownHref('#维护规则', 'docs/engineering/项目治理地图.md'),
-    { path: 'docs/engineering/项目治理地图.md', headingId: '维护规则' }
+    resolveDevDocsMarkdownHref('#governance', 'docs/engineering/模块实施治理.md'),
+    { path: 'docs/engineering/模块实施治理.md', headingId: 'governance' }
   )
 })
 
@@ -240,7 +256,7 @@ test('resolveDevDocsMarkdownHref: 站外、站内路由和非 Markdown 链接保
     '/erp/dashboard',
     './image.png',
   ]) {
-    assert.equal(resolveDevDocsMarkdownHref(href, 'docs/engineering/项目治理地图.md'), null)
+    assert.equal(resolveDevDocsMarkdownHref(href, 'docs/engineering/模块实施治理.md'), null)
   }
 })
 

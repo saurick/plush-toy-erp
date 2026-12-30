@@ -75,6 +75,7 @@ export function createDevBusinessChainDesignViewportScenarios({
           .getByRole('button', { name: '适应画布全图', exact: true })
           .click()
         await exitFullscreen.click()
+        await expect(controls.getByRole('button', { name: '全屏探索', exact: true })).toBeFocused()
         assert.deepEqual(await editor.boundingBox(), normalBounds, '退出全屏恢复占满页面的布局')
         assert.deepEqual(
           writes.get(page),
@@ -145,24 +146,40 @@ async function assertChainFitWidth(page, assert) {
   await expectCanvasFits(editor)
   await fitWidth.click()
   const beforeFit = await working()
-  for (const width of [1440, 1024, 1920]) {
+  for (const width of [1280, 1440, 1600, 1024, 1920]) {
     await page.setViewportSize({ width, height: 1080 })
     await assertReadable(purchaseIds, `${width}px 窗口`)
+    if (width >= 1280) {
+      const toolbar = editor.getByRole('group', { name: '图形显示', exact: true })
+      await expect(toolbar.getByRole('radio')).toHaveCount(4)
+      await expect.poll(() => toolbar.evaluate((row) => {
+        const bounds = row.getBoundingClientRect()
+        const controls = [...row.querySelectorAll('label, button, [data-diagram-zoom-label], .erp-chain-design__scope-count')]
+          .filter((item) => item.offsetWidth && item.getAttribute('aria-hidden') !== 'true')
+        const middle = (bounds.top + bounds.bottom) / 2
+        return row.scrollWidth <= row.clientWidth + 1 && controls.every((item) => {
+          const box = item.getBoundingClientRect()
+          return box.top < middle && box.bottom > middle && box.left >= bounds.left - 1 && box.right <= bounds.right + 1
+        })
+      }), { message: `${width}px 粒度、布局、计数和视图操作保持单排` }).toBe(true)
+    }
   }
   const inline = await canvas.boundingBox()
   await action('全屏探索').click()
+  await expect(action('退出全屏')).toBeVisible()
   await expectCanvasFits(editor)
   const fullscreen = await canvas.boundingBox()
   assert(fullscreen.height > inline.height, '全屏自动取景使用更高的实际画布')
   await action('重置画布为 100%').click()
   await action('退出全屏').click()
+  await expect(action('全屏探索')).toBeFocused()
   await expectCanvasFits(editor)
   const returned = await canvas.boundingBox()
   assert(returned.height < fullscreen.height, '退出后重新使用原位画布取景')
   console.info(`[chain-fit-width] inline=${inline.width}x${inline.height} fullscreen=${fullscreen.width}x${fullscreen.height} returned=${returned.width}x${returned.height}`)
   assert.deepEqual(await working(), beforeFit, '宽度适配和窗口变化只更新镜头，不改范围、节点或布局')
 
-  await detail('业务步骤')
+  await detail('含异常步骤')
   await expectCanvasFits(editor)
   await assertNodeAndEdgeVisualSemantics(editor, assert)
   await detail('链路概览')
@@ -173,14 +190,14 @@ async function assertChainFitWidth(page, assert) {
   await fitAll.click()
   await expectCanvasFits(editor)
   await chooseChainScope(page, '业务全流程地图')
-  await action('查看步骤：委外发料到回货应付').click()
+  await action('查看明细：委外发料到回货应付').click()
   const outsourceIds = await stepIds()
   assert(outsourceIds.every((id) => !purchaseIds.includes(id)), '进入委外时仅显示委外步骤')
   await fitWidth.click()
   await assertReadable(outsourceIds, '委外链路')
   await fitAll.click()
   await page.goBack()
-  await action('查看步骤：采购下单到入库应付').click()
+  await action('查看明细：采购下单到入库应付').click()
   await expect(canvas).toHaveAttribute('data-view-mode', 'all')
   await expect(canvas.locator('[data-design-node$=":reject_purchase_order"]')).toHaveCount(1)
   await expectCanvasFits(editor)
@@ -201,7 +218,7 @@ async function assertChainFitWidth(page, assert) {
     return rect.left >= bounds.x && rect.top >= bounds.y && rect.right <= bounds.x + bounds.width + 1 && rect.bottom <= bounds.y + bounds.height + 1
   }), bounds), '适应全图仍包含全部概览卡片和两条主干')
   await expect(canvas.locator('[data-design-node]')).toHaveCount(11)
-  await action('查看步骤：采购下单到入库应付').click()
+  await action('查看明细：采购下单到入库应付').click()
   assert.deepEqual(await stepIds(), mainlinePurchaseIds)
   await fitWidth.click()
   await assertReadable(mainlinePurchaseIds, '全图返回采购链路阅读')
@@ -439,7 +456,7 @@ async function assertChainDesignNavigation(page, editor, assert) {
     await controls
       .locator('button')
       .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label'))),
-    ['查看图形规范', '放大阅读画布', '切换画布为纵向布局', '适应画布全图', '适配画布宽度', '缩小画布', '放大画布', '重置画布为 100%', '隐藏图例', '导出当前范围', '全屏探索'],
+    ['查看图形规范', '切换画布为纵向布局', '适应画布全图', '适配画布宽度', '缩小画布', '放大画布', '重置画布为 100%', '隐藏图例', '导出当前范围', '全屏探索'],
     '画布沿用 Mermaid 的工具顺序，比例为独立显示'
   )
   const controlSize = await fit.boundingBox()
@@ -455,6 +472,15 @@ async function assertChainDesignNavigation(page, editor, assert) {
   )
   await fit.click()
   const fittedZoom = parseFloat(await zoom.textContent())
+  const enlarge = controls.getByRole('button', { name: '放大画布', exact: true })
+  await expect(enlarge).toHaveCount(1)
+  await enlarge.press('Enter')
+  await expect(enlarge).toBeFocused()
+  await enlarge.press('Space')
+  await expect(enlarge).toBeFocused()
+  assert(Math.abs(parseFloat(await zoom.textContent()) - fittedZoom * 1.44) <= 1.25, '加号按当前比例连续放大，不跳到另一缩放模式')
+  await fit.click()
+  await expect.poll(async () => parseFloat(await zoom.textContent())).toBe(fittedZoom)
   await editor.getByRole('button', { name: '缩小画布', exact: true }).click()
   await editor.getByRole('button', { name: '缩小画布', exact: true }).click()
   const reducedZoom = await zoom.textContent()
@@ -553,7 +579,7 @@ async function assertChainDesignNavigation(page, editor, assert) {
     await page.mouse.move(0, 0)
     await page.screenshot({ path: `${process.env.STYLE_L1_OUTPUT_DIR}/sales-topology.png`, animations: 'disabled' })
   }
-  await editor.getByRole('button', { name: '放大阅读画布', exact: true }).click()
+  await editor.getByRole('button', { name: '放大画布', exact: true }).click()
   await expect(canvas).toBeFocused()
   await expect(approval).toBeInViewport({ ratio: 1 })
   await expect(approval).toHaveAttribute('aria-pressed', 'true')
@@ -598,9 +624,13 @@ async function assertChainDesignNavigation(page, editor, assert) {
     ),
     '适配宽度完整保留横向内容，纵向从图的顶部开始'
   )
-  // 720px 高时销售链路可能正好容纳全部节点。只收窄可用高度，确认适配宽度仍保留原比例并能继续滚动。
+  // 原生全屏时窗口尺寸由浏览器管理。只收窄图内工作区，保留这次适配与滚动。
   const widthScale = await zoom.textContent()
-  await page.setViewportSize({ width: 1920, height: 600 })
+  const originalHeight = await editor.evaluate((node) => {
+    const previous = node.style.height
+    node.style.height = '600px'
+    return previous
+  })
   await expect(fitWidth).toHaveAttribute('aria-pressed', 'true')
   await expect(zoom).toHaveText(widthScale)
   const shortBounds = await canvas.boundingBox()
@@ -632,7 +662,9 @@ async function assertChainDesignNavigation(page, editor, assert) {
   await expect(zoom).toHaveText('100%')
   await expect(reset).toHaveAttribute('aria-pressed', 'true')
   await expect(fitWidth).toHaveAttribute('aria-pressed', 'false')
+  await editor.evaluate((node, height) => { node.style.height = height }, originalHeight)
   await editor.getByRole('button', { name: '退出全屏', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true)
   await page.setViewportSize({ width: 1024, height: 900 })
   await fit.click()
   const scene = await editor
@@ -640,11 +672,8 @@ async function assertChainDesignNavigation(page, editor, assert) {
     .getAttribute('style')
   await editor.getByRole('button', { name: '全屏探索', exact: true }).click()
   await editor.getByRole('button', { name: '退出全屏', exact: true }).click()
-  assert.equal(
-    await editor.locator('.erp-chain-design__surface').getAttribute('style'),
-    scene,
-    '进入和退出全屏保留缩放与滚动位置'
-  )
+  await expect(editor.getByRole('button', { name: '全屏探索', exact: true })).toBeFocused()
+  await expect(editor.locator('.erp-chain-design__surface'), '进入和退出全屏保留缩放与滚动位置').toHaveAttribute('style', scene)
 }
 
 async function assertNativeScroll(page, canvas, zoom, assert) {

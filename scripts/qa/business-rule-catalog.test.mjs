@@ -1,3 +1,4 @@
+import { indexBusinessTests, verifyBusinessTests } from "./lib/business-test-symbols.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -16,7 +17,10 @@ import {
 
 const root = path.resolve(import.meta.dirname, "../..");
 
-test("critical rules resolve to real named tests in the existing gate partitions", () => {
+test("critical rules resolve to real named tests in the existing gate partitions", async () => {
+  const symbols = verifyBusinessTests(await indexBusinessTests());
+  assert.deepEqual(symbols.problems, []);
+  assert.equal(symbols.verified.size, new Set(BUSINESS_RULES.flatMap((rule) => rule.tests.map(businessTestKey))).size);
   const ids = new Set();
   const partition = new RegExp(CRITICAL_POSTGRES_TEST_PATTERN, "u");
   for (const rule of BUSINESS_RULES) {
@@ -27,18 +31,7 @@ test("critical rules resolve to real named tests in the existing gate partitions
     );
     assert(rule.standard && rule.tests.length > 0);
     for (const target of rule.tests) {
-      const source = readFileSync(path.join(root, target.file), "utf8");
-      if (target.gate === "web") {
-        assert(
-          source.includes(`test('${target.name}'`),
-          `missing ${businessTestKey(target)}`,
-        );
-        continue;
-      }
-      assert(
-        source.includes(`func ${target.name}(`),
-        `missing ${businessTestKey(target)} in ${target.file}`,
-      );
+      if (target.gate === "web") continue;
       assert.equal(
         partition.test(target.name),
         target.gate === "postgres",

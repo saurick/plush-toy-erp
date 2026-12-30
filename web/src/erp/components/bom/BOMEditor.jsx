@@ -3,6 +3,7 @@ import { Alert, Button, Form, Input, Popconfirm, Space, Typography } from 'antd'
 import { UploadOutlined, PrinterOutlined } from '@ant-design/icons'
 import { applyBusinessFormReadback } from '../../utils/businessFormReadback.mjs'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import BusinessFormPage from '../business-list/BusinessFormPage.jsx'
 import { BusinessEditorPaneContext } from '../business-list/BusinessFormPageContext.js'
 import { BusinessFormSectionContext } from '../business-list/BusinessFormSectionContext.js'
@@ -21,7 +22,7 @@ import { isMutationResultUnknown } from '../../utils/sourceDocumentMutation.mjs'
 import { invalidateBOMUsageSnapshots } from '../../utils/bomMaterialGroups.mjs'
 import { MAX_BOM_XLSX_FILE_BYTES, parseBOMXlsx, buildBOMImportDraft, getBOMImportDraftIssues, describeBOMImportIssues, mergeBOMImportedValues } from '../../utils/bomXlsxImport.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
-import { message } from '@/common/utils/antdApp'
+import { message, useModal } from '@/common/utils/antdApp'
 import { BOMHeaderFormFields, BOMVersionSummary, buildHeaderParams, buildItemParams, unixToDateInputValue } from './BOMVersionForms.jsx'
 import BOMMaterialGroupsForm from './BOMMaterialGroupsForm.jsx'
 import BOMExcelImportPreview, { bomImportItemsSnapshot } from './BOMExcelImportPreview.jsx'
@@ -30,7 +31,7 @@ import BOMExcelImportFormat from './BOMExcelImportFormat.jsx'
 import BOMImportReviewSummary from './BOMImportReviewSummary.jsx'
 import BOMRevisionAction from './BOMRevisionAction.jsx'
 import { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
-import { canEditBOM } from './bomLifecycle.mjs'
+import { bomActivationNotice, canEditBOM } from './bomLifecycle.mjs'
 import { bomStatusText } from './BOMVersionColumns.jsx'
 import BusinessForm from '../business-list/BusinessForm.jsx'
 
@@ -142,6 +143,7 @@ export default function BOMEditor({ open, mode = 'view', record, initialValues, 
   const [form] = Form.useForm()
   const formID = useId()
   const inWorkspace = Boolean(React.useContext(BusinessEditorPaneContext))
+  const modal = useModal()
   const [detail, setDetail] = useState(null)
   const [editorMode, setEditorMode] = useState(mode)
   const [reading, setLoading] = useState(false)
@@ -351,6 +353,16 @@ export default function BOMEditor({ open, mode = 'view', record, initialValues, 
       if (active.current) setError(getActionErrorMessage(err, '完成工程资料'))
     } finally { busy.current = false; if (active.current) setSaving(false) }
   }
+  const confirmCompletion = () => {
+    modal.confirm({
+      maskClosable: true,
+      title: '确认完成工程资料并启用 BOM？',
+      content: bomActivationNotice({ saveFirst: writable, completeOrder: true }),
+      okText: '确认完成并启用',
+      cancelText: '返回核对',
+      onOk: () => active.current && complete(),
+    })
+  }
   const activate = async () => {
     if (!canActivate || !detail?.id || !canEditBOM(detail) || busy.current) return
     if (writable && businessFormSnapshot(form.getFieldsValue(true)) !== savedSnapshot.current && !(await save())) return
@@ -478,14 +490,14 @@ export default function BOMEditor({ open, mode = 'view', record, initialValues, 
         loading={loading}
         confirmLoading={saving}
         processing={importing}
-        onOk={onComplete && canActivate ? complete : save}
+        onOk={onComplete && canActivate ? confirmCompletion : save}
         okText={onComplete && canActivate ? '完成工程资料' : '保存草稿'}
         okButtonProps={{ disabled: creationUnknown || Boolean(pendingImport) || !referencesReady }}
         onCancel={onClose}
         headerActions={<Space wrap><BOMVersionSummary form={form} readState={loading ? 'loading' : referencesReady ? 'ready' : 'unavailable'} />{actions}{editorMode === 'view' && canUpdate ? <BOMRevisionAction record={detail} canCreate={canCreate} disabled={saving} onEdit={(next) => { setDetail(next); setEditorMode('edit'); applyBusinessFormReadback(form, formValues(next)); savedSnapshot.current = null; setEditorRevision((value) => value + 1) }} /> : null}</Space>}
-        secondaryAction={onComplete ? (writable && canActivate ? <Button disabled={saving || importing || creationUnknown || Boolean(pendingImport) || !referencesReady} onClick={() => save()}>保存草稿</Button> : !writable && canActivate ? <Button type="primary" loading={saving} disabled={importing || loading} onClick={complete}>完成工程资料</Button> : null) : !pendingResult && continuous && canActivate && detail?.status === 'DRAFT' ? <Popconfirm title="确认启用此 BOM 版本？" onConfirm={activate} disabled={saving}><Button disabled={saving || importing}>启用 BOM</Button></Popconfirm> : null}
+        secondaryAction={onComplete ? (writable && canActivate ? <Button className="erp-icon-action" icon={recordActionIcons.save} disabled={saving || importing || creationUnknown || Boolean(pendingImport) || !referencesReady} onClick={() => save()}>保存草稿</Button> : !writable && canActivate ? <Button className="erp-icon-action" icon={recordActionIcons.confirm} type="primary" loading={saving} disabled={importing || loading} onClick={confirmCompletion}>完成工程资料</Button> : null) : !pendingResult && continuous && canActivate && detail?.status === 'DRAFT' ? <Popconfirm title="确认启用此 BOM 版本？" description={bomActivationNotice({ saveFirst: writable })} onConfirm={activate} disabled={saving}><Button className="erp-icon-action" icon={recordActionIcons.enable} disabled={saving || importing}>启用 BOM</Button></Popconfirm> : null}
       >
-        {error ? <Alert type="warning" showIcon message={error} action={pendingResult ? <Button loading={saving} onClick={retrySavedResult}>重试保存</Button> : !referencesReady ? <Button onClick={() => setRetry((value) => value + 1)}>重新读取</Button> : undefined} /> : null}
+        {error ? <Alert type="warning" showIcon message={error} action={pendingResult ? <Button className="erp-icon-action" icon={recordActionIcons.reload} loading={saving} onClick={retrySavedResult}>重试保存</Button> : !referencesReady ? <Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setRetry((value) => value + 1)}>重新读取</Button> : undefined} /> : null}
         {sourceItemID && !loading && referencesReady && !detail?.items?.some((item) => item.id === sourceItemID) ? (
           <Alert type="warning" showIcon message="当前版本已找不到该部位，请返回用料汇总查看提交时的资料。" />
         ) : null}

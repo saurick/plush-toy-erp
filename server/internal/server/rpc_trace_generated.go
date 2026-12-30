@@ -160,6 +160,7 @@ var rpcTraceMethods = map[string]map[string]bool{
 		"set_product_active":          true,
 		"set_product_sku_active":      true,
 		"set_supplier_active":         true,
+		"suggest_business_number":     true,
 		"update_contact":              true,
 		"update_customer":             true,
 		"update_material":             true,
@@ -277,6 +278,7 @@ var rpcTraceMethods = map[string]map[string]bool{
 	"production_wip": {
 		"execute_production_wip_action":        true,
 		"get_production_wip":                   true,
+		"list_production_wip":                  true,
 		"list_warehouse_production_work":       true,
 		"prepare_production_outsourcing_order": true,
 	},

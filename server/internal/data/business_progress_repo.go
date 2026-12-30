@@ -67,8 +67,11 @@ func (r *businessProgressRepo) ListBusinessProgress(ctx context.Context, q biz.B
 		if err != nil {
 			return err
 		}
-		result.Rows, err = loadBusinessProgressRows(ctx, tx, q, cte, args)
-		return err
+		result.Rows, err = loadBusinessProgressRows(ctx, tx, q, cte, args, r.data.sqlDialect)
+		if err != nil {
+			return err
+		}
+		return attachBoardOutsourcing(ctx, tx, q, result.Rows)
 	})
 	return result, err
 }
@@ -132,13 +135,13 @@ func progressListOrder(q biz.BusinessProgressQuery) string {
 	return "active DESC,blocked DESC,overdue DESC,CASE WHEN due_at IS NULL THEN 1 ELSE 0 END,due_at,id DESC"
 }
 
-func loadBusinessProgressRows(ctx context.Context, tx *stdsql.Tx, q biz.BusinessProgressQuery, cte string, args []any) (out []*biz.BusinessProgressRow, err error) {
+func loadBusinessProgressRows(ctx context.Context, tx *stdsql.Tx, q biz.BusinessProgressQuery, cte string, args []any, txDialect string) (out []*biz.BusinessProgressRow, err error) {
 	args = append(append([]any{}, args...), q.Limit, q.Offset)
 	query := cte + ` SELECT id,order_no,status,customer,product,product_count,linked_product_count,product_id,sales_owner,CAST(due_date AS TEXT),CAST(updated_at AS TEXT),
  active,unlinked,unit_name,CASE WHEN delivery_known=1 THEN delivered_lines END,CAST(remaining_quantity AS TEXT),CAST(ordered_quantity AS TEXT),CAST(shipped_quantity AS TEXT),delivery_known,engineering_total,engineering_ready,
  overdue,due_soon,blocked,production_orders,production_closed,material_total,material_pending,in_progress_batches,outsourced_batches,
  waiting_batches,rejected_batches,planned_batches,open_tasks,blocked_tasks,unassigned_tasks,attention_task_id,attention_task,
- attention_reason,attention_owner,attention_role,CAST(completed_quantity AS TEXT),current_operation,operation_count FROM filtered` + (" WHERE " + progressFilterCondition(q)) +
+ attention_reason,attention_owner,attention_role,CAST(completed_quantity AS TEXT),current_operation,operation_count,delivery_health,` + changeProjection(q, txDialect) + ` FROM filtered` + changeJoin(q) + (" WHERE " + progressFilterCondition(q)) +
 		fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", progressListOrder(q), len(args)-1, len(args))
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -152,12 +155,13 @@ func loadBusinessProgressRows(ctx context.Context, tx *stdsql.Tx, q biz.Business
 	out = []*biz.BusinessProgressRow{}
 	for rows.Next() {
 		progressRow := &biz.BusinessProgressRow{View: q.View}
+		var baseline, requested stdsql.NullString
 		var due, updated, ordered, shipped, completed, remaining stdsql.NullString
 		err = rows.Scan(&progressRow.ID, &progressRow.OrderNo, &progressRow.Status, &progressRow.Customer, &progressRow.Product, &progressRow.ProductCount, &progressRow.LinkedProductCount, &progressRow.ProductID, &progressRow.SalesOwner, &due, &updated,
 			&progressRow.Active, &progressRow.Unlinked, &progressRow.Unit, &progressRow.DeliveredLineCount, &remaining, &ordered, &shipped, &progressRow.DeliveryKnown, &progressRow.EngineeringTotal, &progressRow.EngineeringReady,
 			&progressRow.Overdue, &progressRow.DueSoon, &progressRow.Blocked, &progressRow.ProductionOrders, &progressRow.ProductionClosed, &progressRow.MaterialTotal, &progressRow.MaterialPending,
 			&progressRow.InProgressBatches, &progressRow.OutsourcedBatches, &progressRow.WaitingBatches, &progressRow.RejectedBatches, &progressRow.PlannedBatches, &progressRow.OpenTasks, &progressRow.BlockedTasks,
-			&progressRow.UnassignedTasks, &progressRow.AttentionTaskID, &progressRow.AttentionTask, &progressRow.AttentionReason, &progressRow.AttentionOwner, &progressRow.AttentionRole, &completed, &progressRow.CurrentOperation, &progressRow.OperationCount)
+			&progressRow.UnassignedTasks, &progressRow.AttentionTaskID, &progressRow.AttentionTask, &progressRow.AttentionReason, &progressRow.AttentionOwner, &progressRow.AttentionRole, &completed, &progressRow.CurrentOperation, &progressRow.OperationCount, &progressRow.DeliveryHealth, &baseline, &progressRow.ChangePending, &progressRow.ChangeReason, &progressRow.ChangeStatus, &progressRow.ChangeLine, &requested, &progressRow.PurchaseReady, &progressRow.ProductionReady)
 		if err != nil {
 			return nil, err
 		}
@@ -165,6 +169,7 @@ func loadBusinessProgressRows(ctx context.Context, tx *stdsql.Tx, q biz.Business
 			return nil, err
 		}
 		progressRow.DueDate = progressDate(due.String)
+		progressRow.OriginalDueDate, progressRow.ChangeDate = progressDate(baseline.String), progressDate(requested.String)
 		progressRow.UpdatedAt = updated.String
 		if ordered.Valid {
 			quantity, parseErr := decimal.NewFromString(ordered.String)
@@ -212,7 +217,7 @@ func (r *businessProgressRepo) GetBusinessProgress(ctx context.Context, q biz.Bu
 	result := &biz.BusinessProgressDetail{HasMore: map[string]bool{}, SnapshotAt: q.SnapshotAt, Access: q.Access}
 	err := r.readProgress(ctx, q, func(tx *stdsql.Tx) error {
 		cte, args := progressQuery(q, r.data.sqlDialect)
-		rows, err := loadBusinessProgressRows(ctx, tx, q, cte, args)
+		rows, err := loadBusinessProgressRows(ctx, tx, q, cte, args, r.data.sqlDialect)
 		if err != nil {
 			return err
 		}
@@ -240,12 +245,24 @@ func (r *businessProgressRepo) GetBusinessProgress(ctx context.Context, q biz.Bu
 				var x biz.BusinessProgressRecord
 				var number, label, status, quantity, unit, date, owner, role, note stdsql.NullString
 				fields := []any{&x.ID, &x.Kind, &number, &label, &status, &quantity, &unit, &date, &owner, &role, &note, &x.ProductID, &x.ParentID}
-				var sample stdsql.NullString
+				var sample, startDate stdsql.NullString
+				var entered any
+				var stepNo stdsql.NullInt64
 				if key == "lines" && q.View == "orders" {
 					fields = append(fields, &sample)
 				}
+				if key == "batches" {
+					fields = append(fields, &stepNo, &startDate, &x.StartedAt, &x.CompletedAt, &entered)
+				}
 				if err := records.Scan(fields...); err != nil {
 					return errors.Join(err, records.Close())
+				}
+				if entered != nil {
+					at, e := auditEventTime(entered)
+					if e != nil {
+						return errors.Join(e, records.Close())
+					}
+					x.ProgressDwell = q.Schedule.Dwell(q.SnapshotAt, at)
 				}
 				if sample.Valid {
 					ordered, err := decimal.NewFromString(quantity.String)
@@ -258,6 +275,12 @@ func (r *businessProgressRepo) GetBusinessProgress(ctx context.Context, q biz.Bu
 					}
 					x.SampleQuantity = extra.String()
 					x.ProductionBase = biz.SalesOrderProductionQuantity(ordered, extra).String()
+				}
+				if stepNo.Valid && stepNo.Int64 > 0 {
+					x.StepNo = int(stepNo.Int64)
+				}
+				if startDate.Valid {
+					x.StartDate = progressDate(startDate.String)
 				}
 				x.Number, x.Label, x.Status, x.Quantity, x.Unit = number.String, label.String, status.String, quantity.String, unit.String
 				x.Date, x.Owner, x.Role, x.Note = progressDate(date.String), owner.String, role.String, note.String
@@ -298,6 +321,13 @@ func (r *businessProgressRepo) GetBusinessProgress(ctx context.Context, q biz.Bu
 		}
 		if q.View == "orders" && q.Access.Sales {
 			result.Lineage, err = loadOrderLineage(ctx, tx, q, r.data.sqlDialect, result.Row.DeliveryKnown)
+			if err == nil {
+				applyMilestones(result, q)
+			}
+			return err
+		}
+		if q.View == "production" && q.Access.WIP && q.Lineage.Outsourcing && q.Lineage.OutsourcingFact && q.FullWarehouse {
+			result.Outsourcing, err = readOutsourcingFlows(ctx, tx, fmt.Sprintf("b.production_order_id=%d", q.ID), biz.OutsourcingFlowAccess{Full: true, WIP: true, Quality: q.Lineage.Quality, Schedule: q.Schedule}, q.SnapshotAt)
 			return err
 		}
 		return nil
@@ -361,7 +391,8 @@ func progressDetailQueries(q biz.BusinessProgressQuery, id, sqlDialect string) m
 		queries["production"] = `SELECT p.id,'production',p.order_no,'',p.status,'','',` + progressDateSQL("p.planned_end_at", sqlDialect) + `,'','',
  COALESCE(p.close_reason,p.cancel_reason,''),0,p.id FROM production_orders p WHERE ` + productionCondition + " ORDER BY p.id DESC"
 		queries["batches"] = `SELECT b.id,'batch',b.batch_no,o.process_name_snapshot,b.status,CAST(b.quantity AS TEXT),
- w.unit_name_snapshot,` + progressDateSQL("b.updated_at", sqlDialect) + `,'','',COALESCE(b.rework_reason,''),w.product_id,b.production_order_id
+ w.unit_name_snapshot,` + progressDateSQL("b.updated_at", sqlDialect) + `,'','',COALESCE(b.rework_reason,''),w.product_id,b.production_order_id,
+ o.step_no,` + progressDateSQL("COALESCE(b.started_at, b.created_at)", sqlDialect) + `,b.started_at,b.completed_at,` + batchEnteredSQL(q.Lineage.Quality) + `
  FROM production_wip_batches b JOIN work_lines w ON w.id=b.production_order_item_id
  JOIN production_order_operations o ON o.id=b.production_order_operation_id
  WHERE w.board_id=` + id + ` AND b.status NOT IN ('SPLIT','CANCELLED')

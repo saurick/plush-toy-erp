@@ -11,10 +11,13 @@ import {
   routeBusinessChainEdges,
 } from './devBusinessChainDesignView.mjs'
 import { CHAIN_READING_LAYERS, projectBusinessChainReading } from './devBusinessChainReading.mjs'
+import { projectBusinessChainDrawing } from './devBusinessChainNotation.mjs'
 
 const library = buildBusinessChainDesignLibrary(catalog)
 const layers = CHAIN_READING_LAYERS.map(({ value }) => value)
 const returned = 'node:production_material_return'
+const registerReturn = 'step:wip_batch:creates_fact_draft:production_material_return'
+const confirmReturn = 'step:production_material_return:posts_fact:returned_material_stock'
 const correction = 'step:returned_material_stock:reverses:production_material_return'
 
 function detail(layout) {
@@ -35,9 +38,8 @@ test('生产节点明细沿原始办理关系连接动作和记录，横竖两�
   const straight = [
     ['step:released_production_order:derives:production_preparation', 'node:production_preparation'],
     ['step:released_production_order:posts_fact:wip_batch', 'node:wip_batch'],
-    ['step:wip_batch:creates_fact_draft:production_material_return', returned],
-    [returned, 'step:production_material_return:posts_fact:returned_material_stock'],
-    ['step:production_material_return:posts_fact:returned_material_stock', 'node:returned_material_stock'],
+    [registerReturn, returned],
+    [confirmReturn, 'node:returned_material_stock'],
     ['action:wip_batch:posts_fact:production_completion:post', 'node:production_completion'],
   ]
   for (const layout of ['lanes', 'flow']) {
@@ -62,6 +64,26 @@ test('生产节点明细沿原始办理关系连接动作和记录，横竖两�
         for (const [from, to] of straight) {
           const route = routes.find((edge) => edge.from === from && edge.to === to)
           assert.equal(route?.segments.length, 1, `${layout}/${direction} ${from} → ${to}`)
+        }
+        // 阶段图把退仓记录挂在登记动作下方，直连的是两个办理动作。
+        const input = routes.find((edge) => edge.from === returned && edge.to === confirmReturn)
+        if (layout === 'flow') {
+          const drawing = projectBusinessChainDrawing(graph, library, { scope: 'whole', mode: 'all', layout, layers: enabled, direction })
+          const sequence = routeBusinessChainEdges(drawing, direction).find((edge) => edge.from === registerReturn && edge.to === confirmReturn)
+          assert.equal(sequence?.segments.length, 1, direction)
+          assert.equal(input?.segments.length, 3, direction)
+          const [advance, rise] = direction === 'LR' ? ['x', 'y'] : ['y', 'x']
+          for (const [index, { start, end }] of input.segments.entries()) {
+            if (index === 1) {
+              assert.equal(start[advance], end[advance])
+              assert(start[rise] > end[rise])
+            } else {
+              assert.equal(start[rise], end[rise])
+              assert(start[advance] < end[advance])
+            }
+          }
+        } else {
+          assert.equal(input?.segments.length, 1, direction)
         }
         const captions = [['node:released_production_order', '按需查询']]
         if (enabled === layers) {

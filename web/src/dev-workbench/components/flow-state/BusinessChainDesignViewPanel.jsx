@@ -1,12 +1,12 @@
 import React, { useId } from 'react'
-import { Radio } from 'antd'
+import { ConfigProvider, Radio } from 'antd'
 import { CHAIN_DISPLAY_OPTIONS, CHAIN_LAYOUT_OPTIONS } from '../../config/devBusinessChainDesignView.mjs'
 import ChoicePopover from '@/common/components/overlay/ChoicePopover.jsx'
 
 export default function BusinessChainDesignViewPanel({ mode, layout, onModeChange, onLayoutChange }) {
   const id = useId()
   return (
-    <>
+    <ConfigProvider theme={{ components: { Radio: { buttonPaddingInline: 4 }, Button: { paddingInline: 6 } } }}>
       <div className="erp-chain-design__granularity" data-diagram-controls="" role="radiogroup" aria-labelledby={id}>
         <span id={id}>展示粒度</span>
         <Radio.Group
@@ -23,7 +23,7 @@ export default function BusinessChainDesignViewPanel({ mode, layout, onModeChang
         </Radio.Group>
       </div>
       {mode !== 'overview' && (
-        <ChoicePopover kind="layout" label="布局" title="布局" current={CHAIN_LAYOUT_OPTIONS[layout].label} closeLabel="关闭布局面板">
+        <ChoicePopover kind="layout" title="布局" current={CHAIN_LAYOUT_OPTIONS[layout].label} closeLabel="关闭布局面板">
           {() => (
             <Radio.Group name={`${id}-layout`} aria-label="布局" className="erp-chain-design__layout-choices" value={layout} onChange={(event) => onLayoutChange(event.target.value)}>
               {Object.entries(CHAIN_LAYOUT_OPTIONS).map(([key, option]) => (
@@ -43,6 +43,6 @@ export default function BusinessChainDesignViewPanel({ mode, layout, onModeChang
           )}
         </ChoicePopover>
       )}
-    </>
+    </ConfigProvider>
   )
 }

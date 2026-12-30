@@ -117,7 +117,6 @@ async function createLocalWorkbenchConfig(mode, command) {
         apiOrigin,
         workbenchAccess,
         workbenchHttpsOrigin,
-        allowCustomerDraftCreation: true,
         devCustomerKey: 'yoyoosun',
         localWorkbench: true,
       }),

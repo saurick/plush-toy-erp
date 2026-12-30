@@ -28,6 +28,12 @@ export async function readStyleL1BuildExpectation(page) {
   }
 }
 
+export function fulfillAuthCapabilities(route, id) {
+  return fulfillStyleRpc(route, id, {
+    sms_login: { enabled: true, mode: 'mock', mock_delivery: true, disabled_reason: '' },
+  })
+}
+
 export async function installSystemRpcMocks(page, context) {
   const {
     adminProfile,
@@ -63,7 +69,8 @@ export async function installSystemRpcMocks(page, context) {
       ])]
     }
     role.permission_policy = {
-      template_key: role.role_key, registered: true,
+      template_key: role.role_key,
+      registered: true,
       default_permissions: [...role.permissions],
       assignable_permissions: mockPermissions.filter((item) => item.permission_class === 'business' && item.assignable && !item.non_production_only).map((item) => item.permission_key),
     }
@@ -544,29 +551,7 @@ export async function installSystemRpcMocks(page, context) {
     const body = route.request().postDataJSON() || {}
     const { id = 'mock-id', method } = body
 
-    if (method === 'capabilities') {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          jsonrpc: '2.0',
-          id,
-          result: {
-            code: 0,
-            message: 'OK',
-            data: {
-              sms_login: {
-                enabled: true,
-                mode: 'mock',
-                mock_delivery: true,
-                disabled_reason: '',
-              },
-            },
-          },
-        }),
-      })
-      return
-    }
+    if (method === 'capabilities') return fulfillAuthCapabilities(route, id)
 
     if (method === 'logout') {
       await route.fulfill({

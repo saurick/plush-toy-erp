@@ -60,6 +60,9 @@ func findProductionFactReplay(ctx context.Context, client *ent.Client, in *biz.O
 		return nil, true, err
 	}
 	comparison := *in
+	if in.FactType == biz.ProductionFactMaterialReturn && in.FactNo == "" {
+		comparison.FactNo = row.FactNo
+	}
 	if in.NewLotNo != nil {
 		if row.LotID == nil {
 			return nil, true, biz.ErrIdempotencyConflict
@@ -751,41 +754,57 @@ func resolveProductionReworkRowSource(
 	}, nil
 }
 
+type reworkUsage struct{ posted, reserved decimal.Decimal }
+
+// 查询和写入共用同一组来源、状态与包装占用条件。
+func productionReworkUsage(ctx context.Context, client *ent.Client, ids []int, excludeID int) (map[int]reworkUsage, error) {
+	usage := map[int]reworkUsage{}
+	if len(ids) == 0 {
+		return usage, nil
+	}
+	query := client.ProductionFact.Query().Where(productionfact.FactType(biz.ProductionFactRework), productionfact.SourceType(biz.ProductionFactSourceType), productionfact.SourceIDIn(ids...), productionfact.Status(biz.OperationalFactStatusPosted))
+	if excludeID > 0 {
+		query.Where(productionfact.IDNEQ(excludeID))
+	}
+	rows, err := query.Select(productionfact.FieldSourceID, productionfact.FieldQuantity).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		id := *row.SourceID
+		v := usage[id]
+		v.posted = v.posted.Add(row.Quantity)
+		usage[id] = v
+	}
+	packaging, err := productionReceiptPackagingBatches(ctx, client, ids...)
+	if err != nil {
+		return nil, err
+	}
+	for _, batch := range packaging {
+		if batch.Status != biz.ProductionWIPStatusAccepted {
+			id := *batch.FinishedGoodsReceiptID
+			v := usage[id]
+			v.reserved = v.reserved.Add(batch.Quantity)
+			usage[id] = v
+		}
+	}
+	return usage, nil
+}
+
 func validateProductionReworkQuantity(ctx context.Context, client *ent.Client, source *ent.ProductionFact, additional decimal.Decimal, excludeID int) error {
 	if client == nil || source == nil || !additional.GreaterThan(decimal.Zero) {
 		return biz.ErrProductionReworkSourceInvalid
 	}
-	query := client.ProductionFact.Query().Where(
-		productionfact.FactType(biz.ProductionFactRework),
-		productionfact.SourceType(biz.ProductionFactSourceType),
-		productionfact.SourceID(source.ID),
-		productionfact.Status(biz.OperationalFactStatusPosted),
-	)
-	if excludeID > 0 {
-		query = query.Where(productionfact.IDNEQ(excludeID))
-	}
-	rows, err := query.All(ctx)
+	all, err := productionReworkUsage(ctx, client, []int{source.ID}, excludeID)
 	if err != nil {
 		return err
 	}
-	total := additional
-	for _, row := range rows {
-		total = total.Add(row.Quantity)
-	}
+	v := all[source.ID]
+	total := additional.Add(v.posted)
 	if total.GreaterThan(source.Quantity) {
 		return biz.ErrProductionReworkQuantityExceeded
 	}
-	packaging, err := productionReceiptPackagingBatches(ctx, client, source.ID)
-	if err != nil {
-		return err
-	}
-	reserved := decimal.Zero
-	for _, batch := range packaging {
-		if batch.Status != biz.ProductionWIPStatusAccepted {
-			reserved = reserved.Add(batch.Quantity)
-		}
-	}
-	if total.Add(reserved).GreaterThan(source.Quantity) {
+	if total.Add(v.reserved).GreaterThan(source.Quantity) {
 		return biz.ErrProductionReworkExecutionDependency
 	}
 	return nil
@@ -1728,6 +1747,9 @@ func (r *operationalFactRepo) GetProductionFactTransitionPolicy(ctx context.Cont
 
 func (r *operationalFactRepo) productionFactListQuery(ctx context.Context, filter biz.OperationalFactFilter) *ent.ProductionFactQuery {
 	q := r.data.postgres.ProductionFact.Query()
+	if filter.ID > 0 {
+		q.Where(productionfact.ID(filter.ID))
+	}
 	if scope, scoped := biz.WarehouseDataScopeFromContext(ctx); scoped && !scope.IsAll() {
 		ids := []int{}
 		if scope.Mode == biz.DataScopeModeAssigned {
@@ -1807,6 +1829,29 @@ func (r *operationalFactRepo) ListProductionFacts(ctx context.Context, filter bi
 	if err != nil {
 		return nil, 0, err
 	}
+	var ids, batchIDs []int
+	for _, row := range rows {
+		if row.FactType == biz.ProductionFactFinishedGoodsReceipt {
+			ids = append(ids, row.ID)
+			if row.ProductionWipBatchID != nil {
+				batchIDs = append(batchIDs, *row.ProductionWipBatchID)
+			}
+		}
+	}
+	usage, err := productionReworkUsage(ctx, r.data.postgres, ids, 0)
+	if err != nil {
+		return nil, 0, err
+	}
+	accepted := map[int]bool{}
+	if len(batchIDs) > 0 {
+		found, err := r.data.postgres.ProductionWIPBatch.Query().Where(productionwipbatch.IDIn(batchIDs...), productionwipbatch.Status(biz.ProductionWIPStatusAccepted)).IDs(ctx)
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, id := range found {
+			accepted[id] = true
+		}
+	}
 	out := make([]*biz.ProductionFact, 0, len(rows))
 	for _, row := range rows {
 		item := entProductionFactToBiz(row)
@@ -1823,6 +1868,10 @@ func (r *operationalFactRepo) ListProductionFacts(ctx context.Context, filter bi
 		} else if row.FactType == biz.ProductionFactFinishedGoodsReceipt &&
 			row.SourceType != nil && *row.SourceType == biz.ProductionOrderSourceType &&
 			row.SourceID != nil && *row.SourceID > 0 && row.SourceLineID != nil && *row.SourceLineID > 0 {
+			v := usage[row.ID]
+			item.PostedReworkQuantity = v.posted
+			item.RemainingReworkQuantity = decimal.Max(decimal.Zero, row.Quantity.Sub(v.posted).Sub(v.reserved))
+			item.CanRework = row.Status == biz.OperationalFactStatusPosted && row.SubjectType == biz.InventorySubjectProduct && row.LotID != nil && row.ProductionWipBatchID != nil && accepted[*row.ProductionWipBatchID] && item.RemainingReworkQuantity.IsPositive()
 			orderID := *row.SourceID
 			orderItemID := *row.SourceLineID
 			item.ProductionOrderID = &orderID

@@ -7,6 +7,7 @@ import {
   useLocation,
   useParams,
 } from 'react-router-dom'
+import { desktopRouteRedirect, RECONCILIATION_BOOKMARK } from './utils/desktopRouteRedirect.mjs'
 import { resolveDesktopLoginHome } from './utils/currentNavigationEntry.mjs'
 import AuthGuard from '@/common/auth/AuthGuard'
 import { getStoredAdminProfile } from '@/common/auth/auth'
@@ -53,9 +54,7 @@ const LegalDocumentPage = lazyRoute(
 )
 const EntrySelectionPage = lazyRoute(() => import('./pages/EntrySelectionPage'))
 const WorkflowTaskLinkEntryPage = lazyRoute(() => import('./pages/WorkflowTaskLinkEntryPage.jsx'))
-const BusinessDashboardPage = lazyRoute(
-  () => import('./pages/BusinessDashboardPage')
-)
+const BusinessDashboardPage = lazyRoute(() => import('./pages/BusinessDashboardPage.jsx'))
 const WorkbenchPage = lazyRoute(() => import('./pages/WorkbenchPage'))
 export const DashboardPage = lazyRoute(() => import('./pages/DashboardPage'))
 const PrintCenterPage = lazyRoute(() => import('./pages/PrintCenterPage'))
@@ -69,22 +68,10 @@ const PermissionCenterPage = lazyRoute(
   () => import('./pages/PermissionCenterPage')
 )
 const AuditLogsPage = lazyRoute(() => import('./pages/AuditLogsPage.jsx'))
-const HistoryRecordsPage = lazyRoute(
-  () => import('./pages/HistoryRecordsPage.jsx')
-)
 const MasterDataPage = lazyRoute(() => import('./pages/MasterDataPage'))
 export const WarehouseHandlingPage = lazyRoute(() => import('./pages/WarehouseHandlingPage.jsx'))
-export const ProductionExceptionsPage = lazyRoute(
-  () => import('./pages/ProductionExceptionsPage.jsx')
-)
-export const WorkflowBusinessModulePage = lazyRoute(
-  () => import('./pages/WorkflowBusinessModulePage.jsx')
-)
 const ProductionMonthlyCostPage = lazyRoute(
   () => import('./pages/ProductionMonthlyCostPage.jsx')
-)
-const FinanceMonthEndCheckPage = lazyRoute(
-  () => import('./pages/FinanceMonthEndCheckPage.jsx')
 )
 const MobileAppLayout = lazyRoute(() => import('./mobile/MobileAppLayout'))
 const MobileRoleTasksPage = lazyRoute(
@@ -262,6 +249,7 @@ function resolveMobileEntryPath(adminProfile, entryConfig) {
 }
 
 export function DesktopShellRoute() {
+  const location = useLocation()
   const adminProfile = getStoredAdminProfile()
   const entryConfig = getEntryConfig()
 
@@ -269,6 +257,11 @@ export function DesktopShellRoute() {
     const mobileEntryPath = resolveMobileEntryPath(adminProfile, entryConfig)
     return <Navigate to={mobileEntryPath || '/entry'} replace />
   }
+
+  // 对账书签须等客户页面与动作权限同步，再选择有权查看的往来方。
+  const redirect = location.pathname === RECONCILIATION_BOOKMARK
+    ? null : desktopRouteRedirect(location, adminProfile)
+  if (redirect) return <Navigate replace to={redirect.to} state={redirect.state} />
 
   return (
     <AuthGuard requireAdmin>
@@ -292,10 +285,6 @@ function MobileShellRoute() {
 function businessTaskRoutes() {
   return (
     <>
-      <Route
-        path="business-dashboard"
-        element={<BusinessDashboardPage />}
-      />
       <Route
         path="master/partners/customers"
         element={<MasterDataPage key="customers" type="customers" />}
@@ -352,30 +341,12 @@ function businessTaskRoutes() {
       <Route element={<ProductionRecordsLayout />}>
         <Route
           path="production/progress"
-          element={
-            <OperationalFactPage moduleKey="production-progress" />
-                }
-        />
-        <Route
-          path="production/exceptions"
-          element={
-            <ProductionExceptionsPage />
-                }
+          element={<OperationalFactPage moduleKey="production-progress" />}
         />
       </Route>
       <Route
-        path="production/scheduling"
-        element={
-          <WorkflowBusinessModulePage moduleKey="production-scheduling" />
-              }
-      />
-      <Route
         path="warehouse/outbound"
         element={<WarehouseHandlingPage direction="outbound" />}
-      />
-      <Route
-        path="finance/reconciliation"
-        element={<OperationalFactPage moduleKey="reconciliation" />}
       />
       <Route path="finance/payments" element={<FinancePaymentsPage />} />
       <Route
@@ -390,7 +361,6 @@ function businessTaskRoutes() {
         path="finance/invoices"
         element={<OperationalFactPage moduleKey="invoices" />}
       />
-      <Route path="finance/month-end-check" element={<FinanceMonthEndCheckPage />} />
       <Route path="print-center" element={<PrintCenterPage />} />
       <Route
         path="print-center/:templateKey"
@@ -401,7 +371,6 @@ function businessTaskRoutes() {
         element={<PermissionCenterPage />}
       />
       <Route path="system/audit-logs" element={<AuditLogsPage />} />
-      <Route path="history" element={<HistoryRecordsPage />} />
     </>
   )
 }
@@ -419,6 +388,7 @@ function renderSplitPage(location, context) {
 function desktopPageRoutes() {
   return (
     <>
+      <Route path="business-dashboard" element={<BusinessDashboardPage />} />
       <Route path="dashboard" element={<WorkbenchPage />} />
       <Route path="task-board" element={<DashboardPage />} />
       {businessTaskRoutes()}
@@ -459,6 +429,9 @@ export default function ERPRouter() {
               </AuthGuard>
             }
           />
+          <Route path="/erp/production/exceptions" element={<DesktopShellRoute />} />
+          <Route path="/erp/production/scheduling" element={<DesktopShellRoute />} />
+          <Route path="/erp/finance/reconciliation" element={<DesktopShellRoute />} />
           <Route path="/erp" element={<DesktopShellRoute />}>
             <Route index element={<DesktopEntryRedirect />} />
             {desktopPageRoutes()}

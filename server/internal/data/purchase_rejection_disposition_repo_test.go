@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"testing"
@@ -46,6 +47,11 @@ func TestPurchaseRejectionDispositionPostsWithoutInventoryAndKeepsDraftReceipt(t
 	if err != nil || replay.ID != created.ID {
 		t.Fatalf("replay=%#v err=%v", replay, err)
 	}
+	summary := biz.PurchaseDispositionSummary{}
+	page, total, err := uc.ListPurchaseRejectionDispositions(ctx, biz.PurchaseRejectionDispositionFilter{QualityInspectionID: rejected.ID, Limit: 1, Offset: 50, Summary: &summary})
+	if err != nil || total != 1 || len(page) != 0 || summary.ActiveCount != 1 || !summary.ActiveQuantity.Equal(in.Quantity) {
+		t.Fatalf("off-page summary %+v, total %d: %v", summary, total, err)
+	}
 	before, _ := client.InventoryTxn.Query().Count(ctx)
 	posted, err := uc.PostPurchaseRejectionDisposition(ctx, &biz.PurchaseRejectionDispositionMutation{ID: created.ID, ExpectedVersion: created.Version, ActorID: 2})
 	if err != nil || posted.Status != biz.PurchaseRejectionStatusPosted {
@@ -77,8 +83,30 @@ func TestPurchaseRejectionDispositionPostsWithoutInventoryAndKeepsDraftReceipt(t
 	if cancelled, err := uc.CancelPurchaseRejectionDisposition(ctx, &biz.PurchaseRejectionDispositionMutation{ID: posted.ID, ExpectedVersion: posted.Version, ActorID: 3, Reason: "错误撤销"}); err != nil || cancelled.Status != biz.PurchaseRejectionStatusCancelled {
 		t.Fatalf("posted cancellation=%#v err=%v", cancelled, err)
 	}
+	_, _, err = uc.ListPurchaseRejectionDispositions(ctx, biz.PurchaseRejectionDispositionFilter{QualityInspectionID: rejected.ID, Limit: 1, Summary: &summary})
+	if err != nil || summary.ActiveCount != 0 || summary.CancelledCount != 1 || !summary.ActiveQuantity.IsZero() {
+		t.Fatalf("cancelled summary %+v: %v", summary, err)
+	}
 	assertFulfillmentTask(t, ctx, client, "receipt_exception", receipt.ID, "ready", biz.PurchaseRoleKey)
 	assertFulfillmentTask(t, ctx, client, "receipt_inbound", receipt.ID, "blocked", biz.WarehouseRoleKey)
+	for i := 0; i < 50; i++ {
+		draft := *in
+		draft.DispositionNo = fmt.Sprintf("PRD-PAGE-%03d", i)
+		draft.IdempotencyKey = draft.DispositionNo
+		row, err := uc.CreatePurchaseRejectionDisposition(ctx, &draft)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i < 49 {
+			if _, err = uc.CancelPurchaseRejectionDisposition(ctx, &biz.PurchaseRejectionDispositionMutation{ID: row.ID, ExpectedVersion: row.Version, ActorID: 3, Reason: "模拟取消"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	page, total, err = uc.ListPurchaseRejectionDispositions(ctx, biz.PurchaseRejectionDispositionFilter{QualityInspectionID: rejected.ID, Limit: 50, Offset: 50, Summary: &summary})
+	if err != nil || total != 51 || len(page) != 1 || page[0].ID != created.ID || summary.ActiveCount != 1 || summary.CancelledCount != 50 || !summary.ActiveQuantity.Equal(in.Quantity) {
+		t.Fatalf("page 2 total %d summary %+v: %v", total, summary, err)
+	}
 }
 
 func TestPurchaseRejectionDispositionRejectsPostedReceiptSource(t *testing.T) {

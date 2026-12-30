@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { globSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -16,12 +16,11 @@ const productionExceptionPanelPath = resolve(
 )
 
 const FORMAL_SELECTION_PAGE_CONSUMERS = Object.freeze({
+  'BusinessDashboardPage.jsx': 'BusinessDashboardPage.jsx',
   'ApprovalResponsibilityPanel.jsx': 'ApprovalResponsibilityPanel.jsx',
-  'FinanceMonthEndCheckPage.jsx': 'FinanceMonthEndCheckPage.jsx',
   'ProductionMonthlyCostPage.jsx': 'ProductionMonthlyCostPage.jsx',
   'BOMVersionsPage.jsx': 'BOMVersionsPage.jsx',
   'FinancePaymentsPage.jsx': 'FinancePaymentsPage.jsx',
-  'HistoryRecordsPage.jsx': 'HistoryRecordsPage.jsx',
   'OperationalFactsPage.jsx': 'OperationalFactsPage.jsx',
   'ShipmentsPage.jsx': 'ShipmentsPage.jsx',
   'InventoryLedgerPage.jsx': 'InventoryLedgerPage.jsx',
@@ -33,20 +32,18 @@ const FORMAL_SELECTION_PAGE_CONSUMERS = Object.freeze({
   'QualityInspectionsPage.jsx': 'QualityInspectionsPage.jsx',
   'SalesOrdersPage.jsx': 'SalesOrdersPage.jsx',
   'WarehouseProductionWorkPage.jsx': 'WarehouseProductionWorkPage.jsx',
-  'WorkflowBusinessModulePage.jsx': 'WorkflowBusinessModulePage.jsx',
 })
 
 const FORMAL_SELECTION_STABLE_ACTION_EVIDENCE = Object.freeze({
+  'BusinessDashboardPage.jsx': /action\('progress-details'/u,
   'ApprovalResponsibilityPanel.jsx': /data-business-action-role="edit"[\s\S]*?调整审批责任/u,
-  'FinanceMonthEndCheckPage.jsx': /data-business-action-key="view-details"/u,
   'ProductionMonthlyCostPage.jsx': /data-business-action-key="view-details"/u,
   'BOMVersionsPage.jsx': /data-business-action-key="activate"/u,
   'FinancePaymentsPage.jsx': /data-business-action-key="payment-allocation"/u,
-  'HistoryRecordsPage.jsx': /data-business-action-key="history-view-status"/u,
   'OperationalFactsPage.jsx':
     /data-business-action-key="operational-fact-post"/u,
   'ShipmentsPage.jsx': /data-business-action-key="shipment-ship"/u,
-  'InventoryLedgerPage.jsx': /data-business-action-key="related-records"/u,
+  'InventoryLedgerPage.jsx': /data-business-action-key="inventory-details"/u,
   'MasterDataPage.jsx': /\{canUpdate \? \([\s\S]*?\{canDisable && \['启用', '停用'\]\.map/u,
   'OutsourcingOrdersPage.jsx':
     /disabled=\{lifecycleActionStates\[action.key\]\?\.disabled\}/u,
@@ -57,8 +54,6 @@ const FORMAL_SELECTION_STABLE_ACTION_EVIDENCE = Object.freeze({
   'SalesOrdersPage.jsx':
     /disabled=\{lifecycleActionStates\[action.key\]\?\.disabled\}/u,
   'WarehouseProductionWorkPage.jsx': /data-business-action-key=\{`warehouse-handle-\$\{stage\}`\}/u,
-  'WorkflowBusinessModulePage.jsx':
-    /key: 'workflow-task-complete'[\s\S]*?key: 'workflow-task-approve'/u,
 })
 
 const CONTEXTUAL_ACTION_EVIDENCE = Object.freeze({
@@ -223,7 +218,7 @@ test('共享操作区保留岗位动作入口，桌面和窄屏均按实际空�
   assert.match(layout, /if \(!action\) return null/u)
 })
 
-test('采购和加工合同补齐详情入口，任务页不展示未实现的导出', () => {
+test('采购和加工合同补齐详情入口', () => {
   assert.match(
     readFileSync(purchasePanelPath, 'utf8'),
     /data-business-action-key="purchase-details"/u
@@ -231,10 +226,6 @@ test('采购和加工合同补齐详情入口，任务页不展示未实现的�
   assert.match(
     pageSource('OutsourcingOrdersPage.jsx'),
     /data-business-action-key="outsourcing-details"/u
-  )
-  assert.match(
-    pageSource('WorkflowBusinessModulePage.jsx'),
-    /showExport=\{false\}/u
   )
   for (const source of [
     pageSource('SalesOrdersPage.jsx'),
@@ -247,5 +238,27 @@ test('采购和加工合同补齐详情入口，任务页不展示未实现的�
     )
     assert.doesNotMatch(toolbar, /onClick=\{openLineOrder\}/u)
     assert.doesNotMatch(source, /data-business-action-key="line-order"/u)
+  }
+})
+
+test('库存流水只从列打开来源，仓储生产作业分别使用订单与事实 ID', () => {
+  assert.doesNotMatch(pageSource('InventoryLedgerPage.jsx'), /related-records|openRelatedTable/u)
+  const work = pageSource('WarehouseProductionWorkPage.jsx')
+  assert.match(work, /type="PRODUCTION_ORDER" id=\{row\.production_order_id\} number=\{row\.order_no\}/u)
+  assert.match(work, /type="PRODUCTION_FACT" id=\{row\.fact_id\} number=\{row\.fact_no\}/u)
+})
+
+test('组件与页面的业务表选择动作统一归位，独立查阅和导入按专用合同处理', () => {
+  const root = resolve(currentDirectory, '..')
+  const files = globSync('{pages,components}/**/*.jsx', { cwd: root })
+  const tables = files.filter((file) => /<(BusinessDataTable|TableComponent|InventoryTable|AppTable|Table|table)\b/u.test(consumerSource(resolve(root, file))))
+  assert.ok(tables.includes('components/business-visualizations/PurchaseFollowupPanel.jsx'))
+  for (const file of tables) {
+    const source = consumerSource(resolve(root, file))
+    if (file === 'pages/AuditLogsPage.jsx' || file === 'pages/PurchaseOrdersPage.jsx') continue
+    if ((/<BusinessDataTable\b/u.test(source) && /rowSelection=/u.test(source)) ||
+        /data-business-record-table=|<InventoryTable|<TableComponent/u.test(source)) {
+      assert.match(source, /<SelectionActionBar/u, file)
+    }
   }
 })

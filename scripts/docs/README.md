@@ -6,7 +6,7 @@
 
 | 命令（仓库根） | 结果 |
 | --- | --- |
-| `node scripts/docs/check-document-sync.mjs --check` | 只读核对文档、引用、接口生成物和数据字典。人工复核提示不阻断。 |
+| `node scripts/docs/check-document-sync.mjs --check` | 只读核对文档、引用、接口生成物和数据字典。日常提交和普通 CI 不拦截人工复核提示。[正式发版前须清零](../../docs/engineering/部署约定.md#release-document-check)。 |
 | `node scripts/docs/check-document-sync.mjs --verify` | 执行同一核对，并在本机记录接口与字典的版本依据，供开发控制台复用。 |
 | `node scripts/docs/check-document-sync.mjs --json` | 不重跑 Go，输出按文档分组的结果、登记来源和比对指纹。可与 `--check` 或 `--verify` 合用。 |
 | `node scripts/qa/check-source-probes.mjs` | 按[文档合同](document-contracts.mjs)核对源码符号、项目 Skill 步骤和控制台宿主。需安装 Web 锁定依赖。加 `--json` 读取分项计数和问题，失败返回非零。 |
@@ -27,7 +27,7 @@
 
 ## 文档归属与源码核对 / Source Probes
 
-准入仍由文档清单和披露规则决定。[文档合同](document-contracts.mjs)按专题和目录分配一个完整查阅入口。虚拟模块的 `contract` 仅提供文档角色、宿主、登记数量与维度，目录项直接读取 `contractRole`、`roleLabel`、`ssotHost`、`probeCount`、`probeGroup`。零项表示尚未绑定。登记数量、同步状态和本次检查结果分别查阅。
+准入仍由文档清单和披露规则决定。[文档合同](document-contracts.mjs)按专题和目录分配一个完整查阅入口。虚拟模块的 `contract` 仅提供文档角色、宿主、登记数量与维度，目录项直接读取 `contractRole`、`roleLabel`、`ssotHost`、`probeCount`、`probeGroup`。零项表示尚未绑定。已合并的旧地址在[目录映射](workbench-documents.mjs)登记，目标须为获准正文及有效章节，不为已删除文件创建清单行。登记数量、同步状态和本次检查结果分别查阅。
 
 [源码核对](../qa/lib/source-probes.mjs)的 L1 检查文件、章节、Go 声明、RPC 分发、Ent 表、权限常量、模块导出、路由和 Skill 步骤。Go 只识别直接声明与约定的字符串分发，生产订单方法表与分发双向核对。L2 核对宿主路由和业务补充文档中的控制台路径。路径有效不代表查询参数、运行权限或操作结果已验证。
 
@@ -45,6 +45,6 @@
 
 业务范围读取 `businessModules.mjs`，业务规则维护在 `businessUsabilityCatalog.mjs`、`engineeringMaterialHelp.mjs`、`roleHelpContent.mjs`；逐页准备、填写、动作与问题处理维护在 `businessHandbookOperations.mjs`，并保留实际代码来源；通用阅读章节及业务组装维护在 `businessHandbook.mjs`。
 
-在线章节、离线 HTML 和生成 Markdown 都读取这些内容。管理与运维 HTML 也复用在线下载的渲染函数，生成可点击目录及真实小节锚点。管理员和技术手册在 [docs/manuals](../../docs/manuals/README.md) 维护，专题链接在离线版保留源码路径说明。
+在线章节、离线 HTML 和生成 Markdown 都读取这些内容。管理与运维 HTML 也复用在线下载的渲染函数，生成可点击目录及真实小节锚点。[管理员与实施手册](../../docs/manuals/管理员与实施手册.md)和[技术维护与运维手册](../../docs/manuals/技术维护与运维手册.md)分别维护各自的 Markdown 原文，专题链接在离线版保留源码路径说明。
 
-内容或生成器修改后，运行 `node --test web/src/erp/config/businessHandbook.test.mjs scripts/docs/project-manuals.test.mjs`、同步检查和文档路径 / 锚点检查；PDF 导出后核对分页、字体及至少相关页面渲染。
+内容或生成器修改后，运行 `node scripts/qa/run-test-gate.mjs --kind node --label focused -- node --test --test-reporter=tap web/src/erp/config/businessHandbook.test.mjs scripts/docs/project-manuals.test.mjs`、同步检查和文档路径 / 锚点检查；PDF 导出后核对分页、字体及至少相关页面渲染。

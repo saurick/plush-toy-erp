@@ -24,14 +24,14 @@ const menus = [
   },
   {
     key: 'receivables',
-    label: '应收管理',
+    label: '应收与对账',
     path: '/erp/finance/receivables',
     required_any: ['finance.receivable.read'],
     required_all: [],
   },
   {
     key: 'payables',
-    label: '应付管理',
+    label: '应付与对账',
     path: '/erp/finance/payables',
     required_any: ['finance.payable.read'],
     required_all: [],
@@ -82,10 +82,10 @@ test('permission menu projection: 导航位置按直接显示的业务分组标�
         title: '业务模块',
         items: [
           { path: '/erp/finance/receivables', label: '财务管理' },
-          { path: '/erp/warehouse/inventory', label: '库存管理' },
+          { path: '/erp/warehouse/inventory', label: '仓储与发运' },
         ],
       },
-      { title: '工具与查询', items: [{ path: '/erp/history' }] },
+      { title: '工具与查询', items: [{ path: '/erp/print-center' }] },
       { title: '系统管理', items: [{ path: '/erp/system/audit-logs' }] },
     ],
     pages: [{ path: '/erp/finance/payables' }],
@@ -95,8 +95,8 @@ test('permission menu projection: 导航位置按直接显示的业务分组标�
     [
       ['/erp/dashboard', '工作中心'],
       ['/erp/finance/receivables', '业务模块 / 财务管理'],
-      ['/erp/warehouse/inventory', '业务模块 / 库存管理'],
-      ['/erp/history', '工具与查询'],
+      ['/erp/warehouse/inventory', '业务模块 / 仓储与发运'],
+      ['/erp/print-center', '工具与查询'],
       ['/erp/system/audit-logs', '系统管理'],
       ['/erp/finance/payables', '业务模块 / 财务管理'],
     ]
@@ -107,7 +107,7 @@ test('permission menu projection: 菜单入口合同保留 any/all 语义', () =
   const normalized = normalizePermissionMenuOptions(menus)
   assert.deepEqual(normalized[1], {
     key: 'receivables',
-    label: '应收管理',
+    label: '应收与对账',
     path: '/erp/finance/receivables',
     requiredAny: ['finance.receivable.read'],
     requiredAll: [],

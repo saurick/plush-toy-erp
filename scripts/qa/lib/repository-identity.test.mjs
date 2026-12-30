@@ -8,6 +8,7 @@ import test from "node:test";
 import {
   assertRepositoryIdentityEqual,
   buildRepositoryFingerprint,
+  clearRepositoryIdentityCache,
   normalizeRepositoryIdentity,
   readRepositoryIdentity,
   repositoryIdentitiesEqual,
@@ -178,4 +179,44 @@ test("Git snapshot failures distinguish output limits from inaccessible reposito
     assert.doesNotMatch(error.message, /missing|plush-repository-identity/u);
     return true;
   });
+});
+
+test("display identity shares only bounded reads and clear detaches pending requests", async (t) => {
+  const root = await createRepository(t);
+  t.after(() => clearRepositoryIdentityCache(root));
+  const options = { cacheTtlMs: 2500 };
+  const first = readRepositoryIdentity(root, options);
+  assert.equal(readRepositoryIdentity(root, options), first);
+  clearRepositoryIdentityCache(root);
+  const current = readRepositoryIdentity(root, options);
+  assert.notEqual(current, first);
+  await Promise.all([first, current]);
+  await writeFile(path.join(root, "tracked.txt"), "next");
+  assert.equal(readRepositoryIdentity(root, options), current);
+  assert.equal((await readRepositoryIdentity(root)).dirty, true);
+  assert.equal((await current).dirty, false);
+  await assert.rejects(readRepositoryIdentity(root, { ...options, maxGitOutputBytes: 4 }), { reason: "size_limit" });
+  assert.equal((await readRepositoryIdentity(root, options)).dirty, true);
+  clearRepositoryIdentityCache();
+  assert.notEqual(await readRepositoryIdentity(root, options), await current);
+});
+
+test("display cache evicts failed reads and never shares a strict or differently limited read", async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "identity-missing-"));
+  const root = path.join(directory, "missing");
+  t.after(async () => {
+    clearRepositoryIdentityCache(root);
+    await rm(directory, { recursive: true, force: true });
+  });
+  const options = { cacheTtlMs: 2500 };
+  const first = readRepositoryIdentity(root, options);
+  assert.equal(readRepositoryIdentity(root, options), first);
+  const strict = readRepositoryIdentity(root);
+  assert.notEqual(strict, first);
+  await Promise.all([first, strict].map((job) => assert.rejects(job, { reason: "git_read" })));
+  const fresh = readRepositoryIdentity(root, options);
+  const limited = readRepositoryIdentity(root, { ...options, maxGitOutputBytes: 4 });
+  assert.notEqual(fresh, first);
+  assert.notEqual(fresh, limited);
+  await Promise.all([fresh, limited].map((job) => assert.rejects(job, { reason: "git_read" })));
 });

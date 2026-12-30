@@ -1,5 +1,5 @@
-import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { readFile, writeFile } from 'node:fs/promises'
+import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { createMobileTaskHandlingCoverageScenarios } from './mobileTaskHandlingCoverageScenarios.mjs'
 import { assertSeparateCards } from './mobileCardFooterScenarios.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
@@ -46,11 +46,34 @@ export function createTaskBusinessFactsScenarios(deps) {
       : null
     const shipmentProducts = source === 'shipment' && !historical ? [product, extraProduct] : [product]
     const shipment = source === 'shipment'
-      ? { id: task.source_id, shipment_no: task.source_no, status: historical ? 'SHIPPED' : 'DRAFT', version: 1, finance_release_status: historical ? 'APPROVED' : 'PENDING', finance_release_version: 1, sales_order_id: 1, customer_id: 1, customer_snapshot: '模拟客户', currency: 'CNY', planned_ship_at: 1793116800, total_net_weight_g: null, items: shipmentProducts.map((entry, index) => ({
-          id: 11 + index, shipment_id: task.source_id, sales_order_item_id: index + 1, product_id: entry.product_id,
-          product_name_snapshot: entry.name, product_code_snapshot: entry.code, product_sku_id: index + 1,
-          sku_code: `SHIP-SKU-${index + 1}`, warehouse_id: 1, unit_id: 1, lot_id: 1, quantity: '10',
-        })) }
+      ? {
+          id: task.source_id,
+          shipment_no: task.source_no,
+          status: historical ? 'SHIPPED' : 'DRAFT',
+          version: 1,
+          finance_release_status: historical ? 'APPROVED' : 'PENDING',
+          finance_release_version: 1,
+          sales_order_id: 1,
+          customer_id: 1,
+          customer_snapshot: '模拟客户',
+          currency: 'CNY',
+          planned_ship_at: 1793116800,
+          total_net_weight_g: null,
+          items: shipmentProducts.map((entry, index) => ({
+            id: 11 + index,
+            shipment_id: task.source_id,
+            sales_order_item_id: index + 1,
+            product_id: entry.product_id,
+            product_name_snapshot: entry.name,
+            product_code_snapshot: entry.code,
+            product_sku_id: index + 1,
+            sku_code: `SHIP-SKU-${index + 1}`,
+            warehouse_id: 1,
+            unit_id: 1,
+            lot_id: 1,
+            quantity: '10',
+          })),
+        }
       : null
     const customerStyle = source === 'outsourcing_order' ? 'OUT-CUSTOM-7' : ''
     const hasProductGallery = Boolean(order || productionOrder || customerStyle)
@@ -96,38 +119,50 @@ export function createTaskBusinessFactsScenarios(deps) {
             return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
           })
         }
-        if (order) await page.route('**/rpc/sales_order', async (route) => {
-          const { id, method, params = {} } = route.request().postDataJSON()
-          if (!['get_sales_order', 'list_sales_orders'].includes(method)) return route.fallback()
-          const data = method === 'get_sales_order'
-            ? { sales_order: order }
-            : stylePaginatedRpcData([order], 'sales_orders', params)
-          return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
-        })
-        if (productionOrder) await page.route('**/rpc/production_order', async (route) => {
-          const { id, method, params = {} } = route.request().postDataJSON()
-          if (!['get_production_order', 'list_production_orders'].includes(method)) return route.fallback()
-          const data = method === 'get_production_order'
-            ? {
-                production_order: productionOrder,
-                production_order_items: [{
-                  id: 7101, production_order_id: productionOrder.id, line_no: 1, product_id: product.product_id,
-                  unit_id: 1, planned_quantity: '20', route_code: 'PLUSH_SEW_HAND_V1', customer_inspection_required: false,
-                }],
-                production_material_requirements: [],
-                material_requirements_state: 'NOT_REQUIRED',
-              }
-            : stylePaginatedRpcData([productionOrder], 'production_orders', params)
-          return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
-        })
-        if (shipment) await page.route('**/rpc/operational_fact', async (route) => {
-          const { id, method, params = {} } = route.request().postDataJSON()
-          if (!['get_shipment', 'list_shipments'].includes(method)) return route.fallback()
-          const data = method === 'get_shipment'
-            ? { shipment }
-            : stylePaginatedRpcData([shipment], 'shipments', params)
-          return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
-        })
+        if (order) {
+          await page.route('**/rpc/sales_order', async (route) => {
+            const { id, method, params = {} } = route.request().postDataJSON()
+            if (!['get_sales_order', 'list_sales_orders'].includes(method)) return route.fallback()
+            const data = method === 'get_sales_order'
+              ? { sales_order: order }
+              : stylePaginatedRpcData([order], 'sales_orders', params)
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
+          })
+        }
+        if (productionOrder) {
+          await page.route('**/rpc/production_order', async (route) => {
+            const { id, method, params = {} } = route.request().postDataJSON()
+            if (!['get_production_order', 'list_production_orders'].includes(method)) return route.fallback()
+            const data = method === 'get_production_order'
+              ? {
+                  production_order: productionOrder,
+                  production_order_items: [{
+                    id: 7101,
+                    production_order_id: productionOrder.id,
+                    line_no: 1,
+                    product_id: product.product_id,
+                    unit_id: 1,
+                    planned_quantity: '20',
+                    route_code: 'PLUSH_SEW_HAND_V1',
+                    customer_inspection_required: false,
+                  }],
+                  production_material_requirements: [],
+                  material_requirements_state: 'NOT_REQUIRED',
+                }
+              : stylePaginatedRpcData([productionOrder], 'production_orders', params)
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
+          })
+        }
+        if (shipment) {
+          await page.route('**/rpc/operational_fact', async (route) => {
+            const { id, method, params = {} } = route.request().postDataJSON()
+            if (!['get_shipment', 'list_shipments'].includes(method)) return route.fallback()
+            const data = method === 'get_shipment'
+              ? { shipment }
+              : stylePaginatedRpcData([shipment], 'shipments', params)
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: { code: 0, data } } })
+          })
+        }
       },
       verify: async (page) => {
         const mutations = []
@@ -145,7 +180,7 @@ export function createTaskBusinessFactsScenarios(deps) {
         } else {
           await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
         }
-        await page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab').nth(0).click()
+        await returnFromTaskData(page)
         await page.getByText('任务已创建', { exact: true }).first().waitFor()
         await openTaskData(page)
         const information = page.getByTestId('workflow-task-business-information')
@@ -236,7 +271,8 @@ export function createTaskBusinessFactsScenarios(deps) {
           assert.deepEqual(shape(status), shape(geometry.statuses[0]), 'missing-value hints share one type scale')
         }
         const business = page.getByRole('region', { name: '业务资料', exact: true })
-        await business.getByRole('heading', { name: '业务资料', exact: true }).scrollIntoViewIfNeeded()
+        await business.scrollIntoViewIfNeeded()
+        assert.equal(await business.getByRole('heading', { name: '业务资料', exact: true }).count(), await business.evaluate((node) => node.classList.contains('workflow-task-information__workspace')) ? 0 : 1)
         assert.equal(await page.getByRole('dialog').filter({ visible: true }).count(), mobile ? 0 : 1)
         await returnFromTaskData(page)
         const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
@@ -294,14 +330,19 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
   const results = { 核对手工数量: 'rejected', 核对车缝数量: 'withdrawn' }
   const entries = [...pending, ...history.map((label) => [label, 'production', '陈静', 'sewing_execute'])].map(
     ([task_name, owner_role_key, assignee_name, stage_key], i) => ({
-      id: 91000 + i, task_name, task_status_key: i < pending.length ? 'ready' : results[task_name] || 'done',
+      id: 91000 + i,
+      task_name,
+      task_status_key: i < pending.length ? 'ready' : results[task_name] || 'done',
       completed_at: i <= pending.length ? null : task.created_at + i * 3600,
-      source_type: task.source_type, source_no: task.source_no, owner_role_key,
+      source_type: task.source_type,
+      source_no: task.source_no,
+      owner_role_key,
       discovery: { stage_key, assignee_name },
     })
   )
   return {
-    ...base, name,
+    ...base,
+    name,
     viewport: mobile ? { width: 390, height: 844 } : { width: 1920, height: 1080 },
     deviceScaleFactor: mobile ? 3 : 2,
     themeMode: 'light',
@@ -340,7 +381,8 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
           return reply({
             production_order: { id: task.source_id, order_no: task.source_no, status: 'RELEASED', version: 1, item_count: 1, planned_start_at: 1797004800, planned_end_at: 1797264000 },
             production_order_items: [{ id: 7101, production_order_id: task.source_id, line_no: 1, product_id: product.product_id, unit_id: 1, unit_name_snapshot: '只', planned_quantity: '800', route_code: 'PLUSH_SEW_HAND_V1', customer_inspection_required: false }],
-            production_material_requirements: [], material_requirements_state: 'NOT_REQUIRED',
+            production_material_requirements: [],
+            material_requirements_state: 'NOT_REQUIRED',
           })
         }
         if (method === 'list_task_events' && params.task_id === task.id) {
@@ -368,14 +410,14 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
     verify: async (page) => {
       if (mobile) {
         await page.getByTestId('mobile-role-nav-workbench').click()
-        const home = page.getByRole('region', { name: '工作概览', exact: true })
+        const home = page.getByRole('region', { name: '业务汇总', exact: true })
         await home.getByRole('button', { name: '查看安排生产订单详情', exact: true }).waitFor()
         if (!base.effectiveSession.pages?.includes('global-dashboard')) {
-          assert.equal(await home.getByRole('region', { name: '工作概览汇总' }).count(), 0)
+          assert.equal(await home.getByRole('region', { name: '业务汇总明细' }).count(), 0)
         }
         await waitForFiniteAnimations(page)
         await assertSeparateCards(home.locator('.mobile-task-list-row'), assert)
-        const summary = home.getByRole('region', { name: '工作概览汇总' })
+        const summary = home.getByRole('region', { name: '业务汇总明细' })
         if (await summary.count()) {
           await summary.getByText('森林朋友系列', { exact: true }).waitFor({ timeout: 5000 })
           await assertSeparateCards(summary.locator('.mobile-task-workbench__card'), assert)
@@ -402,6 +444,12 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
       await page.screenshot({ path: path.join(outputDir, `${name}-list.png`) })
       await page.getByRole('button', { name: '查看安排生产订单详情', exact: true }).click()
       const info = page.locator('.workflow-task-information:visible')
+      await info.getByText('800 只', { exact: true }).waitFor()
+      assert.equal(await info.locator('.workflow-task-info-card__badges').innerText(), '待办理')
+      await info.locator('.workflow-task-info-card__identity img').first().waitFor()
+      assert.equal((await info.innerText()).split(task.source_no).length, 2, '单号只在概况显示一次')
+      const openRelated = () => page.getByRole('tab', { name: '同单关联', exact: true }).click()
+      await openRelated()
       const progress = info.getByRole('region', { name: '相关工作', exact: true })
       await progress.getByRole('tab', { name: '待办 3', exact: true }).waitFor()
       assert.equal(await progress.locator('[data-task-row]').count(), 3)
@@ -410,22 +458,18 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
       const pendingTab = progress.getByRole('tab', { name: '待办 3', exact: true })
       const historyTab = progress.getByRole('tab', { name: '已处理 11', exact: true })
       await pendingTab.waitFor()
-      await info.getByText('800 只', { exact: true }).waitFor()
-      assert.equal(await info.locator('.workflow-task-info-card__badges').innerText(), '待办理')
-      await info.locator('.workflow-task-info-card__identity img').first().waitFor()
       await waitForFiniteAnimations(page)
       assert.equal(await pendingTab.getAttribute('aria-selected'), 'true')
       assert.equal(await progress.locator('[data-task-row]').count(), 3)
       assert.equal(await progress.locator(`[data-task-row="${task.id}"]`).count(), 0)
       assert.equal(await progress.getByRole('tab', { name: '受阻 0' }).count(), 1)
-      assert.equal((await info.innerText()).split(task.source_no).length, 2, '单号只在概况显示一次')
       await info.getByRole('region', { name: '本次流程', exact: true }).getByText('未关联正式流程', { exact: true }).waitFor()
       assert.equal(await info.getByRole('region', { name: '业务资料', exact: true }).count(), 0)
       assert.match(await progress.innerText(), /待办\s*3[\s\S]*成品入库[\s\S]*成品检验[\s\S]*包装确认/u)
       await assertNoHorizontalOverflow(page, name)
       const capture = async (suffix) => {
         await waitForFiniteAnimations(page)
-        await page.screenshot({ path: path.join(outputDir, name + suffix + '.png'), animations: 'disabled' })
+        await page.screenshot({ path: path.join(outputDir, `${name + suffix}.png`), animations: 'disabled' })
       }
       await capture('-overview')
       if (mobile) {
@@ -436,7 +480,8 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
         })
         assert.ok(bounds.bottom <= bounds.limit + 1, JSON.stringify(bounds))
       }
-      if (!mobile) await page.locator('.app-panel-frame:visible').screenshot({ path: path.join(outputDir, name + '-drawer.png') })
+      if (!mobile) await page.locator('.app-panel-frame:visible').screenshot({ path: path.join(outputDir, `${name}-drawer.png`) })
+      await returnFromTaskData(page)
       const trail = info.getByTestId('workflow-task-event-trail')
       await trail.locator('.workflow-task-event-trail__body').first().waitFor()
       const rows = trail.locator('.workflow-task-event-trail__item')
@@ -454,7 +499,7 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
         const button = node.querySelector('.workflow-task-event-trail__audit-trigger')
         return { height: node.offsetHeight, timeLines: time.getClientRects().length, marker: getComputedStyle(marker).width, button: button.offsetHeight, overflow: node.scrollWidth - node.clientWidth }
       }))
-      await writeFile(path.join(outputDir, name + '-events.json'), JSON.stringify(metrics))
+      await writeFile(path.join(outputDir, `${name}-events.json`), JSON.stringify(metrics))
       assert.ok(metrics.every((item) => item.overflow <= 1 && item.timeLines === 1 && item.button >= (mobile ? 44 : 32)), JSON.stringify(metrics))
       const verifyLastAction = async () => {
         const scroller = page.getByTestId('mobile-task-detail-screen').locator('main')
@@ -472,7 +517,7 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
       if (mobile) {
         await verifyLastAction()
         await capture('-events')
-      } else await page.locator('.app-panel-frame:visible').screenshot({ path: path.join(outputDir, name + '-events.png') })
+      } else await page.locator('.app-panel-frame:visible').screenshot({ path: path.join(outputDir, `${name}-events.png`) })
       const detail = rows.first().getByRole('button', { name: /记录详情/u })
       await detail.press('Enter')
       const audit = page.locator('.workflow-task-event-trail__audit:visible')
@@ -482,6 +527,7 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
       await detail.press('Escape')
       await audit.waitFor({ state: 'hidden' })
       assert.ok(await detail.evaluate((node) => node === document.activeElement))
+      await openRelated()
       await historyTab.click()
       const historyRows = progress.locator('[data-task-row]')
       assert.equal(await historyRows.count(), 11)
@@ -497,11 +543,10 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
       assert.match(await historyRows.first().innerText(), /复核生产记录/u)
       assert.match(await historyRows.last().innerText(), /结束时间未记录/u)
       await openTaskData(page)
-      await info.locator('.workflow-task-information__availability').getByText('未关联正式流程', { exact: true }).waitFor()
+      assert.equal(await info.getByRole('region', { name: '本次流程', exact: true }).count(), 0)
       await info.getByText(task.task_no, { exact: true }).waitFor()
       await capture('-data')
-      if (mobile) await page.goBack()
-      else await returnFromTaskData(page)
+      await openRelated()
       await historyTab.waitFor()
       assert.equal(await historyTab.getAttribute('aria-selected'), 'true')
       const showProgress = async (suffix) => {
@@ -531,10 +576,11 @@ function taskProgressChecklist(base, { assert, path, outputDir, assertNoHorizont
         await page.setViewportSize({ width: 320, height: 680 })
         await waitForFiniteAnimations(page)
         assert.equal(await progress.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true)
+        await returnFromTaskData(page)
         await trail.evaluate((node) => node.scrollIntoView({ block: 'end', behavior: 'instant' }))
         await waitForFiniteAnimations(page)
         await verifyLastAction()
-        await assertTaskEventTrailMarkers(trail, name + '-320')
+        await assertTaskEventTrailMarkers(trail, `${name}-320`)
         assert.ok(await trail.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
         await capture('-events-320')
       }

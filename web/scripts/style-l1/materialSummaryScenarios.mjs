@@ -1,9 +1,8 @@
+import { prepareDocumentHistory } from './documentHistoryAssertions.mjs'
 import { exerciseTableScrollControls } from './tableScrollControlAssertions.mjs'
 import { styleRpcResult } from './rpcMockResult.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { assertAntdModalCentered } from './modalAssertions.mjs'
-import { openBusinessPageGuide } from './businessPageHelpScenarios.mjs'
-import { ENGINEERING_MATERIAL_HELP } from '../../src/erp/config/engineeringMaterialHelp.mjs'
 
 export function summaryFixture(inventoryStatus = 'AVAILABLE', empty = false) {
   const items = Array.from({ length: 16 }, (_, index) => ({
@@ -138,6 +137,17 @@ export function createMaterialSummaryScenarios({
         reads = 0
         readRequests.length = 0
         writes.length = 0
+        if (mobile) {
+          // 来源可读，当前账号只核对材料，不办理审批。
+          await page.route('**/rpc/workflow', async (route) => {
+            const { id, method, params } = route.request().postDataJSON()
+            if (method !== 'explain_action_access' || params.task_id !== 9451) return route.fallback()
+            const source_access = { applicable: true, resolved: true, allowed: true, reason_code: 'source_access_allowed', reason: '' }
+            const action = { action_key: params.action_key || 'complete', allowed: false, owner_role_matched: false }
+            const data = params.action_key ? { source_access, action } : { task_id: params.task_id, source_access, actions: [action] }
+            return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
+          })
+        }
         await page.route('**/rpc/sales_order', async (route) => {
           const { id, method, params } = route.request().postDataJSON()
           if (method !== 'get_engineering_material_request') {
@@ -161,17 +171,8 @@ export function createMaterialSummaryScenarios({
       },
       verify: async (page) => {
         const checkSummaryHelp = async (summary) => {
-          const { title, task } = ENGINEERING_MATERIAL_HELP
-          const help = summary.getByRole('button', { name: `查看${title}页面说明`, exact: true })
-          await openBusinessPageGuide(page, help)
-          const guide = page.getByRole('dialog', { name: `${title}怎么用`, exact: true })
-          await guide.getByText(task, { exact: true }).waitFor()
-          await guide.getByRole('button', { name: '我知道了' }).click()
-          await guide.waitFor({ state: 'hidden' })
-          await waitForFiniteAnimations(page)
-          assert.equal(await summary.isVisible(), true)
-          assert.equal(await help.evaluate((el) => el === document.activeElement), true)
-          assert.equal(await help.getAttribute('aria-expanded'), 'false')
+          assert.equal(await summary.getByRole('button', { name: /页面说明$/u }).count(), 0)
+          await summary.getByText(/当前库存仅供参考，未自动抵扣/u).first().waitFor()
         }
         await page
           .getByRole('button', {
@@ -180,7 +181,7 @@ export function createMaterialSummaryScenarios({
           })
           .click()
         const tabs = mobile ? page.getByTestId('mobile-task-flow-steps') : page.locator('.erp-task-action-drawer')
-        await tabs.getByRole('tab', { name: '任务资料', exact: true }).click()
+        await tabs.getByRole('tab', { name: '任务详情', exact: true }).click()
         if (mobile) {
           const detail = page.getByTestId('mobile-task-detail-screen')
           const trigger = detail.getByRole('button', { name: '查看材料汇总', exact: true })
@@ -207,7 +208,8 @@ export function createMaterialSummaryScenarios({
           exact: true,
         })
         await trigger.waitFor()
-        await drawer.locator('[data-testid="workflow-task-handling-chain"][data-process-state="ready"]').waitFor()
+        await drawer.getByRole('region', { name: '用料核对', exact: true }).waitFor()
+        assert.equal(await drawer.getByRole('region', { name: '任务进度' }).count(), 0)
         assert.equal(reads, 1, '真实应用通过浏览器拦截 RPC，打开汇总前只读取一次处理链')
         await trigger.scrollIntoViewIfNeeded()
         const taskScroll = await drawer
@@ -217,7 +219,7 @@ export function createMaterialSummaryScenarios({
           .locator('.erp-task-action-drawer__step--active')
           .innerText()
         await trigger.click()
-        const dialog = page.locator('.erp-material-summary-modal')
+        const dialog = page.locator('.erp-business-details-modal')
         await dialog.getByText('米白短毛绒', { exact: true }).waitFor()
         await checkSummaryHelp(dialog)
         assert.deepEqual(readRequests, [
@@ -300,6 +302,24 @@ export function createMaterialSummaryScenarios({
           await dialog.locator('.erp-material-sheet__help').innerText(),
           /库存仅作参考.*不自动抵扣采购数量/s
         )
+
+        const history = await prepareDocumentHistory(page)
+        const historyButton = dialog.getByRole('button', { name: '状态记录', exact: true })
+        const reading = dialog.locator('.erp-business-details-reading__scroll')
+        const directory = dialog.getByRole('navigation', { name: '详情目录' })
+        await directory.getByRole('button', { name: '用料计算与采购生成依据' }).click()
+        await page.waitForFunction(() => document.querySelector('.erp-business-details-reading__scroll')?.scrollTop > 0)
+        const top = await reading.evaluate((node) => node.scrollTop)
+        assert(top > 0, '长表可从详情目录直接定位计算依据')
+        await historyButton.click()
+        await dialog.getByText('暂无可查看的状态记录', { exact: true }).waitFor()
+        await page.keyboard.press('Escape')
+        await historyButton.waitFor()
+        assert.equal(await historyButton.evaluate((node) => document.activeElement === node), true)
+        assert(Math.abs(await reading.evaluate((node) => node.scrollTop) - top) < 2)
+        assert.deepEqual(history.calls, [{ document_type: 'engineering_material_request', document_id: 51, offset: 0 }])
+        await page.unroute('**/rpc/admin', history.handler)
+        await directory.getByRole('button', { name: '材料明细' }).click()
 
         await page.setViewportSize({ width: 850, height: 900 })
         await exerciseTableScrollControls(page, dialog.locator('.erp-material-sheet__table > .app-table'), scroller)

@@ -1,3 +1,4 @@
+import { chooseWorkspaceTool, domainTools } from './devWorkspaceNavigation.mjs'
 import { verifyReadingDivider } from './splitDividerAssertions.mjs'
 import { yoyoosunMenuConfig } from '../../../config/customers/yoyoosun/menuConfig.mjs'
 import { customerPackageFieldGuide } from '../../../config/schemas/customerPackageFieldGuide.mjs'
@@ -354,8 +355,7 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         const checklistRegion = page.getByRole('region', { name: '交付状态', exact: true })
         const tabs = page.getByRole('tablist', { name: '交付核对视图' })
         assert.deepEqual(await tabs.getByRole('tab').allTextContents(), ['交付概览', '环境核验', '开发库迁移（本机）'])
-        const sidebar = page.getByRole('navigation', { name: '开发页面导航' })
-        assert.deepEqual(await sidebar.getByRole('group', { name: '交付实施工作入口' }).getByRole('link').allTextContents(), ['交付核对', '客户配置', '版本与发布', '安全与恢复'])
+        assert.deepEqual((await domainTools(page)).map((item) => item.label), ['客户配置', '版本与发布', '交付核对', '安全与恢复'])
         assert.equal(await page.getByRole('button', { name: /生成发布制品|清空并重建|新建草稿/ }).count(), 0)
         const graph = checklistRegion.getByRole('group', { name: '交付状态', exact: true })
         await graph.locator('button[data-station]').first().waitFor()
@@ -423,12 +423,18 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await candidate.getByText('已核验', { exact: true }).waitFor()
         await settled()
         const { summary } = checklistEvidence
-        const { repository, versions: releases, status, issues } = summary
+        const { repository, versions: releases, status, issues, documentSync } = summary
+        summary.documentSync = { ...documentSync, review: 2, ready: false }
         summary.status = 'partial'
         summary.repository = null
         summary.issues = [{ code: 'repository_identity_unavailable', level: 'error', message: '无法创建新发布' }]
         await refresh.click()
         await candidate.getByText(/工作区版本未读回/u).waitFor()
+        await checklistRegion.getByText('文档待复核 2 篇，正式发版前请先核对清零', { exact: true }).waitFor()
+        const review = checklistRegion.getByRole('link', { name: '查看待复核文档' })
+        assert.equal(await review.getAttribute('href'), '/__dev/docs?sync=review')
+        await checklistRegion.getByText('node scripts/docs/check-document-sync.mjs --verify', { exact: true }).waitFor()
+        summary.documentSync = documentSync
         await settled()
         assert.equal(await candidate.getByText('已核验').count(), 0)
         await checklistRow('数据结构与迁移').getByText(/结构 20261023044447/u).waitFor()
@@ -452,11 +458,11 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         assert.match(await checklistRegion.getByRole('table', { name: '交付状态' }).innerText(), /固定候选\s*2026\.08\.08-14/u)
         assert.match(await versions.innerText(), /独立签收\s*需另行核对/u)
         assert.equal(await checklistRegion.getByRole('link').count(), 0)
-        assert.equal(await sidebar.getByRole('link', { name: '安全与恢复', exact: true }).getAttribute('href'), '/__dev/drill-recovery?customer=yoyoosun')
+        assert.equal((await domainTools(page)).find((item) => item.label === '安全与恢复').href, '/__dev/drill-recovery?customer=yoyoosun')
         const candidateCells = candidate.getByRole('cell')
         assert.equal(await candidateCells.nth(0).innerText(), '已核验')
         assert.match(await candidateCells.nth(1).innerText(), /^固定候选 2026\.08\.08-14 · 七项制品/u)
-        const versionTarget = new URL(await sidebar.getByRole('link', { name: '版本与发布', exact: true }).getAttribute('href'), page.url())
+        const versionTarget = new URL((await domainTools(page)).find((item) => item.label === '版本与发布').href, page.url())
         assert.equal(versionTarget.searchParams.get('target'), 'demo-133')
         assert.equal(versionTarget.searchParams.get('customer'), 'yoyoosun')
         assert.equal(versionTarget.searchParams.get('view'), 'overview')
@@ -468,25 +474,25 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         page.on('request', (request) => {
           if (/\/api\/customer-config\/(operations|release-batches)/u.test(request.url())) configReads.push(request.url())
         })
-        await sidebar.getByRole('link', { name: '客户配置', exact: true }).click()
+        await chooseWorkspaceTool(page, '客户配置')
         await page.getByRole('tab', { name: '配置差异与影响', selected: true }).waitFor()
         assert.equal(await page.getByRole('dialog', { name: '客户配置' }).count(), 0)
         await expectHeading(page, '客户配置')
         assert.equal(await page.getByRole('button', { name: '从模板新建草稿' }).count(), 0)
         await page.getByRole('region', { name: '对照与证据', exact: true }).waitFor()
         assert.deepEqual(configReads, [], '只查影响分析时不读取操作历史或发布批次')
-        await sidebar.getByRole('link', { name: '交付核对', exact: true }).click()
+        await chooseWorkspaceTool(page, '交付核对')
         await page.getByText('明细表', { exact: true }).click()
         await checklist.waitFor()
-        await sidebar.getByRole('link', { name: '版本与发布', exact: true }).click()
+        await chooseWorkspaceTool(page, '版本与发布')
         await page.getByRole('tab', { name: '候选资格', selected: true }).waitFor()
         await page.getByRole('tab', { name: '发布记录', exact: true }).click()
         await page.getByRole('search', { name: '筛选发布与部署记录', exact: true }).waitFor()
         assert.equal(await page.getByRole('button', { name: '生成发布制品' }).count(), 0)
-        await sidebar.getByRole('link', { name: '交付核对', exact: true }).click()
+        await chooseWorkspaceTool(page, '交付核对')
         await page.getByText('明细表', { exact: true }).click()
         await checklist.waitFor()
-        await sidebar.getByRole('link', { name: '安全与恢复', exact: true }).click()
+        await chooseWorkspaceTool(page, '安全与恢复')
         await expectHeading(page, '安全与恢复')
         assert.equal(await page.getByRole('region', { name: '服务器测试与交付证据' }).count(), 0)
         await page.goBack()
@@ -626,7 +632,7 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
             }
             const query = document.querySelector('[aria-label="配置声明查询"]')
             return [
-              inset(document.querySelector('#dev-customer-declaration-detail h2')),
+              inset(query.closest('[data-workbench-area="operations"]').querySelector('#dev-customer-declaration-title')),
               inset(query.closest('[data-workbench-area="operations"]').querySelector('[aria-label="客户配置范围"]')),
               inset(query.closest('[data-workbench-area="operations"]').querySelector('.erp-workbench-toolbar__tools'), true),
             ]
@@ -690,7 +696,8 @@ export function createDevDeliveryWorkspaceScenarios({ assert, assertNoHorizontal
         await table.waitFor()
         const customer = page.getByRole('combobox', { name: '客户包选择' })
         await chooseSelectOption(customer, { label: '标准样例毛绒制造有限公司（工程参考）' })
-        await panel.getByText('标准样例毛绒制造有限公司（工程参考）', { exact: true }).waitFor()
+        await page.locator('[data-workbench-area="operations"] [data-workbench-heading]').getByText('标准样例毛绒制造有限公司（工程参考）', { exact: true }).waitFor()
+        assert.equal(await panel.locator('[data-workbench-heading], [data-workbench-toolbar], [role="alert"]').count(), 0)
         await page.setViewportSize({ width: 390, height: 844 })
         assert.equal(await sourceFilter.count(), 0)
         await search.fill('supplier_type false')

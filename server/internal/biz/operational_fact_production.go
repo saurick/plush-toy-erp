@@ -8,15 +8,18 @@ import (
 )
 
 type ProductionFact struct {
-	HandoverAt  *time.Time
-	HandoverBy  *int
-	ID          int
-	FactNo      string
-	FactType    string
-	Status      string
-	Version     int
-	SubjectType string
-	SubjectID   int
+	PostedReworkQuantity    decimal.Decimal
+	RemainingReworkQuantity decimal.Decimal
+	CanRework               bool
+	HandoverAt              *time.Time
+	HandoverBy              *int
+	ID                      int
+	FactNo                  string
+	FactType                string
+	Status                  string
+	Version                 int
+	SubjectType             string
+	SubjectID               int
 	// Display fields are read projections; source-line snapshots own product identity.
 	SubjectName           string
 	SubjectCode           string

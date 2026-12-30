@@ -30,6 +30,7 @@ import {
   isWorkbenchDocumentPath,
   listInventoryDocuments,
   listInventoryMarkdownPaths,
+  mergedDocumentTargets,
   readWorkbenchBookmarks,
 } from "../docs/workbench-documents.mjs";
 
@@ -134,9 +135,9 @@ test("document inventory lists maintained Markdown files", () => {
   console.log(`docs inventory ok: markdownFiles=${markdownFiles.length}`);
 });
 
-test("project Markdown is organized by seven documented responsibilities", () => {
+test("project Markdown is organized by six documented responsibilities", () => {
   const topics = [
-    "architecture", "business", "customers", "design", "engineering", "manuals", "product",
+    "architecture", "business", "customers", "design", "engineering", "manuals",
   ];
   const directories = new Set(
     collectMarkdownFiles()
@@ -145,10 +146,21 @@ test("project Markdown is organized by seven documented responsibilities", () =>
   );
   assert.deepEqual([...directories].sort(), topics);
   const guide = fs.readFileSync(path.join(ROOT_DIR, "docs/README.md"), "utf8");
-  for (const topic of topics.filter((topic) => topic !== "customers")) {
-    assert(guide.includes(`(${topic}/README.md)`), `docs/README.md must link to ${topic}`);
+  const entries = [
+    "architecture/README.md", "business/页面来源生成入口规则.md", "customers/README.md",
+    "design/ui-design/交互设计说明.md", "engineering/模块实施治理.md",
+    "manuals/业务使用手册.md",
+  ];
+  assert.deepEqual(entries.map((file) => file.split("/")[0]), topics);
+  const links = new Set(markdownLinkTargets(guide));
+  // 客户资料只在完整仓库可读，公开源码包必须能独立打开实施流程。
+  assert(guide.includes("`docs/customers/README.md`"));
+  assert(![...links].some((target) => target.startsWith("customers/")));
+  for (const entry of entries.map((file) =>
+    file === "customers/README.md" ? "engineering/部署约定.md#customer-onboarding" : file
+  )) {
+    assert(links.has(entry), "docs/README.md must link to " + entry);
   }
-  assert(guide.includes("(engineering/新增甲方客户实施流程.md)"));
 });
 
 test("document inventory does not retain missing Markdown paths", () => {
@@ -368,6 +380,22 @@ test("old document bookmarks map to admitted canonical Markdown and preserve sou
   assert(core.some(({ path }) => path === "docs/README.md"));
   assert(!core.some(({ path }) => path === "server/docs/api.md"));
   assert(bookmarks.length > 0);
+  const expectedCore = [...destinations].filter((file) =>
+    file === "docs/README.md" ||
+    (/^docs\/(?:architecture|business|design|engineering)\//u.test(file) &&
+      file !== "docs/engineering/security/个人信息委托处理协议模板.md"),
+  );
+  assert.deepEqual(core.map(({ path }) => path), expectedCore);
+  for (const manual of ["业务使用手册", "管理员与实施手册", "技术维护与运维手册"]) {
+    const file = "docs/manuals/" + manual + ".md";
+    assert(destinations.has(file) && !isCoreWorkbenchDocumentPath(file), file);
+  }
+  assert(!isCoreWorkbenchDocumentPath("docs/engineering/security/个人信息委托处理协议模板.md"));
+  for (const [oldPath, destination] of Object.entries(mergedDocumentTargets)) {
+    const [file, anchor] = destination.split("#");
+    assert(!destinations.has(oldPath) && destinations.has(file), oldPath);
+    if (anchor) assert(extractMarkdownAnchorIds(fs.readFileSync(path.join(ROOT_DIR, file), "utf8")).has(anchor), destination);
+  }
   for (const { path: sourcePath } of bookmarks) {
     const source = fs.readFileSync(path.join(ROOT_DIR, sourcePath), "utf8");
     const anchors = extractMarkdownAnchorIds(source);
@@ -536,7 +564,7 @@ test("current truth stays a compact routing document", () => {
     "## Workflow 与 Fact",
     "## 前端入口",
     "## 测试与发布",
-    "产品能力进度台账.md",
+    "README.md#capability-evidence",
     "自动化测试策略.md",
     "server/deploy/README.md",
   ]) {

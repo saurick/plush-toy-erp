@@ -161,6 +161,8 @@ function SpacingSample({ spacing, label }) {
             <span className="erp-design-demo-search">搜索单号或客户</span>
             <span>左右各 {spacingSpec.panelInline} px</span>
           </div>
+        </div>
+        <div className="erp-design-spacing-surface">
           <SampleTable />
           <div className="erp-design-spacing-pager">共 3 条 · 第 1 页</div>
         </div>
@@ -215,11 +217,12 @@ function SpacingGuide({ rationale }) {
       <div className="erp-design-principle-grid">
         <div>
           <h3>页面与区块</h3>
-          <p>桌面外围 {baseline} px，区块间隔 {spacingSpec.gap} px。普通面板上下 {spacingSpec.panelBlock} px、左右 {spacingSpec.panelInline} px。相邻区块由父容器统一分隔。</p>
+          <p>桌面外围 {baseline} px，区块间隔 {spacingSpec.gap} px。普通面板和整页操作区上下 {spacingSpec.panelBlock} px、左右 {spacingSpec.panelInline} px。相邻区块由父容器统一分隔。</p>
+          <p>同组按钮间距默认 8 px，紧凑工具栏留 6–8 px。整组可以靠右，余量留在组外。</p>
         </div>
         <div>
           <h3>表格贴边，内容缩进</h3>
-          <p>表格外框留白 0 px。面板内的标题和查询栏左右各留 {spacingSpec.panelInline} px，父层已留就不再叠加。分页上下 {spacingSpec.pagerBlock} px、左右 {spacingSpec.pagerInline} px。</p>
+          <p>标题、操作和表格各自独立。标题和查询栏左右各留 {spacingSpec.panelInline} px。表格从表头开始，外框留白 0 px。分页上下 {spacingSpec.pagerBlock} px、左右 {spacingSpec.pagerInline} px。</p>
         </div>
         <div>
           <h3>单元格与密度</h3>
@@ -268,6 +271,8 @@ function SurfaceGuide({ rationale }) {
                     <span>其他视图</span>
                   </div>
                 ))}
+              </div>
+              <div className="erp-design-surface-content">
                 <div className="erp-design-sample-table-scroll"><SampleTable /></div>
               </div>
             </div>

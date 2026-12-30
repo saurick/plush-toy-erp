@@ -1,6 +1,7 @@
 import React from 'react'
 import { FileTextOutlined } from '@ant-design/icons'
 import { Descriptions } from 'antd'
+import WorkSectionHeading from '../WorkSectionHeading.jsx'
 import { resolveBusinessDetailCopyText, resolveBusinessTableCopyLabel } from '../../utils/businessTableCopy.mjs'
 import { getWorkflowTaskSourceNo } from '../../utils/dashboardTaskDisplay.mjs'
 import { isTerminalWorkflowTask } from '../../utils/workflowTaskLifecycle.mjs'
@@ -34,6 +35,7 @@ function detailValue(column, record) {
 
 export default function BusinessRecordDetails({ columns = [], record, column = { xs: 1, sm: 2, lg: 3 }, presentation = 'desktop', title = '本次业务资料', task, overviewTask, inTaskInformation = false }) {
   const taskPresentation = presentation === 'mobile-task'
+  if (taskPresentation && !record) return <span>无</span>
   const sourceNo = taskPresentation && record?.id && task?.source_id === record.id ? getWorkflowTaskSourceNo(task) : ''
   const detailColumns = columns.filter(
     (column) =>
@@ -58,14 +60,13 @@ export default function BusinessRecordDetails({ columns = [], record, column = {
             ? column.taskDetailValue(record || {}, task, overviewTask)
             : detailValue(column, record || {}))
           const copyText = resolveBusinessDetailCopyText(column, record)
-          const empty = value === '-' && !copyText
+          const empty = taskPresentation && typeof value === 'string' && (!value.trim() || value === '-') && !copyText
           const emptyValue = taskPresentation
             ? column.taskDetailEmptyValue?.(record || {})
             : null
           return {
             key,
             label,
-            empty: empty && !emptyValue?.text,
             role: ['identity', 'status', 'media'].includes(column.taskDetailRole) ? column.taskDetailRole : 'field',
             order: column.taskDetailOrder ?? 100 + index,
             wide: Boolean(emptyValue?.reason) || copyText.length > 24 || (typeof value === 'string' && value.length > 24),
@@ -79,14 +80,14 @@ export default function BusinessRecordDetails({ columns = [], record, column = {
                 {value}
               </BusinessCopyField>
             ) : (
-              value
+              empty ? '无' : value
             ),
           }
         })
 
   if (taskPresentation) {
-    const populated = items.filter((item) => !item.empty).sort((left, right) => left.order - right.order)
-    if (!populated.length) return null
+    const ordered = items.sort((left, right) => left.order - right.order)
+    if (!ordered.length) return <span>无</span>
     const fields = (rows, className, hideLabels = false) => rows.length ? (
       <dl className={className}>
         {rows.map((item) => (
@@ -97,18 +98,22 @@ export default function BusinessRecordDetails({ columns = [], record, column = {
         ))}
       </dl>
     ) : null
-    const status = fields(populated.filter((item) => item.role === 'status'), 'mobile-task-facts__state', true)
-    const detailFields = fields(populated.filter((item) => item.role === 'field'), 'mobile-task-facts__grid')
+    const status = fields(ordered.filter((item) => item.role === 'status'), 'mobile-task-facts__state', true)
+    const detailFields = fields(ordered.filter((item) => item.role === 'field'), 'mobile-task-facts__grid')
     const showTitle = !inTaskInformation || isTerminalWorkflowTask(task)
     return (
       <section className="mobile-task-facts" data-layout="compact" aria-label={title}>
-        {showTitle || status ? (
-          <div className={task && !inTaskInformation ? 'mobile-task-facts__heading workflow-task-section-heading' : 'mobile-task-facts__heading'}>
-            {showTitle ? <h3>{task && !inTaskInformation ? <FileTextOutlined className="workflow-task-section-heading__icon" aria-hidden="true" /> : null}{title}</h3> : null}
+        {task && !inTaskInformation ? (
+          <WorkSectionHeading className="mobile-task-facts__heading" icon={FileTextOutlined} title={title}>
+            {status}
+          </WorkSectionHeading>
+        ) : showTitle || status ? (
+          <div className="mobile-task-facts__heading">
+            {showTitle && <h3>{title}</h3>}
             {status}
           </div>
         ) : null}
-        {fields(populated.filter((item) => item.role === 'identity'), 'mobile-task-facts__identity')}
+        {fields(ordered.filter((item) => item.role === 'identity'), 'mobile-task-facts__identity')}
         {detailFields ? (
           <div className="mobile-task-facts__table">
             <div className="mobile-task-facts__column-headings" aria-hidden="true">
@@ -118,7 +123,7 @@ export default function BusinessRecordDetails({ columns = [], record, column = {
             {detailFields}
           </div>
         ) : null}
-        {fields(populated.filter((item) => item.role === 'media'), 'mobile-task-facts__media')}
+        {fields(ordered.filter((item) => item.role === 'media'), 'mobile-task-facts__media')}
       </section>
     )
   }

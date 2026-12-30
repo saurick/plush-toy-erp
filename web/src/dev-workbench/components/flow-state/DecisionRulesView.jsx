@@ -122,7 +122,7 @@ export default function DecisionRulesView({ catalog, params, onChange }) {
         surface
         aria-label="决策规则筛选"
         className="erp-dev-flow-definition-selector"
-        view={<DiagramNotationHelp notation="decision" />}
+        view={<DiagramNotationHelp toolbar notation="decision" />}
         tools={<DevReferenceLink to={`${guideURL}&topic=dmn`}>建模规范</DevReferenceLink>}
       >
         <FixedFilterPicker

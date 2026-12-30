@@ -483,6 +483,24 @@ func TestFinanceCreditNoteAndReversalPreserveOriginal(t *testing.T) {
 	if err != nil || total != 2 || len(listed) != 2 || listed[0].ID != reverse.ID || listed[1].ID != credit.ID {
 		t.Fatalf("credit history=%#v total=%d err=%v", listed, total, err)
 	}
+	originals, count, err := uc.ListFinanceCreditNotes(ctx, biz.FinanceCreditNoteFilter{Status: biz.FinanceAllocationStatusPosted, Limit: 1})
+	if err != nil || count != 1 || len(originals) != 1 || !originals[0].HasReversal || originals[0].CanReverse || originals[0].ReversalBlockReason == "" {
+		t.Fatalf("filtered reversal %+v, %v", originals, err)
+	}
+	var counts biz.FinanceDueCounts
+	page, count, err := repo.ListFinanceFactsForAccess(ctx, biz.OperationalFactFilter{ID: fact.ID, DueFilter: "all", DueCounts: &counts, Limit: 1}, biz.FinanceFactAccessScope{Receivable: true})
+	if err != nil || count != 1 || len(page) != 1 || page[0].ID != fact.ID || counts.Total != 1 {
+		t.Fatalf("due page %+v %v", counts, err)
+	}
+	filter := biz.OperationalFactFilter{ID: fact.ID, CreditEligible: true, Status: biz.OperationalFactStatusPosted, Currency: fact.Currency, CounterpartyID: customer.ID, Limit: 1}
+	page, count, err = repo.ListFinanceFactsForAccess(ctx, filter, biz.FinanceFactAccessScope{Receivable: true})
+	if err != nil || count != 1 || len(page) != 1 {
+		t.Fatalf("eligible %v %v", count, err)
+	}
+	_, count, err = repo.ListFinanceFactsForAccess(ctx, filter, biz.FinanceFactAccessScope{Payable: true})
+	if err != nil || count != 0 {
+		t.Fatalf("scope leaked %d %v", count, err)
+	}
 	loaded, err := uc.GetFinanceCreditNote(ctx, credit.ID)
 	if err != nil || loaded.ID != credit.ID || loaded.CreditNoteNo != credit.CreditNoteNo {
 		t.Fatalf("loaded credit=%#v err=%v", loaded, err)

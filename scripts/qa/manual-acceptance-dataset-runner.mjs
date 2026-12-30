@@ -7,6 +7,11 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import {
+  BROWSER_ONLY_READINESS_GROUPS,
+  BROWSER_ONLY_READINESS_TARGET_COUNT,
+  MANUAL_ACCEPTANCE_QUERY_TARGET_COUNT,
+} from "../../config/scenario-generation.mjs";
 import { applyAttachmentData } from "./manual-acceptance-attachment-data.mjs";
 import {
   MANUAL_ACCEPTANCE_CORE_UNITS,
@@ -78,13 +83,6 @@ const ATTACHMENT_CONFIRM_PHRASE =
   "APPLY_SIMULATED_MANUAL_ACCEPTANCE_ATTACHMENTS";
 export const MANUAL_ACCEPTANCE_DATASET_OUTPUT_ROOT =
   "output/qa/manual-acceptance/datasets";
-const BROWSER_ONLY_READINESS_GROUPS = Object.freeze({
-  printPreviewPages: 5,
-  printWorkspacePages: 5,
-});
-const BROWSER_ONLY_READINESS_TARGET_COUNT = Object.values(
-  BROWSER_ONLY_READINESS_GROUPS,
-).reduce((total, count) => total + count, 0);
 
 export const MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES =
   Object.freeze({
@@ -157,6 +155,7 @@ export const MANUAL_ACCEPTANCE_DATASET_STAGE_LOGIC_DEPENDENCY_FILES =
       "scripts/qa/seed-business-values.mjs",
     ]),
     readiness: Object.freeze([
+      "config/scenario-generation.mjs",
       "scripts/qa/manual-acceptance-task-board-data.mjs",
       "web/src/erp/utils/roleKeys.mjs",
       "scripts/qa/manual-acceptance-account-identities.mjs",
@@ -2085,9 +2084,7 @@ export function assertManualAcceptanceDatasetReadinessBoundary(
     summary.queryEvidenceComplete === false &&
     summary.failedTargetData === 0 &&
     summary.notProvenTargetData === BROWSER_ONLY_READINESS_TARGET_COUNT &&
-    summary.passedTargetData ===
-      MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT -
-        BROWSER_ONLY_READINESS_TARGET_COUNT &&
+    summary.passedTargetData === MANUAL_ACCEPTANCE_QUERY_TARGET_COUNT &&
     summary.totalTargets === MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT &&
     targets.length === MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT &&
     failed.length === 0 &&
@@ -2119,7 +2116,7 @@ export function assertManualAcceptanceDatasetReadinessBoundary(
   return {
     datasetSubstrateVerified: true,
     browserEvidencePending: true,
-    browserOnlyNotProvenTargets: 10,
+    browserOnlyNotProvenTargets: BROWSER_ONLY_READINESS_TARGET_COUNT,
   };
 }
 

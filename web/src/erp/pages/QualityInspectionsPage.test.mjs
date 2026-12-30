@@ -205,9 +205,11 @@ test('quality page names and filters the shared read model by business inspectio
   assert.match(source, /productOptions/u)
   assert.match(source, /selectedSourceType === 'PURCHASE_RECEIPT'/u)
   assert.match(source, /source_type: selectedRow\.source_type/u)
-  assert.match(source, /selectedSourceType === 'SHIPMENT'/u)
-  assert.match(source, /shipment_id: selectedRow\.source_id/u)
-  assert.match(source, /'shipment\.read'/u)
+  assert.doesNotMatch(source, /key: '(purchase-receipts|shipments)'/u)
+  assert.match(source, /isProductionStageQualityInspection\(selectedRow\)/u)
+  assert.match(source, /quality_inspection_id: selectedRow\.correction_of_inspection_id/u)
+  assert.match(source, /quality_inspection_id: selectedRow\.corrected_inspection_id/u)
+  assert.match(source, /const hasRelatedCapability = relatedMenuItems\.length > 0/u)
   assert.match(source, /'warehouse\.inventory\.read'/u)
   assert.match(source, /'purchase\.receipt\.read'/u)
   assert.match(source, /hasRelatedCapability/u)
@@ -283,7 +285,7 @@ test('production-stage decision summary displays backend business snapshots and 
   )
   assert.match(
     source,
-    /if \(selectedSourceType === 'PRODUCTION_WIP'\) return \[\]/u
+    /if \(canOpenInventory && !productionStage && [\s\S]{0,180}key: 'inventory'/u
   )
   assert.match(
     summary,

@@ -545,7 +545,8 @@ async function run(options) {
       entry.intake.bomID = savedBOM.bom_version.id;
       assert.equal(savedBOM.bom_version.items[0].source_snapshot, null);
       await expect(bom).toHaveAttribute("data-unsaved", "false");
-      await clickRPC(editor, "complete_task_action", () => formAction(editor, "完成工程资料").filter({ visible: true }).click());
+      await formAction(editor, "完成工程资料").filter({ visible: true }).click();
+      await clickRPC(editor, "complete_task_action", () => editor.getByRole("button", { name: "确认完成并启用", exact: true }).click());
       await settleRPCPage(editor);
       const task = (await client.rpc("engineering", "workflow", "get_task", { task_id: engineering[0].id })).task;
       assert.equal(task.task_status_key, "done");
@@ -664,6 +665,7 @@ async function run(options) {
       const changedPosition = "模拟面料修订";
       await editor.locator(".erp-bom-editor:visible").getByLabel("部位 1", { exact: true }).fill(changedPosition);
       await editor.getByRole("button", { name: "完成工程资料", exact: true }).filter({visible:true}).click();
+      await editor.getByRole("button", { name: "确认完成并启用", exact: true }).click();
       await expect.poll(async () => (await getRequest()).status, { timeout: 15000 }).toBe("SUBMITTED");
       await settleRPCPage(editor);
       const calls = report.browserRPC.slice(beforeRevision);

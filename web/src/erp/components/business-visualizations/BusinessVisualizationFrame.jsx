@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { useLocation, } from 'react-router-dom'
 import { Button } from 'antd'
 import { CheckCircleOutlined, ClockCircleOutlined, ExclamationCircleOutlined, MinusCircleOutlined, SyncOutlined } from '@ant-design/icons'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import AppPagination, { renderPaginationStatus } from '@/common/components/pagination/AppPagination'
-import SlidingTabList from '@/common/components/navigation/SlidingTabList'
+import { PageTabContent, PageViewTabs } from '../PageTabHierarchy.jsx'
 import OverlayScopeProvider from '@/common/components/overlay/OverlayScopeProvider.jsx'
 import { useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
 
@@ -114,16 +115,18 @@ export function VisualizationPagination({
   )
 }
 
-export function BusinessViewSwitch({ value, onChange, onReselect, options, 'aria-label': ariaLabel = '查询视图' }) {
+export function BusinessViewSwitch({ children, value, onChange, onReselect, options, 'aria-label': ariaLabel = '查询视图' }) {
   return (
     <div className="erp-business-visual-switch">
-      <SlidingTabList
+      <PageViewTabs
         aria-label={ariaLabel}
         value={value}
         options={options}
         onChange={onChange}
         onReselect={onReselect}
-      />
+      >
+        {children}
+      </PageViewTabs>
     </div>
   )
 }
@@ -184,7 +187,9 @@ export function BusinessViewSurface({
       {switcher ? (
         <div className="erp-business-view-surface__toolbar">{switcher}</div>
       ) : null}
-      {preserveViews ? <BusinessViewPanels activeView={activeView} views={preserveViews}>{children}</BusinessViewPanels> : children}
+      <PageTabContent active={Boolean(switcher)}>
+        {preserveViews ? <BusinessViewPanels activeView={activeView} views={preserveViews}>{children}</BusinessViewPanels> : children}
+      </PageTabContent>
     </div>
   )
 }
@@ -220,7 +225,7 @@ export function BusinessVisualizationFrame({
           </div>
         </div>
       ) : null}
-      {children}
+      <PageTabContent active={Boolean(switcher)}>{children}</PageTabContent>
     </section>
   )
 }
@@ -240,7 +245,7 @@ export function VisualizationState({ loading, error, empty, onRetry }) {
         role="alert"
       >
         <span>{error}</span>
-        <Button size="small" onClick={onRetry}>
+        <Button className="erp-icon-action" icon={recordActionIcons.reload} size="small" onClick={onRetry}>
           重新加载
         </Button>
       </div>

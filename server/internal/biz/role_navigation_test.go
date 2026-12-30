@@ -22,7 +22,7 @@ func TestNormalizeRoleNavigationSettings(t *testing.T) {
 			RoleNavigationModeCustom,
 			[]string{
 				" /erp/finance/payables ",
-				"/erp/finance/reconciliation",
+				"/erp/finance/payments",
 			},
 			[]string{"/erp/finance/receivables"},
 		)
@@ -31,7 +31,7 @@ func TestNormalizeRoleNavigationSettings(t *testing.T) {
 		}
 		want := []string{
 			"/erp/finance/payables",
-			"/erp/finance/reconciliation",
+			"/erp/finance/payments",
 		}
 		if got.Mode != RoleNavigationModeCustom ||
 			!reflect.DeepEqual(got.PrimaryMenuPaths, want) ||
@@ -53,7 +53,7 @@ func TestNormalizeRoleNavigationSettingsRejectsUnsafeOrAmbiguousInput(t *testing
 		{name: "recommended with secondary", mode: RoleNavigationModeRecommended, secondary: []string{"/erp/finance/payables"}},
 		{name: "custom without primary", mode: RoleNavigationModeCustom, secondary: []string{"/erp/finance/payables"}},
 		{name: "duplicate primary", mode: RoleNavigationModeCustom, primary: []string{"/erp/finance/payables", "/erp/finance/payables"}},
-		{name: "duplicate secondary", mode: RoleNavigationModeCustom, primary: []string{"/erp/finance/payables"}, secondary: []string{"/erp/finance/reconciliation", "/erp/finance/reconciliation"}},
+		{name: "duplicate secondary", mode: RoleNavigationModeCustom, primary: []string{"/erp/finance/payables"}, secondary: []string{"/erp/finance/payments", "/erp/finance/payments"}},
 		{name: "cross list duplicate", mode: RoleNavigationModeCustom, primary: []string{"/erp/finance/payables"}, secondary: []string{"/erp/finance/payables"}},
 		{name: "dashboard is fixed", mode: RoleNavigationModeCustom, primary: []string{"/erp/dashboard"}},
 		{name: "retired help page is rejected", mode: RoleNavigationModeCustom, primary: []string{"/erp/help-center"}},
@@ -64,9 +64,9 @@ func TestNormalizeRoleNavigationSettingsRejectsUnsafeOrAmbiguousInput(t *testing
 			mode: RoleNavigationModeCustom,
 			primary: []string{
 				"/erp/finance/payables",
-				"/erp/finance/reconciliation",
-				"/erp/finance/receivables",
 				"/erp/finance/payments",
+				"/erp/finance/receivables",
+				"/erp/warehouse/shipments",
 				"/erp/finance/invoices",
 				"/erp/warehouse/inventory",
 			},
@@ -86,13 +86,13 @@ func TestValidateRoleNavigationPartitionRequiresEveryEffectivePageExactlyOnce(t 
 	valid := RoleNavigationSettings{
 		Mode:               RoleNavigationModeCustom,
 		PrimaryMenuPaths:   []string{"/erp/finance/receivables"},
-		SecondaryMenuPaths: []string{"/erp/finance/payables", "/erp/finance/reconciliation"},
+		SecondaryMenuPaths: []string{"/erp/finance/payables", "/erp/finance/payments"},
 	}
 	effective := []string{
 		"/erp/dashboard",
 		"/erp/finance/receivables",
 		"/erp/finance/payables",
-		"/erp/finance/reconciliation",
+		"/erp/finance/payments",
 	}
 	if err := ValidateRoleNavigationPartition(valid, effective); err != nil {
 		t.Fatalf("ValidateRoleNavigationPartition() error = %v", err)

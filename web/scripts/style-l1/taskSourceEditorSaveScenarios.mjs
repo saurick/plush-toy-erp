@@ -1,5 +1,5 @@
-import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { writeFile } from 'node:fs/promises'
+import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { stylePaginatedRpcData } from './rpcMockResult.mjs'
 import { assertBusinessFormNavigationSurface } from './businessFormSectionAssertions.mjs'
 
@@ -122,7 +122,7 @@ reads
         }
         assert.equal(await page.getByRole('dialog').filter({ visible: true }).count(), 1, `${definition.source} 预加载只保留任务抽屉`)
         await returnFromTaskData(page)
-        await steps.getByRole('tab').nth(1).click()
+        await steps.getByRole('tab', { name: '任务详情' }).click()
         const editor = page.locator('[data-business-form-page]').filter({ has: page.getByRole('heading', { name: definition.title, exact: true }) }).last()
         await editor.waitFor()
         assert.equal(await page.getByRole('dialog').filter({ visible: true }).count(), 1, `${definition.source} 办理复用同一任务抽屉`)
@@ -151,9 +151,9 @@ reads
         assert.equal(await quantity.inputValue(), '21')
         if (await panel.count()) { assert.equal(files.length, 1); assert.equal(files[0].owner_id, task.source_id) }
         assert.equal(task.task_status_key, 'ready', 'draft persistence cannot complete the workflow task')
-        await steps.getByRole('tab').nth(2).click()
+        await steps.getByRole('tab', { name: '任务详情', selected: true }).waitFor()
         await page.getByTestId('workflow-task-action-receipt').filter({ visible: true }).getByText(definition.result, { exact: true }).waitFor()
-        await steps.getByRole('tab').nth(1).click()
+        await steps.getByRole('tab', { name: '任务详情' }).click()
         assert.equal(await quantity.inputValue(), '21')
         if (['production_order', 'shipment'].includes(definition.source)) {
           const sourceLines = original[definition.lines] || original[definition.root].items
@@ -187,10 +187,10 @@ reads
             assert.equal(stored.lifecycle_status, 'confirmed')
           }
           assert.equal(task.task_status_key, 'ready', 'a business status transition does not invent workflow task completion')
-          await steps.getByRole('tab').nth(2).click()
+          await steps.getByRole('tab', { name: '任务详情', selected: true }).waitFor()
           const receipt = page.getByTestId('workflow-task-action-receipt').filter({ visible: true })
           await receipt.getByText(definition.source === 'production_order' ? '生产订单已发布，排产确认已交给计划人员（PMC）' : '确认下单成功', { exact: true }).waitFor()
-          await steps.getByRole('tab').nth(1).click()
+          await steps.getByRole('tab', { name: '任务详情' }).click()
           assert.equal(await editor.isVisible(), false, 'the published source is displayed read-only after its lifecycle change')
           assert.ok(reads.some(({ method }) => method === definition.get), 'canonical source data is read back after the transition')
         }
@@ -217,7 +217,7 @@ reads
       await picker.click()
       await page.locator('.ant-select-dropdown:visible').getByText('任务管理', { exact: true }).click()
       await left.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
-      await page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab').nth(1).click()
+      await page.getByRole('tablist', { name: '任务处理步骤', exact: true }).getByRole('tab', { name: '任务详情' }).click()
       const editor = page.locator('[data-business-form-page]').filter({ has: page.getByRole('heading', { name: '编辑采购订单', exact: true }) }).last()
       const note = editor.getByLabel('备注', { exact: true }).filter({ visible: true }).last()
       await note.fill('任务抽屉内尚未保存的内容')

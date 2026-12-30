@@ -611,6 +611,9 @@ func (r *operationalFactRepo) CancelPostedOutsourcingFact(ctx context.Context, i
 
 func (r *operationalFactRepo) ListOutsourcingFacts(ctx context.Context, filter biz.OperationalFactFilter) ([]*biz.OutsourcingFact, int, error) {
 	q := r.data.postgres.OutsourcingFact.Query().Where(outsourcingWarehousePredicate(ctx)...)
+	if filter.ID > 0 {
+		q.Where(outsourcingfact.ID(filter.ID))
+	}
 	if filter.Status != "" {
 		q = q.Where(outsourcingfact.Status(filter.Status))
 	}

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { financeAccountPage } from '../../utils/financeWorkspaceViews.mjs'
+import { currentPageRecord } from '../../utils/businessListSelection.mjs'
 import { financePaymentFilterParams } from '../../utils/financePaymentFilters.mjs'
 
 import { showPageLoadError } from '../PageLoadFeedback.jsx'
@@ -14,15 +16,13 @@ import { isRpcAbortError } from '@/common/utils/jsonRpc'
 
 import {
   getFinancePayment,
-  listAllFinanceFacts,
-  listFinanceCreditNotes,
+  listFinanceFacts,
+  listAllFinanceCreditNotes,
   listFinancePayments,
 } from '../../api/operationalFactApi.mjs'
 
-import {
-  listAllCustomers,
-  listAllSuppliers,
-} from '../../api/masterDataOrderApi.mjs'
+import { canReadReference } from '../../utils/remoteReferences.mjs'
+import { useReferenceRecords, useReferenceHydration } from '../../hooks/useReferenceRecords.js'
 
 import { DEFAULT_BUSINESS_PAGE_SIZE, getBusinessPaginationParams, resetBusinessPaginationCurrent } from '../../utils/businessPagination.mjs'
 
@@ -44,10 +44,12 @@ export default function useFinancePaymentRecords({
   outletContext,
   storageKey,
   linkedFinancePaymentID,
+  linkedFinanceFactID,
   beginLatestRequest,
   recordType = 'payments',
   financeFactTypes = DEFAULT_FINANCE_FACT_TYPES,
 }) {
+  const [listFailed, setListFailed] = useState(false)
   const [currentPayment, setCurrentPayment] = useState(null)
   const [paymentRecovery, setPaymentRecovery] = useState(null)
 
@@ -59,9 +61,14 @@ export default function useFinancePaymentRecords({
 
   const [financeFacts, setFinanceFacts] = useState([])
 
-  const [customers, setCustomers] = useState([])
-
-  const [suppliers, setSuppliers] = useState([])
+  const profile = outletContext?.adminProfile
+  const [customers, , mergeCustomers] = useReferenceRecords(profile)
+  const [suppliers, , mergeSuppliers] = useReferenceRecords(profile)
+  const parties = currentPayment ? [...payments, currentPayment] : payments
+  useReferenceHydration({
+    customers: { enabled: Boolean(profile) && canReadReference(profile, 'customers'), ids: parties.filter((row) => row.counterparty_type === 'CUSTOMER').map((row) => row.counterparty_id), records: customers, onRecords: mergeCustomers },
+    suppliers: { enabled: Boolean(profile) && canReadReference(profile, 'suppliers'), ids: parties.filter((row) => row.counterparty_type === 'SUPPLIER').map((row) => row.counterparty_id), records: suppliers, onRecords: mergeSuppliers },
+  }, profile, payments)
 
   const [tableLoading, setTableLoading] = useState({
     payments: false,
@@ -124,23 +131,29 @@ export default function useFinancePaymentRecords({
   )
 
   const selection = useRef(0)
-  useLayoutEffect(() => () => { selection.current++ }, [storageKey, linkedFinancePaymentID, recordType])
+  const selectedID = useRef(null)
+  useLayoutEffect(() => {
+    selectedID.current = linkedFinancePaymentID > 0
+      ? linkedFinancePaymentID
+      : linkedFinanceFactID ? null : Number(storageKey && window.sessionStorage.getItem(storageKey)) || null
+    setCurrentPayment(null)
+    setPaymentRecovery(null)
+  }, [storageKey, linkedFinancePaymentID, linkedFinanceFactID, recordType])
+  useLayoutEffect(() => () => { selection.current++ }, [storageKey, linkedFinancePaymentID, linkedFinanceFactID, recordType])
   const rememberPayment = useCallback(
     (payment) => {
       selection.current++
+      selectedID.current = payment?.id || null
+      setPaymentRecovery(null)
       setCurrentPayment((current) => newestPayment(current, payment || null))
-      if (storageKey && payment?.id) {
-        window.sessionStorage.setItem(storageKey, String(payment.id))
-      }
+      if (!storageKey) return
+      if (payment?.id) window.sessionStorage.setItem(storageKey, String(payment.id))
+      else window.sessionStorage.removeItem(storageKey)
     },
     [storageKey]
   )
 
-  const clearPaymentSelection = useCallback(() => {
-    selection.current++
-    setCurrentPayment(null)
-    if (storageKey) window.sessionStorage.removeItem(storageKey)
-  }, [storageKey])
+  const clearPaymentSelection = useCallback(() => rememberPayment(null), [rememberPayment])
 
   const recoverPayment = useCallback(
     async (id, quiet = false, request = null) => {
@@ -150,7 +163,6 @@ export default function useFinancePaymentRecords({
         const payment = await getFinancePayment({ id: Number(id) })
         if (!isCurrent()) return null
         rememberPayment(payment)
-        setPaymentRecovery((current) => current?.id === Number(id) ? null : current)
         return payment
       } catch (error) {
         if (!isCurrent()) return null
@@ -174,7 +186,7 @@ export default function useFinancePaymentRecords({
         compactParams({
           include_status_counts: true,
           include_totals: true,
-          ...financePaymentFilterParams(paymentFilters),
+          ...financePaymentFilterParams(paymentFilters, linkedFinanceFactID),
           status: paymentStatusFilter,
           keyword: paymentKeyword.trim(),
           direction: paymentDirectionFilter,
@@ -190,13 +202,18 @@ export default function useFinancePaymentRecords({
       setPaymentTotal(Number(result?.total || 0))
       setPaymentTotals(Array.isArray(result?.totals) ? result.totals : null)
       setPaymentStatusCounts(resolveBusinessStatusCounts(result))
-      setCurrentPayment((current) =>
-        current?.id
-          ? newestPayment(current, nextRows.find((item) => Number(item.id) === Number(current.id)) || current)
-          : null
-      )
+      setListFailed(false)
+      const id = selectedID.current
+      const match = currentPageRecord(nextRows, { id })
+      if (match) {
+        // 深链须由点读确认，列表只能更新已经确认过的单据。
+        setCurrentPayment((current) => id === linkedFinancePaymentID && !current
+          ? null : newestPayment(current, match))
+      } else if (!linkedFinancePaymentID || id !== linkedFinancePaymentID) clearPaymentSelection()
     } catch (error) {
       if (!request.isCurrent() || isRpcAbortError(error)) return
+      setListFailed(true)
+      if (!linkedFinancePaymentID || selectedID.current !== linkedFinancePaymentID) clearPaymentSelection()
       setPayments([])
       setPaymentTotal(0)
       showPageLoadError(error, '加载收付款记录')
@@ -208,6 +225,9 @@ export default function useFinancePaymentRecords({
     }
   }, [
     beginLatestRequest,
+    clearPaymentSelection,
+    linkedFinancePaymentID,
+    linkedFinanceFactID,
     paymentDirectionFilter,
     paymentFilters,
     paymentPagination,
@@ -221,32 +241,27 @@ export default function useFinancePaymentRecords({
     setTableLoading((current) => ({ ...current, credits: true }))
     setCreditStatusCounts(null)
     try {
-      const result = await listFinanceCreditNotes(
-        compactParams({
-          include_status_counts: true,
-          status: creditStatusFilter,
-          keyword: creditKeyword.trim(),
-          ...getBusinessPaginationParams(creditPagination),
-          ...recordSort,
-        }),
+      const data = await listAllFinanceCreditNotes(
+        compactParams({ keyword: creditKeyword.trim(), ...recordSort }),
         { signal: request.signal }
       )
       if (!request.isCurrent()) return
-      const nextRows = Array.isArray(result?.credit_notes)
-        ? result.credit_notes
-        : []
+      const result = financeAccountPage(
+        data.credit_notes,
+        (row) => financeFactTypes.includes(row.finance_fact_type),
+        { status: creditStatusFilter, ...getBusinessPaginationParams(creditPagination) }
+      )
+      const nextRows = result.rows
       setCreditNotes(nextRows)
       setDisplayedSort(recordSort)
       setCreditTotal(Number(result?.total || 0))
       setCreditStatusCounts(resolveBusinessStatusCounts(result))
-      setCurrentCredit((current) =>
-        current?.id
-          ? nextRows.find((item) => Number(item.id) === Number(current.id)) ||
-            current
-          : null
-      )
+      setListFailed(false)
+      setCurrentCredit((current) => currentPageRecord(nextRows, current))
     } catch (error) {
       if (!request.isCurrent() || isRpcAbortError(error)) return
+      setListFailed(true)
+      setCurrentCredit(null)
       setCreditNotes([])
       setCreditTotal(0)
       showPageLoadError(error, '加载红冲记录')
@@ -256,95 +271,35 @@ export default function useFinancePaymentRecords({
       }
       request.finish()
     }
-  }, [beginLatestRequest, creditPagination, creditStatusFilter, creditKeyword, recordSort])
+  }, [beginLatestRequest, creditPagination, creditStatusFilter, creditKeyword, recordSort, financeFactTypes])
 
-  const loadPartyReferences = useCallback(async () => {
-    const request = beginLatestRequest('finance-party-references')
+  const loadFinanceFactReferences = useCallback(async (id) => {
+    if (!Number.isSafeInteger(id) || id <= 0 || !financeFactTypes.length) return null
+    const request = beginLatestRequest('finance-fact-references')
     setReferenceLoading(true)
     try {
-      const [customerResult, supplierResult] = await Promise.allSettled([
-        listAllCustomers({}, { signal: request.signal }),
-        listAllSuppliers({}, { signal: request.signal }),
-      ])
-      if (!request.isCurrent()) return
-      if (customerResult.status === 'fulfilled') {
-        setCustomers(
-          Array.isArray(customerResult.value?.customers)
-            ? customerResult.value.customers
-            : []
-        )
-      }
-      if (supplierResult.status === 'fulfilled') {
-        setSuppliers(
-          Array.isArray(supplierResult.value?.suppliers)
-            ? supplierResult.value.suppliers
-            : []
-        )
-      }
-      const errorResult = [customerResult, supplierResult].find(
-        (result) =>
-          result.status === 'rejected' && !isRpcAbortError(result.reason)
-      )
-      if (errorResult) {
-        message.warning(
-          getActionErrorMessage(
-            errorResult.reason,
-            '部分客户或供应商资料暂未加载'
-          )
-        )
-      }
+      const data = await listFinanceFacts({
+        id,
+        credit_eligible: true,
+        status: OperationalFactStatus.POSTED,
+        ...(financeFactTypes.length === 1 ? { fact_type: financeFactTypes[0] } : {}),
+        limit: 1,
+        offset: 0,
+      }, { signal: request.signal })
+      const fact = data?.finance_facts?.[0]
+      return request.isCurrent() && fact?.id === id && financeFactTypes.includes(fact.fact_type) ? fact : null
     } finally {
       if (request.isCurrent()) setReferenceLoading(false)
       request.finish()
     }
-  }, [beginLatestRequest])
-
-  const loadFinanceFactReferences = useCallback(
-    async ({ factType, counterpartyID, currency } = {}) => {
-      const request = beginLatestRequest('finance-fact-references')
-      setReferenceLoading(true)
-      const factTypes = factType ? [factType] : financeFactTypes
-      try {
-        const results = await Promise.all(
-          factTypes.map((currentFactType) =>
-            listAllFinanceFacts(
-              compactParams({
-                fact_type: currentFactType,
-                status: OperationalFactStatus.POSTED,
-                counterparty_id: counterpartyID,
-              }),
-              { signal: request.signal }
-            )
-          )
-        )
-        if (!request.isCurrent()) return null
-        const rows = results.flatMap((result) =>
-          Array.isArray(result?.finance_facts) ? result.finance_facts : []
-        )
-        const scopedRows = currency
-          ? rows.filter((item) => item?.currency === currency)
-          : rows
-        setFinanceFacts(scopedRows)
-        return scopedRows
-      } catch (error) {
-        if (request.isCurrent() && !isRpcAbortError(error)) {
-          showPageLoadError(error, '加载可核销财务记录')
-        }
-        return null
-      } finally {
-        if (request.isCurrent()) setReferenceLoading(false)
-        request.finish()
-      }
-    },
-    [beginLatestRequest, financeFactTypes]
-  )
+  }, [beginLatestRequest, financeFactTypes])
 
   const loadReferences = useCallback(
     () =>
       Promise.allSettled(recordType === 'credits'
         ? [loadCreditRows()]
-        : [loadPaymentRows(), loadPartyReferences()]),
-    [loadCreditRows, loadPartyReferences, loadPaymentRows, recordType]
+        : [loadPaymentRows()]),
+    [loadCreditRows, loadPaymentRows, recordType]
   )
 
   useEffect(() => {
@@ -356,19 +311,12 @@ export default function useFinancePaymentRecords({
   }, [loadCreditRows, recordType])
 
   useEffect(() => {
-    if (recordType === 'payments') loadPartyReferences()
-  }, [loadPartyReferences, recordType])
-
-  useEffect(() => {
     if (recordType !== 'payments') return
     if (
       Number.isSafeInteger(linkedFinancePaymentID) &&
       linkedFinancePaymentID > 0
     ) {
       recoverPayment(linkedFinancePaymentID)
-    } else if (storageKey) {
-      const paymentID = Number(window.sessionStorage.getItem(storageKey) || 0)
-      if (paymentID > 0) recoverPayment(paymentID, true)
     }
   }, [linkedFinancePaymentID, recoverPayment, storageKey, recordType])
 
@@ -414,6 +362,7 @@ export default function useFinancePaymentRecords({
     customers,
     suppliers,
     tableLoading,
+    listFailed,
     referenceLoading,
     paymentTotal,
     paymentTotals,

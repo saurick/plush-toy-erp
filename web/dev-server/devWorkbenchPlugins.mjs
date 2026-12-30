@@ -1,14 +1,16 @@
+import { EVIDENCE_WRITE_DENIED } from './devServerSecurity.mjs'
+import { DEV_CHAIN_AUDIT_API } from '../src/dev-workbench/config/devBusinessChainAudit.mjs'
 import { createDevPermissionRelationshipsPlugin } from './devPermissionRelationshipsPlugin.mjs'
 import { createDevCustomerConfigPlugin } from './devCustomerConfigPlugin.mjs'
 import { createDevCustomerImportDryRunPlugin } from './devCustomerImportDryRunPlugin.mjs'
 import { createDevDatabaseMigrationPlugin } from './devDatabaseMigrationPlugin.mjs'
 import { createDevDatabaseMigrationRecoveryController } from './devDatabaseMigrationRecoveryPlugin.mjs'
-import { createDevDataPreparationPlugin } from './devDataPreparationPlugin.mjs'
+import { createDevDataPreparationPlugin, DEV_DATA_PREPARATION_API_PREFIX } from './devDataPreparationPlugin.mjs'
 import { createDevDeliveryBridgePlugin } from './devDeliveryBridgePlugin.mjs'
-import { createDevQaCoveragePlugin } from './devQaCoveragePlugin.mjs'
+import { createDevQaCoveragePlugin, DEV_QA_COVERAGE_API_PATH } from './devQaCoveragePlugin.mjs'
 import { createDevBusinessChainAuditPlugin } from './devBusinessChainAuditPlugin.mjs'
-import { createDevQaTestingPlugin } from './devQaTestingPlugin.mjs'
-import { createDevQualityGatePlugin } from './devQualityGatePlugin.mjs'
+import { createDevQaTestingPlugin, DEV_QA_TESTING_API_PATH } from './devQaTestingPlugin.mjs'
+import { createDevQualityGatePlugin, DEV_QUALITY_GATE_API_PATH } from './devQualityGatePlugin.mjs'
 import { createDevWebInstancePlugin } from './devWebInstancePlugin.mjs'
 import { createDevOperatorAuthPlugin } from './devOperatorAuthPlugin.mjs'
 import { createDevProjectSkillsPlugin } from './devProjectSkillsPlugin.mjs'
@@ -32,7 +34,7 @@ export function restrictEvidenceWrites(request, response, next) {
   const retired = /^\/__dev\/api\/(?:customer-import\/dry-run|customer-config\/(?:drafts|runtime-manifest|release-readiness))\/?$/u.test(pathname)
   if (!retired && (!reports || (['GET', 'HEAD'].includes(request.method) && !pathname.endsWith('/session')))) return next()
   response.writeHead(403, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
-  response.end(JSON.stringify({ status: 'blocked', message: '控制台只查阅验证记录。提交结果由 GitLab CI 提供，本机检查通过项目正式入口执行。' }))
+  response.end(JSON.stringify(EVIDENCE_WRITE_DENIED))
 }
 
 export const DEV_WORKBENCH_SERVE_PLUGIN_NAMES = Object.freeze([
@@ -56,8 +58,38 @@ export const DEV_WORKBENCH_SERVE_PLUGIN_NAMES = Object.freeze([
 
 export { resolveDevCustomerKey } from './devCustomerConfigPlugin.mjs'
 
+// 只用于同步注册单个中间件的插件。鉴权、恢复、监听与只读守卫保留原启动顺序。
+export function onFirstRequest(prefix, plugin) {
+  return {
+    ...plugin,
+    configureServer(server) {
+      let handle
+      server.middlewares.use((request, response, next) => {
+        const { pathname } = new URL(request.url || '/', 'http://localhost')
+        if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) return next()
+        if (!handle) {
+          try {
+            const handlers = []
+            const post = plugin.configureServer({
+              middlewares: { use: (handler) => handlers.push(handler) },
+              ssrLoadModule: server.ssrLoadModule?.bind(server),
+            })
+            const [middleware] = handlers
+            if (post || handlers.length !== 1 || typeof middleware !== 'function') throw new Error('unexpected middleware registration')
+            handle = middleware
+          } catch {
+            response.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+            response.end(JSON.stringify({ message: '控制台服务初始化失败，请检查本机运行环境' }))
+            return
+          }
+        }
+        return handle(request, response, next)
+      })
+    },
+  }
+}
+
 export function createDevWorkbenchServePlugins({
-  allowCustomerDraftCreation = false,
   apiOrigin,
   command,
   devCustomerKey = '',
@@ -94,7 +126,6 @@ export function createDevWorkbenchServePlugins({
     recovery.plugin,
     { name: EVIDENCE_READ_PLUGIN, configureServer(server) { server.middlewares.use(restrictEvidenceWrites) } },
     createDevCustomerImportDryRunPlugin({
-      allowDraftCreation: allowCustomerDraftCreation,
       projectRoot,
     }),
     !localWorkbench && createDevCustomerConfigPlugin({
@@ -108,11 +139,11 @@ export function createDevWorkbenchServePlugins({
       onRuntimeReady: recovery.markRuntimeReady,
       isRuntimeRecoveryActive: recovery.isActive,
     }),
-    createDevDataPreparationPlugin({ projectRoot }),
-    createDevQaTestingPlugin({ projectRoot, localWorkbench }),
-    createDevQualityGatePlugin({ projectRoot }),
-    createDevQaCoveragePlugin({ projectRoot }),
-    createDevBusinessChainAuditPlugin({ projectRoot }),
+    onFirstRequest(DEV_DATA_PREPARATION_API_PREFIX, createDevDataPreparationPlugin({ projectRoot })),
+    onFirstRequest(DEV_QA_TESTING_API_PATH, createDevQaTestingPlugin({ projectRoot, localWorkbench })),
+    onFirstRequest(DEV_QUALITY_GATE_API_PATH, createDevQualityGatePlugin({ projectRoot })),
+    onFirstRequest(DEV_QA_COVERAGE_API_PATH, createDevQaCoveragePlugin({ projectRoot })),
+    onFirstRequest(DEV_CHAIN_AUDIT_API, createDevBusinessChainAuditPlugin({ projectRoot, localWorkbench, customerKey: devCustomerKey })),
     createDevPermissionRelationshipsPlugin({ projectRoot }),
     createDevProjectSkillsPlugin({ projectRoot }),
     localWorkbench && createDevSubagentPolicyPlugin({ localWorkbench }),

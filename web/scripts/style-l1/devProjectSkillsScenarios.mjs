@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect } from 'playwright/test'
+import { domainTools } from './devWorkspaceNavigation.mjs'
 import { wireConflicts, wireSegments } from '../../src/common/components/diagram/wireGeometry.mjs'
 import { chooseDiagramOverview } from './diagramViewControlsAssertions.mjs'
 import { DEV_WEB_INSTANCE_PATH } from '../devWebInstance.mjs'
@@ -45,7 +46,7 @@ async function verifyHarness(page, assertNoHorizontalOverflow) {
   const search = page.getByRole('searchbox', { name: '搜索约束与门禁' })
   const filters = page.getByRole('group', { name: '按约束领域筛选' })
   const close = detail.getByRole('button', { name: '关闭核验与查证' })
-  await expect(page.getByRole('group', { name: '研发资源工作入口' }).getByRole('link', { name: 'Agent 规范与约束', exact: true })).toHaveAttribute('aria-current', 'page')
+  expect((await domainTools(page)).find((item) => item.current)?.label).toBe('Agent 规范与约束')
   await expect(header.getByRole('heading', { level: 1 })).toHaveText('Agent 规范与约束')
   await expect(tabs.getByRole('tab')).toHaveText(['项目 Skill', '项目规则', 'Agent 分工', 'CLI 与门禁映射'])
   await expect(page.locator('.erp-dev-document-workspace__subnav')).toHaveCount(0)
@@ -318,9 +319,9 @@ async function verifySubagentSwitch(page, assertNoHorizontalOverflow) {
     return
   }
   const operations = page.locator('[data-workbench-area="operations"]')
-  const settings = operations.getByRole('group', { name: '委派设置' })
+  const settings = page.locator('[data-workbench-area="content"]').getByRole('group', { name: '委派设置' })
   await expect(settings.getByRole('region')).toHaveCount(2)
-  await expect(page.locator('[data-workbench-area="content"] .erp-dev-subagents')).toHaveCount(0)
+  await expect(operations.locator('.erp-dev-subagents, h2')).toHaveCount(0)
   const endpoint = new URL(SUBAGENT_POLICY_API, page.url()).href
   const mode = (name) => region.getByRole('radio', { name, exact: true })
   const selected = async (name) => {

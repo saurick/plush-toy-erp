@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
+import { recordActionIcons } from '../../components/business-list/recordActionIcons.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import MobileListSearch from '@/common/components/navigation/MobileListSearch'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
@@ -303,6 +304,7 @@ function MobileTrackingContent({
   const completed = query.status === 'completed'
   const renderEntry = (entry, keyword) => (
     <BusinessCard
+      mobile
       key={trackingItemKey(entry)}
       label={trackingEntryLabel(entry)}
       openButtonProps={{ 'aria-haspopup': 'dialog' }}
@@ -461,6 +463,8 @@ function MobileTrackingContent({
           message={current.error || current.refreshError}
           action={
             <Button
+              className="erp-icon-action"
+              icon={recordActionIcons.reload}
               loading={loading || loadFeedback.retrying}
               onClick={loadFeedback.retry}
             >

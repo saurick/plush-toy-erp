@@ -91,3 +91,73 @@ test('原生双击遇到选择工具栏位移时只打开原记录，并拒绝�
   await click('header', 2)
   assert.equal(opened.length, 1, '重复键不能猜测记录')
 })
+
+test('整行查阅只标记实际动作，复制、产品图、弹层和文字选择独立处理', async (t) => {
+  const { render, container, act } = await createReactTestHarness(t)
+  const { default: Table } = await import('../../../common/components/table/AppTable.jsx')
+  const { useBusinessTableRecordOpen } = await import('./BusinessListLayout.jsx')
+  const { openWorkflowTaskRow } = await import('../../utils/workflowTaskEntry.mjs')
+  const dataSource = [{ id: 1 }, { id: 2 }]
+  const opens = []
+  const columns = [{
+    dataIndex: 'id',
+    title: '单号',
+    render: (id) => createElement('div', null, createElement('button', { 'data-task-entry': true, onClick: () => opens.push(id) }, '单号'), createElement('button', { className: 'copy' }, '复制'), createElement('span', { className: 'erp-business-image-thumbnail' }, '加载中'), createElement('span', { className: 'erp-product-gallery' }, createElement('button', null, '看图')), createElement('span', { className: 'text' }, '可复制文本')),
+  }]
+  function Rows(props) {
+    const { onRow } = useBusinessTableRecordOpen({ dataSource, rowKey: 'id', ...props })
+    return createElement(Table, { columns, dataSource, rowKey: 'id', onRow, pagination: false })
+  }
+  const active = () => [...container.querySelectorAll('tr[data-row-action]')].map((row) => row.dataset.rowKey)
+  await render(createElement(Rows))
+  assert.deepEqual(active(), [])
+  await render(createElement(Rows, {
+    rowSelection: { type: 'radio', onChange() {}, getCheckboxProps: ({ id }) => ({ disabled: id === 2 }) },
+  }))
+  assert.deepEqual(active(), ['1'])
+  await render(createElement(Rows, { onOpenRecord() {} }))
+  assert.deepEqual(active(), ['1', '2'])
+  await render(createElement(Rows, {
+    onRow: ({ id }) => id === 1 ? { onClick: (event) => openWorkflowTaskRow(event, () => opens.push(id)) } : {},
+  }))
+  assert.deepEqual(active(), ['1'])
+  const row = container.querySelector('tr[data-row-key="1"]')
+  const click = (selector) => act(async () => row.querySelector(selector).click())
+  for (const selector of ['.copy', '.erp-product-gallery button', '.erp-business-image-thumbnail']) await click(selector)
+  openWorkflowTaskRow({ currentTarget: row, target: document.body }, () => opens.push('portal'))
+  document.getSelection().selectAllChildren(row.querySelector('.text'))
+  await click('.text')
+  document.getSelection().removeAllRanges()
+  assert.deepEqual(opens, [])
+  await click('.text')
+  assert.equal(document.activeElement === row.querySelector('[data-task-entry]'), true)
+  await click('[data-task-entry]')
+  assert.deepEqual(opens, [1, 1])
+})
+
+test('销售订单详情共用表头可见性、明细读权限和按行单位', async (t) => {
+  await createReactTestHarness(t)
+  const { buildSalesOrderDetailColumns, buildSalesOrderLineItems } = await import('../sales-orders/salesOrderDetails.jsx')
+  const { PermissionCode } = await import('../../../common/consts/permissions.generated.mjs')
+  const permissions = [PermissionCode.SALES_ORDER_READ, PermissionCode.SALES_ORDER_ITEM_READ]
+  const profile = {
+    permissions,
+    effective_session: {
+      actions: [PermissionCode.SALES_ORDER_READ],
+      field_policies: { 'sales_orders.default': { source_no: { visible: false } } },
+    },
+  }
+  const keys = buildSalesOrderDetailColumns(profile).map((column) => column.dataIndex)
+  assert.equal(keys.includes('order_no'), true)
+  assert.equal(keys.includes('customer_order_no'), false)
+  assert.equal(buildSalesOrderLineItems(profile) === null, true)
+  profile.effective_session.actions = permissions
+  const units = [{ value: 7, label: '只' }, { value: 8, label: '套' }]
+  const page = buildSalesOrderLineItems(profile, units)
+  const summary = buildSalesOrderLineItems(profile)
+  const item = { unit_id: 8, line_no: 5, requested_product_name: '模拟玩具' }
+  assert.equal(page.getItemFields(item).find(({ label }) => label === '单位').value, '套')
+  assert.equal(summary.getItemFields({ ...item, unitLabel: '套' }).find(({ label }) => label === '单位').value, '套')
+  assert.deepEqual(page.getItemGroup(item), summary.getItemGroup(item))
+  assert.equal(summary.getItemLabel(item, { index: 0 }), '明细 5')
+})

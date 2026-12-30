@@ -1,5 +1,6 @@
 import React, { useRef } from 'react'
 import { Button } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import ProgressRelatedTasks from '../business-visualizations/ProgressRelatedTasks.jsx'
 
 export default function LinkedDocumentTasks({
@@ -14,7 +15,7 @@ export default function LinkedDocumentTasks({
   return (
     <section className="erp-document-tasks" aria-label="本单关联任务">
       <div className="erp-document-tasks-toolbar">
-        <Button onClick={onBack}>返回交付进度</Button>
+        <Button className="erp-icon-action" icon={recordActionIcons.back} onClick={onBack}>返回交付进度</Button>
         <strong>
           {source.orderNo || (source.view === 'production' ? '生产单' : '销售订单')} · 关联任务
         </strong>

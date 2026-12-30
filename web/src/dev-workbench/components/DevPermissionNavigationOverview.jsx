@@ -157,11 +157,9 @@ export default function DevPermissionNavigationOverview({
                       )
                       const title = hidden
                         ? '核对所需权限'
-                        : page.history
-                          ? page.label
-                          : page.label === entry.label
-                            ? '查看授权'
-                            : page.label
+                        : page.label === entry.label
+                          ? '查看授权'
+                          : page.label
                       return (
                         <React.Fragment key={page.key + page.label}>
                           {hidden && (
@@ -175,7 +173,7 @@ export default function DevPermissionNavigationOverview({
                               onClick={() => onPage(page.key)}
                             >
                               {title}
-                              {!hidden && !page.history
+                              {!hidden
                                 ? ` · ${matches.length} 项可用`
                                 : ''}
                             </ToolbarButton>

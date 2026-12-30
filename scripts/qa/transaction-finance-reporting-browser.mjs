@@ -61,11 +61,10 @@ export async function financeReportingEvidenceFlow(browser, options, client, fix
     assert.deepEqual(stored, { owner: 'finance_payment', withdrawn: true, reason: '模拟验收：保留撤销审计' });
     await detail.getByRole('button', { name: '关闭', exact: true }).last().click();
 
-    await navigate(page, new URL(BUSINESS_ROUTE_PATHS.reconciliation, options.baseURL).href);
-    await page.getByRole('tab', { name: '期间对账', exact: true }).click();
-    await expect(page.getByRole('tab', { name: '期间对账', exact: true, selected: true })).toBeVisible();
+    await navigate(page, new URL(BUSINESS_ROUTE_PATHS.payables, options.baseURL).href);
+    await page.getByRole('tab', { name: '供应期间对账', exact: true }).click();
+    await expect(page.getByRole('tab', { name: '供应期间对账', exact: true, selected: true })).toBeVisible();
     const statementFilters = await filters(page);
-    await statementFilters.getByRole('group', { name: '对账往来类型', exact: true }).getByRole('button', { name: '供应商', exact: true }).click();
     await selectOption(page, statementFilters.getByRole('combobox', { name: '对账往来方', exact: true }), new RegExp(fixture.supplier.name, 'u'));
     await statementFilters.getByRole('button', { name: '收起', exact: true }).click();
     const { statement } = await clickRPC(page, 'get_finance_statement', () => page.getByRole('button', { name: '查询对账', exact: true }).click());

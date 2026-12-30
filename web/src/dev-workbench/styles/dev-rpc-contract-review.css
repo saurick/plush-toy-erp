@@ -20,13 +20,8 @@
   color: var(--erp-text-muted);
   font-size: 12px;
 }
-.erp-dev-rpc-review__toolbar h2 {
-  margin: 0;
-  font-size: 16px;
-}
 .erp-dev-rpc-review__search {
   flex: 0 1 250px;
-  min-width: 0;
 }
 .erp-dev-rpc-review__identity {
   color: var(--erp-text-muted);

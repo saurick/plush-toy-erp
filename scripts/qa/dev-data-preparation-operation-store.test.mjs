@@ -52,8 +52,8 @@ function scenarioReadback(overrides = {}) {
     sourceDocumentCount: 135,
     processRuntimeCount: 5,
     factCount: 500,
-    catalogReadyCount: 40,
-    catalogTargetCount: 50,
+    catalogReadyCount: 41,
+    catalogTargetCount: 51,
     browserChecksPending: 10,
     manualAcceptanceCompleted: false,
     cleanupSupported: false,
@@ -116,7 +116,7 @@ test("scenario-demo operation store accepts only the current 41+10 forward-only 
     now: "2026-07-29T02:03:07.000Z",
   });
   assert.equal(passed.readback.runId, MANUAL_ACCEPTANCE_CORE_CONTRACT.runId);
-  assert.equal(passed.readback.catalogReadyCount, 40);
+  assert.equal(passed.readback.catalogReadyCount, 41);
   assert.equal(passed.readback.browserChecksPending, 10);
   assert.equal(passed.readback.cleanupSupported, false);
   assert.equal(passed.readback.manualAcceptanceCompleted, false);
@@ -125,6 +125,7 @@ test("scenario-demo operation store accepts only the current 41+10 forward-only 
 test("scenario-demo operation store rejects run drift, inflated catalog readiness, and cleanup claims", (t) => {
   for (const overrides of [
     { runId: "d260729020304_01020304" },
+    { catalogReadyCount: 40, catalogTargetCount: 50 },
     { catalogReadyCount: 50 },
     { browserChecksPending: 50 },
     { manualAcceptanceCompleted: true },
@@ -155,8 +156,8 @@ test("scenario-demo operation store rejects run drift, inflated catalog readines
         readback: historicalScenarioReadback({
           dataVersion: MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion,
           runId: MANUAL_ACCEPTANCE_CORE_CONTRACT.runId,
-          catalogReadyCount: 40,
-          catalogTargetCount: 50,
+          catalogReadyCount: 41,
+          catalogTargetCount: 51,
         }),
         now: "2026-07-29T02:03:07.000Z",
       }),
@@ -238,4 +239,20 @@ test("persisted V6 receipts remain readable but cannot replace the current basel
     listDataPreparationOperations(store)[0].readback.runId,
     "20260815-V6",
   );
+});
+
+test("当前批次旧目录回执可原样读取，不能作为新版验收结果写入", (t) => {
+  const store = createFixture(t);
+  const running = runningScenarioOperation(store);
+  const current = transitionDataPreparationOperation(store, running.id, {
+    status: "passed",
+    message: "current proof",
+    readback: scenarioReadback(),
+  });
+  const file = path.join(store, "operations", current.id + ".json");
+  const record = JSON.parse(readFileSync(file, "utf8"));
+  record.readback = scenarioReadback({ catalogReadyCount: 40, catalogTargetCount: 50 });
+  writeFileSync(file, JSON.stringify(record), { mode: 0o600 });
+  const stored = listDataPreparationOperations(store)[0].readback;
+  assert.deepEqual(stored, record.readback);
 });

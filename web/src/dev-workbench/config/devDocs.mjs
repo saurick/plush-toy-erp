@@ -2,7 +2,7 @@ import {
   extractMarkdownHeadings,
   slugifyMarkdownHeading,
 } from '../../common/components/markdown/anchors.mjs'
-import { isCoreWorkbenchDocumentPath } from '../../../../scripts/docs/workbench-documents.mjs'
+import { isBusinessWorkbenchDocumentPath, isCoreWorkbenchDocumentPath, mergedDocumentTargets } from '../../../../scripts/docs/workbench-documents.mjs'
 import { isWorkbenchImplementationLink } from '../pages/devDocsNavigation.mjs'
 
 export { DEV_DOCS_ROUTE } from './devRoutes.mjs'
@@ -34,7 +34,7 @@ export function matchesDocumentSync(item, value) {
 // 规范身份与实现比对分开判断，任何已登记的比对结果都要保留。
 function isFormalSource(path) {
   return path === 'AGENTS.md' || path === DEV_DOCS_HOME_PATH || path === 'docs/文档清单.md' ||
-    /^docs\/(?:architecture|design|engineering)\/README\.md$/u.test(path) ||
+    /^docs\/architecture\/README\.md$/u.test(path) ||
     /^docs\/(?:architecture|design|engineering)\/(?:.*\/)?[^/]*(?:规范|合同|约定|策略|治理|架构决策|边界|边界评审)\.md$/u.test(path) ||
     /^\.agents\/skills\/[^/]+\/SKILL\.md$/u.test(path)
 }
@@ -92,10 +92,7 @@ export const PINNED_DEV_DOC_PATHS = Object.freeze([
   'web/README.md',
   'docs/当前真源与交接顺序.md',
   'docs/engineering/文档阅读与维护规范.md',
-  'docs/engineering/项目治理地图.md',
   'docs/engineering/模块实施治理.md',
-  'docs/product/产品完成路线图.md',
-  'docs/product/产品能力进度台账.md',
   'docs/engineering/testing/自动化测试策略.md',
 ])
 
@@ -219,7 +216,7 @@ function groupForPath(path = '') {
     [
       'docs/README.md',
       'docs/当前真源与交接顺序.md',
-      'docs/engineering/项目治理地图.md',
+      'docs/engineering/模块实施治理.md',
       'docs/文档清单.md',
     ].includes(path)
   ) {
@@ -229,7 +226,6 @@ function groupForPath(path = '') {
   if (path.startsWith('docs/architecture/')) return '架构'
   if (path.startsWith('docs/customers/')) return '客户'
   if (path.startsWith('config/customers/')) return '客户配置'
-  if (path.startsWith('docs/business/workflow/')) return 'Workflow'
   if (path.startsWith('docs/business/warehouse/')) return '仓库'
   if (path.startsWith('docs/business/finance/')) return '财务'
   if (path.startsWith('docs/business/roles/')) return '角色'
@@ -260,6 +256,16 @@ function keyForPath(path = '') {
   return `doc:${String(path || '')}`
 }
 
+export function inDevDocsLibrary(doc, scope) {
+  return Boolean(doc && !doc.bookmarks && (scope === 'all' || (scope === 'core' ? doc.core : doc.business)))
+}
+
+// 业务和核心是交叉范围。打开跨范围结果时，优先沿用仍包含该正文的目录。
+export function libraryForDevDoc(doc, preferred = 'business') {
+  if (!doc || doc.bookmarks || inDevDocsLibrary(doc, preferred)) return preferred
+  return doc.core ? 'core' : 'all'
+}
+
 export function buildDevDocsItems(markdownModules = {}) {
   const defaultPinnedRank = new Map(
     PINNED_DEV_DOC_PATHS.map((path, index) => [path, index])
@@ -285,6 +291,7 @@ export function buildDevDocsItems(markdownModules = {}) {
       filename: filenameForPath(path),
       path,
       group: groupForPath(path),
+      business: !moduleValue?.bookmarks && isBusinessWorkbenchDocumentPath(path),
       core: isCoreWorkbenchDocumentPath(path),
       defaultPinned: PINNED_DEV_DOC_PATHS.includes(path),
       bookmarks: moduleValue?.bookmarks || null,
@@ -329,17 +336,29 @@ export function applyDevDocsSourceState(docs, sourceLoadState) {
   })
 }
 
+export function resolveCanonicalDevDocsPath(path = '') {
+  const selectedPath = String(path || '').trim()
+  if (!selectedPath.endsWith('.md')) {
+    return ''
+  }
+  if (Object.hasOwn(mergedDocumentTargets, selectedPath)) {
+    return mergedDocumentTargets[selectedPath].split('#')[0]
+  }
+  return selectedPath
+}
+
 export function normalizeDevDocsPinnedPaths(paths = [], docs = []) {
   const availablePaths = new Set(docs.map((item) => item.path))
-  return [...new Set(paths)]
-    .map((path) => String(path || '').trim())
-    .filter((path) => path.endsWith('.md'))
-    .filter((path) => availablePaths.size === 0 || availablePaths.has(path))
+  return [...new Set(
+    paths
+      .map((path) => resolveCanonicalDevDocsPath(path))
+      .filter(Boolean)
+  )].filter((path) => availablePaths.size === 0 || availablePaths.has(path))
 }
 
 export function normalizeDevDocsSelectedPath(path = '', docs = []) {
-  const selectedPath = String(path || '').trim()
-  if (!selectedPath.endsWith('.md')) {
+  const selectedPath = resolveCanonicalDevDocsPath(path)
+  if (!selectedPath) {
     return ''
   }
   const availablePaths = new Set(docs.map((item) => item.path))

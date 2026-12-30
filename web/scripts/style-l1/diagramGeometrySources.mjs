@@ -25,8 +25,9 @@ function staticValue(node) {
 }
 
 // 按调用位置计数，不能因同文件已有一个图而放过第二个。保留别名导入与命名空间调用。
-export function diagramSites(file, source) {
-  if (!/data-diagram-legend-|DiagramLegendLayout|ConnectionSurface|ViewControls|BusinessChainDesignViewportControls|FormulaDiagram|DiagramViewer|DiagramHeading|DiagramNotationHelp|WorkbenchDiagramCanvas|DevCheckOverview|WorkbenchTopology|<svg\b/u.test(source)) return []
+export function diagramSites(file, source, collect) {
+  const extra = collect && /workflow-process-stage|workflow-exceptions__route|erp-delivery-dumbbell|erp-percentage-stack|erp-material-shortage|<StatisticsChart\b|role=["']progressbar|<(?:NodeRelations|CoverageSection|DevRecordPlayback|BusinessFlowDiagram)\b|erp-dev-(?:diagnosis-scopes|release-tree|history-distribution)/u.test(source)
+  if (!extra && !/data-diagram-legend-|DiagramLegendLayout|ConnectionSurface|ViewControls|BusinessChainDesignViewportControls|FormulaDiagram|DiagramViewer|DiagramHeading|DiagramNotationHelp|WorkbenchDiagramCanvas|DevCheckOverview|WorkbenchTopology|<svg\b/u.test(source)) return []
   const { program } = parse(source, { sourceType: 'module', plugins: ['jsx', 'typescript'] })
   const aliases = new Map()
   for (const item of program.body) {
@@ -60,8 +61,8 @@ export function diagramSites(file, source) {
       }
       if (kind === 'DiagramViewer' || headings.has(kind) || readingControls.has(kind)) {
         if (readingControls.has(kind)) {
-          for (const key of ['readingCanvas', 'readingViewport']) {
-            assert(value(key) && staticValue(value(key)) === undefined, `${file} 图形必须接入字号测量和放大阅读，缺少 ${key}`)
+          for (const key of ['onZoom', 'readingViewport']) {
+            assert(value(key) && staticValue(value(key)) === undefined, `${file} 图形必须接入标准缩放和画布定位，缺少 ${key}`)
           }
           return
         }
@@ -94,7 +95,17 @@ export function diagramSites(file, source) {
       if (components.has(kind) || (kind === 'svg' && file.startsWith('dev-workbench/'))) {
         const renderer = node.attributes?.find((attr) => attr.name?.name === 'renderer')?.value?.expression?.name
         const caller = file.replace(/^dev-workbench\/(components|pages)\//u, '').replace(/\.jsx$/u, '')
-        sites.push(`${caller}#${renderer ?? kind}`)
+        const site = `${caller}#${renderer ?? kind}`
+        sites.push(site)
+        collect?.({ file, line: node.loc.start.line, site })
+      } else if (collect) {
+        // 非画布图形只识别结构和调用，不从页内文案猜测业务来源。
+        const role = staticValue(value('role'))
+        const css = staticValue(value('className'))
+        const marker = role === 'progressbar' ? role
+          : ['workflow-process-stage', 'workflow-exceptions__route', 'erp-delivery-dumbbell', 'erp-percentage-stack', 'erp-material-shortage', 'erp-dev-diagnosis-scopes', 'erp-dev-release-tree', 'erp-dev-history-distribution'].includes(css) ? css
+          : ['StatisticsChart', 'NodeRelations', 'CoverageSection', 'DevRecordPlayback', 'BusinessFlowDiagram', 'FormulaDiagram'].includes(kind) ? kind : null
+        if (marker) collect({ file, line: node.loc.start.line, site: `${file.replace(/^dev-workbench\/(components|pages)\//u, '').replace(/\.jsx$/u, '')}#${marker}` })
       }
     }
     for (const key of Object.keys(node)) if (key !== 'loc') visit(node[key])
@@ -103,9 +114,9 @@ export function diagramSites(file, source) {
   return sites
 }
 
-export function diagramSourceInventory() {
+export function diagramSourceInventory(collect) {
   return globSync('**/*.{js,jsx,mjs,ts,tsx}', { cwd: root, exclude: ['**/*.test.*', '**/*.spec.*', '**/__tests__/**'] })
-    .flatMap((file) => diagramSites(file, readFileSync(root + file, 'utf8'))).sort()
+    .flatMap((file) => diagramSites(file, readFileSync(root + file, 'utf8'), collect)).sort()
 }
 
 // 图源与验证入口双向核对。专用画布保留各自的语义与交互场景。
@@ -113,6 +124,7 @@ const coverage = {
   'dev-project-skills-guidance-desktop-light': ['DevProjectSkillsRoleFlow#WorkbenchDiagramCanvas', 'DevProjectSkillsRoleFlow#svg'],
   'dev-specialist-diagram-legends': ['DevIntegrationDiagram#svg'],
   'dev-diagram-geometry': [
+    'DevTestingProcessMap#WorkbenchDiagramCanvas', 'DevTestingProcessMap#svg',
     'delivery/recovery/SecurityPanel#WorkbenchTopology',
     'DevCheckOverview#WorkbenchTopology', 'DevInfrastructurePage#WorkbenchTopology',
     'delivery/DeliveryWorkspace#DevCheckOverview', 'DevTestingOverview#DevCheckOverview',
@@ -150,10 +162,11 @@ const coverage = {
     'modeling/ModelChart#WorkbenchDiagramCanvas', 'modeling/ModelChart#svg',
     'modeling/StepTransitions#WorkbenchDiagramCanvas', 'modeling/StepTransitions#svg',
   ],
+  'dev-flow-explorer-step-location': ['modeling/ErpBindingTable#svg'],
   'dev-handoff-wire-legend': ['modeling/ModelExercises#WorkbenchDiagramCanvas'],
   'dev-page-business-chain-audit-desktop-light': ['DevBusinessChainAuditPage#DiagramViewer', 'DevBusinessChainAuditPage#DiagramViewer'],
   'dev-visualization-standards-desktop': ['DevConnectionDirections#svg', 'flow-state/BusinessConnectionRules#svg',
-    'DevDocumentFigure#WorkbenchDiagramCanvas'],
+    'DevDocumentFigure#WorkbenchDiagramCanvas', 'common/components/diagram/DocumentTopology#TopologyCanvas'],
   'dev-ui-component-directory-search': ['DevControlStandards#DiagramViewer'],
   'dev-visualization-interactions': [
     'flow-state/BusinessChainSymbol#svg', 'flow-state/BpmnLegend#svg', 'DevInteractionExamples#WorkbenchDiagramCanvas',
@@ -166,7 +179,6 @@ const coverage = {
   'permission-relationship-mermaid-tools-desktop': ['DevPermissionRelationshipGraph#DiagramViewer'],
   'dev-product-core-change-drafts': ['DevProductChangeImpact#DiagramViewer', 'DevProductCoreChanges#svg'],
   'dev-receipt-consistency': ['flow-state/BpmnLegend#svg'],
-  'dev-testing-guide-minimal-desktop-light': ['DevTestingProcessMap#WorkbenchDiagramCanvas', 'DevTestingProcessMap#svg'],
   'dev-testing-source-cases': ['DevTestingSourceCases#DiagramViewer'],
   'dev-ui-content-composition': ['DevLayoutCompositionExample#WorkbenchTopology'],
   'dev-ui-design-rule-read-through': ['DevUIDesignMechanisms#DiagramViewer', 'DevUIDesignMechanisms#svg', 'DevUIFeedbackGuide#DiagramViewer'],
@@ -176,6 +188,19 @@ const coverage = {
   'dev-version-center-overview-evidence-desktop': ['delivery/version/shared#DiagramViewer', 'delivery/version/shared#DiagramViewer'],
   'dev-quality-gates-desktop-light': ['quality-gates/QualityGateExecutionFlow#DiagramViewer'],
   'dev-quality-gates-rules-desktop-light': ['quality-gates/QualityGateRulesView#DiagramViewer'],
+}
+
+export function diagramUsageInventory() {
+  const scenarios = new Map()
+  for (const [name, sites] of Object.entries(coverage)) {
+    for (const site of new Set(sites)) {
+      if (!scenarios.has(site)) scenarios.set(site, [])
+      scenarios.get(site).push(name)
+    }
+  }
+  const rows = []
+  diagramSourceInventory((row) => rows.push({ ...row, scenarios: scenarios.get(row.site) ?? [] }))
+  return rows.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line)
 }
 
 export function assertDiagramSources(scenarios, sites = diagramSourceInventory()) {

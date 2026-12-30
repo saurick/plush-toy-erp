@@ -8,9 +8,21 @@ import test from "node:test";
 import {
   evaluateDatabaseProgrammabilityPolicy,
   evaluateDbGuard,
+  requiresDatabaseScan,
   evaluateDbGuardWithMigrationRisk,
   evaluateMigrationRiskPolicy,
 } from "./db-guard.mjs";
+
+test("index scan is restricted to proven unrelated paths and considers both rename endpoints", () => {
+  const files = new Set(["web/src/erp/pages/Orders.jsx", "docs/guide.md"]);
+  assert.equal(requiresDatabaseScan(files, true), false);
+  assert.equal(requiresDatabaseScan(files, false), true);
+  assert.equal(requiresDatabaseScan(new Set(), true), true);
+  for (const file of ["server/x.go", "scripts/x.sh", "foo/OLD.SQL", "db/migrations/a", "atlas.sum",
+    ".githooks/pre-commit", "scripts/qa/db-guard.mjs", ".gitlab-ci.yml"]) {
+    assert.equal(requiresDatabaseScan(new Set([...files, file]), true), true, file);
+  }
+});
 
 function git(root, args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();

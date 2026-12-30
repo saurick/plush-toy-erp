@@ -80,10 +80,8 @@ viewport: { width: 1440, height: 900 },
       verify: async (page) => {
         const cases = [
           ['/erp/warehouse/inventory?view=lots', '批次状态', 'list_inventory_lots'],
-          ['/erp/production/scheduling', '任务状态', 'list_tasks'],
-          ['/erp/production/scheduling', '任务状态', 'list_tasks'],
-          ['/erp/production/progress?view=records', '单据状态', 'list_production_facts'],
-          ['/erp/warehouse/outbound', '单据状态', 'list_stock_reservations'],
+          ['/erp/production/progress?display=list', '单据状态', 'list_production_facts'],
+          ['/erp/warehouse/inventory?view=reservations', '单据状态', 'list_stock_reservations'],
           ['/erp/purchase/material-bom', 'BOM 状态', 'list_bom_versions'],
         ]
         for (const [url, label, method] of cases) {
@@ -184,7 +182,7 @@ deviceScaleFactor: 2,
         await page.screenshot({ path: path.join(outputDir, 'quick-counts-receipts-4k.png') })
         await assertNoHorizontalOverflow(page, '采购入库快捷统计')
         await page.evaluate(() => { history.pushState(history.state, '', '/erp/business-dashboard'); dispatchEvent(new PopStateEvent('popstate', { state: history.state })) })
-        await page.getByRole('region', { name: '进度看板', exact: true }).waitFor()
+        await page.getByRole('region', { name: '交付进度', exact: true }).waitFor()
         await page.goBack()
         await ready(page, receiptCount)
         assert.equal(await filter.getByRole('button', { name: `草稿，共 ${receiptCount - 1} 条`, exact: true }).getAttribute('aria-pressed'), 'true')
@@ -196,7 +194,7 @@ deviceScaleFactor: 2,
     {
       ...shared,
       name: 'business-quick-counts-exceptions',
-      path: '/erp/production/exceptions',
+      path: '/erp/production/progress?display=exceptions',
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
         const filter = await ready(page, 6, '异常办理状态')
@@ -235,7 +233,7 @@ deviceScaleFactor: 2,
     {
       ...shared,
       name: 'business-quick-counts-dark',
-      path: '/erp/production/exceptions',
+      path: '/erp/production/progress?display=exceptions',
       themeMode: 'dark',
       viewport: { width: 760, height: 900 },
       verify: async (page) => {

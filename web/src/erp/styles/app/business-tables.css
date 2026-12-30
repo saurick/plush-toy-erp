@@ -3,14 +3,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
   flex-shrink: 0;
   border-top: 1px solid var(--erp-border);
 }
 
 .erp-permission-checklist-search {
-  flex: 1 0 168px;
-  min-width: 0;
+  flex: 1 1 var(--erp-search-min-width);
   max-width: 320px;
 }
 
@@ -384,12 +382,15 @@
 
 .erp-business-operation-panel__command {
   container: business-command / inline-size;
+  gap: 7px;
+}
+
+.erp-business-operation-panel__tools {
+  gap: inherit;
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
-  min-width: 0;
-  padding: var(--erp-layout-command-block) var(--erp-layout-command-inline);
 }
 
 .erp-business-toolbar-workspace {
@@ -405,7 +406,6 @@
   min-height: 0;
 }
 
-.erp-business-operation-panel__command-host,
 .erp-business-operation-panel__selection-host {
   display: contents;
 }
@@ -433,11 +433,6 @@
   display: flex;
   min-width: min(100%, var(--erp-business-search-min-width, 268px));
   flex: 1 1 var(--erp-business-search-min-width, 268px);
-}
-
-/* 工作区共用搜索框不随各分类的快捷条件、操作和横滚按钮伸缩。 */
-.erp-business-operation-panel__search--shared {
-  flex: 0 0 min(100%, clamp(var(--erp-business-search-min-width, 268px), 22cqi, 340px));
 }
 
 .erp-business-operation-panel__quick {
@@ -481,16 +476,16 @@
 }
 
 @container business-command (max-width: 960px) {
+  .erp-business-operation-panel__quick {
+    --erp-filter-chip-content-gap: 4px;
+  }
+
   .erp-business-operation-panel__search {
-    --erp-business-search-min-width: 248px;
+    --erp-business-search-min-width: var(--erp-search-min-width);
   }
 }
 
 @media (max-width: 767px) {
-  .erp-business-operation-panel--record-actions .erp-business-operation-panel__command {
-    padding-inline: 4px;
-  }
-
   .erp-business-filter-trigger-group > .ant-btn {
     min-width: 44px;
     min-height: 44px;
@@ -501,8 +496,8 @@
   padding: var(--erp-panel-padding-block, 10px) var(--erp-panel-padding-inline, 12px);
 }
 
-.erp-business-selection-action-bar .ant-card-body {
-  padding: var(--erp-panel-padding-block, 10px) var(--erp-panel-padding-inline, 12px);
+.erp-business-selection-action-bar > .ant-card-body {
+  padding: 0;
 }
 
 .erp-business-operation-panel .ant-card-body {
@@ -550,9 +545,7 @@
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: 6px;
-  margin-left: auto;
 }
 
 .erp-business-operation-panel__actions,
@@ -564,23 +557,22 @@
   gap: 8px;
 }
 
-.erp-business-operation-panel__actions {
-  flex: 0 1 auto;
-  justify-content: flex-end;
-}
-
 .erp-business-operation-panel__primary {
   flex: 0 0 auto;
-  justify-content: flex-end;
-  margin-left: auto;
+}
+
+.erp-business-operation-panel__summary {
+  display: grid;
+  gap: var(--erp-page-gap);
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--erp-border);
 }
 
 .erp-business-operation-panel__selection {
   border-top: 1px solid var(--erp-border);
   border-end-start-radius: calc(var(--erp-business-card-radius) - 1px);
   border-end-end-radius: calc(var(--erp-business-card-radius) - 1px);
-  padding: 4px 8px 4px 12px;
-  background: var(--erp-surface-bg-muted);
+  background: var(--erp-surface-bg);
 }
 
 .erp-business-selection-action-bar--loading {
@@ -600,13 +592,6 @@
   min-height: var(--erp-list-card-min-height, 260px);
 }
 
-.erp-business-data-table-card__header {
-  flex: 0 0 auto;
-  min-width: 0;
-  padding: var(--erp-layout-table-header-block) var(--erp-layout-panel-inline);
-}
-
-.erp-business-data-table-card__header > .ant-tabs > .ant-tabs-nav,
 .erp-business-page-navigation > .ant-tabs > .ant-tabs-nav {
   margin: 0;
 }
@@ -797,15 +782,15 @@
 }
 
 .erp-business-filter-control--search.ant-input-affix-wrapper {
-  flex: 1 1 220px;
-  min-width: 264px;
+  flex: 1 1 264px;
+  min-width: min(100%, 264px);
   max-width: 340px;
 }
 
 .erp-business-operation-panel__search
   .erp-business-filter-control--search.ant-input-affix-wrapper {
   width: 100%;
-  min-width: 0;
+  min-width: min(100%, var(--erp-search-min-width));
   max-width: none;
   flex: 1;
 }
@@ -1621,16 +1606,6 @@
 ) {
   flex: 0 0 auto;
   min-width: 0;
-  margin-inline-start: 0;
-}
-
-[data-erp-list-operation-rail] :is(
-  .erp-business-operation-panel__toolbar,
-  .erp-business-operation-panel__actions,
-  .erp-business-operation-panel__primary
-) {
-  justify-content: flex-start;
-  margin-inline-start: 0;
 }
 
 [data-erp-list-operation-rail] .erp-business-selection-action-bar__row {
@@ -1777,10 +1752,6 @@
 
 .erp-business-column-order-modal__draft-status[data-dirty='true'] {
   color: var(--erp-primary);
-}
-
-.erp-business-module-table-card .ant-table-row {
-  cursor: pointer;
 }
 
 [data-erp-theme='dark'] .erp-business-detail-items__loading,

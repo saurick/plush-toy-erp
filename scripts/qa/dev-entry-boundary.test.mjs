@@ -25,6 +25,10 @@ import {
   resolveDevTestingView,
 } from "../../web/src/dev-workbench/config/devTesting.mjs";
 
+import {
+  assertDevBridge, assertRoute, attr, calls, elements, hasWrite, imports, member, name, nodes, prop, syntax,
+} from './lib/dev-source-ast.mjs'
+
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 
 function read(relativePath) {
@@ -58,32 +62,30 @@ test("dev entry boundary: dev routes stay under /__dev and disabled outside DEV"
   assert.equal(DEV_DRILL_RECOVERY_ROUTE, "/__dev/drill-recovery");
   assert.equal(DEV_CUSTOMER_CONFIG_ROUTE, "/__dev/customer-config");
   const router = read("web/src/erp/router.jsx");
-  assert.match(router, /const DevWorkbenchBridge = import\.meta\.env\.DEV\s*\?\s*lazyRoute\(\(\) => import\(['"]@\/dev-workbench\/DevWorkbenchBridge\.jsx['"]\)\)\s*:\s*null/u);
-  assert.match(router, /DevWorkbenchBridge \? \(\s*<Route path="\/__dev\/\*" element=\{<DevWorkbenchBridge \/>/u);
+  assertDevBridge(syntax(router))
   assert.equal(isDevTestingEnabled({ DEV: true }), true);
   assert.equal(isDevTestingEnabled({ DEV: false }), false);
   assert.equal(isDevCustomerConfigEnabled({ DEV: true }), true);
   assert.equal(isDevCustomerConfigEnabled({ DEV: false }), false);
-  assert.match(
-    appSource,
-    /import\.meta\.env\.DEV\s*&&\s*\/\^\\\/__dev/u,
-    "the product favicon owner must yield only for compile-time DEV workbench routes",
-  );
-  assert.match(
-    appSource,
-    /if \(isDevWorkbenchRoute\) return/u,
-    "the product favicon effect must not overwrite the DEV workbench icon",
-  );
-  assert.match(
-    appSource,
-    /!isDevWorkbenchRoute\s*\?\s*\(/u,
-    "the product title owner must yield to DEV workbench routes",
-  );
-  assertIncludes(
-    devRoutesSource,
-    "applyDevWorkbenchFavicon(document, DEV_WORKBENCH_FAVICON_HREF)",
-    "dev workbench favicon owner",
-  );
+  const app = syntax(appSource)
+  const guards = nodes(app, 'VariableDeclarator').filter(({ init }) => {
+    if (init?.operator !== '&&' || member(init.left) !== 'import.meta.env.DEV') return false
+    const pattern = init.right.callee?.object
+    if (pattern?.type !== 'RegExpLiteral' || name(init.right.callee.property) !== 'test') return false
+    const route = new RegExp(pattern.pattern, pattern.flags)
+    return route.test('/__dev') && route.test('/__dev/docs') && !route.test('/erp') && !route.test('/__dev-other')
+  }).map(({ id }) => id.name)
+  assert(guards.length)
+  assert(calls(app, 'useEffect').some(({ arguments: [callback] }) => {
+    const icon = calls(callback, 'applyERPFavicon')[0]
+    return icon && nodes(callback, 'IfStatement').some((item) =>
+      guards.includes(name(item.test)) && item.start < icon.start && nodes(item.consequent, 'ReturnStatement').length)
+  }))
+  assert(nodes(app, 'ConditionalExpression').some(({ test, consequent }) =>
+    test.operator === '!' && guards.includes(name(test.argument)) && elements(consequent, 'Helmet').length))
+  const routes = syntax(devRoutesSource)
+  assert(calls(routes, 'applyDevWorkbenchFavicon').some((call) =>
+    call.arguments.map(name).join(',') === 'document,DEV_WORKBENCH_FAVICON_HREF'))
   const entries = new Map(DEV_SECONDARY_NAV_ITEMS.map((item) => [item.key, item]));
   assert.equal(entries.get("product-core").route, DEV_PRODUCT_CORE_ROUTE);
   assert.equal(entries.get("permission-relationships").route, DEV_PERMISSION_RELATIONSHIPS_ROUTE);
@@ -92,33 +94,24 @@ test("dev entry boundary: dev routes stay under /__dev and disabled outside DEV"
   assert.equal(entries.get("database-migration").route, DEV_DATABASE_MIGRATION_ROUTE);
   assert.equal(entries.get("drill-recovery").route, DEV_DRILL_RECOVERY_ROUTE);
   assert.equal(entries.has("data-preparation"), false);
-  assert.match(devProductCorePageSource, /<DevProductCoreChanges\b/u);
-  assert.doesNotMatch(devProductCorePageSource, /import\.meta\.glob|能力目录|搜索产品能力/u);
-  assert.match(
-    devRoutesSource,
-    /path="product-core"[\s\S]{0,100}?<DevProductCorePage/u,
-    "the change ledger must remain under the DEV-only router",
-  );
-  assert.match(
-    devRoutesSource,
-    /path="permission-relationships"[\s\S]{0,120}?<DevPermissionRelationshipsPage/u,
-    "permission relationships must remain under the DEV-only router",
-  );
+  assert(elements(syntax(devProductCorePageSource), 'DevProductCoreChanges').length)
+  assert.equal(calls(syntax(devProductCorePageSource), 'import.meta.glob').length, 0)
+  assert.doesNotMatch(devProductCorePageSource, /能力目录|搜索产品能力/u)
+  for (const [route, page] of [
+    [DEV_PRODUCT_CORE_ROUTE, 'DevProductCorePage'],
+    [DEV_PERMISSION_RELATIONSHIPS_ROUTE, 'DevPermissionRelationshipsPage'],
+    [DEV_DATABASE_MIGRATION_ROUTE, 'DevDatabaseMigrationPage'],
+    [DEV_DRILL_RECOVERY_ROUTE, 'DevDrillRecoveryPage'],
+  ]) assertRoute(routes, route.slice(DEV_HUB_ROUTE.length + 1), page)
   assertIncludes(
     devPermissionRelationshipsPageSource,
     "本页只读。",
     "permission relationship page read-only boundary",
   );
-  assertIncludes(
-    devPermissionRelationshipsPageSource,
-    "readPermissionRelationshipSnapshot",
-    "permission relationship page uses the read-only snapshot",
-  );
-  assert.match(
-    devPermissionRelationshipsPageSource,
-    /navigate\(\s*`\/erp\/system\/permissions\?tab=roles&role=/u,
-    "permission relationship configuration handoff retains the selected role",
-  );
+  const permissions = syntax(devPermissionRelationshipsPageSource)
+  assert(calls(permissions, 'readPermissionRelationshipSnapshot').length)
+  assert(calls(permissions, 'navigate').some(({ arguments: [url] }) =>
+    url.quasis?.[0].value.cooked === '/erp/system/permissions?tab=roles&role=' && url.expressions.length === 1))
   assert.doesNotMatch(
     dashboardPageSource,
     /PermissionRelationship|权限关系图/u,
@@ -133,33 +126,28 @@ test("dev entry boundary: dev routes stay under /__dev and disabled outside DEV"
     !devDocsPageSource.includes("浏览全量 Markdown"),
     "dev docs page must not claim completeness beyond the current Vite glob",
   );
-  assert.doesNotMatch(devRoutesSource, /path="data-preparation"|DevDataPreparationPage/u);
-  assert.match(
-    devRoutesSource,
-    /path="database-migration"[\s\S]{0,100}?<DevDatabaseMigrationPage/u,
-    "the fixed database migration page must remain under the DEV-only router",
-  );
-  assert.match(
-    devRoutesSource,
-    /path="drill-recovery"[\s\S]{0,100}?<DevDrillRecoveryPage/u,
-    "the drill recovery page must remain under the DEV-only router",
-  );
+  assert(!elements(routes, 'Route').some((item) => attr(item, 'path')?.value === 'data-preparation'))
+  assert(!elements(routes, 'DevDataPreparationPage').length)
+  assert(!imports(routes).some((entry) => entry.includes('DevDataPreparationPage')))
 });
 
 test("dev entry boundary: testing guide uses maintained documentation and the map stays read-only", () => {
   const page = read("web/src/dev-workbench/pages/DevTestingPage.jsx");
   const strategy = read(DEV_TESTING_STRATEGY_SOURCE_PATH);
   const qa = read("scripts/qa/README.md");
-  assert.match(page, /headingId: '日常入口'/u);
-  assert.match(page, /headingId: '验证层级-t0-t8'/u);
-  assert.match(page, /path: 'scripts\/qa\/README\.md', headingId: '常用入口'/u);
+  const links = nodes(syntax(page), 'ObjectExpression')
+  for (const anchor of ['日常入口', '验证层级-t0-t8', '常用入口']) {
+    const expected = anchor === '常用入口' ? 'scripts/qa/README.md' : 'DEV_TESTING_STRATEGY_SOURCE_PATH'
+    assert(links.some((link) => name(prop(link, 'headingId')) === anchor && name(prop(link, 'path')) === expected))
+  }
   assert.match(strategy, /^## 验证层级 T0-T8$/mu);
   assert.match(strategy, /^## 日常入口$/mu);
   assert.match(qa, /^## 常用入口$/mu);
   assert.equal(resolveDevTestingView(new URLSearchParams("view=commands")), "guide");
   const overview = read("web/src/dev-workbench/components/DevTestingProcessMap.jsx");
   assert.doesNotMatch(page, /DEV_TESTING_COPY_PRESETS|child_process/u);
-  assert.doesNotMatch(overview, /runTestingAction|createDev.*OperationClient|method:\s*['"]POST/u);
+  assert.doesNotMatch(overview, /runTestingAction|createDev.*OperationClient/u)
+  assert(!hasWrite(syntax(overview)))
 });
 
 test("dev entry boundary: customer config console only reads reports and current configuration", () => {
@@ -169,35 +157,34 @@ test("dev entry boundary: customer config console only reads reports and current
   const sources = new Map([[pagePath, pageSource]]);
   // Follow page imports so unused files cannot satisfy the boundary checks.
   for (const [file, source] of sources) {
-    for (const [, specifier] of source.matchAll(/\bfrom\s+["'](\.[^"']+)["']/gu)) {
-      const target = path.posix.normalize(
-        path.posix.join(path.posix.dirname(file), specifier),
-      );
-      if (
-        target.startsWith(moduleDir) &&
-        /\.(?:jsx|mjs)$/u.test(target) &&
-        !sources.has(target)
-      ) {
-        sources.set(target, read(target));
-      }
+    const tree = syntax(source)
+    for (const specifier of imports(tree)) {
+      if (!specifier.startsWith('.') && !specifier.startsWith('@/')) continue
+      const base = specifier.startsWith('@/') ? `web/src/${specifier.slice(2)}` :
+        path.posix.join(path.posix.dirname(file), specifier)
+      if (!base.startsWith(moduleDir)) continue
+      const target = ['', '.jsx', '.mjs', '.js', '/index.jsx', '/index.mjs', '/index.js']
+        .map((suffix) => base + suffix)
+        .find((entry) => /\.(?:jsx?|mjs)$/u.test(entry) && existsSync(path.join(repoRoot, entry)))
+      if (target && !sources.has(target)) sources.set(target, read(target))
     }
+    assert(!hasWrite(tree), file)
   }
   const consoleSource = [...sources.values()].join("\n");
-  assert.match(
-    pageSource,
-    /<Title\s+className="erp-dev-customer-title"\s+level=\{1\}>\s*客户配置\s*<\/Title>/u,
-    "customer config console heading",
-  );
-  assert.match(pageSource, /<ValidationPanel\b/u);
-  assert.match(pageSource, /<ReleasePanel\b/u);
+  const page = syntax(pageSource)
+  assert(elements(page, 'Title').some((title) => attr(title, 'className')?.value === 'erp-dev-customer-title' &&
+    attr(title, 'level')?.value === 1 && nodes(title, 'JSXText').some(({ value }) => value.trim() === '客户配置')))
+  assert(elements(page, 'ValidationPanel').length)
+  assert(elements(page, 'ReleasePanel').length)
   assert.doesNotMatch(
     consoleSource,
-    /publishCustomerConfig|activateCustomerConfig|rollbackCustomerConfig|runtime-manifest|csrfToken|method:\s*['"]POST/u,
+    /publishCustomerConfig|activateCustomerConfig|rollbackCustomerConfig|runtime-manifest|csrfToken/u,
     "配置核对页不得签发写入会话或调用配置变更",
   );
-  const extensionRegistry = sources.get(moduleDir + "CustomerExtensionRegistry.jsx");
-  assert.match(extensionRegistry, /<StatusTag status=\{item\.status\}/u);
-  assert.match(extensionRegistry, /\{item\.note\}/u);
+  const extensionRegistry = sources.get(`${moduleDir}CustomerExtensionRegistry.jsx`);
+  const registry = syntax(extensionRegistry)
+  assert(elements(registry, 'StatusTag').some((tag) => name(attr(tag, 'status')?.property) === 'status'))
+  assert(nodes(registry, 'JSXExpressionContainer').some(({ expression }) => name(expression.property) === 'note'))
   assert.doesNotMatch(extensionRegistry, /\b(?:fetch|XMLHttpRequest|WebSocket)\b|\/api\//u);
   assert(
     !consoleSource.includes("客户配置包导入控制台"),
@@ -314,15 +301,31 @@ test("dev entry boundary: customer config console only reads reports and current
       !consoleSource.includes("handleApplyReleaseConfig"),
     "formal release must stay delegated to the audited release executor",
   );
-  const reads = sources.get(moduleDir + "useCustomerConfigOperations.mjs");
-  const releasePanel = sources.get(moduleDir + "ReleasePanel.jsx");
-  assert.match(reads, /activeTask !== RELEASE_TASK \|\| !ready \|\| !api\.canCheckReleaseReadiness/u);
-  assert.match(reads, /releaseBatchesState\.customerKey === customerKey[\s\S]*batches\.includes\(requestedReleaseBatch\)/u);
-  assert.match(reads, /item\?\.customerKey === customerKey/u);
-  assert.match(reads, /releaseTarget && historyState\.status === 'success' && releaseHistoryForBatch\(\s*historyState\.operations,\s*releaseBatch,\s*releaseTarget/u);
-  assert.match(reads, /previousRelease \? \{ status: 'historical'/u);
-  assert.match(releasePanel, /historical: '仅有历史记录'/u);
-  assert.doesNotMatch(releasePanel, /<Button[^>]*onClick=\{.*(?:run|[cC]heck|[aA]pply|[cC]opy)/u);
+  const reads = sources.get(`${moduleDir}useCustomerConfigOperations.mjs`);
+  const releasePanel = sources.get(`${moduleDir}ReleasePanel.jsx`);
+  const operations = syntax(reads)
+  assert(nodes(operations, 'IfStatement').some(({ test, consequent }) =>
+    nodes(test, 'BinaryExpression').some((expr) => expr.operator === '!==' && name(expr.right) === 'RELEASE_TASK') &&
+    nodes(test, 'UnaryExpression').some((expr) => expr.operator === '!' && name(expr.argument) === 'ready') &&
+    nodes(test, 'UnaryExpression').some((expr) => expr.operator === '!' && name(expr.argument.property) === 'canCheckReleaseReadiness') &&
+    nodes(consequent, 'ReturnStatement').length))
+  const matchesCustomer = (node) => nodes(node, 'BinaryExpression').some(({ left, operator, right }) =>
+    operator === '===' && name(left.property) === 'customerKey' && name(right) === 'customerKey')
+  assert(nodes(operations, 'ConditionalExpression').some(({ test }) =>
+    matchesCustomer(test) && calls(test, 'includes').some((call) =>
+      name(call.callee.object?.property) === 'batches' && name(call.arguments[0]) === 'requestedReleaseBatch')))
+  assert(calls(operations, 'filter').some(matchesCustomer))
+  assert(nodes(operations, 'LogicalExpression').some((condition) =>
+    condition.operator === '&&' && nodes(condition.left, 'Identifier').some((id) => id.name === 'releaseTarget') &&
+    nodes(condition.left, 'BinaryExpression').some((expr) => expr.operator === '===' && name(expr.left.property) === 'status' && name(expr.right) === 'success') &&
+    calls(condition.right, 'releaseHistoryForBatch').some((call) => call.arguments.map(member).join(',') === 'historyState.operations,releaseBatch,releaseTarget')))
+  assert(nodes(operations, 'ConditionalExpression').some(({ test, consequent }) =>
+    name(prop(consequent, 'status')) === 'historical' && name(test) === name(prop(consequent, 'operation'))))
+  const panel = syntax(releasePanel)
+  assert(nodes(panel, 'ObjectExpression').some((item) => name(prop(item, 'historical')) === '仅有历史记录'))
+  for (const button of elements(panel, 'Button')) {
+    assert(!nodes(attr(button, 'onClick'), 'Identifier').some((id) => /run|check|apply|copy/iu.test(id.name)))
+  }
   assert.doesNotMatch(
     consoleSource,
     /customer-config-release-execute\.mjs|handleCheckReleaseReadiness|handleRunDryRun|uiReleaseReadinessApiPath|uiDraftsApiPath|copyText\(plan\)/u,
@@ -341,49 +344,30 @@ test("dev entry boundary: customer config console only reads reports and current
 
 test("dev entry boundary: make dev_restart 先预检再停服并且不自动执行 migration", () => {
   const makefile = read("server/Makefile");
-  const target = makefile.match(
-    /^dev_restart:\s*dev_ports_preflight\n(?<recipe>(?:\t.*\n)+)/mu,
-  );
-  assert(
-    target?.groups?.recipe,
-    "dev_restart 必须先核对端口再进入受控启动入口",
-  );
-  const recipe = target.groups.recipe;
-  assert.match(recipe, /node \.\.\/scripts\/local-runtime-start\.mjs/u);
-  const startup = read("scripts/local-runtime-start.mjs");
-  const preflightAt = startup.indexOf("await preflight(");
-  const buildAt = startup.indexOf("await build(");
-  assert(preflightAt >= 0 && buildAt > preflightAt);
-  assert(
-    startup.indexOf("await build(") < startup.indexOf("await runtime.restart("),
-  );
-
-  const preflight = read("scripts/local-runtime-preflight.mjs");
-  assert.doesNotMatch(preflight, /migrate\s+apply/u);
-  assert.match(preflight, /\[\s*["']migrate["'],\s*["']status["']/u);
-  assert.doesNotMatch(makefile, /^(?:run|dev_restart|dev_rebuild):\s+export ERP_CUSTOMER_KEY/mu);
-  assert.match(makefile, /^run_yoyoosun: export ERP_CUSTOMER_KEY := yoyoosun$/mu);
-  assert.match(makefile, /^dev_restart_yoyoosun: export ERP_CUSTOMER_KEY := yoyoosun$/mu);
-  assert.match(
-    makefile,
-    /run:\s+export ERP_ALLOW_LOCAL_TEST_CUSTOMER_CONFIG := 1/u,
-  );
-  assert.match(
-    makefile,
-    /dev_restart:\s+export ERP_ALLOW_LOCAL_TEST_CUSTOMER_CONFIG := 1/u,
-  );
-  assert.match(
-    makefile,
-    /DEV_PDF_ALLOW_LOCAL_NO_SANDBOX := \$\(if \$\(and \$\(filter linux,\$\(GOHOSTOS\)\),\$\(filter 0,\$\(shell id -u 2>\/dev\/null\)\)\),1,0\)/u,
-  );
-  assert.match(
-    makefile,
-    /run:\s+export ERP_PDF_ALLOW_LOCAL_NO_SANDBOX := \$\(DEV_PDF_ALLOW_LOCAL_NO_SANDBOX\)/u,
-  );
-  assert.match(
-    makefile,
-    /dev_restart:\s+export ERP_PDF_ALLOW_LOCAL_NO_SANDBOX := \$\(DEV_PDF_ALLOW_LOCAL_NO_SANDBOX\)/u,
-  );
+  const normalized = makefile.replace(/\\\r?\n[ \t]*/gu, ' ')
+  const recipe = normalized.match(/^dev_restart:\s*dev_ports_preflight[ \t]*(?:#.*)?\n((?:\t.*\n)+)/mu)?.[1]
+  assert.match(recipe, /\bnode\s+\.\.\/scripts\/local-runtime-start\.mjs\b/u)
+  assert.doesNotMatch(recipe, /\bmigrate\b/u)
+  const awaited = nodes(syntax(read('scripts/local-runtime-start.mjs')), 'AwaitExpression')
+    .map(({ argument }) => member(argument.callee))
+  assert(awaited.indexOf('preflight') >= 0 && awaited.indexOf('preflight') < awaited.indexOf('build') &&
+    awaited.indexOf('build') < awaited.indexOf('runtime.restart'))
+  const preflight = syntax(read('scripts/local-runtime-preflight.mjs'))
+  const commands = nodes(preflight, 'ArrayExpression').map((node) => node.elements.map(name).join(' '))
+  assert(commands.some((command) => command.startsWith('migrate status')))
+  assert(!commands.some((command) => /\bmigrate\s+apply\b/u.test(command)))
+  assert(!nodes(preflight, 'StringLiteral').some((node) => /\bmigrate\s+apply\b/u.test(node.value)))
+  const settings = normalized.split('\n').filter((line) => !line.startsWith('\t'))
+    .map((line) => line.replace(/\s+/gu, ''))
+  for (const target of ['run', 'dev_restart', 'dev_rebuild']) {
+    assert(!settings.some((line) => line.startsWith(`${target}:exportERP_CUSTOMER_KEY`)))
+    if (target === 'dev_rebuild') continue
+    for (const setting of ['_yoyoosun:exportERP_CUSTOMER_KEY:=yoyoosun',
+      ':exportERP_ALLOW_LOCAL_TEST_CUSTOMER_CONFIG:=1', ':exportERP_PDF_ALLOW_LOCAL_NO_SANDBOX:=$(DEV_PDF_ALLOW_LOCAL_NO_SANDBOX)']) {
+      assert(settings.includes(target + setting))
+    }
+  }
+  assert(settings.includes('DEV_PDF_ALLOW_LOCAL_NO_SANDBOX:=$(if$(and$(filterlinux,$(GOHOSTOS)),$(filter0,$(shellid-u2>/dev/null))),1,0)'))
 });
 
 test("dev entry boundary: 日常 ERP 与客户命令复用同一启动器和 web preflight", () => {
@@ -398,17 +382,33 @@ test("dev entry boundary: 日常 ERP 与客户命令复用同一启动器和 web
     "node ./scripts/startWebDev.mjs --local",
   );
 
-  const sharedStart = read("web/scripts/startWebDev.mjs");
-  assert.match(sharedStart, /runWebRuntimePreflight/u);
-  assert.match(sharedStart, /resolveDevBrowserLaunchEnv/u);
-  assert.match(sharedStart, /resolveWebRuntimeStartup/u);
+  const sharedStart = syntax(read('web/scripts/startWebDev.mjs'))
+  for (const runner of ['runWebRuntimePreflight', 'runManagedVite']) {
+    const binding = nodes(sharedStart, 'AssignmentPattern').find(({ right }) => name(right) === runner)
+    assert(binding && calls(sharedStart, name(binding.left)).length, runner)
+  }
+  assert(calls(sharedStart, 'resolveDevBrowserLaunchEnv').length)
+  assert(calls(sharedStart, 'resolveWebRuntimeStartup').length)
 
   assert.equal(packageJSON.scripts.stop, packageJSON.scripts["stop:yoyoosun"]);
   assert.equal(packageJSON.scripts.restart, "node ./scripts/startWebDev.mjs --local --restart");
   assert.equal(packageJSON.scripts["start:restart"], undefined);
   assert.equal(packageJSON.scripts["restart:yoyoosun"], undefined);
-  assert.match(sharedStart, /checkDevCustomerPackage/u);
-  assert.match(sharedStart, /runManagedVite/u);
-  assert.match(sharedStart, /ERP_DEV_CUSTOMER_KEY: options.customer/u);
-  assert.match(sharedStart, /createViteChildEnvironment/u);
+  assert(calls(sharedStart, 'checkDevCustomerPackage').length)
+  assert(nodes(sharedStart, 'ObjectExpression').some((item) => name(prop(item, 'ERP_DEV_CUSTOMER_KEY')?.property) === 'customer'))
+  assert(calls(sharedStart, 'createViteChildEnvironment').length)
 });
+
+test('语法守卫识别属性换序、别名与动态依赖，并拒绝跨界写入', () => {
+  const reordered = syntax('<Route element={<Screen />} path="sample" />')
+  assertRoute(reordered, 'sample', 'Screen')
+  assert.throws(() => assertRoute(reordered, 'other', 'Screen'))
+  assert.deepEqual(imports(syntax("export { a as b } from './a.mjs'; import('./b.mjs')")), ['./a.mjs', './b.mjs'])
+  assert.equal(hasWrite(syntax("fetch(url, { method: 'GET' })")), false)
+  for (const source of [
+    "fetch(url, { ['method']: 'POST' })",
+    "const method = 'PATCH'; fetch(url, { method })",
+    "options.method = ready ? 'DELETE' : 'GET'",
+    "xhr.open('PUT', url)",
+  ]) assert(hasWrite(syntax(source)), source)
+})

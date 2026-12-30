@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  buildMaterialDraftCode,
   formatProductUnitNetWeight,
   buildTextSelectOptions,
   buildUnitSelectOptions,
@@ -282,10 +281,7 @@ test('masterDataOrderView: material create helpers reduce repetitive manual entr
     { value: 13, label: 'PCS' },
   ]
 
-  assert.equal(
-    buildMaterialDraftCode(records, new Date('2026-06-18T10:00:00+08:00')),
-    'MAT-20260618-003'
-  )
+  assert.equal(buildMasterDataParams({ code: 'MAT-20260618-003' }).code, 'MAT-20260618-003')
   assert.deepEqual(buildTextSelectOptions(records, 'category'), [
     { value: '面料', label: '面料' },
     { value: '填充', label: '填充' },

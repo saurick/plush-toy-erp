@@ -11,7 +11,7 @@ import { buildProjectGraph, projectGraphConnections, projectGraphEdgeKey } from 
 import { layoutProjectGraph } from '../../src/dev-workbench/config/devProjectGraphLayout.mjs'
 import { buildBusinessChainDesignLibrary, emptyBusinessChainDraft } from '../../src/dev-workbench/config/devBusinessChainDesign.mjs'
 import { projectBusinessChainMap, showBusinessChainWhole } from '../../src/dev-workbench/config/devBusinessChainMap.mjs'
-import { CHAIN_READING_LAYERS, CHAIN_RELATION_LAYERS, businessChainReadingLabel } from '../../src/dev-workbench/config/devBusinessChainReading.mjs'
+import { CHAIN_READING_LAYERS, CHAIN_DISPLAY_MODES, arrangeBusinessChainOverview, businessChainReadingLabel } from '../../src/dev-workbench/config/devBusinessChainReading.mjs'
 import { projectBusinessChainDrawing, singleChainDrawing } from '../../src/dev-workbench/config/devBusinessChainNotation.mjs'
 import { routeBusinessChainEdges, orientBusinessChainPoint, CHAIN_DESIGN_NODE_SIZE } from '../../src/dev-workbench/config/devBusinessChainDesignView.mjs'
 
@@ -101,39 +101,34 @@ export function chainCases() {
   const cases = []
   for (const key of ['all', ...catalog.businessChains.map((item) => item.key)]) {
     for (const layout of ['flow', 'lanes']) {
-      for (const mode of key === 'all' ? ['overview', 'mainline', 'all'] : ['mainline', 'all']) {
-        const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, key)
-        draft.presentation = { ...draft.presentation, layout }
-        const all = CHAIN_READING_LAYERS.map((l) => l.value)
-        const scopes = key === 'all'
-          ? [{ layers: ['mainline'] }, { layers: all }]
-          : CHAIN_RELATION_LAYERS.map(({ value }) => ({ layers: all, relationLayer: value }))
-        for (const { layers, relationLayer } of scopes) {
-          const graph = relationLayer ? singleChainDrawing(draft, library, mode, relationLayer)
-            : projectBusinessChainMap(draft, library, mode, { automaticLayout: true })
-          for (const direction of ['LR', 'TB']) {
-            const view = projectBusinessChainDrawing(graph, library, { scope: 'whole', mode, layout, layers, direction })
-            const routes = routeBusinessChainEdges(view, direction)
-            const size = view.nodeSize || CHAIN_DESIGN_NODE_SIZE
-            cases.push({
-              key: ['chain', key, mode, layout, direction, relationLayer ?? layers.length].join('/'),
-              canvas: { chainKey: key, layout, mode, direction, layers, relationLayer },
-              scopeEmpty: layers.length === 1 && !view.nodes.length && !routes.length,
-              cards: view.nodes.map((node) => ({ id: node.id, ...orientBusinessChainPoint(node, direction, size), ...size })),
-              routes: routes.map((edge) => ({
-                key: edge.key,
-                kind: edge.kind,
-                from: edge.from,
-                to: edge.to,
-                d: edge.d,
-                continuation: edge.continuation,
-                segments: edge.segments,
-                label: businessChainReadingLabel(edge, key === 'all' ? null : library).caption,
-                loopDirection: edge.loopDirection,
-                branchLabel: edge.branchLabel,
-              })),
-            })
-          }
+      const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, key)
+      draft.presentation = { layout }
+      const layers = CHAIN_READING_LAYERS.map((item) => item.value)
+      for (const mode of CHAIN_DISPLAY_MODES) {
+        const graph = mode === 'overview' ? projectBusinessChainMap(draft, library, mode, { automaticLayout: true })
+          : singleChainDrawing(draft, library, mode)
+        for (const direction of ['LR', 'TB']) {
+          const drawing = projectBusinessChainDrawing(graph, library, { scope: 'whole', mode, layout, layers, direction })
+          const view = mode === 'overview' ? arrangeBusinessChainOverview(drawing, library.overview, { direction }) : drawing
+          const routes = routeBusinessChainEdges(view, direction)
+          const size = view.nodeSize || CHAIN_DESIGN_NODE_SIZE
+          cases.push({
+            key: ['chain', key, mode, layout, direction].join('/'),
+            canvas: { chainKey: key, layout, mode, direction, layers },
+            cards: view.nodes.map((node) => ({ id: node.id, ...orientBusinessChainPoint(node, direction, size), ...size })),
+            routes: routes.map((edge) => ({
+              key: edge.key,
+              kind: edge.kind,
+              from: edge.from,
+              to: edge.to,
+              d: edge.d,
+              continuation: edge.continuation,
+              segments: edge.segments,
+              label: businessChainReadingLabel(edge, key === 'all' ? null : library).caption,
+              loopDirection: edge.loopDirection,
+              branchLabel: edge.branchLabel,
+            })),
+          })
         }
       }
     }

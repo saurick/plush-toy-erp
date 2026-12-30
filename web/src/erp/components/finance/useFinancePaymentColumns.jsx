@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react'
 import { Tag } from 'antd'
+import BusinessSourceDocument from '../business-list/BusinessSourceDocument.jsx'
+import { getBusinessDocumentTitle } from '../../config/businessModules.mjs'
 
 import { FinancePaymentDirection, FinanceAllocationStatus, FinanceAdjustmentDirection, FinancePaymentKind } from '../../../common/consts/statuses.generated.mjs'
 
@@ -13,6 +15,7 @@ import {
   financeFactTypeLabel,
   paymentAllocationExportValue,
   paymentSourceReference,
+  paymentSourceDocument,
 } from './financePaymentPresentation.jsx'
 
 const amountSortTooltip = { title: '同币种内按金额排序', target: 'sorter-icon' }
@@ -20,6 +23,7 @@ const amountSortTooltip = { title: '同币种内按金额排序', target: 'sorte
 export default function useFinancePaymentColumns({ customers, suppliers, direction }) {
   const paymentColumns = useMemo(() => {
     const counterpartyLabel = (record) => {
+      if (record?.partyLabel) return record.partyLabel
       const source =
         record?.counterparty_type === 'CUSTOMER' ? customers : suppliers
       return (
@@ -40,6 +44,7 @@ export default function useFinancePaymentColumns({ customers, suppliers, directi
       },
       {
         defaultPriority: 40,
+        align: 'center',
         title: '方向',
         dataIndex: 'direction',
         width: 100,
@@ -55,9 +60,10 @@ export default function useFinancePaymentColumns({ customers, suppliers, directi
         showSorterTooltip: amountSortTooltip,
         width: 140,
       },
-      { defaultPriority: 60, title: '币种', dataIndex: 'currency', width: 90 },
+      { align: 'center', defaultPriority: 60, title: '币种', dataIndex: 'currency', width: 90 },
       {
         defaultPriority: 65,
+        align: 'center',
         title: '款项用途',
         dataIndex: 'kind',
         width: 150,
@@ -69,19 +75,37 @@ export default function useFinancePaymentColumns({ customers, suppliers, directi
         title: '关联来源',
         dataIndex: 'source_no',
         copyable: {
-          label: (record) => record?.kind === FinancePaymentKind.REFUND ? '原收付款单号' : '关联订单号',
+          label: (record) => record?.kind === FinancePaymentKind.REFUND ? '原收付款单号'
+            : record?.kind === FinancePaymentKind.SETTLEMENT ? '账款单号' : '关联订单号',
           resolveValue: (_value, record) => paymentSourceReference(record, { numberOnly: true }),
         },
         detailCopyable: true,
         width: 190,
-        render: (_value, record) => paymentSourceReference(record),
+        render: (_value, record) => {
+          const source = paymentSourceDocument(record)
+          if (!source.number) return source.fallback || '—'
+          const label = source.label || getBusinessDocumentTitle(source.type?.toLowerCase(), '关联订单')
+          return <BusinessSourceDocument {...source} label={label} />
+        },
         exportValue: (record) => paymentSourceReference(record, { emptyText: '' }),
       },
       {
         defaultHidden: true,
         title: '原收付款单',
         dataIndex: 'refund_of_payment_no',
+        copyable: true,
+        detailCopyable: true,
         width: 190,
+        render: (value, record) => (
+          <BusinessSourceDocument
+            type="FINANCE_PAYMENT"
+            id={record.refund_of_payment_id}
+            number={value}
+            showType={false}
+            fallback="—"
+          />
+        ),
+        exportValue: (record) => record.refund_of_payment_no || '',
       },
       {
         defaultHidden: true,
@@ -127,6 +151,7 @@ export default function useFinancePaymentColumns({ customers, suppliers, directi
       },
       {
         defaultPriority: 20,
+        align: 'center',
         title: '状态',
         dataIndex: 'status',
         width: 110,
@@ -161,6 +186,7 @@ export default function useFinancePaymentColumns({ customers, suppliers, directi
       },
       {
         defaultPriority: 70,
+        align: 'center',
         title: '发生时间',
         dataIndex: 'occurred_at',
         width: 170,
@@ -192,6 +218,7 @@ export default function useFinancePaymentColumns({ customers, suppliers, directi
       },
       {
         defaultPriority: 40,
+        align: 'center',
         title: '来源类型',
         dataIndex: 'finance_fact_type',
         width: 110,
@@ -207,8 +234,8 @@ export default function useFinancePaymentColumns({ customers, suppliers, directi
         showSorterTooltip: amountSortTooltip,
         width: 140,
       },
-      { defaultPriority: 60, title: '币种', dataIndex: 'currency', width: 90 },
-      { title: '调整方向', dataIndex: 'balance_direction', width: 110, render: (value) => value === FinanceAdjustmentDirection.INCREASE ? '增加账款' : '减少账款', exportValue: (row) => row.balance_direction === FinanceAdjustmentDirection.INCREASE ? '增加账款' : '减少账款' },
+      { align: 'center', defaultPriority: 60, title: '币种', dataIndex: 'currency', width: 90 },
+      { align: 'center', title: '调整方向', dataIndex: 'balance_direction', width: 110, render: (value) => value === FinanceAdjustmentDirection.INCREASE ? '增加账款' : '减少账款', exportValue: (row) => row.balance_direction === FinanceAdjustmentDirection.INCREASE ? '增加账款' : '减少账款' },
       {
         align: 'right',
         defaultPriority: 80,
@@ -225,6 +252,7 @@ export default function useFinancePaymentColumns({ customers, suppliers, directi
       },
       {
         defaultPriority: 20,
+        align: 'center',
         title: '状态',
         dataIndex: 'status',
         width: 110,

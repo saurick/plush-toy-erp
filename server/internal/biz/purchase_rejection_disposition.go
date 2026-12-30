@@ -60,7 +60,13 @@ type PurchaseRejectionDispositionMutation struct {
 	CountedQuantity              *decimal.Decimal
 	WarehouseScope               *WarehouseDataScope
 }
+type PurchaseDispositionSummary struct {
+	ActiveCount    int
+	CancelledCount int
+	ActiveQuantity decimal.Decimal
+}
 type PurchaseRejectionDispositionFilter struct {
+	Summary                                *PurchaseDispositionSummary
 	QualityInspectionID, PurchaseReceiptID int
 	Status                                 string
 	Limit, Offset                          int
@@ -87,9 +93,7 @@ func (uc *InventoryUsecase) ListPurchaseRejectionDispositions(ctx context.Contex
 	if filter.Status != "" && filter.Status != PurchaseRejectionStatusDraft && filter.Status != PurchaseRejectionStatusPosted && filter.Status != PurchaseRejectionStatusCancelled {
 		return nil, 0, ErrBadParam
 	}
-	if filter.Limit <= 0 || filter.Limit > 200 {
-		filter.Limit = 50
-	}
+	filter.Limit = NormalizeBusinessListLimit(filter.Limit)
 	return repo.ListPurchaseRejectionDispositions(ctx, filter)
 }
 

@@ -14,7 +14,7 @@ test('声明保留真实字段、记录条件和含义，区分未声明与空�
   ])
   assert(rows.some(({ path, value }) => path.endsWith('.buyerPhone') && value === '""'))
   assert(rows.some(({ path, value, description }) => path === 'extensionPoints' && value === '[]' && description === '这个客户包目前没有登记扩展。'))
-  assert(rows.some(({ path, value }) => path === 'desktopMenu.routeOnlyItemKeys' && JSON.parse(value).includes('production-scheduling')))
+  assert(rows.some(({ path, value }) => path === 'desktopMenu.routeOnlyItemKeys' && value === '[]'))
   assert(rows.some(({ path, description }) => path.endsWith('.decision') && /进入人工评审/u.test(description || '')))
   assert.equal(rows.some(({ path }) => path.startsWith('moduleStates')), false)
 })

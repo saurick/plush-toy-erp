@@ -11,15 +11,6 @@ import (
 )
 
 func (d *jsonrpcDispatcher) handlePurchaseFollowups(ctx context.Context, id string, pm map[string]any) (string, *v1.JsonrpcResult, error) {
-	if res := d.RequireAdminPermission(ctx, biz.PermissionPurchaseOrderRead); res != nil {
-		return id, res, nil
-	}
-	if res := d.RequireAdminAnyPermission(ctx, biz.PermissionPurchaseReceiptRead, biz.PermissionWarehouseInboundRead); res != nil {
-		return id, res, nil
-	}
-	if res := d.requireCustomerConfigModulesReadable(ctx, "purchase_orders", "purchase_receipts"); res != nil {
-		return id, res, nil
-	}
 	if !jsonRPCParamsAllowed(pm, "kind", "keyword", "confirmation", "start_date", "selected_date", "supplier_id", "order_id", "sales_order_id", "limit", "offset") {
 		return id, invalidParamResult(), nil
 	}
@@ -47,6 +38,30 @@ func (d *jsonrpcDispatcher) handlePurchaseFollowups(ctx context.Context, id stri
 		return id, res, nil
 	}
 	keys := biz.PermissionKeySet(permissions)
+	if q.ReceiptScope() {
+		if res := d.RequireAdminAnyPermission(ctx, biz.PermissionPurchaseReceiptRead, biz.PermissionWarehouseInboundRead); res != nil {
+			return id, res, nil
+		}
+		if res := d.requireCustomerConfigModulesReadable(ctx, "purchase_receipts"); res != nil {
+			return id, res, nil
+		}
+		q.HideOrder = !biz.PermissionSetHasAny(keys, biz.PermissionPurchaseOrderRead) || d.requireCustomerConfigModulesReadable(ctx, "purchase_orders") != nil
+		if q.HideOrder && (q.OrderID > 0 || q.SalesOrderID > 0) {
+			return id, &v1.JsonrpcResult{Code: errcode.PermissionDenied.Code, Message: errcode.PermissionDenied.Message}, nil
+		}
+		q.WarehouseScope, res = d.currentWarehouseDataScope(ctx)
+		if res != nil {
+			return id, res, nil
+		}
+	} else {
+		if res := d.RequireAdminPermission(ctx, biz.PermissionPurchaseOrderRead); res != nil {
+			return id, res, nil
+		}
+		if res := d.requireCustomerConfigModulesReadable(ctx, "purchase_orders"); res != nil {
+			return id, res, nil
+		}
+	}
+	q.SearchSales = q.Keyword != "" && !q.HideOrder && biz.PermissionSetHasAny(keys, biz.PermissionSalesOrderRead) && d.requireCustomerConfigModulesReadable(ctx, "sales_orders") == nil
 	if q.SalesOrderID > 0 {
 		if res := d.RequireAdminPermission(ctx, biz.PermissionSalesOrderRead); res != nil {
 			return id, res, nil
@@ -58,10 +73,6 @@ func (d *jsonrpcDispatcher) handlePurchaseFollowups(ctx context.Context, id stri
 	q.Access.Quality = biz.PermissionSetHasAny(keys, biz.PermissionQualityInspectionRead) && d.requireCustomerConfigModulesReadable(ctx, "quality_inspections") == nil
 	q.Access.Commercial = biz.PermissionSetHasAny(keys, biz.PermissionFieldProcurementCommercialRead)
 	q.Access.Finance = q.Access.Quality && q.Access.Commercial && biz.PermissionSetHasAny(keys, biz.PermissionFinancePayableRead) && d.requireCustomerConfigModulesReadable(ctx, "finance") == nil
-	q.WarehouseScope, res = d.currentWarehouseDataScope(ctx)
-	if res != nil {
-		return id, res, nil
-	}
 	result, err := d.purchaseOrderUC.ListPurchaseFollowups(ctx, q)
 	if errors.Is(err, biz.ErrForbidden) {
 		return id, &v1.JsonrpcResult{Code: errcode.PermissionDenied.Code, Message: errcode.PermissionDenied.Message}, nil

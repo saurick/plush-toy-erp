@@ -18,8 +18,13 @@ func (d *jsonrpcDispatcher) handleOutsourcingOrderItem(
 		if res := d.RequireAdminPermission(ctx, biz.PermissionOutsourcingOrderRead); res != nil {
 			return id, res, nil
 		}
+		access, denied := d.outsourcingFlowAccess(ctx)
+		if denied != nil {
+			return id, denied, nil
+		}
 		items, total, err := d.outsourcingOrderUC.ListOutsourcingOrderItems(ctx, biz.OutsourcingOrderItemFilter{
 			OutsourcingOrderID: getInt(pm, "outsourcing_order_id", 0),
+			FlowAccess:         access,
 			LineStatus:         getString(pm, "line_status"),
 			Limit:              getInt(pm, "limit", 50),
 			Offset:             getInt(pm, "offset", 0),

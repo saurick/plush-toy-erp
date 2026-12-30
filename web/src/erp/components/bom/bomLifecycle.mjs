@@ -61,3 +61,9 @@ export async function runBOMArchiveBatch({
 
   return { archivedCount, archiveError, refreshError }
 }
+
+export function bomActivationNotice({ saveFirst = false, completeOrder = false } = {}) {
+  const save = saveFirst ? '未保存的修改将先保存。' : ''
+  const target = completeOrder ? '本单各行选定的 BOM 版本将生效' : '当前 BOM 版本将生效'
+  return `${save}${target}，同产品原生效版本将转为历史版本，已有订单引用保持不变。`
+}

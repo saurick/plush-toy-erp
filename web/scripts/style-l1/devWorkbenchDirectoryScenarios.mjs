@@ -97,7 +97,7 @@ async function verifyFullscreenDirectoryDrilldown(page) {
     path: 'docs/design/可视化表达规范.md',
     library: 'core',
     directory: 'graph',
-    folder: 'docs/product',
+    folder: 'docs/business',
   })
   await page.goto(address.href)
 
@@ -124,7 +124,7 @@ async function verifyFullscreenDirectoryDrilldown(page) {
   const expectSameFullscreen = async () => {
     await expect(graph).toHaveAttribute('data-test-fullscreen-instance', 'original')
     await expect(graph).toHaveAttribute('data-mermaid-fullscreen', 'true')
-    await expect.poll(() => dialog.evaluate((node) => node.matches(':popover-open'))).toBe(true)
+    await expect.poll(() => dialog.evaluate((node) => node.ownerDocument.fullscreenElement === node)).toBe(true)
   }
   await openMarkedGraph()
   await dialog.getByRole('button', { name: '切换项目文档目录关系为纵向布局', exact: true }).click()
@@ -258,7 +258,7 @@ async function verifyDocumentWorkspaceViews(page, assert, assertNoHorizontalOver
   const header = page.locator('.erp-dev-document-workspace__header')
   const primary = header.getByRole('tablist', { name: '文档与规范视图' })
   const project = primary.getByRole('tab', { name: '项目文档', exact: true })
-  const visualization = primary.getByRole('tab', { name: '图例与专题图', exact: true })
+  const visualization = primary.getByRole('tab', { name: '可视化', exact: true })
   const projectViews = page.getByRole('tablist', { name: '项目文档内容' })
   await expect(projectViews).toHaveClass(/erp-navigation-tabs--boxed/u)
   const reading = projectViews.getByRole('tab', { name: '文档阅读', exact: true })
@@ -309,7 +309,7 @@ async function verifyDocumentWorkspaceViews(page, assert, assertNoHorizontalOver
   await selected(project)
   await selected(reading)
   await verifyAreas()
-  assert.deepEqual(await primary.getByRole('tab').allTextContents(), ['项目文档', '图例与专题图'])
+  assert.deepEqual(await primary.getByRole('tab').allTextContents(), ['项目文档', '可视化'])
   assert.equal(await header.getByRole('tablist').count(), 1)
   await header.evaluate((element) => { element.setAttribute('data-document-header-instance', 'true') })
   await verifyHeader()
@@ -581,7 +581,7 @@ async function verifyDevDocsDirectoryMap(page, assert, assertNoHorizontalOverflo
   await input.fill('  ')
   await expect(input).toHaveValue('')
   await overview.waitFor()
-  const longTitle = '业务主链路数据流向与字段来源规则'
+  const longTitle = '页面来源生成入口规则'
   await search(longTitle)
   await pickGroup('业务')
   const longNode = map.getByRole('button', { name: new RegExp(`^打开文档 ${longTitle}`, 'u') })
@@ -614,7 +614,7 @@ async function verifyDevDocsDirectoryMap(page, assert, assertNoHorizontalOverflo
   await expect(viewer).toHaveCount(0)
   await input.fill('')
 
-  const sourceRequest = (url) => url.pathname.endsWith('/docs/business/README.md') && !url.search
+  const sourceRequest = (url) => decodeURIComponent(url.pathname).endsWith('/docs/business/页面来源生成入口规则.md') && !url.search
   let resumeSource
   const heldSource = new Promise((resolve) => { resumeSource = resolve })
   await page.route(sourceRequest, async (route) => {
@@ -758,6 +758,10 @@ async function assertDevDocsTreeHierarchy(tree, assert) {
   assert.equal(layout.overflows, false, '目录树应在栏内换行或省略长标题')
 }
 
+export function installContractReviewFixture(page) {
+  return page.route(`**${RPC_CONTRACT_REVIEW_API}?*`, (route) => route.fulfill({ json: reviewFixture() }))
+}
+
 function reviewFixture() {
   return {
     kind: 'plush.rpc-contract-review',
@@ -784,11 +788,12 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
   return [
     {
       name: 'dev-document-wire-selection',
-      path: `${DEV_DOCS_ROUTE}?path=${encodeURIComponent('docs/architecture/产品款号物料清单边界评审.md')}`,
+      path: `${DEV_DOCS_ROUTE}?path=${encodeURIComponent('docs/architecture/主数据源单据事实边界评审.md')}`,
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       verify: async (page) => {
-        const diagram = page.locator('article.erp-dev-docs-markdown .erp-markdown-mermaid')
+        const figures = page.locator('article.erp-dev-docs-markdown .erp-markdown-mermaid')
+        const diagram = figures.filter({ hasText: /产品共用资料|采购应付随待付余额流转/u })
         await expect(diagram).toHaveAttribute('data-mermaid-status', 'rendered')
         await waitForFiniteAnimations(page)
         const legend = diagram.getByRole('complementary', { name: '画布图例' })
@@ -842,7 +847,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await group.press('Escape')
         await expect(diagram).toHaveAttribute('data-mermaid-fullscreen', 'false')
         const stateURL = new URL(DEV_DOCS_ROUTE, page.url())
-        stateURL.searchParams.set('path', 'docs/business/状态字典与生命周期索引.md')
+        stateURL.searchParams.set('path', 'docs/business/finance/财务业务与核销.md')
         await page.goto(stateURL.href)
         await expect(diagram).toHaveAttribute('data-mermaid-status', 'rendered')
         await expect(wires).toHaveCount(3)
@@ -856,17 +861,17 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await diagram.screenshot({ path: path.join(outputDir, 'document-state.png') })
         stateURL.searchParams.set('path', 'docs/architecture/状态工作流事实边界.md')
         await page.goto(stateURL.href)
-        await expect(diagram).toHaveCount(2)
-        for (const figure of await diagram.all()) {
+        await expect(figures).toHaveCount(2)
+        for (const figure of await figures.all()) {
           await expect(figure).toHaveAttribute('data-mermaid-status', 'rendered')
           await expect(figure.locator('path[data-graph-wire]')).toHaveCount(await figure.locator('g.edgePaths path[data-edge]').count())
         }
-        await diagram.first().locator('[data-line-kind="main"]').press('ArrowRight')
-        await expect(diagram.first().locator('path[data-graph-wire][data-connection-focus="lit"]')).toHaveCount(1)
-        await expect(diagram.last().locator('[data-connection-focus]')).toHaveCount(0)
-        await diagram.last().locator('[data-line-kind="main"]').press('ArrowLeft')
-        await expect(diagram.last().locator('path[data-graph-wire][data-connection-focus="lit"]')).toHaveCount(1)
-        await expect(diagram.first().locator('path[data-graph-wire][data-connection-focus="lit"]')).toHaveCount(1)
+        await figures.first().locator('[data-line-kind="main"]').press('ArrowRight')
+        await expect(figures.first().locator('path[data-graph-wire][data-connection-focus="lit"]')).toHaveCount(1)
+        await expect(figures.last().locator('[data-connection-focus]')).toHaveCount(0)
+        await figures.last().locator('[data-line-kind="main"]').press('ArrowLeft')
+        await expect(figures.last().locator('path[data-graph-wire][data-connection-focus="lit"]')).toHaveCount(1)
+        await expect(figures.first().locator('path[data-graph-wire][data-connection-focus="lit"]')).toHaveCount(1)
         await page.setViewportSize({ width: 1280, height: 800 })
         await assertNoHorizontalOverflow(page, '同一文档多张图独立选线')
       },
@@ -887,6 +892,8 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           ['技术维护与运维手册', '架构与真源--architecture', '架构与真源 / Architecture'],
         ]
 
+        await expect(manuals).toHaveCount(0)
+        await selectDevDocsFilter(page, '全部资料')
         await expect(manuals).toContainText('使用与实施手册')
         if (await manuals.getAttribute('aria-expanded') === 'false') await manuals.click()
 
@@ -911,6 +918,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
 
           const bookmark = new URL(DEV_DOCS_ROUTE, page.url())
           bookmark.searchParams.set('path', documentPath)
+          bookmark.searchParams.set('library', 'all')
           bookmark.hash = anchor
           await page.goto(bookmark.href)
           await page.reload()
@@ -953,7 +961,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           top: node.scrollTop,
         }))
 
-        await expectDevDocsLibrary(page, '核心文档')
+        await expectDevDocsLibrary(page, '业务与交付')
         await page.getByRole('tab', { name: '目录图', exact: true }).click()
         await expect(graph).toHaveAttribute('data-mermaid-detailed', 'true')
         await expect(page.locator('.erp-dev-document-workspace__subnav').getByRole('textbox', { name: '搜索项目文档' })).toBeVisible()
@@ -1118,7 +1126,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await expect(page).toHaveURL((url) => url.pathname === '/__dev/visualization' && !url.searchParams.has('figure'))
         assert(removedFigureSource, '打开原文章节后仅在隔离浏览器中让原专题图源锚点失效')
         await expect(page.getByText('原专题图已不可用', { exact: true })).toBeVisible()
-        await expect(page.getByRole('table', { name: '正式控制台图形目录', exact: true })).toBeVisible()
+        await expect(page.getByRole('navigation', { name: '图形目录', exact: true })).toBeVisible()
         await page.screenshot({ path: path.join(outputDir, '07-stale-figure-catalog.png') })
         await page.unroute(originalFigure)
 
@@ -1159,11 +1167,18 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           top: element.scrollTop,
           zoom: element.firstElementChild.dataset.mermaidZoom,
         }))
+        // 工程文档会按画布尺寸自动分列，宽屏下 140% 仍可能完整显示。
+        // 用短桌面视口制造真实溢出，两次历史恢复均保持相同视口。
+        const overviewViewport = page.viewportSize()
+        await page.setViewportSize({ width: 1024, height: 540 })
         await map.getByRole('button', { name: '查看 工程 分类', exact: true }).press('Enter')
         await map.getByRole('heading', { name: '工程', exact: true }).waitFor()
         await query.fill('docs/engineering')
         await query.press('Enter')
         await expect(map.getByText('正在检索完整正文')).toHaveCount(0)
+        await expect(page).toHaveURL(({ searchParams }) => searchParams.get('directory') === 'graph' &&
+          searchParams.get('library') === 'all' && searchParams.get('group') === '工程')
+        await expect(original).toBeVisible()
         await map.getByRole('button', { name: '切换项目文档目录关系为纵向布局' }).click()
         await expect(graph).toHaveAttribute('data-mermaid-direction', 'TB')
         await expect(graph).toHaveAttribute('data-mermaid-status', 'rendered')
@@ -1171,6 +1186,13 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         const zoomIn = map.getByRole('button', { name: '放大项目文档目录关系', exact: true })
         await zoomIn.click()
         await zoomIn.click()
+        await expect(view.locator('.erp-markdown-mermaid__canvas')).toHaveAttribute('data-mermaid-zoom', '140')
+        // 放大按钮在下一帧恢复取景和焦点，完成后再模拟用户滚动。
+        await waitForFiniteAnimations(page, { selector: '.erp-dev-docs-map' })
+        const extent = await view.evaluate(({ scrollWidth, clientWidth, scrollHeight, clientHeight }) =>
+          ({ scrollWidth, clientWidth, scrollHeight, clientHeight }))
+        assert(extent.scrollWidth > extent.clientWidth || extent.scrollHeight > extent.clientHeight,
+          `工程目录图在 140% 下必须有真实滚动空间：${JSON.stringify(extent)}`)
         await original.focus()
         await view.evaluate((element) => element.scrollTo({ left: 260, top: 180, behavior: 'instant' }))
         const before = await canvas()
@@ -1195,6 +1217,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await expect.poll(canvas).toEqual(before)
         await page.goBack()
         await expect(map.getByRole('heading', { name: '项目文档目录图', exact: true })).toBeVisible()
+        await page.setViewportSize(overviewViewport)
 
         await page.goto(new URL('/__dev/visualization', page.url()).href)
         await page.getByRole('searchbox', { name: '搜索正式图形' }).fill('系统分层职责与扩展边界')
@@ -1219,7 +1242,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await resetLayers.click()
         await integration.getByRole('button', { name: 'ERP 领域用例', exact: true }).click()
         await expect(layer).toHaveAttribute('aria-pressed', 'true')
-        await expect(page.getByRole('region', { name: '所选职责' })).toContainText('ERP 后端负责核验条件和确认正式业务结果')
+        await expect(page.getByRole('region', { name: '所选职责' })).toContainText('领域用例核验办理条件，写入单据、库存或财务等正式记录')
         await adapter.click()
         await expect(adapter).toHaveAttribute('aria-pressed', 'true')
         await expect(scenario.getByRole('radio', { name: 'B 行待检' })).toBeChecked()
@@ -1433,7 +1456,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         for (const [name, path, anchor] of [
           ['自动化测试策略', 'docs/engineering/testing/自动化测试策略.md', '验证层级-t0-t8'],
           ['门禁选择与完整检查', 'scripts/qa/README.md', '门禁选择与完整检查'],
-          ['发布门禁', 'docs/engineering/发布门禁.md', '分层门禁'],
+          ['发布门禁', 'docs/engineering/部署约定.md', '分层门禁'],
         ]) {
           await readSource(references.getByRole('link', { name, exact: true }), path, anchor, '返回 执行流程')
           await expect(page).toHaveURL(/filter=all&guide=flows/u)
@@ -1497,8 +1520,8 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         const clearSearch = controls.getByRole('button', { name: '清除搜索', exact: true })
         const directory = page.getByRole('region', { name: '文档目录', exact: true })
         const designDirectory = 'docs/design/ui-design'
-        const spec = `${designDirectory}/交互设计说明.md`
-        const rationale = `${designDirectory}/设计依据.md`
+        const spec = 'docs/design/可视化表达规范.md'
+        const rationale = `${designDirectory}/交互设计说明.md`
         const waitForDocument = (path) => page.waitForURL((url) => url.searchParams.get('path') === path)
         const searchResult = (path) => page.locator(`[data-dev-doc-key="doc:${path}"] .erp-dev-docs-list__open`)
         await directory.waitFor()
@@ -1552,7 +1575,7 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           await expect(panel).toBeFocused()
           await expect(reset).toBeDisabled()
           await expect(panel.getByRole('button', { name: '全文搜索' })).toHaveAttribute('aria-pressed', 'true')
-          await expect(panel.getByRole('button', { name: '核心文档' })).toHaveAttribute('aria-pressed', 'true')
+          await expect(panel.getByRole('button', { name: '业务与交付' })).toHaveAttribute('aria-pressed', 'true')
         })
         await searchResult(rationale).waitFor()
         await selectDevDocsFilter(page, '仅标题')
@@ -1569,9 +1592,9 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
         await clearSearch.click()
 
         await selectDevDocsFilter(page, '仅标题')
-        await search.fill('设计')
+        await search.fill('规范')
         await search.press('Enter')
-        await searchResult(rationale).waitFor()
+        await searchResult(spec).waitFor()
         await searchResult(spec).click()
         await waitForDocument(spec)
         await clearSearch.click()
@@ -1811,6 +1834,8 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
           ['/__dev/permission-relationships?tab=access', '业务能力'],
         ]
         await page.goto(new URL('/__dev/visualization', origin).href)
+        await expect(page.getByRole('navigation', { name: '图形目录', exact: true }).getByRole('button', { name: /ERP 六层职责图/u })).toBeVisible()
+        await page.getByRole('button', { name: '用途速查', exact: true }).click()
         const figures = page.getByRole('table', { name: '正式控制台图形目录', exact: true })
         await expect(figures.getByRole('rowheader', { name: '系统分层职责与扩展边界', exact: true })).toBeVisible()
         await assertNoHorizontalOverflow(page, '正式图形目录')
@@ -1867,7 +1892,8 @@ export function createDevWorkbenchDirectoryScenarios({ assert, assertNoHorizonta
       deviceScaleFactor: 2,
       beforeNavigate: async (page) => {
         await installPermissionRelationshipMock(page)
-        await page.route(`**${RPC_CONTRACT_REVIEW_API}?*`, (route) => route.fulfill({ json: reviewFixture() }))
+        await installMissingCoverage(page)
+        await installContractReviewFixture(page)
       },
       verify: async (page) => {
         await page.locator('#dev-flow-state-select').click()

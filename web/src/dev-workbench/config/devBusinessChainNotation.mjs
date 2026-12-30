@@ -1,4 +1,4 @@
-import { projectBusinessChainMap } from './devBusinessChainMap.mjs'
+import { businessChainMapState, projectBusinessChainMap } from './devBusinessChainMap.mjs'
 import { assessBusinessChainConnection } from './devBusinessChainDesign.mjs'
 import { businessChainPathKey } from './devBusinessChainDesignView.mjs'
 import { bpmnElementRole } from '../../common/components/diagram/diagramConnections.mjs'
@@ -71,26 +71,26 @@ function visibleHandoffs(edges, library) {
   return result
 }
 
-// 两个窄层都读已有的步骤投影。跨单据办理须经过 sequencePath 判定，
+// 两个步骤档共用登记路径。跨单据办理须经过 sequencePath 判定，
 // 只保留已登记的异常/纠正关联，绝不把来源引用换成顺序流。
-export function singleChainDrawing(draft, library, mode, layer) {
-  const source = projectBusinessChainMap(draft, library, mode, { automaticLayout: true })
-  const complete = businessChainDrawing(source, library, mode)
-  if (layer === 'all') return { ...complete, relationLayer: layer, totalNodes: complete.nodes.length }
-  const steps = mode === 'mainline' && !draft.map.expandedNodes.length ? source : projectBusinessChainMap(
-    { ...draft, map: { ...draft.map, expandedNodes: [] } }, library, 'mainline', { automaticLayout: true }
+export function singleChainDrawing(draft, library, mode, complete = null) {
+  const project = (source, grain) => businessChainDrawing(
+    projectBusinessChainMap(source, library, grain, { automaticLayout: true }), library, grain
   )
-  const skeleton = steps === source ? complete : businessChainDrawing(steps, library, 'mainline')
-  const base = businessChainBaseLayer(library.chainDefinitions.get(draft.map.chainKey))
+  const full = complete ?? project(draft, 'all')
+  const totalNodes = full.nodes.length
+  if (mode === 'all') return { ...full, totalNodes }
+  const map = businessChainMapState(draft, library)
+  const skeleton = project({ ...draft, map: { ...map, expandedNodes: [] } }, 'mainline')
   const nodes = skeleton.nodes.filter(({ id }) => {
     const required = minimumChainLayer(library.byId.get(id), library)
-    return required === 'mainline' || (layer === 'exception' && required === 'exception')
+    return required === 'mainline' || (mode === 'exception' && required === 'exception')
   })
   const visible = new Set(nodes.map(({ id }) => id))
   const candidates = skeleton.edges.filter((edge) => {
     if (!visible.has(edge.from) || !visible.has(edge.to)) return false
     const branch = ['return', 'correction', 'exception'].includes(edge.pathKind)
-    return !branch || layer === 'exception' || base !== 'mainline'
+    return !branch || mode === 'exception' || businessChainBaseLayer(library.chainDefinitions.get(library.byId.get(edge.from).chainKey)) !== 'mainline'
   })
   // 先连登记的办理与分支。只有折叠后断开的步骤才保留必要的有向关联，
   // 如批准订单到仓库登记实收。方向、记法、接入条件和原始路径均不改写。
@@ -114,18 +114,18 @@ export function singleChainDrawing(draft, library, mode, layer) {
   }
   const edges = candidates.filter((edge) => shown.has(edge.key))
   const folded = new Map()
-  for (const edge of complete.edges) {
+  for (const edge of full.edges) {
     if (shown.has(edge.key)) continue
     for (const id of [edge.from, edge.to]) {
       if (visible.has(id)) folded.set(id, (folded.get(id) || 0) + 1)
     }
   }
-  return { ...skeleton, nodes, edges, folded, relationLayer: layer, totalNodes: complete.nodes.length }
+  return { ...skeleton, nodes, edges, folded, totalNodes }
 }
 
 // 在分区布局和端口分配前补全办理路径，屏幕、几何检查和导出使用同一组线。
 export function projectBusinessChainDrawing(graph, library, options) {
-  const drawing = graph.relationLayer ? graph : businessChainDrawing(graph, library, options.mode)
+  const drawing = graph.totalNodes !== undefined ? graph : businessChainDrawing(graph, library, options.mode)
   return projectBusinessChainReading(drawing, library, options)
 }
 
@@ -142,7 +142,7 @@ export function businessChainDrawing(graph, library, mode) {
     return { ...edge, wireKind, pathKind, flowOrigin }
   })
   if (mode === 'overview') return { ...graph, edges }
-  // 业务步骤也可以逐段展开中间记录。与节点明细共用同一条顺序流，避免切换粒度改变办理含义。
+  // 展开中间记录仍保留已登记的办理顺序。
   edges.push(...visibleHandoffs(edges, library))
   const exits = Map.groupBy(edges.filter((edge) => edge.wireKind === 'main'), (edge) => edge.from)
   for (const group of exits.values()) {

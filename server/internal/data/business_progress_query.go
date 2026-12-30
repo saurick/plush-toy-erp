@@ -123,7 +123,8 @@ shipment_mismatch AS (
  WHERE s.status='SHIPPED' AND (s.sales_order_id IS NULL OR l.sales_order_id<>s.sales_order_id)
 ),
 sales_delivery_base AS (
- SELECT l.*, COALESCE(l.planned_delivery_date,s.planned_delivery_date) AS original_due_at,
+ SELECT l.*, last_change.id AS change_id,last_change.reason AS change_reason,last_change.status AS change_status,last_change.new_delivery_date AS requested_due,
+ COALESCE(l.planned_delivery_date,s.planned_delivery_date) AS original_due_at,
  CASE WHEN s.lifecycle_status='active' AND l.line_status='open' AND COALESCE(d.quantity,0)<l.ordered_quantity
  THEN a.new_delivery_date END AS revised_due_at,
  a.reviewed_at AS change_reviewed_at,a.reviewed_remaining_quantity AS approved_remaining,
@@ -133,6 +134,8 @@ sales_delivery_base AS (
  u.name AS unit_name FROM sales_order_items l JOIN sales_orders s ON s.id=l.sales_order_id
  LEFT JOIN products p ON p.id=l.product_id JOIN units u ON u.id=l.unit_id
  LEFT JOIN shipped d ON d.sales_order_item_id=l.id
+ LEFT JOIN sales_order_delivery_changes last_change ON last_change.id=(
+ SELECT c.id FROM sales_order_delivery_changes c WHERE c.sales_order_item_id=l.id ORDER BY c.id DESC LIMIT 1)
  LEFT JOIN sales_order_delivery_changes a ON a.id=(
  SELECT c.id FROM sales_order_delivery_changes c WHERE c.sales_order_item_id=l.id AND c.status='confirmed' ORDER BY c.id DESC LIMIT 1)
 ),
@@ -153,7 +156,10 @@ sales_lines AS (
  SELECT * FROM sales_delivery_lines WHERE line_status<>'canceled'
 ),
 ranked_sales_lines AS (
- SELECT *,ROW_NUMBER() OVER (PARTITION BY sales_order_id ORDER BY product_label,id) AS product_rank
+ SELECT *,ROW_NUMBER() OVER (PARTITION BY sales_order_id ORDER BY
+ CASE WHEN line_status='open' AND shipped_quantity<ordered_quantity THEN 0 ELSE 1 END,
+ CASE WHEN line_status='open' AND shipped_quantity<ordered_quantity THEN due_at ELSE original_due_at END NULLS LAST,id) AS due_rank,
+ ROW_NUMBER() OVER (PARTITION BY sales_order_id ORDER BY product_label,id) AS product_rank
  FROM sales_lines
 ),
 sales_summary AS (
@@ -162,6 +168,8 @@ sales_summary AS (
  COALESCE(MAX(CASE WHEN product_rank=1 THEN product_id END),0) AS product_id,
  MIN(CASE WHEN line_status='open' AND shipped_quantity<ordered_quantity THEN due_at END) AS open_due,
  MAX(delivery_date_requires_review) AS delivery_date_requires_review,
+ MAX(change_id) AS last_change_id,MAX(CASE WHEN delivery_change_pending THEN 1 ELSE 0 END) AS change_pending,
+ MAX(CASE WHEN due_rank=1 THEN original_due_at END) AS baseline,
  MIN(original_due_at) AS any_due, COUNT(DISTINCT unit_id) AS unit_count, MIN(unit_name) AS unit_name,
  SUM(CASE WHEN ordered_quantity>0 AND shipped_quantity>=ordered_quantity THEN 1 ELSE 0 END) AS delivered_lines,
  SUM(remaining_quantity) AS remaining_quantity, SUM(ordered_quantity) AS ordered_quantity, SUM(shipped_quantity) AS shipped_quantity,
@@ -218,6 +226,8 @@ func progressBaseScopeSQL(q biz.BusinessProgressQuery) string {
 func progressBase(q biz.BusinessProgressQuery) string {
 	if q.View == "orders" {
 		return `SELECT s.id,s.order_no,s.lifecycle_status AS status,s.customer_id,
+ a.last_change_id,COALESCE(a.change_pending,0) AS change_pending,COALESCE(a.delivery_date_requires_review,0) AS review_due,
+ COALESCE(a.baseline,s.planned_delivery_date) AS baseline,` + deliveryEvidenceSQL(q) + `,
  COALESCE(NULLIF(s.customer_snapshot->>'name',''),c.name,'') AS customer,
  COALESCE(a.product,'未填写产品') AS product,COALESCE(a.product_count,0) AS product_count,
  COALESCE(a.linked_product_count,0) AS linked_product_count,
@@ -296,7 +306,8 @@ func progressQuery(q biz.BusinessProgressQuery, sqlDialect string) (string, []an
  COALESCE(t.attention_role,'') AS attention_role
  FROM base b LEFT JOIN production p ON p.board_id=b.id LEFT JOIN materials m ON m.board_id=b.id
  LEFT JOIN batches w ON w.board_id=b.id LEFT JOIN task_summary t ON t.board_id=b.id AND t.view_key='` + q.View + `'
-), filtered AS (SELECT * FROM joined j WHERE ` + progressScopeSQL(q, bind)
+), scored AS (SELECT j.*,` + deliveryHealthSQL(q, bind) + ` AS delivery_health FROM joined j),
+ filtered AS (SELECT * FROM scored j WHERE ` + progressScopeSQL(q, bind)
 	like := func(value string) string {
 		return bind(progressLikePattern(value))
 	}
@@ -380,6 +391,10 @@ func progressFilterCondition(q biz.BusinessProgressQuery) string {
 		conditions = append(conditions, "in_date_range=1")
 	}
 	switch q.DueStatus {
+	case "overdue_blocked", "buffer_warning":
+		conditions = append(conditions, "delivery_health='"+q.DueStatus+"'")
+	case "change_pending":
+		conditions = append(conditions, "change_pending=1")
 	case "overdue", "due_soon":
 		conditions = append(conditions, q.DueStatus+"=1")
 	case "undated":

@@ -44,7 +44,6 @@ export default function DevFlowExplorerPage() {
   const selection = showScene ? resolveBusinessScene(scenes, params) : null
   const error = entryError || (showScene && !selection ? '这个场景或步骤已变化，请重新选择。' : '')
   const invalidDirectory = error && params.get('library') === 'all'
-  const options = { state }
   const clearEntry = () =>
     setParams(invalidDirectory ? { library: 'all' } : {}, {
       replace: true,
@@ -102,6 +101,7 @@ export default function DevFlowExplorerPage() {
         ) : workspace ? (
           <WorkbenchSection flat className="erp-model-page">
             <DevPageHeader
+              compactCanvas={workspace === 'atlas'}
               title={<Typography.Title level={1}>{title}</Typography.Title>}
               navigation={
                 <BusinessMapViewSwitch
@@ -129,8 +129,8 @@ export default function DevFlowExplorerPage() {
             chainOptionGroups={library.chainOptionGroups}
             composition={composition}
             selection={selection}
-            onSelect={(query, { replace = false } = {}) =>
-              setParams(query, { ...options, replace, preventScrollReset: true })
+            onSelect={(query, { replace = false, failedRecheck } = {}) =>
+              setParams(query, { state: { ...state, failedRecheck }, replace, preventScrollReset: true })
             }
           />
         ) : (

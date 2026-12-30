@@ -699,7 +699,8 @@ test("pre-commit source contains no mutating formatter or git add", () => {
     /\bnode[^\n]*gen-error-codes\.mjs(?![^\n]*--check)/u,
   );
   assert.match(source, /git --no-optional-locks -c diff\.autoRefreshIndex=false diff --cached --check/u);
-  assert.match(source, /git checkout-index --all/u);
+  assert.match(source, /git -c checkout\.workers=4 checkout-index --all --prefix="\$INDEX_ROOT\/"/u);
+  assert.doesNotMatch(source, /INDEX_ROOT="\$ROOT_DIR"|cp -[a-z]*l\b/u);
   assert.match(source, /GIT_WORK_TREE="\$INDEX_ROOT"/u);
   assert.match(source, /SHFMT_CHECK=1/u);
   assert.match(source, /SKIP_DB_GUARD=0/u);
@@ -756,6 +757,7 @@ test("动作入口只核对暂存快照，未暂存的正确映射不能掩盖�
   const file = "scripts/qa/business-map.mjs";
   writeFileSync(path.join(root, file), "original");
   for (const suite of [
+    "scripts/qa/lib/business-test-symbols.test.mjs",
     "scripts/qa/business-map.test.mjs",
     "scripts/qa/business-rule-catalog.test.mjs",
     "web/src/dev-workbench/config/devBusinessScenes.test.mjs",

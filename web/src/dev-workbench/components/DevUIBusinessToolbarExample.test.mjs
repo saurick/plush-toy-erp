@@ -65,8 +65,9 @@ test('采购查询视角与生产办理入口保持各自位置、业务对象�
   await act(async () => purchaseNavigation.querySelectorAll('[role="tab"]')[1].click())
   assert.deepEqual([...purchase.querySelectorAll('tbody tr.ant-table-row td:first-child')].map((cell) => cell.textContent), purchaseNumbers)
   assert.match(purchase.textContent, /交期将到/u)
-  const objects = ['MO-DEMO', 'WIP-DEMO', 'PF-DEMO', 'EX-DEMO']
-  const actions = ['查看计划', '查看批次', '查看记录', '查看处置']
+  assert.deepEqual([...productionNavigation.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ['生产订单', '生产执行与异常'])
+  const objects = ['MO-DEMO', 'WIP-DEMO']
+  const actions = ['查看计划', '查看批次']
   for (const [index, prefix] of objects.entries()) {
     await act(async () => productionNavigation.querySelectorAll('[role="tab"]')[index].click())
     await flush()

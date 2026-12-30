@@ -96,7 +96,7 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
     verify: async (page) => {
       const open = async (no) => {
         const entry = page.getByRole('button', {
-          name: mobile ? `查看 ${no} 进度` : `查看进度：${no}`,
+          name: mobile ? `查看 ${no} 进度` : '查看交付详情',
           exact: true,
         })
         if (mobile) {
@@ -105,9 +105,11 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
           await product.scrollIntoViewIfNeeded()
           await clickTaskCardContent(card, product)
         } else {
+          await page.locator('tr.erp-progress-row').filter({ hasText: no }).getByRole('radio').check()
           await entry.click({ timeout: 10000 })
         }
-        await page.getByRole('region', { name: mobile ? '本单流程跟踪' : '阶段进度' }).waitFor({ timeout: 8000 })
+        const initial = page.getByRole('navigation', { name: '订单履约里程碑轨道' })
+        await initial.waitFor({ timeout: 8000 })
         await waitForFiniteAnimations(page)
       }
       const panel = page.getByRole('region', { name: '本单流程跟踪' })
@@ -118,12 +120,14 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
           animations: 'disabled',
         })
       }
+      if (mobile) {
+        await page.getByTestId('mobile-role-nav-progress').click()
+        await page.getByRole('tab', { name: '订单交付', exact: true }).click()
+      }
       await open('SO-0001')
       const viewFlow = page.getByRole('tab', { name: '本单流程', exact: true })
       const overview = page.getByRole('tab', { name: '业务追溯', exact: true })
-      const openTracking = () => mobile
-        ? panel.waitFor()
-        : viewFlow.click()
+      const openTracking = () => viewFlow.click()
       const tabs = page.getByRole('tablist', { name: '进度明细分类' })
       const checkTabs = !mobile && await checkSiblingTabs(tabs, assert, ['业务追溯', '本单任务', '本单流程'])
       if (!mobile) {
@@ -133,7 +137,7 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
         assert.equal(detailReads, 0)
       }
       await capture('overview')
-      assert.equal(reads, mobile ? 1 : 0)
+      assert.equal(reads, 0)
       const url = page.url()
       await openTracking()
       await panel
@@ -161,7 +165,7 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
           const box = (selector) => node.querySelector(selector).getBoundingClientRect()
           const history = node.querySelector('.erp-workflow-tracking-history-heading')
           const title = box('.erp-order-process__choice > strong')
-          const steps = box('.erp-task-flow-detail__group > h4')
+          const steps = box('.erp-task-flow-detail__group .work-section-title > h4')
           const role = box('[aria-current="step"] .erp-workflow-responsibilities')
           const instruction = box('[aria-current="step"] .workflow-inline-journey__instruction')
           return {
@@ -211,9 +215,12 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
       })
       await capture('records')
       if (mobile) {
-        await related.click()
-        await page.getByRole('tab', { name: '任务', exact: true, selected: true }).waitFor()
-        await page.getByRole('tab', { name: '总览', exact: true }).click()
+        assert.equal(await related.count(), 0)
+        await tabs.getByRole('tab', { name: '本单任务', exact: true }).click()
+        await page.getByRole('tabpanel', { name: '本单任务', exact: true }).waitFor()
+        await overview.click()
+        await page.getByRole('tabpanel', { name: '业务追溯', exact: true }).waitFor()
+        assert.equal(reads, 2)
       } else {
         assert.equal(await related.count(), 0)
         await checkTabs('本单流程')
@@ -244,10 +251,12 @@ export function progressTrackingScenario(base, { mobile, assert, outputDir }) {
         await capture('narrow')
         await page.setViewportSize(viewport)
       }
-      await page
-        .getByRole('button', { name: mobile ? '返回进度看板' : '关闭订单进度', exact: true })
-        .last()
-        .click()
+      if (mobile) {
+        await page.locator('.erp-progress-drawer--mobile .mobile-task-flow-header')
+          .getByRole('button', { name: '返回交付进度', exact: true }).click()
+      } else {
+        await page.getByRole('button', { name: '关闭订单进度', exact: true }).last().click()
+      }
       await open('SO-0002')
       await openTracking()
       await panel.getByText(/暂无可见的正式流程/u).waitFor({ timeout: 5000 })

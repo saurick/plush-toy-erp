@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import test from 'node:test'
+import { createIntegrationSource } from './devIntegrationSource.mjs'
 import { extractMarkdownHeadings } from '../../common/components/markdown/anchors.mjs'
 import { RpcMethod, RpcTransport } from '../../common/consts/rpcMethods.generated.mjs'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
@@ -465,7 +466,7 @@ test('接口的公开范围与分发器一致，权限关联缺失不降低访�
     'admin.acknowledge_legal_notice', 'auth.report_client_error', 'customer_config.get_effective_session']) {
     assert.equal(integrationAccessLabel(byKey.get(key)), '登录会话可用', key)
   }
-  for (const key of ['admin.effective_role_access', 'debug.capabilities', 'workflow.list_workbench_role_tasks', 'workflow.get_workbench']) {
+  for (const key of ['admin.effective_role_access', 'debug.capabilities', 'masterdata.suggest_business_number', 'workflow.list_workbench_role_tasks', 'workflow.get_workbench']) {
     assert.equal(integrationAccessLabel(byKey.get(key)), '需岗位授权', key)
   }
   assert.equal(integrationAccessLabel(byKey.get('auth.me')), '员工登录会话')
@@ -476,7 +477,7 @@ test('接口的公开范围与分发器一致，权限关联缺失不降低访�
     assert.match(entry.operationLabel, /^(查询|写入)$/u, entry.key)
     assert.notEqual(integrationAccessLabel(entry), '未登记', entry.key)
   }
-  for (const key of ['admin.me', 'sales_order.export_sales_orders', 'customer_config.validate_customer_config']) {
+  for (const key of ['admin.me', 'sales_order.export_sales_orders', 'masterdata.suggest_business_number', 'customer_config.validate_customer_config']) {
     assert.equal(byKey.get(key).operationLabel, '查询')
   }
   for (const key of ['auth.logout', 'admin.change_password', 'admin.record_list_export', 'production_wip.prepare_production_outsourcing_order']) {
@@ -630,4 +631,31 @@ test('integration detail links validate section and format and reject obsolete e
     assert.equal(parsed.section, '')
     assert.equal(parsed.format, 'json')
   }
+})
+
+test('接口与审查共用正文，审查不加载字段，读取失败后可重试', async () => {
+  let reads = 0
+  let inspections = 0
+  const loader = createIntegrationSource(async () => {
+    reads++
+    if (reads === 1) throw new Error('unavailable')
+    return api
+  }, async () => {
+    inspections++
+    return RpcInspection
+  })
+  await assert.rejects(loader.document(), /unavailable/u)
+  const first = loader.document()
+  assert.equal(loader.document(), first)
+  const document = await first
+  assert.equal(inspections, 0)
+  const pending = loader.catalog()
+  assert.equal(loader.catalog(), pending)
+  const catalog = await pending
+  assert.equal(catalog.scenarios, document.scenarios)
+  assert.equal(catalog.methodContracts.size, catalog.entries.length)
+  assert(catalog.entries.length > 0)
+  assert.equal(await loader.catalog(), catalog)
+  assert.equal(reads, 2)
+  assert.equal(inspections, 1)
 })

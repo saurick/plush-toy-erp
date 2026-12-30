@@ -200,8 +200,13 @@ export default function DevUIEmptyExamples({ usageExample, simulating }) {
             layout="content"
           >
             <BusinessLineItemsHeader title="订货明细">
-              {!['loading', 'error', 'denied'].includes(states.form) && (
-                <BusinessLineItemsAddButton addLabel="添加订货明细" onAdd={addLine} />
+              {!['error', 'denied'].includes(states.form) && (
+                <BusinessLineItemsAddButton
+                  addLabel="添加订货明细"
+                  addDisabled={states.form === 'loading'}
+                  disabledReason="订货明细正在读取，请稍后添加"
+                  onAdd={addLine}
+                />
               )}
             </BusinessLineItemsHeader>
             {['loading', 'error', 'denied'].includes(states.form) ? (

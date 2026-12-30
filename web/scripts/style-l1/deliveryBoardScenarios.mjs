@@ -1,3 +1,4 @@
+import { expect } from 'playwright/test'
 import { returnFromMobileTaskAction } from './mobileTaskNavigation.mjs'
 import { cancelMobileListSearch, mobileSearchPage, submitMobileListSearch } from './mobileListSearchActions.mjs'
 import { progressFixtureData } from './businessProgressFixtures.mjs'
@@ -101,7 +102,7 @@ is_super_admin: false,
         roles: [{ role_key: 'sales' }],
 permissions,
         menus: [
-          { key: 'business-dashboard', path: BUSINESS_ROUTE_PATHS.businessDashboard, label: '进度看板' },
+          { key: 'business-dashboard', path: BUSINESS_ROUTE_PATHS.businessDashboard, label: '交付进度' },
           { key: 'task-board', path: '/erp/task-board', label: '任务管理' },
         ],
       },
@@ -239,8 +240,8 @@ workPools: roles,
           await pendingTask.click()
           const taskDetail = page.locator('.erp-task-action-drawer')
           await taskDetail.waitFor()
-          await taskDetail.getByRole('button', { name: '任务办理', exact: true }).click()
-          const action = taskDetail.locator('#erp-task-action-step-action')
+          await taskDetail.getByRole('tab', { name: '任务详情', selected: true }).waitFor()
+          const action = taskDetail.locator('#erp-task-action-step-context')
           await action.getByRole('radio', { name: '完成跟进任务', exact: true }).click()
           await action.locator('textarea').fill(resultText)
           await taskDetail.getByRole('button', { name: '核对并确认', exact: true }).click()
@@ -266,24 +267,36 @@ workPools: roles,
             .map(({ method, keyword, lane_key }) => ({ method, keyword, lane: lane_key }))
           assert(groups.some(({ method, keyword, lane }) => method === 'get_task_board' && keyword === 'SO-0001' && lane === 'exception'),
             `桌面单据汇总沿用搜索和异常分类：${JSON.stringify(groups)}`)
-          await page.locator('.erp-admin-menu:visible').getByRole('menuitem', { name: '进度看板', exact: true }).click()
+          await page.locator('.erp-admin-menu:visible').getByRole('menuitem', { name: '交付进度', exact: true }).click()
         }
         assert.equal(await page.getByRole('tab', { name: '经营统计', exact: true }).count(), 0)
-        const drill = (mobile ? page : details(page)).getByRole('button', { name: mobile ? /SO-0001.*第 1 行进度/u : /查看进度：SO-0001.*第 1 行/u })
+        const drill = page.getByRole('button', { name: mobile ? /SO-0001.*第 1 行进度/u : /^查看交付详情$/u })
         if (mobile) {
           const card = page.locator('.mobile-progress-card').filter({ has: drill })
           await card.waitFor()
-          assert.equal(await page.locator('[aria-label^="交付查看方式"]').count(), 0, '跟单岗位只显示获准的产品明细')
+          const panel = page.getByTestId('mobile-progress-panel')
+          assert.equal(await panel.getByRole('button', { name: '返回整单' }).count(), 0)
+          await panel.getByRole('button', { name: /^筛选进度/u }).click()
+          const filters = page.getByRole('dialog', { name: '筛选进度', exact: true })
+          await filters.getByRole('group', { name: '交付明细状态' }).waitFor()
+          assert.equal(await filters.getByRole('group', { name: '查看方式' }).count(), 0, '跟单岗位只显示获准的产品明细')
+          await filters.getByRole('button', { name: '关闭筛选' }).click()
+          await filters.waitFor({ state: 'hidden' })
           await assertTaskCopy(page, card.getByRole('button', { name: '复制订单号', exact: true }), 'SO-0001')
           await page.getByRole('button', { name: '关闭「订单号已复制」提示', exact: true }).click()
           assert.equal(await page.getByRole('dialog', { name: /交付进度/u }).count(), 0)
           await clickTaskCardContent(card, card.locator('.mobile-progress-line-due'))
         } else {
+          const row = details(page).getByRole('radio', { name: /SO-0001.*第 1 行/u })
+          await row.click()
+          await expect(row).toBeChecked()
+          await expect(drill).toBeEnabled()
           await drill.click()
         }
         const orderProgress = mobile ? page.getByRole('dialog', { name: /交付进度/u }) : deliveryModal(page)
         await orderProgress.getByText(mobile ? /剩余待交\s*72 只/u : '72 只', { exact: !mobile }).first().waitFor()
         if (mobile) {
+          await orderProgress.locator('.app-panel-footer').getByRole('button', { name: '刷新交付进度', exact: true }).click({ trial: true })
           const deliveryRows = orderProgress.getByRole('list', { name: '本单产品交付明细' }).getByRole('listitem')
           assert.equal(await deliveryRows.count(), 20)
           const tail = orderProgress.locator('.erp-mobile-list-continuation')
@@ -380,13 +393,13 @@ workPools: roles,
         await page.getByRole('dialog', { name: '筛选进度', exact: true }).waitFor({ state: 'hidden' })
         await details(page).locator('tbody tr').first().waitFor()
         assert.equal(await details(page).locator('tbody tr').count(), 1, '切回明细恢复本视图的快捷条件')
-        assert.deepEqual(await details(page).locator('th').allTextContents(), ['订单与客户', '产品', '交付日期', '订购数量', '实际出货', '剩余待交', '交付状态'])
+        assert.deepEqual(await details(page).locator('th:not(.ant-table-selection-column)').allTextContents(), ['订单与客户', '产品', '交付日期', '订购数量', '实际出货', '剩余待交', '交付状态'])
         const cells = details(page).locator('tbody tr').first().getByRole('cell')
-        assert.equal(await cells.count(), 7)
-        const drill = cells.nth(1).getByRole('button', { name: '查看进度：SO-0001 · 云朵小熊 · 第 1 行', exact: true })
-        assert.equal(await drill.innerText(), '云朵小熊')
-        const date = cells.nth(2)
-        await date.click()
+        assert.equal(await cells.count(), 8)
+        const drill = page.getByRole('button', { name: '查看交付详情', exact: true })
+        await cells.getByText('云朵小熊', { exact: true }).waitFor()
+        await details(page).locator('td[data-label="交付日期"]').click()
+        await drill.click()
         const dialog = page.getByRole('dialog')
         await dialog.locator('[data-progress-line-selected]').waitFor()
         assert.match(await dialog.textContent(), /SO-0001.*云朵小熊/u)
@@ -431,20 +444,39 @@ workPools: roles,
         assert.equal(await details(page).locator('tbody tr').count(), 24)
         await selectPageSize(20)
         await pager.getByText('第 1-20 条 / 共 24 条', { exact: true }).waitFor()
-        await details(page).getByRole('columnheader', { name: '订单与客户', exact: true }).press('Enter')
-        await details(page).locator('tbody tr:first-child[data-progress-line-id="101"]').waitFor()
-        await details(page).getByRole('columnheader', { name: '订单与客户', exact: true }).press('Enter')
-        await details(page).locator('tbody tr:first-child[data-progress-line-id="123"]').waitFor()
-        await details(page).getByRole('columnheader', { name: '产品', exact: true }).click()
-        await details(page).locator('th[aria-sort="ascending"]').getByText('产品', { exact: true }).waitFor()
-        await details(page).getByRole('columnheader', { name: '产品', exact: true }).click()
-        await details(page).getByRole('columnheader', { name: '产品', exact: true }).click()
-        await details(page).locator('tbody tr:first-child[data-progress-line-id="101"]').waitFor()
+        const table = details(page)
+        const orderHeader = table.getByRole('columnheader', { name: '订单与客户', exact: true })
+        const productHeader = table.getByRole('columnheader', { name: '产品', exact: true })
+        const sorted = (header, direction) => header.and(table.locator(`th[aria-sort="${direction}"]`)).waitFor()
+        const firstLine = (id) => table.locator(`tbody tr:first-child[data-progress-line-id="${id}"]`).waitFor()
+        // 默认与升序的首行都是 101。只聚焦一次，避免定位器替键盘用户重新聚焦。
+        await orderHeader.focus()
+        for (const [direction, first] of [['ascending', 101], ['descending', 123]]) {
+          await page.keyboard.press('Enter')
+          await sorted(orderHeader, direction)
+          await firstLine(first)
+          assert.equal(await orderHeader.evaluate((node) => node === document.activeElement), true, '排序后表头保持键盘焦点')
+        }
+        await productHeader.click()
+        await sorted(productHeader, 'ascending')
+        await productHeader.click()
+        await sorted(productHeader, 'descending')
+        await productHeader.click()
+        await table.locator('th[aria-sort]').waitFor({ state: 'detached' })
+        await firstLine(101)
+        // 连续输入不等待第一轮渲染，最终仍需展示降序结果。
+        await orderHeader.focus()
+        await page.keyboard.press('Enter')
+        await page.keyboard.press('Enter')
+        await sorted(orderHeader, 'descending')
+        await firstLine(123)
+        assert.equal(await orderHeader.evaluate((node) => node === document.activeElement), true)
         await facets(page).getByRole('button', { name: /待核对.*1 条/u }).click()
         await details(page).locator('tbody tr:only-child[data-progress-line-id="105"]').waitFor()
-        const cells = details(page).locator('tbody tr').first().locator('td')
-        assert.match(await cells.nth(4).textContent(), /待核对/u)
-        assert.equal((await cells.nth(5).textContent()).trim(), '—')
+        const unknownLine = table.locator('tbody tr[data-progress-line-id="105"]')
+        const cells = unknownLine.locator('td')
+        assert.match(await unknownLine.locator('td[data-label="实际出货"]').textContent(), /待核对/u)
+        assert.equal((await unknownLine.locator('td[data-label="剩余待交"]').textContent()).trim(), '—')
         for (const width of [1440, 840, 390]) {
           await page.setViewportSize({ width, height: 900 })
           await assertNoHorizontalOverflow(page, `delivery-board-${width}`)

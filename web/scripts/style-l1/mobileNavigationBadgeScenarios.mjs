@@ -483,7 +483,8 @@ actions,
           await page.screenshot({ path: path.join(outputDir, `${name}-${state}.png`), animations: 'disabled' })
         }
         await switchHome()
-        await page.locator('.mobile-task-count-scope').waitFor()
+        await page.getByTestId('mobile-role-list-heading').waitFor({ state: 'attached' })
+        assert.equal(await page.locator('.mobile-task-count-scope').count(), 0)
         assert.deepEqual(await nav.getByRole('tab').evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute('aria-label'))), ['待办', '我的'])
         assert.equal(await nav.locator('.mobile-navigation-badge').count(), supervisor ? 0 : 1)
         if (!supervisor) {

@@ -1,4 +1,5 @@
 import { expect } from 'playwright/test'
+import { domainTools } from './devWorkspaceNavigation.mjs'
 import { assertTableTopCorners } from './businessTableAssertions.mjs'
 import {
   installDataPreparationContractFailureRoute,
@@ -218,10 +219,8 @@ export function createDevDrillRecoveryScenarios({
           initialRead.resolve()
         }
         assert.equal(
-          await page
-            .getByRole('link', { name: '安全与恢复', exact: true })
-            .getAttribute('aria-current'),
-          'page',
+          (await domainTools(page)).find((item) => item.current)?.label,
+          '安全与恢复',
           '交付运维菜单必须明确标记当前安全与恢复入口'
         )
         await page.getByRole('region', { name: '当前恢复准备度', exact: true }).getByText('项目方演练造数环境', { exact: true }).waitFor()

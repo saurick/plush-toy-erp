@@ -59,7 +59,7 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
           if (topic.key === 'mobile-entry') {
             assert.deepEqual(await preview.locator('.erp-wc-profile-row').evaluateAll((rows) =>
               rows.map((row) => row.firstElementChild?.textContent || row.textContent)
-            ), ['任务查看范围', '登录手机号', '修改密码', '登录设备', '显示设置', '隐私与使用规则', '关于系统', '问题反馈', '切换至电脑版', '退出登录'])
+            ), ['任务查看范围', '登录手机号', '修改密码', '登录设备', '显示设置', '隐私与使用规则', '关于系统', '切换至电脑版', '退出登录'])
           }
           if (topic.key === 'work-tracking') {
             const flow = preview.locator('[data-design-point="flow"]')
@@ -259,11 +259,11 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
         const frame = page.frameLocator('iframe.erp-dev-erp-design-frame')
         await page.getByLabel('工作中心主题', { exact: true }).getByText('进度数字', { exact: true }).click()
         await guide.getByText('电脑版', { exact: true }).click()
-        const board = usage.getByRole('link', { name: '预览进度看板' })
+        const board = usage.getByRole('link', { name: '预览交付进度' })
         await board.click()
         const delivery = frame.getByRole('table', { name: '订单交付紧凑总览' }).getByRole('columnheader', { name: '交付进度 按待交量', exact: true })
         assert.match(await delivery.innerText({ timeout: 12000 }), /交付进度/u)
-        await frame.getByRole('tab', { name: '生产执行', exact: true }).click()
+        await frame.getByRole('tab', { name: '生产进度', exact: true }).click()
         await frame.getByRole('columnheader', { name: /有效完工 \/ 计划/u }).waitFor()
         await page.goBack()
         await frame.getByRole('tab', { name: '订单交付', selected: true }).waitFor({ timeout: 6000 })
@@ -274,8 +274,11 @@ export function createDevWorkCenterDesignScenarios({ assert, assertNoHorizontalO
         const phone = usage.getByRole('link', { name: '预览手机岗位' })
         await phone.click()
         await frame.getByTestId('mobile-role-nav-tasks').waitFor()
-        await frame.getByTestId('mobile-role-nav-progress').waitFor({ timeout: 8000 })
-        await frame.getByLabel('手机进度看板', { exact: true }).waitFor({ timeout: 8000 })
+        await frame.getByTestId('mobile-role-nav-progress').click({ timeout: 8000 })
+        const progress = frame.getByLabel('手机交付进度', { exact: true })
+        await progress.waitFor({ timeout: 8000 })
+        await progress.getByRole('tab', { name: '生产进度', exact: true }).click()
+        await progress.getByRole('tab', { name: '生产进度', exact: true, selected: true }).waitFor()
         await page.goBack()
         await phone.waitFor()
         assert.equal(await guide.getAttribute('data-design-device'), 'mobile')

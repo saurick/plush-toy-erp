@@ -140,10 +140,10 @@ export function createProductionCompactPagesScenarios({
           .click()
         await drawer.waitFor({ state: 'hidden' })
         assert.equal(await query.inputValue(), 'PROD-FACT')
-        await page.getByRole('tab', { name: '生产订单（MO）', exact: true }).click()
+        await page.getByRole('tab', { name: '生产订单', exact: true }).click()
         await page.waitForURL('**/erp/production/orders')
         await page.locator('.ant-table-tbody tr[data-row-key="71"]').waitFor()
-        await page.getByRole('tab', { name: '生产记录', exact: true }).click()
+        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '生产执行与异常', exact: true }).click()
         await page.waitForURL('**/erp/production/progress')
         await row.waitFor()
         assert.equal(await query.inputValue(), 'PROD-FACT')
@@ -156,7 +156,7 @@ export function createProductionCompactPagesScenarios({
     {
       ...base,
       name: 'production-exception-compact-details',
-      path: '/erp/production/exceptions',
+      path: '/erp/production/progress?display=exceptions',
       beforeNavigate: async (page) => {
         const record = {
           id: 8801,
@@ -239,11 +239,11 @@ export function createProductionCompactPagesScenarios({
           .getByRole('button', { name: '待办理 / 额度生效', exact: true })
           .click()
         await filters.getByRole('button', { name: '收起', exact: true }).click()
-        await page.getByRole('tab', { name: '生产订单（MO）', exact: true }).click()
+        await page.getByRole('tab', { name: '生产订单', exact: true }).click()
         await page.waitForURL('**/erp/production/orders')
         await page.locator('.ant-table-tbody tr[data-row-key="71"]').waitFor()
-        await page.getByRole('tab', { name: '异常处理', exact: true }).click()
-        await page.waitForURL('**/erp/production/exceptions')
+        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '生产执行与异常', exact: true }).click()
+        await page.waitForURL('**/erp/production/progress?display=exceptions')
         await row.waitFor()
         await page
           .getByRole('button', { name: '筛选，已应用 1 项', exact: true })
@@ -323,7 +323,7 @@ export function createProductionCompactPagesScenarios({
     {
       ...base,
       name: 'production-exception-query-consistency',
-      path: '/erp/production/exceptions',
+      path: '/erp/production/progress?display=exceptions',
       beforeNavigate: scenarios[2].beforeNavigate,
       verify: async (page) => {
         const statuses = page.getByRole('group', { name: '异常审批状态' })
@@ -368,7 +368,7 @@ export function createProductionCompactPagesScenarios({
     {
       ...base,
       name: 'production-exception-source-details',
-      path: '/erp/production/exceptions?production_exception_id=8801&production_order_id=71',
+      path: '/erp/production/progress?display=exceptions&production_exception_id=8801&production_order_id=71',
       beforeNavigate: async (page) => {
         await scenarios[2].beforeNavigate(page)
         await page.route('**/rpc/operational_fact', async (route) => {

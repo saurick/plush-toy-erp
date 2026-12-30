@@ -16,8 +16,7 @@
       "description": "后台账号、RBAC、客户配置版本及其运行时投影。",
       "references": [
         "docs/architecture/配置与权限策略.md",
-        "docs/business/roles/角色权限矩阵.md",
-        "docs/business/roles/多甲方角色能力与流程编排.md"
+        "docs/business/roles/角色权限矩阵.md"
       ]
     },
     {
@@ -27,10 +26,9 @@
       "order": 2,
       "description": "客户、供应商、产品、物料、工序、仓库、单位和 BOM 等复用主数据。",
       "references": [
-        "docs/architecture/客户供应商主数据评审.md",
-        "docs/architecture/产品款号物料清单边界评审.md",
-        "docs/architecture/生产工艺路线与在制品边界评审.md",
-        "docs/business/业务数据生命周期与页面动作规则.md"
+        "docs/architecture/主数据源单据事实边界评审.md",
+        "docs/architecture/生产订单源单边界评审.md",
+        "docs/business/页面来源生成入口规则.md"
       ]
     },
     {
@@ -41,8 +39,8 @@
       "description": "销售订单与采购订单的来源单据聚合及其行项目。",
       "references": [
         "docs/architecture/主数据源单据事实边界评审.md",
-        "docs/architecture/订单采购边界评审.md",
-        "docs/business/业务数据生命周期与页面动作规则.md"
+        "docs/architecture/生产订单源单边界评审.md",
+        "docs/business/页面来源生成入口规则.md"
       ]
     },
     {
@@ -54,7 +52,7 @@
       "references": [
         "docs/business/warehouse/仓库与品质业务.md",
         "docs/architecture/主数据源单据事实边界评审.md",
-        "docs/business/业务数据生命周期与页面动作规则.md"
+        "docs/business/页面来源生成入口规则.md"
       ]
     },
     {
@@ -65,7 +63,6 @@
       "description": "生产订单、冻结需求与路线、WIP、生产事实、委外合同和委外事实。",
       "references": [
         "docs/architecture/生产订单源单边界评审.md",
-        "docs/architecture/生产工艺路线与在制品边界评审.md",
         "docs/architecture/主数据源单据事实边界评审.md"
       ]
     },
@@ -78,7 +75,7 @@
       "references": [
         "docs/business/finance/财务业务与核销.md",
         "docs/architecture/主数据源单据事实边界评审.md",
-        "docs/business/业务数据生命周期与页面动作规则.md"
+        "docs/business/页面来源生成入口规则.md"
       ]
     },
     {
@@ -89,9 +86,9 @@
       "description": "ProcessRuntime、Workflow task、协同状态、运行标记、审计和跨业务附件证据。",
       "references": [
         "docs/architecture/状态工作流事实边界.md",
-        "docs/business/workflow/业务与协同流程地图.md",
+        "docs/business/页面来源生成入口规则.md",
         "docs/engineering/observability/日志链路追踪与审计.md",
-        "docs/architecture/业务附件证据边界评审.md"
+        "docs/architecture/主数据源单据事实边界评审.md"
       ]
     }
   ],
@@ -245,7 +242,7 @@
         "object_key"
       ],
       "references": [
-        "docs/architecture/业务附件证据边界评审.md"
+        "docs/architecture/主数据源单据事实边界评审.md"
       ]
     },
     {
@@ -1041,7 +1038,7 @@
         "server/internal/data/model/schema/payment_method_preference.go"
       ],
       "references": [
-        "docs/architecture/客户供应商主数据评审.md"
+        "docs/architecture/主数据源单据事实边界评审.md"
       ]
     },
     {

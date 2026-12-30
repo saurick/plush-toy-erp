@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import { Alert, Button } from 'antd'
 import { ClockCircleOutlined, ExclamationCircleFilled, FileTextOutlined, TeamOutlined } from '@ant-design/icons'
+import WorkSectionHeading from '../WorkSectionHeading.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { WorkflowTaskStatus } from '@/common/consts/statuses.generated.mjs'
 import Select from '@/common/components/select/AppSelect.jsx'
 import { getRoleDisplayName } from '../../utils/roleKeys.mjs'
@@ -23,9 +25,7 @@ function TrackingDocuments({ data, readable, profile, sharedRead }) {
   return (
     <>
       <section>
-        <div className="tracking-reading__section">
-          <h3><FileTextOutlined />单据资料</h3>
-        </div>
+        <WorkSectionHeading flat icon={FileTextOutlined} title="单据资料" />
         <dl className="tracking-reading__facts">
           <div><dt>单据类型</dt><dd>{getWorkflowTaskSourceTypeLabel(summary.source_type, '业务单据')}</dd></div>
           {summary.source_no && <div><dt>单据编号</dt><dd>{summary.source_no}</dd></div>}
@@ -57,7 +57,7 @@ function TaskState({ data, read }) {
   if (!step?.blocked) return null
   if (read?.loading && !step.reason) return <p role="status">正在核对受阻原因…</p>
   if (read?.error && !read.denied && !step.reason) {
-    return <Alert type="warning" message="受阻原因暂时无法读取" action={<Button onClick={read.retry}>重新读取</Button>} />
+    return <Alert type="warning" message="受阻原因暂时无法读取" action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={read.retry}>重新读取</Button>} />
   }
   if (read?.task && read.task.task_status_key !== WorkflowTaskStatus.BLOCKED) {
     return <Alert type="info" message="任务状态已变化，请刷新当前页核对。" />

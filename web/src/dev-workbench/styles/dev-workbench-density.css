@@ -26,7 +26,7 @@
   justify-content: flex-start;
   gap: 6px 16px;
   min-width: 0;
-  min-height: 48px;
+  min-height: var(--dev-header-height, 48px);
   width: 100%;
   max-width: none;
   margin: 0;
@@ -35,6 +35,28 @@
   border-radius: var(--erp-business-card-radius);
   background: var(--erp-surface-bg);
   box-shadow: none;
+}
+
+@media (min-width: 768px) {
+  .erp-dev-page-header[data-compact-canvas] {
+    --dev-header-height: 44px;
+    /* 上下外框和页签条底边各占 1px。 */
+    --dev-header-tab-height: calc(var(--dev-header-height) - 3px);
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+  }
+
+  .erp-dev-page-header[data-compact-canvas] .erp-dev-page-header__title {
+    min-width: min-content;
+  }
+
+  .erp-dev-page-header[data-compact-canvas] .erp-dev-page-header__title h1 {
+    white-space: nowrap;
+  }
+
+  .erp-dev-page-header[data-compact-canvas] .erp-dev-page-header__navigation {
+    flex-wrap: nowrap;
+  }
 }
 
 .erp-dev-page-header .erp-dev-page-header__title :is(h1, h2) {
@@ -134,20 +156,12 @@
   padding: 10px 8px;
 }
 
-.erp-dev-workspace-nav__route {
-  min-height: 32px;
-  padding: 5px 10px;
-  font: inherit;
-  font-weight: 600;
-}
-
 .erp-dev-workspace-nav__secondary-route {
   font: inherit;
   line-height: 20px;
 }
 
-.erp-dev-workspace-nav__secondary-route:where(:not([aria-current='page'])):hover,
-.erp-dev-workspace-nav__route:where(:not([aria-current='page'])):hover {
+.erp-dev-workspace-nav__secondary-route:where(:not([aria-current='page'])):hover {
   background: var(--erp-interactive-bg-hover);
 }
 
@@ -291,7 +305,8 @@
 }
 
 /* 关系图已有独立内容面，外层不再重复套一层内边距。 */
-.erp-dev-workspace-page .erp-dev-flow-main:has(.erp-dev-fulfillment-guide, .erp-dev-flow-definition-selector, [data-finance-trace]) {
+.erp-dev-workspace-page .erp-dev-flow-main:has(.erp-dev-fulfillment-guide, .erp-dev-flow-definition-selector),
+.erp-dev-workspace-page .erp-dev-flow-main[data-flow-state-view='finance_records'] {
   padding: 0;
   border: 0;
   background: transparent;
@@ -328,6 +343,7 @@
   }
   .erp-dev-workspace-page > .erp-dev-page-header {
     width: 100%;
+    height: auto;
     margin: 0;
     flex-wrap: wrap;
   }

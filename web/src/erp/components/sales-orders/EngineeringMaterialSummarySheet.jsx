@@ -5,12 +5,14 @@ import {
   TableOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { MaterialRequestStatus } from '@/common/consts/statuses.generated.mjs'
 import useMaterialPurchaseLines from './useMaterialPurchaseLines.js'
 import { BOM_VERSION_LABEL } from '../../config/businessModules.mjs'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
+import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 import BusinessModal from '../business-list/BusinessModal.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Table from '@/common/components/table/AppTable'
@@ -19,7 +21,6 @@ import Segmented from '@/common/components/navigation/SlidingSegmented'
 import { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
 import {
   BusinessHelpLabel,
-  BusinessPageHelpTrigger,
 } from '../help/BusinessContextHelp.jsx'
 import { bomLossRateToPercent } from '../../utils/bomMaterialGroups.mjs'
 import {
@@ -114,10 +115,26 @@ function MaterialNotes({ notes }) {
   return notes.map((note) => <div key={note}>{note}</div>)
 }
 
+// 只读详情与分区目录并排，留足部位按钮和长备注的空间。
+const detailColumnWidths = {
+  sequence: 52,
+  material: 122,
+  supplier: 130,
+  spec: 94,
+  unit_name: 56,
+  products: 156,
+  usage: 88,
+  required: 104,
+  stock: 104,
+  parts: 158,
+  material_note: 184,
+}
+
 export default function EngineeringMaterialSummarySheet({
   request,
   saving,
   mobile,
+  details = false,
   onReload,
 }) {
   const [mobileView, setMobileView] = useState('cards')
@@ -175,7 +192,7 @@ export default function EngineeringMaterialSummarySheet({
   }
   const notes = (item) => <MaterialNotes notes={item.material_notes} />
   const materialPartsAction = (item) => item.parts.length ? (
-    <Button type="link" aria-label={`查看${item.material_name}部位用量`} aria-haspopup="dialog" onClick={() => setSelectedMaterial(materialRowKey(item))}>
+    <Button data-business-cell-interaction="report-drilldown" className="erp-icon-action" icon={recordActionIcons.view} type="link" aria-label={`查看${item.material_name}部位用量`} aria-haspopup="dialog" onClick={() => setSelectedMaterial(materialRowKey(item))}>
       部位用量（{item.parts.length}）
     </Button>
   ) : '—'
@@ -281,9 +298,12 @@ export default function EngineeringMaterialSummarySheet({
       width: 210,
       render: (_, item) => notes(item),
     },
-  ].map((column) => mobile || ['products', 'usage'].includes(column.key) ? column : {
-    ...column,
-    onCell: (item) => ({ rowSpan: item.materialRowSpan ?? 1 }),
+  ].map((column) => {
+    if (mobile) return column
+    const width = details && detailColumnWidths[column.key || column.dataIndex]
+    const sized = width ? { ...column, width } : column
+    if (['products', 'usage'].includes(column.key)) return sized
+    return { ...sized, onCell: (item) => ({ rowSpan: item.materialRowSpan ?? 1 }) }
   })
 
   return (
@@ -341,7 +361,7 @@ export default function EngineeringMaterialSummarySheet({
       <div className="erp-material-sheet__toolbar">
         <strong>{request.items.length} 种材料</strong>
         {canCompare ? (
-          <Button loading={purchases.loading} onClick={purchases.active && !purchases.error ? purchases.close : purchases.read}>
+          <Button className="erp-icon-action" icon={purchases.error ? recordActionIcons.reload : purchases.active ? recordActionIcons.back : recordActionIcons.inspect} loading={purchases.loading} onClick={purchases.active && !purchases.error ? purchases.close : purchases.read}>
             {purchases.error ? '重新核对采购单' : purchases.active ? '返回用料汇总' : '核对采购单'}
           </Button>
         ) : null}
@@ -383,7 +403,6 @@ export default function EngineeringMaterialSummarySheet({
         <strong>采购口径：</strong>
         财务批准后，采购订单按本表总用数量生成；当前库存仅供参考，未自动抵扣。
         {purchases.lines ? '按本次有效采购单逐行列示，未关联的补采不计入。横线表示无可核对值。' : null}
-        <BusinessPageHelpTrigger pageKey="engineering-material-request" />
       </p>
       {mobile && mobileView === 'cards' ? (
         <div className="erp-material-cards">
@@ -480,43 +499,48 @@ export default function EngineeringMaterialSummarySheet({
       >
         {material ? <MaterialParts parts={material.parts} /> : null}
       </BusinessModal>
-      <section className="erp-material-sheet__help">
-        <h3>
-          用料计算与采购生成依据
-          {inventory?.status === 'UNAVAILABLE'
-            ? ' · 库存读取失败，可重新读取'
-            : ''}
-        </h3>
-        <ol>
-          <li>
-            <strong>生产数量：</strong>订单数量加船头样数量。
-          </li>
-          <li>
-            <strong>部位用量：</strong>生产数量乘 BOM
-            单位用量，再计入损耗率。片数已包含在单位用量中，不重复相乘。
-          </li>
-          <li>
-            <strong>材料汇总：</strong>
-            相同材料和单位的部位用量合并，不同单位分开合计；数量按标准单位精度显示，点材料的「部位用量」可查看明细。
-          </li>
-          <li>
-            <strong>采购生成：</strong>
-            财务批准后按厂商分单，并以本表总用数量作为采购数量；单价、金额和预计到货日期生成时留空，后续在采购订单中补充。
-          </li>
-        </ol>
-        <p>
-          自动送审时会冻结本次订单、BOM
-          和用量依据；已提交申请继续显示冻结内容，后续资料变更不会自动改写。需要调整时，先退回工程；工程修订后点击“完成工程资料”，校验通过后自动重新送审。
-        </p>
-        <p>
-          {inventory?.status === 'AVAILABLE'
-            ? `当前库存为${inventory.scope === 'ALL' ? '全部仓库' : '有权查看的仓库'}账面结存，读取于 ${new Date(inventory.as_of).toLocaleString('zh-CN', { hour12: false })}。`
-            : inventory?.status === 'FORBIDDEN'
-              ? '当前岗位未开放库存查看。'
-              : '当前库存暂不可用，可重新读取。'}
-          库存仅作参考，不代表已为此订单预留，不自动抵扣采购数量。
-        </p>
-      </section>
+      {!details && <EngineeringMaterialBasis inventory={inventory} />}
     </section>
   )
+}
+
+export function EngineeringMaterialBasis({ inventory, details }) {
+  const title = '用料计算与采购生成依据'
+  const basis = (
+    <div className="erp-material-sheet__help">
+      {!details && <h3>{title}</h3>}
+      <ol>
+        <li>
+          <strong>生产数量：</strong>订单数量加船头样数量。
+        </li>
+        <li>
+          <strong>部位用量：</strong>生产数量乘 BOM
+          单位用量，再计入损耗率。片数已包含在单位用量中，不重复相乘。
+        </li>
+        <li>
+          <strong>材料汇总：</strong>
+          相同材料和单位的部位用量合并，不同单位分开合计；数量按标准单位精度显示，点材料的「部位用量」可查看明细。
+        </li>
+        <li>
+          <strong>采购生成：</strong>
+          财务批准后按厂商分单，并以本表总用数量作为采购数量；单价、金额和预计到货日期生成时留空，后续在采购订单中补充。
+        </li>
+      </ol>
+      <p>
+        自动送审时会冻结本次订单、BOM
+        和用量依据；已提交申请继续显示冻结内容，后续资料变更不会自动改写。需要调整时，先退回工程；工程修订后点击“完成工程资料”，校验通过后自动重新送审。
+      </p>
+      <p>
+        {inventory?.status === 'AVAILABLE'
+          ? `当前库存为${inventory.scope === 'ALL' ? '全部仓库' : '有权查看的仓库'}账面结存，读取于 ${new Date(inventory.as_of).toLocaleString('zh-CN', { hour12: false })}。`
+          : inventory?.status === 'FORBIDDEN'
+            ? '当前岗位未开放库存查看。'
+            : '当前库存暂不可用，可重新读取。'}
+        库存仅作参考，不代表已为此订单预留，不自动抵扣采购数量。
+      </p>
+    </div>
+  )
+  return details ? (
+    <BusinessFormSection title={title} layout="content">{basis}</BusinessFormSection>
+  ) : basis
 }

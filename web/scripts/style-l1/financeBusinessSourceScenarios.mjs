@@ -198,10 +198,9 @@ export function createFinanceBusinessSourceScenarios(deps) {
   }
 
   const openPayableSource = async (page, factNo) => {
-    await expectHeading(page, '应付管理')
-    await selectRow(page, factNo)
-    await clickSelectionAction(page, '相关单据')
-    await page.getByRole('menuitem', { name: '来源单据', exact: true }).click()
+    await expectHeading(page, '应付与对账')
+    const row = await selectRow(page, factNo)
+    await row.locator('a.erp-source-document-link').click()
   }
 
   return [
@@ -317,7 +316,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
         )
         await modal.locator('textarea').fill('出货应收来源核对')
         await modal.getByRole('button', { name: '生成应收草稿' }).click()
-        await expectText(page, '应收草稿已生成，请到应收管理核对并确认')
+        await expectText(page, '应收草稿已生成，请到应收与对账核对并确认')
         await modal.waitFor({ state: 'hidden', timeout: 10_000 })
 
         await selectRow(page, 'SHIP-STYLE-L1')
@@ -356,7 +355,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
           .click()
         await modal.locator('textarea').fill('出货开票来源核对')
         await modal.getByRole('button', { name: '生成开票草稿' }).click()
-        await expectText(page, '开票记录草稿已生成，请到发票管理核对并确认')
+        await expectText(page, '开票记录草稿已生成，尚未确认开票')
         await modal.waitFor({ state: 'hidden', timeout: 10_000 })
         await assertNoHorizontalOverflow(
           page,
@@ -399,10 +398,8 @@ export function createFinanceBusinessSourceScenarios(deps) {
         verify: async (page) => {
           await expectHeading(page, getBusinessModule('invoices').tabLabel)
           await selectRow(page, 'INV-STYLE-L1')
-          await clickSelectionAction(page, '相关单据')
-          await page
-            .getByRole('menuitem', { name: '来源单据', exact: true })
-            .click()
+          assert.equal(await page.locator('[data-business-action-key="related-records"]').count(), 0)
+          await page.getByRole('row').filter({ hasText: 'INV-STYLE-L1' }).locator('a.erp-source-document-link').click()
 
           await expectHeading(page, getBusinessModule('shipments').title)
           await expectText(page, 'SHIP-STYLE-L1')
@@ -462,10 +459,8 @@ export function createFinanceBusinessSourceScenarios(deps) {
               params.source_id === 1
           ).length
 
-          await clickSelectionAction(page, '相关单据')
-          await page
-            .getByRole('menuitem', { name: '来源单据', exact: true })
-            .click()
+          assert.equal(await page.locator('[data-business-action-key="related-records"]').count(), 0)
+          await page.getByRole('row').filter({ hasText: 'INV-STYLE-L1' }).locator('a.erp-source-document-link').click()
 
           await expectHeading(page, getBusinessModule('shipments').title)
           await expectText(page, 'SHIP-STYLE-L1')
@@ -649,9 +644,9 @@ export function createFinanceBusinessSourceScenarios(deps) {
         await second.fill('FP-2')
         await editor.getByRole('button', { name: /移\s*除/u }).nth(1).click()
         assert.equal(await second.inputValue(), '')
-        await editor.getByRole('button', { name: '全屏编辑' }).click()
+        await editor.getByRole('button', { name: '专注编辑' }).click()
         await number.press('Escape')
-        await editor.getByRole('button', { name: '全屏编辑' }).waitFor()
+        await editor.getByRole('button', { name: '专注编辑' }).waitFor()
         assert.equal(await number.inputValue(), 'FP-1')
         const leaveWithChanges = async (choice) => {
           await back.click()
@@ -688,8 +683,8 @@ export function createFinanceBusinessSourceScenarios(deps) {
           assert.equal(await retryCheck.isVisible(), true)
         }
         await page.screenshot({ path: path.join(deps.outputDir, 'invoice-receipt-pending.png') })
-        await page.getByRole('tab', { name: '库存查询', exact: true }).click()
-        await page.getByRole('tab', { name: '入库办理', selected: true }).waitFor({ timeout: 3000 })
+        await page.getByRole('tab', { name: '库存台账', exact: true }).click()
+        await page.getByRole('tab', { name: '收货入库', selected: true }).waitFor({ timeout: 3000 })
         assert(await retryCheck.isEnabled())
         assert.equal(await page.getByRole('button', { name: '放弃修改' }).count(), 0)
         await retryCheck.click()
@@ -709,8 +704,8 @@ export function createFinanceBusinessSourceScenarios(deps) {
         await payable.getByRole('button', { name: '生成应付草稿' }).click()
         await expectText(page, '应付草稿已生成，待核对并过账')
         await payable.waitFor({ state: 'hidden' })
-        await page.goto(new URL('/erp/finance/reconciliation', page.url()).href)
-        await page.getByRole('tab', { name: '三单核对', exact: true }).click()
+        await page.goto(new URL('/erp/finance/payables?workspace=invoice-checks', page.url()).href)
+        await page.getByRole('tab', { name: '采购三单核对', exact: true }).click()
         await selectRow(page, 'PR-STYLE-L1')
         await clickSelectionAction(page, '核对发票')
         await editor.getByText('分摊金额与净入库金额相差 2 CNY').waitFor()
@@ -744,7 +739,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
         await back.click()
         await editor.waitFor({ state: 'hidden' })
         await page.reload()
-        await page.getByRole('tab', { name: '三单核对', selected: true }).waitFor()
+        await page.getByRole('tab', { name: '采购三单核对', selected: true }).waitFor()
         const invoiceAction = page.locator('.erp-business-selection-action-bar:visible').getByRole('button', { name: '核对发票', exact: true })
         await invoiceAction.waitFor()
         assert(await invoiceAction.isDisabled())
@@ -780,7 +775,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await page.getByRole('tab', { name: '采购收货单', exact: true, selected: true }).waitFor()
+        await page.getByRole('tab', { name: '采购收货', exact: true, selected: true }).waitFor()
         await selectRow(page, 'PR-STYLE-L1')
         await clickSelectionAction(page, '生成应付')
         const modal = await assertFinanceSourceModal(page, {
@@ -945,7 +940,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
       },
       verify: async (page) => {
         await openPayableSource(page, 'AP-RELATED-PR-L1')
-        await expectHeading(page, '采购入库')
+        await expectHeading(page, '收货入库')
         await expectText(page, 'PR-STYLE-L1')
         const search = page.getByPlaceholder('搜单号、供应商、材料、产品')
         assert.equal(await search.inputValue(), 'PR-STYLE-L1')
@@ -1002,15 +997,17 @@ export function createFinanceBusinessSourceScenarios(deps) {
         })
       },
       verify: async (page) => {
-        await expectHeading(page, '应付管理')
-        await selectRow(page, 'AP-RELATED-GATED-L1')
+        await expectHeading(page, '应付与对账')
+        const row = await selectRow(page, 'AP-RELATED-GATED-L1')
+        assert.equal(await row.locator('a.erp-source-document-link').count(), 0)
+        assert.ok((await row.textContent()).includes('PR-STYLE-L1'))
         const relatedButton = page.getByRole('button', {
           name: /相关单据/u,
         })
         assert.equal(
           await relatedButton.count(),
           0,
-          '缺少来源单据读取权限时不应展示相关单据入口'
+          '缺少收付款读取权限时不应展示相关单据入口'
         )
         assert.equal(await page.locator('.ant-message-error').count(), 0)
         assert.equal(new URL(page.url()).pathname, '/erp/finance/payables')
@@ -1068,7 +1065,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
       },
       verify: async (page) => {
         await openPayableSource(page, 'AP-RELATED-OUT-L1')
-        await expectHeading(page, '委外订单')
+        await expectHeading(page, '委外管理')
         await expectText(page, 'SIM-OUTSOURCE-CONTRACT-L1')
         const search = page.getByPlaceholder('合同、厂家、产品、材料')
         assert.equal(await search.inputValue(), 'SIM-OUTSOURCE-CONTRACT-L1')
@@ -1134,7 +1131,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
       },
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await expectHeading(page, '委外订单')
+        await expectHeading(page, '委外管理')
         await selectRow(page, 'SIM-OUTSOURCE-CONTRACT-L1')
         await clickSelectionAction(page, '委外记录')
         const recordsModal = page
@@ -1172,7 +1169,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
         )
         await sourceModal.getByLabel('备注').fill('委外回货应付核对')
         await sourceModal.getByRole('button', { name: '生成应付草稿' }).click()
-        await expectText(page, '应付草稿已生成，请到应付管理核对并确认')
+        await expectText(page, '应付草稿已生成，请到应付与对账核对并确认')
         await sourceModal.waitFor({ state: 'hidden', timeout: 10_000 })
         await assertNoHorizontalOverflow(
           page,
@@ -1187,7 +1184,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 390, height: 844 },
       verify: async (page) => {
-        await page.getByRole('tab', { name: '应收', exact: true, selected: true }).waitFor()
+        await page.getByRole('tab', { name: '应收与对账', exact: true, selected: true }).waitFor()
         await selectRow(page, 'AR-STYLE-L1')
         await clickSelectionAction(page, '单笔核对')
         const modal = await assertFinanceSourceModal(page, {
@@ -1201,7 +1198,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
           maxWidth: 480,
         })
         await modal.getByRole('button', { name: '生成核对草稿' }).click()
-        await expectText(page, '单笔核对草稿已生成，请到对账管理核对并确认')
+        await expectText(page, '单笔核对草稿已生成，请到相应账款页的单笔核对中确认')
         await modal.waitFor({ state: 'hidden', timeout: 10_000 })
         await assertNoHorizontalOverflow(
           page,
@@ -1302,7 +1299,7 @@ export function createFinanceBusinessSourceScenarios(deps) {
           })
         },
         verify: async (page) => {
-          await page.locator('.erp-business-module-header').getByRole('tab', { name: '应收', exact: true, selected: true }).waitFor()
+          await page.locator('.erp-business-module-header').getByRole('tab', { name: '应收与对账', exact: true, selected: true }).waitFor()
           await selectRow(page, 'AR-DRAFT-CANCEL-L1')
           await page
             .locator('button:visible')

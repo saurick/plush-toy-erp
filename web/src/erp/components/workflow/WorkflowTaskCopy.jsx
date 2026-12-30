@@ -19,6 +19,7 @@ export function TaskCopyButton({ text, label, showLabel = false, failureMessage 
   if (!text?.trim()) return null
   return (
     <ClipboardCopyButton
+      data-business-cell-interaction="copy"
       text={text}
       label={label}
       showLabel={showLabel}
@@ -41,7 +42,7 @@ export function WorkflowTaskSource({ task, label, copyable = true, onOpen, showU
   const sourceNo = getWorkflowTaskSourceNo(task)
   const source = label || (!showUnavailable && task.display_context?.available === false ? getWorkflowTaskSourceTypeLabel(task.source_type, '来源单据') : sourceNo ? <><span className="erp-task-source__type">{getWorkflowTaskSourceTypeLabel(task.source_type, '业务单据')}</span>{' · '}<span className="erp-task-source__number"><SearchMatch>{sourceNo}</SearchMatch></span></> : formatWorkflowTaskSource(task))
   const content = onOpen
-    ? <Button type="link" className="erp-task-source-link" onClick={onOpen}>{source}<ExportOutlined aria-hidden="true" /></Button>
+    ? <Button data-business-cell-interaction="identity" type="link" className="erp-task-source-link" onClick={onOpen}>{source}<ExportOutlined aria-hidden="true" /></Button>
     : <span className="erp-task-source">{source}</span>
   if (!copyable) return content
   return (
@@ -91,7 +92,7 @@ function WorkflowTaskCopyMenu({ task, assigneeLabel, includeTask, includeLink, d
         },
       }}
     >
-      <Button ref={triggerRef} disabled={disabled} className="erp-task-more" type="text" size="small" icon={<CopyOutlined aria-hidden="true" />} aria-label="复制选项" title="复制选项" aria-haspopup="menu" aria-expanded={open} onKeyDown={handleKeyDown} onClick={(event) => event.stopPropagation()} />
+      <Button data-business-cell-interaction="copy" ref={triggerRef} disabled={disabled} className="erp-task-more" type="text" size="small" icon={<CopyOutlined aria-hidden="true" />} aria-label="复制选项" title="复制选项" aria-haspopup="menu" aria-expanded={open} onKeyDown={handleKeyDown} onClick={(event) => event.stopPropagation()} />
     </Dropdown>
   )
 }

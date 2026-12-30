@@ -137,6 +137,11 @@ type OperationalFactMutation struct {
 const ShipmentSortNetWeight = "total_net_weight_g"
 
 type OperationalFactFilter struct {
+	ID             int
+	Currency       string
+	CreditEligible bool
+	DueFilter      string
+	DueCounts      *FinanceDueCounts
 	Status         string
 	FactType       string
 	Keyword        string

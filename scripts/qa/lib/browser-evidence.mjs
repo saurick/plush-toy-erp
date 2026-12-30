@@ -1,9 +1,9 @@
 import { stableSha256 } from "../../lib/stable-json.mjs";
 import { DEV_WORKSPACE_TOOLS } from "../../../web/src/dev-workbench/config/devWorkspaceTools.mjs";
-import { LAYOUT_SCENARIO } from "./page-layout-plan.mjs";
+import { layoutScenarios, DARK_WORKBENCH_SCENARIO, LAYOUT_SCENARIO } from "./page-layout-plan.mjs";
 
 export function browserGroup(name) {
-  return [LAYOUT_SCENARIO, "dev-diagram-geometry"].includes(name) ? name : "main";
+  return [LAYOUT_SCENARIO, DARK_WORKBENCH_SCENARIO, "dev-diagram-geometry"].includes(name) ? name : "main";
 }
 
 // 从本次提交的菜单独立推导预期，不能用执行器自己报告的行数作分母。
@@ -54,7 +54,7 @@ export function validBrowserResources(resources) {
 export function validBrowserObservation(observation, scenarios, routes, durationMs, timings) {
   const { coldStart, groups, resources, workbench } = observation || {};
   const inventory = expectedWorkbenchChecks(routes);
-  const expectedGroups = Map.groupBy(routes.length ? [...scenarios, LAYOUT_SCENARIO] : scenarios, browserGroup);
+  const expectedGroups = Map.groupBy([...scenarios, ...layoutScenarios(routes)], browserGroup);
   if (!exactFields(observation, ["coldStart", "groups", "resources", "workbench"]) ||
       !exactFields(coldStart, ["sameDocument", "responseCompleted", "navigations"]) ||
       !exactFields(workbench, ["checked", "inventorySha256"]) ||

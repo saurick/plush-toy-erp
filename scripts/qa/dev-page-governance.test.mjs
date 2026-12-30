@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   DEV_SECONDARY_NAV_ITEMS,
   DEV_WORKSPACE_NAV_ITEMS,
 } from "../../web/src/dev-workbench/config/devRoutes.mjs";
+
+import { calls, elements, member, name, nodes, prop, syntax } from './lib/dev-source-ast.mjs'
 
 const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -95,63 +97,66 @@ test("full and strict default browser evidence contains no DEV scenario", () => 
   assert.doesNotMatch(match[1], /dev-/u);
 });
 
-test("ordinary DEV routes use one generated desktop-only smoke module", () => {
-  const registry = read("web/scripts/style-l1/scenarios.mjs");
-  const factory = factoryName(ORDINARY_DESKTOP_SCENARIO_MODULE);
-  const source = read(ORDINARY_DESKTOP_SCENARIO_MODULE);
+const registry = syntax(read('web/scripts/style-l1/scenarios.mjs'))
 
-  assert.match(registry, new RegExp(`import \\{ ${factory} \\} from`, "u"));
-  assert.match(registry, new RegExp(`\\.\\.\\.${factory}\\(`, "u"));
-  assert.doesNotMatch(
-    registry,
-    /name:\s*'dev-/u,
-    "DEV 场景必须由各自工厂登记，不能在总场景文件恢复移动端、暗色或页面形状副本",
-  );
-  assert.match(source, /viewport:\s*\{ width: 1440, height: 900 \}/u);
-  assert.match(source, /assertNoHorizontalOverflow/u);
-  assert.doesNotMatch(
-    source,
-    /themeMode:\s*'dark'|viewport:\s*\{ width:\s*(?:320|390|412)/u,
-  );
-  assert.doesNotMatch(source, /\.screenshot\s*\(|keyboard\.press/u);
-  assert.doesNotMatch(
-    source,
-    /cardCount|documentHeight|scrollHeight|fixedDensity/u,
-  );
-});
-
-test("specialized DEV modules keep exact desktop scenarios and viewports", () => {
-  for (const contract of SPECIALIZED_DESKTOP_CONTRACTS) {
-    const source = read(contract.scenarioFile);
-    const { width, height } = contract.viewport ?? { width: 1440, height: 900 };
-    const expected = [{ name: contract.scenarioName, width, height }];
-    if (contract.evidence) expected.unshift(contract.evidence);
-    const scenarios = [...source.matchAll(/name:\s*'(dev-[^']+)'/gu)];
-    assert.deepEqual(scenarios.map((match) => match[1]), expected.map(({ name }) => name));
-    for (const [index, match] of scenarios.entries()) {
-      const body = source.slice(match.index, scenarios[index + 1]?.index);
-      const viewport = body.match(/viewport:\s*\{ width: (\d+), height: (\d+) \}/u);
-      assert.ok(viewport, match[1]);
-      assert.deepEqual({ name: match[1], width: Number(viewport[1]), height: Number(viewport[2]) }, expected[index]);
-    }
-    assert.doesNotMatch(
-      source,
-      /themeMode:\s*'dark'|viewport:\s*\{ width:\s*(?:320|390|412)/u,
-    );
-    assert.doesNotMatch(source, /\.screenshot\s*\(/u);
-    assert.doesNotMatch(
-      source,
-      /cardCount|documentHeight|scrollHeight|fixedDensity/u,
-    );
-    assert.doesNotMatch(source, /keyboard\.press/u);
-    assert(
-      [...source.matchAll(/path:\s*'([^']+)'/gu)].every(
-        (match) => normalizedRoute(match[1]) === contract.route,
-      ),
-      `${contract.scenarioFile} 只能登记 ${contract.route}`,
-    );
+async function desktopScenarios(file) {
+  const factory = factoryName(file)
+  const registration = nodes(registry, 'ImportDeclaration').find((item) =>
+    item.source.value === `./${path.basename(file)}`)
+  const binding = registration?.specifiers.find((item) => name(item.imported) === factory)
+  assert(binding && calls(registry, name(binding.local)).length, factory)
+  const source = syntax(read(file))
+  assert(!calls(source, 'screenshot').length)
+  assert(!nodes(source, 'CallExpression').some((call) => String(member(call.callee)).endsWith('keyboard.press')))
+  for (const item of nodes(source, 'ObjectExpression')) {
+    assert.notEqual(name(prop(item, 'themeMode')), 'dark', file)
+    assert(![320, 390, 412].includes(name(prop(prop(item, 'viewport'), 'width'))), file)
   }
-});
+  assert(!nodes(source, 'Identifier').some((item) =>
+    ['cardCount', 'documentHeight', 'scrollHeight', 'fixedDensity'].includes(item.name)), file)
+  const module = await import(pathToFileURL(path.join(ROOT, file)).href)
+  const scenarios = module[factory]({ assert, path, outputDir: ROOT })
+  assert(scenarios.length > 0)
+  return { source, scenarios }
+}
+
+test('ordinary DEV routes use one generated desktop-only smoke module', async () => {
+  const { source, scenarios } = await desktopScenarios(ORDINARY_DESKTOP_SCENARIO_MODULE)
+  assert(calls(source, 'assertNoHorizontalOverflow').length)
+  assert(!nodes(registry, 'ObjectExpression').some((item) => String(name(prop(item, 'name'))).startsWith('dev-')))
+  const ordinary = scenarios.filter((item) => item.name.startsWith('dev-page-'))
+  const otherRoutes = new Set(SPECIALIZED_DESKTOP_CONTRACTS.map((contract) => contract.route))
+  const expected = [...DEV_WORKSPACE_NAV_ITEMS, ...DEV_SECONDARY_NAV_ITEMS].map((item) => item.route)
+    .filter((route) => !otherRoutes.has(route) || route === '/__dev/flow-explorer')
+  assert.deepEqual(ordinary.map((item) => item.path).sort(), expected.sort())
+  for (const item of ordinary) {
+    assert.deepEqual(item.viewport, { width: 1440, height: 900 }, item.name)
+    assert.notEqual(item.themeMode, 'dark')
+    assert.equal(typeof item.verify, 'function')
+  }
+})
+
+test('specialized DEV modules keep exact desktop scenarios and viewports', async () => {
+  for (const contract of SPECIALIZED_DESKTOP_CONTRACTS) {
+    const { source, scenarios } = await desktopScenarios(contract.scenarioFile)
+    const { width, height } = contract.viewport ?? { width: 1440, height: 900 }
+    const expected = [{ name: contract.scenarioName, width, height }]
+    if (contract.evidence) expected.unshift(contract.evidence)
+    // 总图还组合其他专题，仅核算本模块直接负责的场景。
+    const owned = nodes(source, 'ObjectExpression').map((item) => name(prop(item, 'name')))
+      .filter((value) => typeof value === 'string' && value.startsWith('dev-'))
+    assert.deepEqual(owned, expected.map((item) => item.name))
+    for (const entry of expected) {
+      const selected = scenarios.filter((item) => item.name === entry.name)
+      assert.equal(selected.length, 1, entry.name)
+      const [item] = selected
+      assert.equal(normalizedRoute(item.path), contract.route)
+      assert.deepEqual(item.viewport, { width: entry.width, height: entry.height })
+      assert.notEqual(item.themeMode, 'dark')
+      assert.equal(typeof item.verify, 'function')
+    }
+  }
+})
 
 test("DEV layout contracts do not restore mobile or dark acceptance", () => {
   for (const relativePath of DEV_LAYOUT_CONTRACT_TESTS) {
@@ -173,6 +178,8 @@ test("DEV testing links to the maintained guide and renders the project test map
   const config = read("web/src/dev-workbench/config/devTesting.mjs");
   assert.doesNotMatch(page, /DEV_TESTING_COPY_PRESETS|STYLE_L1_SCENARIOS=/u);
   assert.doesNotMatch(config, /STYLE_L1_SCENARIOS=/u);
-  assert.match(page, /buildDevDocsLocation\(\{ path, headingId \}\)/u);
-  assert.match(page, /<DevTestingProcessMap\b/u);
-});
+  const tree = syntax(page)
+  assert(calls(tree, 'buildDevDocsLocation').some(({ arguments: [options] }) =>
+    prop(options, 'path') && prop(options, 'headingId')))
+  assert(elements(tree, 'DevTestingProcessMap').length)
+})

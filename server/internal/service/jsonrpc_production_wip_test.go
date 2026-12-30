@@ -61,6 +61,11 @@ func TestWarehousePackagingScopeFollowsCurrentRole(t *testing.T) {
 			t.Fatalf("incorrect get scope: %+v code=%d err=%v", repo.scope, read.Code, readErr)
 		}
 		repo.scope = biz.WarehouseDataScope{}
+		_, list, listErr := d.handleProductionWIP(workflowJSONRPCAdminContext(), "list_production_wip", "list-scope", nil)
+		if listErr != nil || list.Code != 0 || repo.scope.Mode != scope.Mode || repo.scope.Allows(8) || repo.scope.Allows(7) != scope.Allows(7) {
+			t.Fatal("list lost warehouse scope")
+		}
+		repo.scope = biz.WarehouseDataScope{}
 		repo.actionErr = biz.ErrDataScopeForbidden
 		_, res, err := d.handleProductionWIP(workflowJSONRPCAdminContext(), "execute_production_wip_action", "scope", mustJSONRPCStruct(t, map[string]any{
 			"action": biz.ProductionWIPActionAssignExecution, "production_order_id": 1, "production_wip_batch_id": 201, "expected_version": 3,
@@ -349,5 +354,40 @@ func TestProductionMaterialUsageErrorIsConsistentAcrossCommands(t *testing.T) {
 	wip := d.mapProductionWIPError(context.Background(), err)
 	if order.Code != want.Code || order.Message != want.Message || wip.Code != want.Code || wip.Message != want.Message {
 		t.Fatalf("inconsistent cross-chain error: order=%#v wip=%#v", order, wip)
+	}
+}
+
+func (r *productionWIPJSONRPCRepo) ListProductionWIP(ctx context.Context, beforeID, limit int) ([]*biz.ProductionWIPAggregate, error) {
+	r.scope, _ = biz.WarehouseDataScopeFromContext(ctx)
+	if beforeID != 0 && r.aggregate.ProductionOrderID >= beforeID {
+		return nil, nil
+	}
+	return []*biz.ProductionWIPAggregate{r.aggregate}, r.err
+}
+
+func TestProductionWIPJSONRPCList(t *testing.T) {
+	repo := &productionWIPJSONRPCRepo{aggregate: productionWIPJSONRPCAggregate()}
+	ctx := workflowJSONRPCAdminContext()
+	for _, permission := range []string{biz.PermissionPMCPlanRead, biz.PermissionProductionWIPRead} {
+		d := newProductionWIPJSONRPCTestDispatcher(t, repo, workflowJSONRPCAdmin([]string{biz.ProductionRoleKey}, permission))
+		_, res, err := d.handleProductionWIP(ctx, "list_production_wip", "list", mustJSONRPCStruct(t, map[string]any{"before_id": 0}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if permission == biz.PermissionPMCPlanRead {
+			if res.Code != errcode.PermissionDenied.Code {
+				t.Fatal("plan read granted WIP access")
+			}
+			continue
+		}
+		if res.Code != errcode.OK.Code || res.Data.AsMap()["has_more"] != false || len(res.Data.AsMap()["orders"].([]any)) != 1 {
+			t.Fatalf("invalid list: %v", res)
+		}
+		for _, pm := range []map[string]any{{"before_id": -1}, {"before_id": 1.5}, {"production_order_id": 1}, {"status": "CLOSED"}} {
+			_, bad, err := d.handleProductionWIP(ctx, "list_production_wip", "bad", mustJSONRPCStruct(t, pm))
+			if err != nil || bad.Code != invalidParamResult().Code {
+				t.Fatalf("invalid query accepted %v", pm)
+			}
+		}
 	}
 }

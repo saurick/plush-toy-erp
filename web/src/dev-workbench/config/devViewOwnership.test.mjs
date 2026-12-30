@@ -6,6 +6,8 @@ import { buildBusinessComposition, modelEntryKind } from './devBusinessCompositi
 import { buildBusinessScenes, PRODUCTION_SCENE } from './devBusinessScenes.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import { archiveDetail, archiveTabs } from './devNodeArchive.mjs'
+import { sceneActionMapping } from './devSceneActionMapping.mjs'
+import { businessChainActionFacts } from './devBusinessChainProjection.mjs'
 import { viewOwnershipIssues } from './devViewOwnership.mjs'
 
 test('控制台完整视图只在指定入口挂载', () => {
@@ -23,6 +25,9 @@ test('重命名导入和直接挂载均受限，注释和普通说明不触发',
     "import { buildDevFlowStateRuleGraph as draw } from './graph.mjs'",
     "import Switcher from '../../components/WorkbenchReadingViews.jsx'",
     '<TaskFulfillmentGuide />',
+    '<SceneActionMapping />',
+    "import Review from './SceneActionMapping.jsx'",
+    "const view = import('./SceneActionMapping.jsx')",
     '<FulfillmentChainCanvas />',
     '<FinanceRelationshipsView />',
     '<ChainApprovalDetails />',
@@ -30,6 +35,9 @@ test('重命名导入和直接挂载均受限，注释和普通说明不触发',
   ]) {
     assert.equal(viewOwnershipIssues(reader, source).length, 1, source)
   }
+  const flow = 'components/flow-state/'
+  assert.deepEqual(viewOwnershipIssues(`${flow}BusinessScenarioMap.jsx`, '<SceneActionMapping />'), [])
+  assert.equal(viewOwnershipIssues(`${flow}BusinessChainDesigner.jsx`, '<SceneActionMapping />').length, 1)
   assert.deepEqual(viewOwnershipIssues(reader, "// DecisionTable\n'ChainApprovalDetails'"), [])
   assert.deepEqual(viewOwnershipIssues('pages/modeling/NodeArchivePanes.jsx', '<DecisionTable />'), [])
 })
@@ -79,6 +87,27 @@ test('L1 全部业务链都有可走线的阶段，分支不占用同一格', ()
       const actualSteps = scene.sections.flatMap((item) => item.rows.map((row) => row.stepKey)).sort()
       const expectedSteps = steps.map((step) => step.key).sort()
       assert.deepEqual(actualSteps, expectedSteps, scene.key)
+    }
+  }
+})
+
+test('动作对应表覆盖每条链的登记动作，接续按对象匹配，状态按对象分组', () => {
+  const library = buildBusinessChainDesignLibrary(catalog)
+  const scenes = buildBusinessScenes(catalog, library)
+  const composition = buildBusinessComposition(catalog, library, scenes)
+  for (const scene of scenes) {
+    const mappings = sceneActionMapping(scene, composition, catalog)
+    const keys = new Set([...mappings.values()].flatMap(({ steps }) =>
+      steps.filter(({ chain }) => chain === scene.key).map(({ key }) => key)))
+    const chain = library.chainDefinitions.get(scene.key)
+    assert.deepEqual(keys, new Set(chain.steps.map(({ key }) => key)), chain.key)
+    for (const step of chain.steps) {
+      const facts = businessChainActionFacts(catalog, chain, step)
+      assert.deepEqual(facts.successors, chain.steps.filter((item) => item !== step && item.fromNodeKey === step.toNodeKey))
+      if (step.key === 'effective_bom:calls_domain_command:material_request') {
+        assert.deepEqual(facts.before, ['工程用料审批 · 待老板审核、待财务审核', '销售订单 · 已生效', 'BOM 版本 · 生效'])
+        assert.deepEqual(facts.after, ['工程用料审批 · 待财务审核、已批准采购'])
+      }
     }
   }
 })

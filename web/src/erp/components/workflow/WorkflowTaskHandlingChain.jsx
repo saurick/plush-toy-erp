@@ -1,6 +1,9 @@
 import React from 'react'
 import { CheckOutlined, ForkOutlined } from '@ant-design/icons'
+import WorkSectionHeading from '../WorkSectionHeading.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { MaterialRequestStatus, ProcessStatus, SalesOrderStatus } from '../../../common/consts/statuses.generated.mjs'
+import AppEmpty from '@/common/components/empty/AppEmpty.jsx'
 import MaterialCheck from '../sales-orders/MaterialCheck.jsx'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import { getEngineeringMaterialRequest } from '../../api/masterDataOrderApi.mjs'
@@ -11,15 +14,13 @@ import {
   getEngineeringMaterialTaskContext,
   isEngineeringMaterialTask,
 } from '../../utils/engineeringMaterialTask.mjs'
-import {
-  buildCurrentTaskStageModel,
-  buildEngineeringMaterialStageModel,
-} from '../../utils/workflowTaskHandlingChain.mjs'
+import { buildEngineeringMaterialStageModel } from '../../utils/workflowTaskHandlingChain.mjs'
 import { buildWorkflowProcessStageModel, recordedProcessNodes } from '../../utils/processRuntimePresentation.mjs'
 import './workflowProcessStageTrack.css'
 import EngineeringMaterialPurchaseOrders from '../sales-orders/EngineeringMaterialPurchaseOrders.jsx'
 import { hasActionPermission } from '../../utils/masterDataOrderView.mjs'
 import { WorkflowTaskSourceProcess, WorkflowTrackingDetailPane } from './WorkflowTrackingDrawer.jsx'
+import { PageTabContent } from '../PageTabHierarchy.jsx'
 import WorkflowBusinessChain from './WorkflowBusinessChain.jsx'
 import { supportsWorkflowBusinessChain } from '../../utils/workflowBusinessChain.mjs'
 import { formatWorkflowTaskEventTime } from '../../utils/workflowTaskEventPresentation.mjs'
@@ -44,9 +45,10 @@ function TaskProgressRow({ subtitle, children, ...actionProps }) {
         <button
           {...actionProps}
           type="button"
-          className="workflow-task-progress__button"
+          className="erp-icon-action workflow-task-progress__button"
           aria-describedby={subtitleID}
         >
+          {recordActionIcons.reload}
           {children}
         </button>
       )}
@@ -115,26 +117,27 @@ function progressSubtitle(title, status, instance, approvedAt) {
 export default function WorkflowTaskHandlingChain({
   onMaterialDecision,
   materialTools,
+  sourceDenied = false,
+  renderBusiness,
   task,
   profile,
   processContext,
   processContextState = 'idle',
   onRetryProcess,
   variant = 'desktop',
-  reading,
-  showData = false,
+  reading = 'related',
 }) {
   const source = getEngineeringMaterialTaskContext(task)
   const processLinked = Boolean(task?.process_instance_id)
   const materialTask = isEngineeringMaterialTask(task)
-  const canRead = canReadEngineeringMaterial(profile)
+  const canRead = !sourceDenied && canReadEngineeringMaterial(profile)
   const taskID = task?.id
   const sourceType = task?.source_type
   const sourceID = task?.source_id
   const sourceNo = task?.source_no
   const sourcePermission = SOURCE_PROCESS_PERMISSIONS[sourceType]
   const sourceProcessSupported = !processLinked && task?.task_group === 'business_followup' && Boolean(sourcePermission && sourceID && sourceNo)
-  const canReadSourceProcess = sourceProcessSupported && hasActionPermission(profile, sourcePermission)
+  const canReadSourceProcess = !sourceDenied && sourceProcessSupported && hasActionPermission(profile, sourcePermission)
   const sourceKey = JSON.stringify([adminAccessRequestIdentity(profile), taskID, task?.version, task?.task_group, sourceType, sourceID, sourceNo,
     source?.orderID, source?.requestID, task?.process_instance_id, task?.process_node_instance_id, Boolean(profile?.disabled), canRead, canReadSourceProcess])
   const [relatedScope, setRelatedScope] = React.useState(null)
@@ -146,8 +149,9 @@ export default function WorkflowTaskHandlingChain({
   const [reload, setReload] = React.useState(0)
   const detailID = React.useId()
   const orderSupported = supportsWorkflowBusinessChain(task)
+  const relatedOpened = relatedScope === sourceKey
   React.useEffect(() => {
-    if (!canReadSourceProcess) return undefined
+    if (!relatedOpened || !canReadSourceProcess) return undefined
     const controller = new AbortController()
     setResult((previous) => previous?.key === sourceKey && previous.process ? previous : null)
     getWorkflowTaskSourceProcess({ id: taskID, source_type: sourceType, source_id: sourceID, source_no: sourceNo }, { signal: controller.signal })
@@ -157,7 +161,7 @@ export default function WorkflowTaskHandlingChain({
         if (!controller.signal.aborted) setResult({ key: sourceKey, state: isSourceActionPermissionDenied(error) ? 'denied' : 'error' })
       })
     return () => controller.abort()
-  }, [canReadSourceProcess, reload, sourceKey, taskID, sourceType, sourceID, sourceNo])
+  }, [relatedOpened, canReadSourceProcess, reload, sourceKey, taskID, sourceType, sourceID, sourceNo])
   React.useEffect(() => {
     if (processLinked || !orderID || !requestID || !canRead) return undefined
     const controller = new AbortController()
@@ -192,20 +196,15 @@ export default function WorkflowTaskHandlingChain({
       : canReadSourceProcess || (materialTask && source && canRead)
         ? current?.state || 'loading'
         : 'ready'
-  const model = processLinked
-    ? null
-    : materialTask && canRead && source
-      ? current?.model
-      : orderSupported ? null : buildCurrentTaskStageModel(task)
+  const model = !processLinked && materialTask && canRead && source ? current?.model : null
   const retry = processLinked
     ? onRetryProcess
     : () => setReload((value) => value + 1)
-  const standaloneTask = !processLinked && !materialTask && model?.handoffKind === 'task' && model.items.length === 1
   const canTrack = state === 'ready' && (processLinked ? processContext : sourceProcess || (materialTask && canRead && current?.model))
   const materialUnavailable = materialTask && !processLinked && (!source || !canRead)
   const materialNotice = source ? '当前账号未开放用料审批记录查看。' : '用料来源无法核对，请刷新任务。'
   const flowDenied = state === 'denied'
-  const noFlow = state === 'ready' && !canTrack && !materialUnavailable && (!model || standaloneTask)
+  const noFlow = state === 'ready' && !canTrack && !materialUnavailable && !model
   const deniedNotice = '当前账号无权查看流程详情。'
   const sourceData = sourceProcess && taskSourceTrackingData(sourceProcess)
   const summary = processLinked && state === 'ready' && processContext
@@ -217,7 +216,7 @@ export default function WorkflowTaskHandlingChain({
     : summary?.processLabel
   const approvedAt = sourceData?.material_review?.finance_reviewed_at || current?.request?.finance_reviewed_at
   const status = sourceData ? trackingStatus(sourceData.summary) : approvedAt ? summary.summaryLabel : summary?.statusLabel
-  const noFlowNotice = processLinked ? '暂无可查看的流程详情' : standaloneTask ? '独立任务，无跨岗位流程' : '未关联正式流程'
+  const noFlowNotice = processLinked ? '暂无可查看的流程详情' : '未关联正式流程'
   let subtitle = progressSubtitle(title, status, instance, approvedAt)
   if (state === 'loading' || state === 'idle') {
     subtitle = <span role="status">正在读取任务处理链</span>
@@ -230,7 +229,17 @@ export default function WorkflowTaskHandlingChain({
   } else if (noFlow) {
     subtitle = noFlowNotice
   }
-  const relatedWork = <WorkflowBusinessChain task={task} profile={profile} mobile={variant === 'mobile'} />
+  const materialReview = !sourceDenied && current?.model && current.request && task.task_group !== 'engineering_material_revision'
+    ? <MaterialCheck key={sourceKey} request={current.request} onChoose={onMaterialDecision} tools={materialTools} task={task} profile={profile} />
+    : !sourceDenied && materialTools && <div className="workflow-material-check__links">{materialTools}</div>
+  if (!orderSupported && !processLinked && !materialTask) {
+    return (
+      <>
+        {renderBusiness?.(null)}
+        {reading === 'related' ? <AppEmpty variant="inline" description="当前为独立事项，无关联单据流程" /> : null}
+      </>
+    )
+  }
   const matchesProgress = (detail) => {
     if (current?.request) {
       return detail.material_review.status === current.request.status &&
@@ -243,68 +252,62 @@ export default function WorkflowTaskHandlingChain({
       nodes.every((node, index) => node.id === summary.items[index].id && node.status === summary.items[index].status)
   }
   return (
-    <section
-      className="workflow-task-detail-flow"
-      aria-label="任务处理链"
-      data-testid={
-        variant === 'mobile'
-          ? 'mobile-task-process-context'
-          : 'workflow-task-handling-chain'
-      }
-      data-process-state={state}
-    >
-      {noFlow && showData ? (
-        <p className="workflow-task-information__availability">
-          {noFlowNotice}
-        </p>
-      ) : null}
-      {(showData || reading == null) && current?.model && current.request && task.task_group !== 'engineering_material_revision' ? (
-        <MaterialCheck key={sourceKey} request={current.request} onChoose={onMaterialDecision} tools={materialTools} task={task} profile={profile} />
-      ) : (showData || reading == null) && materialTools ? <div className="workflow-material-check__links">{materialTools}</div> : null}
-      <section hidden={showData || (reading === 'history' && noFlow)} className="workflow-task-progress" aria-label="任务进度">
-        <header hidden={reading === 'related'} className="workflow-task-progress__header">
-          <div className="workflow-task-progress__title">
-            <h3 className="workflow-task-progress__heading">
-              <ForkOutlined className="workflow-task-section-heading__icon" aria-hidden="true" />
-              任务进度
-            </h3>
-            <WorkflowTaskScopeHelp kind="flow" />
-          </div>
-        </header>
-        <section hidden={reading === 'related'} className="workflow-task-progress__group" aria-label="本次流程">
-          <TaskProgressRow subtitle={subtitle} onClick={retry}>
-            {state === 'error' && retry ? '重新读取' : variant === 'mobile' && canTrack && retry ? '刷新流程' : null}
-          </TaskProgressRow>
-          {canTrack ? <StageSummary model={summary} material={current?.request} task={task} instance={instance} sourceData={sourceData} /> : null}
-          {canTrack && (
-            <WorkflowTrackingDetailPane
-              key={sourceKey}
-              embedded
-              taskInline
-              mobile={variant === 'mobile'}
-              paneID={detailID}
-              taskProgress={sourceData ? null : { matches: matchesProgress, reload: retry }}
-              trackingRef={sourceData ? null : trackingRefForWorkflowTask(task)}
-              overview={sourceData && (current.reload === reload
-                ? <WorkflowTaskSourceProcess data={sourceData} source={sourceProcess.source} />
-                : <p role="status">正在核对来源流程</p>)}
-              refreshKey={task.version}
-            />
-          )}
-          {state === 'ready' && current?.model ? (
-            <div className="workflow-task-progress__content">
-              <EngineeringMaterialPurchaseOrders
-                request={current.request}
-                canPrint={hasActionPermission(profile, PermissionCode.PURCHASE_ORDER_READ)}
-              />
+    <>
+      {renderBusiness ? renderBusiness(materialReview) : materialReview && <div hidden={reading !== 'context'}>{materialReview}</div>}
+      {relatedOpened && (
+        <div hidden={reading !== 'related'}>
+          <section
+            className="workflow-task-detail-flow"
+            aria-label="任务处理链"
+            data-testid={
+              variant === 'mobile'
+                ? 'mobile-task-process-context'
+                : 'workflow-task-handling-chain'
+            }
+            data-process-state={state}
+          >
+            <div className="workflow-task-progress">
+              <section aria-label="本次流程">
+                <section className="workflow-task-progress__group" aria-label="任务进度">
+                  <WorkSectionHeading title="任务进度" icon={ForkOutlined} help={<WorkflowTaskScopeHelp kind="flow" />} />
+                  <TaskProgressRow subtitle={subtitle} onClick={retry}>
+                    {state === 'error' && retry ? '重新读取' : variant === 'mobile' && canTrack && retry ? '刷新流程' : null}
+                  </TaskProgressRow>
+                  {canTrack ? <StageSummary model={summary} material={current?.request} task={task} instance={instance} sourceData={sourceData} /> : null}
+                </section>
+                {canTrack && (
+                  <WorkflowTrackingDetailPane
+                    key={sourceKey}
+                    embedded
+                    taskInline
+                    mobile={variant === 'mobile'}
+                    paneID={detailID}
+                    taskProgress={sourceData ? null : { matches: matchesProgress, reload: retry }}
+                    trackingRef={sourceData ? null : trackingRefForWorkflowTask(task)}
+                    overview={sourceData && (current.reload === reload
+                      ? <WorkflowTaskSourceProcess data={sourceData} source={sourceProcess.source} />
+                      : <p role="status">正在核对来源流程</p>)}
+                    refreshKey={task.version}
+                  />
+                )}
+                {state === 'ready' && current?.model ? (
+                  <div className="workflow-task-progress__content">
+                    <EngineeringMaterialPurchaseOrders
+                      request={current.request}
+                      canPrint={hasActionPermission(profile, PermissionCode.PURCHASE_ORDER_READ)}
+                    />
+                  </div>
+                ) : null}
+              </section>
+              {orderSupported && (
+                <PageTabContent active>
+                  <WorkflowBusinessChain task={task} profile={profile} mobile={variant === 'mobile'} />
+                </PageTabContent>
+              )}
             </div>
-          ) : null}
-        </section>
-        {reading == null ? relatedWork : relatedScope === sourceKey && (
-          <div hidden={reading !== 'related'}>{relatedWork}</div>
-        )}
-      </section>
-      {showData && !orderSupported && !noFlow ? <p className="workflow-task-information__availability">此类任务无相关工作</p> : null}
-    </section>
+          </section>
+        </div>
+      )}
+    </>
   )
 }

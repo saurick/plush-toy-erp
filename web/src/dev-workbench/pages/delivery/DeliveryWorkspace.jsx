@@ -5,6 +5,7 @@ import {
   InboxOutlined, SettingOutlined, CodeOutlined,
 } from '@ant-design/icons'
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
+import ReleaseDocumentNotice from './ReleaseDocumentNotice.jsx'
 import DevCustomerScopeSelector from '../../components/DevCustomerScopeSelector.jsx'
 import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { TargetReceiptDetails } from '../../components/DevVerificationEvidence.jsx'
@@ -215,7 +216,13 @@ export function DeliveryWorkspace({ scope }) {
       title="交付状态"
       label="交付状态"
       aria-busy={loading}
-      summary={loading ? '正在核对' : firstIssue ? `${issues.length} 项待核对` : '独立签收需另行确认'}
+      summary={loading ? '正在核对' : (
+        <>
+          {firstIssue ? `${issues.length} 项待核对` : '独立签收需另行确认'}
+          {!failed && evidence?.deliveryRead && evidence.documentSync?.review > 0
+            ? ` · 发版文档待复核 ${evidence.documentSync.review} 篇` : null}
+        </>
+      )}
       tools={(
         <>
           {customerSelector}
@@ -238,6 +245,7 @@ export function DeliveryWorkspace({ scope }) {
         ],
       }}
       initial={firstIssue?.key || 'tests'}
+      footer={<ReleaseDocumentNotice result={failed || !evidence?.deliveryRead ? null : evidence.documentSync} reading={candidatePending} />}
     >
       {!loading && firstIssue ? (
         <WorkbenchNotice

@@ -1,11 +1,13 @@
+import { productionExecutionWorkspace } from './productionProcessScenarios.mjs'
 import { readListWorkbook, selectVisualizationPageSize } from './businessTableTools.mjs'
 import { createDeliveryBoardScenarios } from './deliveryBoardScenarios.mjs'
 import { assertProductionRecordTabMotion, createProductionTabStabilityScenarios } from './productionTabStabilityScenarios.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { currentBusinessDate } from '../../src/erp/utils/businessDate.mjs'
-import { moveBusinessDate } from '../../src/erp/utils/businessVisualizationModels.mjs'
+import { buildFinanceDueModel, moveBusinessDate } from '../../src/erp/utils/businessVisualizationModels.mjs'
 import { stylePaginatedRpcData } from './rpcMockResult.mjs'
 import { expectHeading } from './pageAssertions.mjs'
+import { checkBusinessToolbarWrapping } from './businessTableAssertions.mjs'
 import { clickLineItemAction } from './lineEditorActions.mjs'
 import { purchaseFollowupFixture } from './purchaseFollowupFixtures.mjs'
 import { assertReadableOnBackground, parseRgb } from './colorAssertions.mjs'
@@ -104,23 +106,20 @@ export function createUnifiedInteractionScenarios({
       verify: async (page) => {
         await page.getByRole('heading', { name: '生产管理', exact: true }).waitFor()
         const navigation = page.getByLabel('生产管理页面', { exact: true })
-        assert.deepEqual(await navigation.getByRole('tab').allTextContents(), ['生产订单（MO）', '生产执行', '生产记录', '异常处理', '月度成本'])
+        assert.deepEqual(await navigation.getByRole('tab').allTextContents(), ['生产订单', '生产执行与异常'])
+        const views = page.getByRole('tablist', { name: '生产执行与异常', exact: true })
+        assert.deepEqual(await views.getByRole('tab').allTextContents(), ['生产执行', '生产记录', '工序回货', '异常处理'])
         const strip = await navigation.locator('.ant-tabs-nav-list').elementHandle()
-        const panel = page.getByRole('region', { name: '生产执行', exact: true })
+        const panel = productionExecutionWorkspace(page)
         await panel.getByRole('table', { name: '当前生产事项' }).waitFor()
         await assertBusinessViewMotion(page, 'production-execution', outputDir, { presentationSelector: '.erp-production-process__layout .ant-segmented-group' })
         await panel.locator('.erp-production-process__lane').first().waitFor()
         assert.equal(await panel.getByRole('combobox', { name: '选择生产订单', exact: true }).count(), 1)
         assert.equal(await panel.getByRole('button', { name: '打开生产订单', exact: true }).count(), 0)
         assert.equal(await page.getByRole('button', { name: /列设置|新建生产订单/ }).count(), 0)
-        const orderRefresh = page.waitForResponse((response) => {
-          if (!response.url().endsWith('/rpc/production_order')) return false
-          const { method, params } = response.request().postDataJSON() || {}
-          return method === 'list_production_orders' && params?.lifecycle_scope === 'all' && params?.sort_by === 'updated_at' && params?.sort_direction === 'desc'
-        })
-        const progressRefresh = page.waitForResponse((response) => response.url().endsWith('/rpc/production_wip') && response.request().postDataJSON()?.method === 'get_production_wip')
+        const progressRefresh = page.waitForResponse((response) => response.url().endsWith('/rpc/production_wip') && response.request().postDataJSON()?.method === 'list_production_wip')
         await page.getByRole('button', { name: '刷新当前页', exact: true }).click()
-        await Promise.all([orderRefresh, progressRefresh])
+        await progressRefresh
         await panel.locator('.erp-production-process__lane').first().waitFor()
         for (const width of [1440, 820, 390]) {
           await page.setViewportSize({ width, height: 900 })
@@ -134,10 +133,10 @@ export function createUnifiedInteractionScenarios({
           await navigationDrawer.waitFor({ state: 'hidden' })
         }
         await captureBusinessView(page, panel, 'production-execution-dark', 390, outputDir)
-        await navigation.getByRole('tab', { name: '生产记录', exact: true }).click()
+        await views.getByRole('tab', { name: '生产记录', exact: true }).click()
         await page.locator('.erp-production-record-workspace .ant-table-wrapper').waitFor()
         assert.equal(await strip.evaluate((node) => node.isConnected), true)
-        await navigation.getByRole('tab', { name: '生产执行', exact: true }).click()
+        await views.getByRole('tab', { name: '生产执行', exact: true }).click()
         await panel.locator('.erp-production-process__lane').first().waitFor()
         assert.equal(await strip.evaluate((node) => node.isConnected), true)
         assert.equal(await panel.getByRole('button', { name: '打开生产订单', exact: true }).count(), 0)
@@ -148,12 +147,12 @@ export function createUnifiedInteractionScenarios({
       name: 'unified-inventory-distribution-details',
       path: '/erp/warehouse/inventory?view=balances',
       verify: async (page) => {
-        await expectHeading(page, '库存查询')
+        await expectHeading(page, '库存台账')
         await assertBusinessViewMotion(
           page,
           'inventory-distribution',
           outputDir,
-          { presentationSelector: '.erp-inventory-ledger-page .erp-business-operation-panel__view-switch .ant-segmented-group' }
+          { presentationSelector: '.erp-business-toolbar-workspace .erp-business-operation-panel__view-switch .ant-segmented-group' }
         )
         const panel = page.getByRole('region', {
           name: '仓库库存分布',
@@ -171,7 +170,7 @@ export function createUnifiedInteractionScenarios({
           )
           if (width === 390) {
             const toolbar = await page
-              .locator('.erp-inventory-ledger-page .erp-business-operation-panel__view-switch')
+              .locator('.erp-business-toolbar-workspace .erp-business-operation-panel__view-switch')
               .evaluate((element) => {
                 const switcher = element.querySelector(
                   '.erp-business-visual-switch'
@@ -347,21 +346,21 @@ export function createUnifiedInteractionScenarios({
         const navigation = page.getByRole('tablist', { name: '查询视图', exact: true })
         const navigationNode = await navigation.elementHandle()
         const before = await navigation.boundingBox()
-        assert.deepEqual(await navigation.getByRole('tab').allTextContents(), ['订单列表', '采购跟进'])
+        assert.deepEqual(await navigation.getByRole('tab').allTextContents(), ['订单列表', '采购明细'])
         await navigation.getByRole('tab', { name: '订单列表', exact: true }).focus()
         await navigation.getByRole('tab', { name: '订单列表', exact: true }).press('End')
-        await navigation.getByRole('tab', { name: '采购跟进', selected: true }).waitFor()
+        await navigation.getByRole('tab', { name: '采购明细', selected: true }).waitFor()
         assert.equal(await navigationNode.evaluate((node) => node.isConnected && node === document.querySelector('.erp-business-visual-switch [role="tablist"]')), true, '切换内容保留同一分类条')
         const after = await navigation.boundingBox()
         assert.ok(Math.abs(before.y - after.y) < 1 && Math.abs(before.height - after.height) < 1, '内容切换不改变分类条位置')
-        await navigation.getByRole('tab', { name: '采购跟进', exact: true }).press('Home')
+        await navigation.getByRole('tab', { name: '采购明细', exact: true }).press('Home')
         await navigation.getByRole('tab', { name: '订单列表', selected: true }).waitFor()
-        await page.getByText('采购跟进', { exact: true }).click()
-        const panel = page.getByRole('region', { name: '采购跟进' })
+        await navigation.getByRole('tab', { name: '采购明细', exact: true }).click()
+        const panel = page.getByRole('region', { name: '采购明细' })
         const kinds = panel.getByRole('group', { name: '跟进类别', exact: true })
         const resultScope = panel.getByRole('status').filter({ hasText: / · \d+ 项$/u })
         assert.equal(await panel.locator('.erp-arrival-calendar__day').count(), 0)
-        await kinds.getByRole('button', { name: /^全部待办\s*500/u }).waitFor()
+        await kinds.getByRole('button', { name: /^全部采购明细\s*500/u }).waitFor()
         await page.screenshot({ path: `${outputDir}/purchase-followup-closed-4k.png`, fullPage: false })
         await panel.getByRole('button', { name: '14天到货日历' }).click()
         await panel.getByRole('region', { name: '到货日历', exact: true }).waitFor()
@@ -383,14 +382,14 @@ export function createUnifiedInteractionScenarios({
         })
         assert.ok(geometry.height < 70 && geometry.delta < 1, JSON.stringify(geometry))
         assert.equal(await page.getByRole('button', { name: '表格工具', exact: true }).count(), 0)
-        assert.equal(await panel.getByRole('button', { name: /^全部待办\s*500/ }).getAttribute('aria-pressed'), 'true')
+        assert.equal(await panel.getByRole('button', { name: /^全部采购明细\s*500/ }).getAttribute('aria-pressed'), 'true')
         await page.screenshot({ path: `${outputDir}/purchase-arrival-default-4k.png`, fullPage: false })
         await panel.getByRole('button', { name: '筛选', exact: true }).click()
         const filters = page.getByRole('dialog', { name: '筛选条件' })
         await filters.getByLabel('跳转到货日期').waitFor()
         await filters.getByRole('group', { name: '交期来源', exact: true }).getByRole('button', { name: '供应商确认交期', exact: true }).click()
         await filters.getByRole('button', { name: '收起' }).click()
-        const confirmed = kinds.getByRole('button', { name: /^全部待办\s*250/u })
+        const confirmed = kinds.getByRole('button', { name: /^全部采购明细\s*250/u })
         await confirmed.waitFor()
         assert.equal(await confirmed.getAttribute('aria-pressed'), 'true')
         assert.equal(await resultScope.count(), 0)
@@ -413,14 +412,14 @@ export function createUnifiedInteractionScenarios({
         assert.match(await sourceLink.getAttribute('href'), /purchase_order_id=26/u)
         await sourceLink.locator('xpath=ancestor::tr').getByText('到货模拟材料', { exact: false }).click()
         assert.equal(page.url(), followupURL)
-        assert.equal(await navigation.getByRole('tab', { name: '采购跟进', selected: true }).count(), 1)
+        assert.equal(await navigation.getByRole('tab', { name: '采购明细', selected: true }).count(), 1)
         await panel.getByRole('button', { name: '今天', exact: true }).click()
         await panel.getByText('当前筛选条件下无匹配记录', { exact: true }).waitFor()
         await resultScope.filter({ hasText: `${today} · 0 项` }).waitFor()
         assert.equal(await panel.getByRole('button', { name: '导出当前结果', exact: true }).isEnabled(), false)
         assert.equal(await panel.locator('[data-business-view-panel="followup"] .ant-pagination').count(), 0)
         await panel.getByRole('button', { name: '重置到货筛选', exact: true }).click()
-        await panel.getByRole('button', { name: /^全部待办\s*\d/ }).click()
+        await panel.getByRole('button', { name: /^全部采购明细\s*\d/ }).click()
         assert.equal(
           await panel.locator('[data-business-view-panel="followup"] .ant-table-tbody > tr[data-row-key]').count(),
           25
@@ -443,7 +442,7 @@ export function createUnifiedInteractionScenarios({
           25
         )
         await navigation.getByRole('tab', { name: '订单列表', exact: true }).click()
-        await page.getByText('采购跟进', { exact: true }).click()
+        await navigation.getByRole('tab', { name: '采购明细', exact: true }).click()
         assert.equal(await panel.locator('.erp-arrival-calendar__day').count(), 0)
         assert.equal(await panel.getByRole('button', { name: '14天到货日历' }).count(), 0)
         assert.equal(
@@ -508,17 +507,25 @@ export function createUnifiedInteractionScenarios({
             due_at: unix(moveBusinessDate(today, index % 2 ? -2 : 3)),
           }))
           const matching = params.status ? facts.filter((fact) => fact.status === params.status) : facts
+          // 到期快捷条件依赖完整范围计数，先统计再筛选分页。
+          const due = params.due_filter && buildFinanceDueModel(matching, { today })
+          const visible = due
+            ? due.rows.filter((row) => params.due_filter === 'all' || row.dueStatus.key === params.due_filter)
+            : matching
           return respond(route, id, {
-            ...stylePaginatedRpcData(matching, 'finance_facts', params),
+            ...stylePaginatedRpcData(visible, 'finance_facts', params),
+            due_counts: due?.counts,
             status_counts: { POSTED: 499, SETTLED: 1 },
           })
         })
       },
       verify: async (page) => {
         await expectHeading(page, '财务管理')
-        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应收', exact: true, selected: true }).waitFor()
+        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应收与对账', exact: true, selected: true }).waitFor()
         const toolbar = page.locator('.erp-business-operation-panel__command')
         const assertToolbarLayout = async (width, groupLabel) => {
+          await waitForFiniteAnimations(page)
+          await checkBusinessToolbarWrapping(page, `财务 ${groupLabel} ${width}`)
           const layout = await toolbar.evaluate((element, label) => {
             const view = element.querySelector('[aria-label="查询视图"]')
             const statuses = element.querySelector(`[aria-label="${label}"]`)
@@ -528,7 +535,15 @@ export function createUnifiedInteractionScenarios({
               return { x, y, width, height, right, bottom }
             }
             const divider = getComputedStyle(view.closest('.erp-business-operation-panel__content-switch'), '::after')
+            const part = (name) => element.querySelector(`.erp-business-operation-panel__${name}`)
+            const search = part('search')
             return {
+              search: box(search),
+              tools: box(part('tools') || part('toolbar')),
+              quick: box(part('quick')),
+              filter: box(part('filter')),
+              minimum: parseFloat(getComputedStyle(search).flexBasis),
+              gap: parseFloat(getComputedStyle(element).columnGap),
               toolbar: box(element),
               view: box(view),
               statuses: box(statuses),
@@ -543,8 +558,25 @@ export function createUnifiedInteractionScenarios({
           assert.ok(layout.statusOverflow <= 1, '窄屏状态按钮应换行，不能裁切')
           assert.ok(layout.statuses.right <= layout.toolbar.right + 1, '状态筛选不能溢出工具栏')
           if (width >= 1440) {
-            assert.ok(Math.abs(layout.view.y + layout.view.height / 2 - layout.statuses.y - layout.statuses.height / 2) <= 1, '宽屏视图与状态应在同一行居中对齐')
-            assert.ok(layout.statuses.x > layout.view.right, '状态筛选位于视图切换右侧')
+            const { view, search, statuses, quick, tools, filter, minimum, gap } = layout
+            const center = (box) => box.y + box.height / 2
+            for (const item of [search, filter]) {
+              assert.ok(Math.abs(center(item) - center(view)) <= 1, `视图、搜索和筛选应同排 ${JSON.stringify(layout)}`)
+            }
+            assert.ok(search.width >= minimum, '搜索框保留最小可用宽度')
+            if (quick.y >= view.bottom) {
+              const toolsBelow = tools.y >= search.bottom
+              const first = toolsBelow ? tools : quick
+              assert.ok(Math.abs(first.x - view.x) <= 1, '下一行按组左对齐')
+              assert.ok(search.width - minimum < quick.width + gap, '有空间时状态应回到首行')
+              if (toolsBelow) {
+                assert.ok(search.width - minimum < tools.width + gap, '可容纳工具时应留在查询行')
+                assert.ok(quick.x >= tools.right || quick.y >= tools.bottom, '状态与工具不能重叠')
+              }
+              return
+            }
+            assert.ok(Math.abs(center(view) - center(statuses)) <= 1, '宽屏视图与状态应在同一行居中对齐')
+            assert.ok(statuses.x > view.right && statuses.right < search.x, '状态位于视图和搜索之间')
           } else if (width === 390) {
             assert.ok(layout.statuses.y >= layout.view.bottom, '窄屏状态组应自然换到下一行')
           }
@@ -608,9 +640,9 @@ export function createUnifiedInteractionScenarios({
         const [, ...exportedRows] = workbookRows
         assert.equal(exportedRows.length, 100, '导出包含所有匹配账款')
         assert.ok(exportedRows.every((row) => row.some((cell) => cell.includes('金额待核对')) && row.some((cell) => cell.includes('暗色客户'))))
-        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应付', exact: true }).click()
+        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应付与对账', exact: true }).click()
         await expectHeading(page, '财务管理')
-        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应付', exact: true, selected: true }).waitFor()
+        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应付与对账', exact: true, selected: true }).waitFor()
         await page.getByText('到期顺序', { exact: true }).click()
         await panel.locator('tbody tr[data-row-key]').first().waitFor()
         await assertToolbarLayout(1440, '到期情况')
@@ -622,9 +654,9 @@ export function createUnifiedInteractionScenarios({
             .getAttribute('aria-pressed'),
           'true'
         )
-        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应收', exact: true }).click()
+        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应收与对账', exact: true }).click()
         await expectHeading(page, '财务管理')
-        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应收', exact: true, selected: true }).waitFor()
+        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应收与对账', exact: true, selected: true }).waitFor()
         await panel.locator('tbody tr[data-row-key]').first().waitFor()
         assert.equal(
           await dueChoices
@@ -645,7 +677,7 @@ export function createUnifiedInteractionScenarios({
         await details.getByRole('button', { name: /^关\s*闭$/u }).click()
         await details.waitFor({ state: 'hidden' })
         await expectHeading(page, '财务管理')
-        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应收', exact: true, selected: true }).waitFor()
+        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '应收与对账', exact: true, selected: true }).waitFor()
         assert.equal(
           await dueChoices
             .getByRole('button', { name: /^金额待核对/ })
@@ -683,10 +715,7 @@ export function createUnifiedInteractionScenarios({
       path: '/erp/production/progress?display=process',
       productionOrderReleased: true,
       verify: async (page) => {
-        const panel = page.getByRole('region', {
-          name: '生产执行',
-          exact: true,
-        })
+        const panel = page.locator('.erp-production-record-workspace:has(.erp-production-process:visible)')
         await panel.getByRole('table', { name: '当前生产事项' }).waitFor()
         await panel.getByText('工序对照', { exact: true }).click()
         await panel.locator('.erp-production-process__step').first().waitFor()

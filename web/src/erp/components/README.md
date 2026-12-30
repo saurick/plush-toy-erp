@@ -49,7 +49,7 @@
 
 ### 编辑页、弹窗与表单分区
 
-- 菜单主列表的整页编辑复用 `business-list/BusinessFormPage.jsx`，统一管理保存、离开保护及桌面可选全屏。默认保存前校验当前表单；采购需先清理纯空白新行、批量导入需预检全部草稿时，使用 `validateOnSave={false}` 交给保存器整理后校验，仍须调用所属 form 的 `validateFields`；校验失败通过 `errorFields` 复用分区展开和字段聚焦。容器与恢复合同见[桌面业务编辑](../../../../docs/engineering/前端实现与交互约定.md#桌面业务编辑与弹窗约定)。
+- 菜单主列表的整页编辑复用 `business-list/BusinessFormPage.jsx`，统一管理保存、离开保护及桌面专注模式。默认保存前校验当前表单；采购需先清理纯空白新行、批量导入需预检全部草稿时，使用 `validateOnSave={false}` 交给保存器整理后校验，仍须调用所属 form 的 `validateFields`；校验失败通过 `errorFields` 复用分区展开和字段聚焦。容器与恢复合同见[桌面业务编辑](../../../../docs/engineering/前端实现与交互约定.md#桌面业务编辑与弹窗约定)。
 - `PurchaseReceiptExceptionModal`、`InventoryOperationModal` 和 `OutsourcingOrderSourceFactModal` 使用整页骨架填写业务草稿；调用页保留列表与来源上下文，异步候选名称刷新不重置输入。委外来源编辑与合同办理页互斥显示，任务中的同一表单继续复用任务底栏。
 - 局部弹窗有独立聚焦范围。长弹窗使用 `BusinessModal` 或 `BusinessFormModal` 的 `sectionNavigation` 接入至少两个需要往返的 `BusinessFormSection`，短操作直接呈现。普通子标题使用 `BusinessFormSectionTitle`，查看、复制、导入和加载、空态、错误均保留标题。
 - 分区定位与聚焦复用 `BusinessFormBody`、`BusinessFormSection`；普通分区及 BOM 标题共用 `business-list/businessFormSections.css` 的 32px 紧凑标题带，用短竖线和主题文字标识分区。标题带使用淡主题色，当前标题加深，分区显示细边框。正文保持透明。外观与当前分区不派生业务状态，不改变输入、明细行组或整单保存语义。
@@ -62,7 +62,7 @@
 - 明细标题、组数、添加、行操作、横向查看和来源操作统一交给 `BusinessLineItemsHeader`；`BusinessGroupedLineItems` 通过 `title`、`headerActions` 接入，BOM 与采购到货保留自身字段结构并复用同一标题组件。滚动入口仅挂入所属明细工具栏，布局与恢复合同见[明细录入](../../../../docs/engineering/前端实现与交互约定.md#明细录入)。
 - 明细与底栏直接放在 `BusinessFormSection` 正文时，由 `businessFormSections.css` 统一提供单列布局；底栏间距与已有容器的复用边界见同一[明细录入合同](../../../../docs/engineering/前端实现与交互约定.md#明细录入)。
 - 非 BOM 明细通过 `business-list/BusinessLineEditor.jsx` 提供独立 form 范围的单行选择及顶部操作槽，`BusinessLineEditorRowControls` 将原按钮投射到该槽，保持权限、确认与回调；`actions` 只放行操作，业务字段留在 `cells` 或资料区。桌面选择与输入焦点分开，切换选中对象会重建动作浮层而不重建业务字段；手机和窄区域也在顶部办理行操作。`BusinessCompactFieldTable` 用列的 `actions: true` 标记操作列，所有宽度均投射到顶部；固定来源无动作时不增加选择。多个来源表可用 `scrollControlsInToolbar` 共用顶部横向查看入口，`stickyHeader` 单独决定是否吸顶列名。
-- BOM 的 `BOMMaterialGroupsForm` 保留专用物料 / 部位表格，通过 `BOMSelectionScope` 在所属 Form.List 生命周期内维护两层单选；按稳定 field key 定位当前对象，使用原 add / remove 和复制快照清理规则。部位可手工录入、复制或通过 Excel 文件导入，原字段列序、合并单元格、组尾汇总、精确计算及只读行为保持；移除整组需要确认部位数，表单重置时清除选择，部位明细始终可见。
+- BOM 的 `BOMMaterialGroupsForm` 保留专用物料 / 部位表格，通过 `BOMSelectionScope` 在所属 Form.List 生命周期内维护两层单选；按稳定 field key 定位当前对象，使用原 add / remove 和复制快照清理规则。部位可手工录入、复制或通过 Excel 文件导入，原字段列序、合并单元格、组尾汇总、精确计算及只读行为保持；移除整组需要确认部位数，表单重置时清除选择。部位明细默认展开。
 - `BusinessGroupedLineItems` 桌面默认平铺，按需启用分组；手机保留原分组。`BusinessLineItemRow` 的资料随行展示，主行与补充字段共用行号。销售、采购和加工合同的桌面行资料默认展开，可用序号旁的按钮收放。BOM 可逐组或批量收放多部位，保留首行与组计。校验失败直接定位对应字段并保留输入。采购 `PurchaseOrderLineSummary` 只读取下单名称和颜色，数量与单位共享一列但保留独立字段、精度及快照。生产路线等必要信息及 BOM 编辑器保持原边界。
 - 长明细表通过 [`TableScrollRegion`](../../common/components/table/TableScrollRegion.jsx) 的 `stickyHeader` 接入 [`TableStickyHeader`](../../common/components/table/TableStickyHeader.jsx)，与同一区域的标题工具栏配合吸顶。原表保留唯一字段与无障碍表头；吸顶层仅镜像列名并同步实际列宽、主题及横向位置，离开明细区自动退出。
 
@@ -73,7 +73,7 @@
 - 桌面账号同步首次失败时不挂载业务页；已验证页面遇到临时断连时，由 `SessionRecoveryDialog` 保留本页内存中的编辑内容并隔离交互，JSON-RPC 暂停新的认证业务请求，不排队或重放写操作。恢复必须重新读取账号和有效业务配置；访问范围变化时重建业务页，登录失效或账号切换时清除旧页面。刷新、关闭或离开页面不属于内存保留范围；真实授权始终由后端校验。
 - 业务列表、弹窗明细与研发控制台的 Ant Design 表格共用 [`AppTable`](../../common/components/table/AppTable.jsx)；列对齐和序号规则见[表格对齐](../../../../docs/engineering/前端实现与交互约定.md#表格对齐--table-alignment)。
 - [分隔条与宽度偏好](../../common/components/layout/SplitDivider.jsx)提供文档、流程、记录查阅和工作区调宽，接入见[分隔条规范](../../../../docs/engineering/前端实现与交互约定.md#split-divider)。
-- [列表与详情分栏](business-list/RecordDetailLayout.jsx)供操作审计日志、业务历史查询和生产记录按容器宽度并排查阅。前两者用同一行入口处理点选、键盘与复制边界。当前页与选择归列表管理，详情复用对应面板的正文，生产办理仍走原确认入口。
+- [列表与详情分栏](business-list/RecordDetailLayout.jsx)供操作审计日志和生产记录按容器宽度并排查阅。操作审计日志用行入口处理点选、键盘与复制边界。当前页与选择归列表管理，详情复用对应面板的正文，生产办理仍走原确认入口。
 - 任务内的办理表单与记录核对复用 `business-list/BusinessFormPage.jsx`，共用操作栏、只读权限、忙碌状态和离开保护。`BusinessModal` 的 `taskInline` 与 `production-records/ProductionRecordDrawer.jsx` 均接入此容器；任务内不再叠加独立办理面板。业务页自动进入任务编辑器复用 `useTaskBusinessEditor`；完整来源详情留在任务信息中，预加载不自动弹出查看详情。业务列表通过 `taskDetailColumns` 把获准查看的详情字段交给任务信息。业务表单共用当前步骤的可见状态；表单实例外的输入通过 `hasChanges` 登记未保存修改。
 
 ### 弹窗尺寸与内容布局
@@ -113,15 +113,17 @@
 
 `BusinessHelpLabel` 优先读取原有岗位帮助条目，也可用 `description` 承载当前组件已有的补充说明；两者均通过共享 `SupplementalHelp` 提供 ⓘ、悬停 / 聚焦查看、点击固定及再次点按 / 外部点击 / Escape 收起；Escape 只关闭说明，不能触发外层表单返回。业务详情只有显式设置 `descriptionInHelp` 才将通用查看教程移到标题帮助，默认继续显示原说明，权限与业务后果不自动隐藏。
 
-自定义说明通过 `renderContent(closeHelp)` 复用相同的 ⓘ、悬停、键盘和点按行为。关闭动作调用 `closeHelp` 并回到 ⓘ。任务详情的 [WorkflowTaskScopeHelp](workflow/WorkflowTaskScopeHelp.jsx) 分别说明本次流程、相关工作和处理记录的范围。任务信息、已确认与历史结果回执共用 [WorkflowTaskHandlingChain](workflow/WorkflowTaskHandlingChain.jsx)。桌面任务信息按页签区分任务追溯与同单及关联事项，只有支持关联的任务显示后者，首次选中时读取。手机任务信息和未指定查阅页签的回执依次展示本次流程与相关工作。[WorkflowBusinessChain](workflow/WorkflowBusinessChain.jsx) 展示其他可见任务及统计范围。流程详情和相关工作的 ⓘ 紧跟对应标题。
+自定义说明通过 `renderContent(closeHelp)` 复用相同的 ⓘ、悬停、键盘和点按行为。关闭动作调用 `closeHelp` 并回到 ⓘ。任务详情的 [WorkflowTaskScopeHelp](workflow/WorkflowTaskScopeHelp.jsx) 分别说明本次流程、相关工作和处理记录的范围。任务信息、已确认与历史结果回执共用 [WorkflowTaskHandlingChain](workflow/WorkflowTaskHandlingChain.jsx)。电脑和手机固定显示「任务详情」「同单关联」「处理记录」。首次进入「同单关联」才打开本次流程和相关工作，独立事项显示行内空态。[WorkflowBusinessChain](workflow/WorkflowBusinessChain.jsx) 展示其他可见任务及统计范围。「任务进度」和「相关工作」标题旁的 ⓘ 分别说明本次流程和相关工作的范围。
 
-[WorkflowTaskInformation](workflow/WorkflowTaskInformation.jsx) 在电脑面板和手机详情中从任务概况开始排布正文，「任务资料」在原容器显示完整资料和已确认无关联的说明。两端共用 [WorkflowTaskHandlingChain](workflow/WorkflowTaskHandlingChain.jsx)。[WorkflowBusinessChain](workflow/WorkflowBusinessChain.jsx) 将关联任务和所选单据的任务按 ID 合并，保留两路读取状态。清单排除本任务，优先提示受阻。流程和单行详情直接展示，不发起跨任务导航。组件样例从[整页任务场景](../../../../docs/design/ui-design/README.md#task-fulfillment)进入。
+[WorkSectionHeading](WorkSectionHeading.jsx) 统一工作中心与手机端的分区图标、标题、说明和辅助操作。交付进度明细使用同源的 `work-section-card` 外框，连续阅读区用 `flat`。任务事件与单据历史各有标题和计数，单据历史由 [DocumentStatusHistory](business-list/DocumentStatusHistory.jsx) 确认来源有效后才渲染分区。
+
+[WorkflowTaskInformation](workflow/WorkflowTaskInformation.jsx) 在电脑和手机的「任务详情」依次展示任务概况、任务处理和业务资料。手机按权限展示办理内容和来源摘要，完整来源单据在电脑查看。切换页签保留办理草稿，首次进入「处理记录」才读取单据状态记录，同一任务版本内保留已打开的记录。两端共用 [WorkflowTaskHandlingChain](workflow/WorkflowTaskHandlingChain.jsx)。[WorkflowBusinessChain](workflow/WorkflowBusinessChain.jsx) 将关联任务和所选单据的任务按 ID 合并，保留两路读取状态。清单排除本任务，优先提示受阻。流程和单行详情直接展示，不发起跨任务导航。组件样例从[整页任务场景](../../../../docs/design/ui-design/交互设计说明.md#task-fulfillment)进入。
 
 采购明细通过 `BusinessLineItemsSection.headerActions` 复用现有标题操作区；原手工添加、页脚统计和其他调用方的标题内容保持原合同。
 
 可编辑明细的完整行组由 `business-list/businessLineItemGroups.css` 维护交替底色、组间分隔、序号和焦点提示，供单据明细、紧凑明细、联系人及 BOM 物料组共用；序号跨行及补充字段布局由各自组件维护。合同与窄屏边界见[明细录入](../../../../docs/engineering/前端实现与交互约定.md#明细录入)。
 
-任务卡保留来源、实际办理人、岗位、截止和异常原因，分类与进入岗位时间从 `WorkflowTaskInfoCard` 的「任务资料」查看；[处理记录](workflow/WorkflowTaskEventTrail.jsx)在任务信息、回执与手机最近记录中复用同一条时间轴。关键动作使用[任务图标](workflow/WorkflowTaskIcon.jsx)和文字，普通更新使用圆点。单条详情保留分类、精确时间、状态与版本。该层只调整呈现，不改变查询、权限、校验、提交和事实边界。
+任务卡保留来源、实际办理人、岗位、截止和异常原因，分类与进入岗位时间从 `WorkflowTaskInfoCard` 的「任务详情」查看；[处理记录](workflow/WorkflowTaskEventTrail.jsx)在任务信息、回执与手机最近记录中复用同一条时间轴。关键动作使用[任务图标](workflow/WorkflowTaskIcon.jsx)和文字，普通更新使用圆点。单条详情保留分类、精确时间、状态与版本。该层只调整呈现，不改变查询、权限、校验、提交和事实边界。
 
 ## 修改后验证
 
@@ -152,4 +154,4 @@ STYLE_L1_SCENARIOS=business-core-pages-desktop pnpm --dir web style:l1
 - 采购、加工及工程打印共用 `print/PrintEditableText.jsx`，草稿监听继续复用 `usePrintEditableDraftSync.js`；模板保留各自的文本规范化、富文本清理和焦点规则。采购合同纸面与静态预览共用 `MaterialContractMetaPair.jsx` 的元信息双列布局。工程打印的基础编辑组件及三类纸面也位于 `print/`；页面保留窗口草稿和工具栏编排，业务数据仍只读。
 - `purchase-orders/usePurchaseOrderContractPrint` 统一采购列表与工程用料汇总表的合同读取及打开流程，按同一供应商和一致合同条件归并，逐行保留来源单号。`print/MaterialPurchaseContractBatchWorkbench` 保留完整来源、选择与可编辑的窗口草稿，每次最多输出 20 份合同；条件不同的合同在清单说明原因，缺值在窗口内补齐，逐份独立起页，不回写采购业务数据。
 
-- 任务详情的两端信息布局共用 `workflow/WorkflowTaskInfoCard.jsx`，复用身份、责任、时间、附件与复制真源；三步引导从首屏可见，业务页与返回保持当前移动端岗位。
+- 任务详情的两端信息布局共用 `workflow/WorkflowTaskInfoCard.jsx`，复用身份、责任、时间、附件与复制真源；同单关联与处理记录各自独占一个固定页签，业务页与返回保持当前移动端岗位。

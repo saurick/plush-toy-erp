@@ -1,41 +1,21 @@
 import { execFile } from 'node:child_process'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { isIPv4 } from 'node:net'
 import path from 'node:path'
 import process from 'node:process'
 import { promisify } from 'node:util'
 
-import {
-  acquireDataPreparationIdempotencyLock,
-  acquireDataPreparationExecutionLock,
-  createOrReuseDataPreparationOperation,
-  DATA_PREPARATION_TARGET_KEYS,
-  DATA_PREPARATION_HISTORICAL_SCENARIO_READBACK_BASELINES,
-  DATA_PREPARATION_TERMINAL_STATUSES,
-  hashDataPreparationPlan,
-  listDataPreparationOperations,
-  readDataPreparationOperation,
-  readDataPreparationOperationByIdempotencyKey,
-  readDataPreparationIdempotencyLock,
-  readDataPreparationExecutionLock,
-  recoverInterruptedDataPreparationOperations,
-  releaseDataPreparationIdempotencyLock,
-  releaseDataPreparationExecutionLock,
-  resolveDataPreparationOperationStore,
-  transitionDataPreparationOperation,
-} from '../../scripts/qa/dev-data-preparation-operation-store.mjs'
-import { projectDataPreparationAcceptancePlan, supportsDataPreparationTarget } from '../src/dev-workbench/config/devDataPreparation.mjs'
-import {
-  REGISTERED_DEVELOPMENT_HOST,
-  REGISTERED_DEVELOPMENT_PORT,
-  classifyDatabaseName,
-  databaseNameForRun,
-  parseDatabaseURL,
-} from '../../scripts/qa/database-target.mjs'
+import { DATA_PREPARATION_TARGET_KEYS, DATA_PREPARATION_HISTORICAL_SCENARIO_READBACK_BASELINES, DATA_PREPARATION_TERMINAL_STATUSES, hashDataPreparationPlan, listDataPreparationOperations, readDataPreparationOperation, resolveDataPreparationOperationStore } from '../../scripts/qa/dev-data-preparation-operation-store.mjs'
+import { projectDataPreparationAcceptancePlan } from '../src/dev-workbench/config/devDataPreparation.mjs'
+import { REGISTERED_DEVELOPMENT_HOST, REGISTERED_DEVELOPMENT_PORT, classifyDatabaseName, parseDatabaseURL } from '../../scripts/qa/database-target.mjs'
 import { readRepositoryIdentity } from '../../scripts/qa/lib/repository-identity.mjs'
 import { LOCAL_ACCEPTANCE_LIFECYCLE_SCHEMA } from '../../scripts/qa/lib/local-acceptance-receipt.mjs'
+import {
+  BROWSER_ONLY_READINESS_TARGET_COUNT,
+  MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT,
+  MANUAL_ACCEPTANCE_QUERY_TARGET_COUNT,
+} from '../../config/scenario-generation.mjs'
 import { readScenarioGeneration } from '../../scripts/qa/scenario-generation-snapshot.mjs'
-import { createCustomerTrial133DataBackup } from '../../scripts/qa/customer-trial-133-data.mjs'
 import { buildManualAcceptanceBusinessChainReviewPlan } from '../../scripts/qa/manual-acceptance-business-chain-contract.mjs'
 import { MANUAL_ACCEPTANCE_CORE_CONTRACT } from '../../scripts/qa/manual-acceptance-core-contract.mjs'
 import {
@@ -54,26 +34,15 @@ import {
   CURRENT_MANUAL_ACCEPTANCE_DATA_VERSION,
   CURRENT_MANUAL_ACCEPTANCE_RUN_ID,
 } from '../../scripts/qa/manual-acceptance-target-policy.mjs'
-import { runTargetPreflightAsync } from '../../scripts/deploy/target-preflight.mjs'
-import { readFullAcceptanceReceipts, readLocalAcceptanceReceipt, validReceiptTimestamp } from './devFullAcceptanceReceipts.mjs'
-import {
-  isSameOriginJsonAction,
-  readJsonBody,
-  isDevWorkbenchRequest,
-  sendJson,
-} from './devServerSecurity.mjs'
+import { readFullAcceptanceReceipts, validReceiptTimestamp } from './devFullAcceptanceReceipts.mjs'
+import { EVIDENCE_WRITE_DENIED, isDevWorkbenchRequest, sendJson } from './devServerSecurity.mjs'
 
 export const DEV_DATA_PREPARATION_API_PREFIX = '/__dev/api/data-preparation'
 export const DEV_DATA_PREPARATION_SESSION_API_PATH = `${DEV_DATA_PREPARATION_API_PREFIX}/session`
 export const DEV_DATA_PREPARATION_SUMMARY_API_PATH = `${DEV_DATA_PREPARATION_API_PREFIX}/summary`
 export const DEV_DATA_PREPARATION_ACTION_API_PATH = `${DEV_DATA_PREPARATION_API_PREFIX}/actions`
-export const MAX_DEV_DATA_PREPARATION_REQUEST_BYTES = 16 * 1024
 
 const execFileAsync = promisify(execFile)
-const IDEMPOTENCY_PATTERN =
-  /^data-preparation:prepare:(scenario-demo|full-acceptance):(local-development|customer-trial-133|isolated-local):([0-9a-f-]{36})$/u
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 const OPERATION_PATH_PATTERN = new RegExp(
   `^${DEV_DATA_PREPARATION_API_PREFIX}/operations/([0-9a-f-]{36})$`,
   'u'
@@ -81,12 +50,8 @@ const OPERATION_PATH_PATTERN = new RegExp(
 const SCENARIO_DEMO_LOCAL_DATABASE = 'plush_erp'
 const SCENARIO_DEMO_DATA_VERSION = CURRENT_MANUAL_ACCEPTANCE_DATA_VERSION
 const SCENARIO_DEMO_RUN_ID = CURRENT_MANUAL_ACCEPTANCE_RUN_ID
-const SCENARIO_DEMO_CATALOG_TARGET_COUNT = 50
-const SCENARIO_DEMO_CATALOG_READY_COUNT = 40
-const SCENARIO_DEMO_BROWSER_CHECKS_PENDING = 10
 const DATA_PREPARATION_OPERATION_CONTRACT_KIND =
   'plush.dev-data-preparation-operation-contract'
-const INTERRUPTED_OPERATION_RECOVERY_GRACE_MS = 30_000
 const LOCAL_DEVELOPMENT_TARGET = 'local-development'
 const ISOLATED_LOCAL_TARGET = 'isolated-local'
 const LOCAL_ACCEPTANCE_DATABASE_BASE_URL_ENV =
@@ -185,45 +150,6 @@ function assertExactKeys(value, expected, field) {
   }
 }
 
-export function validateDevDataPreparationAction(value) {
-  assertExactKeys(value, ['action', 'payload'], 'data preparation action')
-  if (value.action === 'prepare') {
-    assertExactKeys(
-      value.payload,
-      ['idempotencyKey', 'profileKey', 'targetKey'],
-      'prepare payload'
-    )
-    const idempotency = IDEMPOTENCY_PATTERN.exec(
-      String(value.payload.idempotencyKey || '')
-    )
-    if (
-      !supportsDataPreparationTarget(value.payload.profileKey, value.payload.targetKey) ||
-      idempotency?.[1] !== value.payload.profileKey ||
-      idempotency?.[2] !== value.payload.targetKey ||
-      !UUID_PATTERN.test(String(idempotency?.[3] || ''))
-    ) {
-      throw new Error('prepare payload is invalid')
-    }
-  } else if (value.action === 'execute') {
-    assertExactKeys(
-      value.payload,
-      ['confirmation', 'operationId'],
-      'execute payload'
-    )
-    if (
-      !UUID_PATTERN.test(String(value.payload.operationId || '')) ||
-      typeof value.payload.confirmation !== 'string' ||
-      value.payload.confirmation.length < 32 ||
-      value.payload.confirmation.length > 240
-    ) {
-      throw new Error('execute payload is invalid')
-    }
-  } else {
-    throw new Error('data preparation action is not allowlisted')
-  }
-  return value
-}
-
 function targetSummary(
   parsed,
   {
@@ -243,46 +169,6 @@ function targetSummary(
     preflightFingerprint,
     disposable,
     automaticCleanup,
-  })
-}
-
-export function customerTrialBackupAlias(repository, runId) {
-  const commit = String(repository?.commit || '')
-  if (
-    !/^[0-9a-f]{40}$/u.test(commit) ||
-    !/^d[0-9]{12}_[0-9a-f]{8}$/u.test(runId)
-  ) {
-    throw new Error('customer-trial-133 backup identity is invalid')
-  }
-  return `pre-data-${commit.slice(0, 12)}-${runId}`
-}
-
-function operationTargetSummary(target, { profileKey, repository, runId }) {
-  const customerConfigRevision =
-    target.customerConfigRevision || 'activated-during-lifecycle'
-  const migrationVersion =
-    target.migrationVersion || 'verified-during-lifecycle'
-  const rollbackPoint =
-    target.targetKey === CUSTOMER_TRIAL_133_TARGET
-      ? customerTrialBackupAlias({ commit: target.releaseSha }, runId)
-      : profileKey === 'full-acceptance'
-        ? `automatic-cleanup:${runId}`
-        : `forward-only:${target.databaseName}:${SCENARIO_DEMO_RUN_ID}`
-  return Object.freeze({
-    targetKey: target.targetKey,
-    safeTarget: target.safeTarget,
-    targetFingerprint: target.targetFingerprint,
-    preflightFingerprint: target.preflightFingerprint,
-    disposable: target.disposable,
-    automaticCleanup: target.automaticCleanup,
-    releaseSha: target.releaseSha || repository.commit,
-    databaseName: target.databaseName,
-    migrationVersion,
-    customerConfigRevision,
-    datasetVersion: SCENARIO_DEMO_DATA_VERSION,
-    datasetRunId: SCENARIO_DEMO_RUN_ID,
-    semanticDigest: DATA_PREPARATION_PROFILE_SEMANTIC_DIGESTS[profileKey],
-    rollbackPoint,
   })
 }
 
@@ -319,24 +205,7 @@ export function developmentDatabaseTargetCommand(projectRoot) {
   })
 }
 
-function scenarioTargetArgs(targetKey, attestation) {
-  if (targetKey === LOCAL_DEVELOPMENT_TARGET) return []
-  if (targetKey !== CUSTOMER_TRIAL_133_TARGET || !attestation) {
-    throw new Error('scenario demo target context is invalid')
-  }
-  return [
-    '--target',
-    CUSTOMER_TRIAL_133_TARGET,
-    '--target-attestation-json',
-    JSON.stringify(attestation),
-  ]
-}
-
-export function scenarioDemoPlanCommand(
-  projectRoot,
-  targetKey = LOCAL_DEVELOPMENT_TARGET,
-  attestation = null
-) {
+function scenarioDemoPlanCommand(projectRoot) {
   const root = path.resolve(projectRoot)
   return Object.freeze({
     command: process.execPath,
@@ -344,99 +213,9 @@ export function scenarioDemoPlanCommand(
       path.join(root, 'scripts', 'qa', 'scenario-demo-data.mjs'),
       '--source-scale-profile',
       SCENARIO_DEMO_SOURCE_SCALE_PROFILE,
-      ...scenarioTargetArgs(targetKey, attestation),
     ]),
     options: Object.freeze({ cwd: root }),
   })
-}
-
-export function scenarioDemoExecutionCommand(
-  projectRoot,
-  operation,
-  attestation
-) {
-  const root = path.resolve(projectRoot)
-  return Object.freeze({
-    command: process.execPath,
-    args: Object.freeze([
-      path.join(root, 'scripts', 'qa', 'scenario-demo-data.mjs'),
-      '--source-scale-profile',
-      SCENARIO_DEMO_SOURCE_SCALE_PROFILE,
-      '--apply',
-      '--expected-plan-digest',
-      operation.targetSummary.preflightFingerprint,
-      '--execution-id',
-      operation.id,
-      ...scenarioTargetArgs(operation.targetSummary.targetKey, attestation),
-    ]),
-    options: Object.freeze({ cwd: root }),
-  })
-}
-
-export function fullAcceptancePlanCommand(projectRoot, repository, runId) {
-  const root = path.resolve(projectRoot)
-  return Object.freeze({
-    command: process.execPath,
-    args: Object.freeze([
-      path.join(root, 'scripts', 'qa', 'local-acceptance-lifecycle.mjs'),
-      '--commit',
-      repository.commit,
-      '--run-id',
-      runId,
-    ]),
-    options: Object.freeze({ cwd: root }),
-  })
-}
-
-export async function fullAcceptanceExecutionCommand(projectRoot, operation) {
-  const root = path.resolve(projectRoot)
-  const acceptanceDatabase = databaseNameForRun('acceptance', operation.runId)
-  const browserActionsDatabase = databaseNameForRun(
-    'browser-actions',
-    operation.runId
-  )
-  const lifecycleConfirmation = [
-    'RUN_LOCAL_ACCEPTANCE_LIFECYCLE',
-    acceptanceDatabase,
-    browserActionsDatabase,
-    operation.repository.commit,
-  ].join(':')
-  return Object.freeze({
-    command: process.execPath,
-    args: Object.freeze([
-      path.join(root, 'scripts', 'qa', 'local-acceptance-lifecycle.mjs'),
-      '--execute',
-      '--commit',
-      operation.repository.commit,
-      '--run-id',
-      operation.runId,
-      '--confirm',
-      lifecycleConfirmation,
-    ]),
-    options: Object.freeze({ cwd: root }),
-  })
-}
-
-function redactError(error) {
-  const message = String(error?.message || error || 'unknown failure')
-    .replace(
-      /postgres(?:ql)?:\/\/[^:\s/@]+:[^@\s]+@/giu,
-      'postgres://<redacted>@'
-    )
-    .replace(
-      /\b(?:password|token|secret|dsn)=([^\s&]+)/giu,
-      'credential=<redacted>'
-    )
-    .replace(
-      /\b(?:password|token|secret|authorization|cookie|dsn)\b/giu,
-      'credential'
-    )
-    .replace(/\/(?:Users|home|private|var|tmp)\/[^\s:]+/gu, '<local-path>')
-    .replace(/\p{Cc}+/gu, ' ')
-    .replace(/\s+/gu, ' ')
-    .trim()
-    .slice(0, 400)
-  return message || 'unknown failure'
 }
 
 function validateRepositoryIdentity(repository) {
@@ -451,54 +230,6 @@ function validateRepositoryIdentity(repository) {
     throw new Error('repository identity is invalid')
   }
   return repository
-}
-
-function fullAcceptancePlanFingerprint(stdout, repository, runId) {
-  let plan
-  try {
-    plan = JSON.parse(String(stdout || ''))
-  } catch {
-    throw new Error('full acceptance lifecycle plan is invalid')
-  }
-  const acceptanceDatabase = databaseNameForRun('acceptance', runId)
-  const browserActionsDatabase = databaseNameForRun('browser-actions', runId)
-  const expectedConfirmation = [
-    'RUN_LOCAL_ACCEPTANCE_LIFECYCLE',
-    acceptanceDatabase,
-    browserActionsDatabase,
-    repository.commit,
-  ].join(':')
-  if (
-    plan.mode !== 'plan' ||
-    plan.writesDatabase !== false ||
-    plan.startsServices !== false ||
-    plan.commit !== repository.commit ||
-    plan.runID !== runId ||
-    plan.acceptanceDatabase !== acceptanceDatabase ||
-    plan.browserActionsDatabase !== browserActionsDatabase ||
-    plan.confirmation !== expectedConfirmation ||
-    plan.boundary?.registeredDevelopmentPostgresOnly !== true ||
-    plan.boundary?.automaticCleanup !== true ||
-    plan.boundary?.customerUAT !== false
-  ) {
-    throw new Error('full acceptance lifecycle plan identity is invalid')
-  }
-  return hashDataPreparationPlan({
-    kind: 'plush.dev-data-preparation-full-plan',
-    plan,
-    acceptanceIdentity: {
-      contract: MANUAL_ACCEPTANCE_REVIEW_PLAN.contract,
-      sourceContract: MANUAL_ACCEPTANCE_REVIEW_PLAN.sourceContract,
-      chainDataDigest: MANUAL_ACCEPTANCE_REVIEW_PLAN.chainDataDigest,
-      chainVerificationDigest:
-        MANUAL_ACCEPTANCE_REVIEW_PLAN.chainVerificationDigest,
-      chainCount: MANUAL_ACCEPTANCE_REVIEW_PLAN.chainCount,
-      stepCount: MANUAL_ACCEPTANCE_REVIEW_PLAN.stepCount,
-      scenarioCount: MANUAL_ACCEPTANCE_REVIEW_PLAN.scenarioCount,
-      dataStageCount: MANUAL_ACCEPTANCE_REVIEW_PLAN.dataStageCount,
-      catalogTargetCount: MANUAL_ACCEPTANCE_REVIEW_PLAN.catalogTargetCount,
-    },
-  })
 }
 
 function scenarioDemoPlanFingerprint(stdout, repository, target) {
@@ -589,9 +320,9 @@ function parseScenarioDemoReadback(stdout, operation) {
     readback.processRuntimeCount < 1 ||
     !Number.isSafeInteger(readback?.factCount) ||
     readback.factCount < 1 ||
-    readback?.catalogReadyCount !== SCENARIO_DEMO_CATALOG_READY_COUNT ||
-    readback?.catalogTargetCount !== SCENARIO_DEMO_CATALOG_TARGET_COUNT ||
-    readback?.browserChecksPending !== SCENARIO_DEMO_BROWSER_CHECKS_PENDING ||
+    readback?.catalogReadyCount !== MANUAL_ACCEPTANCE_QUERY_TARGET_COUNT ||
+    readback?.catalogTargetCount !== MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT ||
+    readback?.browserChecksPending !== BROWSER_ONLY_READINESS_TARGET_COUNT ||
     readback?.manualAcceptanceCompleted !== false ||
     readback?.cleanupSupported !== false ||
     readback?.replayMode !== 'exact-create-or-readback'
@@ -691,15 +422,21 @@ function operationContract(operation) {
     dataVersion === SCENARIO_DEMO_DATA_VERSION &&
     datasetRunId === SCENARIO_DEMO_RUN_ID &&
     semanticDigest === DATA_PREPARATION_PROFILE_SEMANTIC_DIGESTS[operation.profileKey]
+  // 同一批次的旧目录回执只作历史查阅，不参与新版目录验收。
   const historicalIdentity =
-    DATA_PREPARATION_HISTORICAL_SCENARIO_READBACK_BASELINES.some(
-      (baseline) =>
-        dataVersion === baseline.dataVersion && datasetRunId === baseline.runId
+    DATA_PREPARATION_HISTORICAL_SCENARIO_READBACK_BASELINES.some((baseline) =>
+      dataVersion === baseline.dataVersion && datasetRunId === baseline.runId &&
+      (dataVersion !== SCENARIO_DEMO_DATA_VERSION || (
+        operation.profileKey === 'scenario-demo' && operation.status === 'passed' &&
+        operation.readback?.catalogTargetCount === baseline.catalogTargetCount &&
+        operation.readback?.catalogReadyCount === baseline.catalogReadyCount &&
+        operation.readback?.browserChecksPending === baseline.browserChecksPending
+      ))
     )
-  let classification = currentIdentity
-    ? 'current'
-    : historicalIdentity
-      ? 'historical'
+  let classification = historicalIdentity
+    ? 'historical'
+    : currentIdentity
+      ? 'current'
       : 'unresolved'
   if (
     classification === 'current' &&
@@ -712,6 +449,7 @@ function operationContract(operation) {
       /^[0-9a-f]{64}$/u.test(String(chainDataDigest || '')) &&
       /^[0-9a-f]{64}$/u.test(String(chainVerificationDigest || ''))
     if (
+      operation.readback?.catalogTargetCount !== MANUAL_ACCEPTANCE_REVIEW_PLAN.catalogTargetCount ||
       chainDataDigest !== MANUAL_ACCEPTANCE_REVIEW_PLAN.chainDataDigest ||
       chainVerificationDigest !==
         MANUAL_ACCEPTANCE_REVIEW_PLAN.chainVerificationDigest
@@ -1016,15 +754,6 @@ function blockingDataPreparationOperations(operation, operations) {
   })
 }
 
-function createRunId(now = new Date(), random = randomBytes) {
-  const timestamp = now
-    .toISOString()
-    .slice(2, 19)
-    .replace(/[-:T]/gu, '')
-    .toLowerCase()
-  return `d${timestamp}_${random(4).toString('hex')}`
-}
-
 export function createDevDataPreparationService({
   projectRoot,
   operationStore,
@@ -1033,51 +762,12 @@ export function createDevDataPreparationService({
   readGeneration = readScenarioGeneration,
   environment = process.env,
   now = () => new Date(),
-  random = randomBytes,
-  readCustomerTrialPreflight = () =>
-    runTargetPreflightAsync(CUSTOMER_TRIAL_133_DEPLOYMENT_TARGET),
-  createCustomerTrialBackup = createCustomerTrial133DataBackup,
-  processId = process.pid,
-  isProcessAlive = (pid) => {
-    try {
-      process.kill(pid, 0)
-      return true
-    } catch {
-      return false
-    }
-  },
-  sleep = (milliseconds) =>
-    new Promise((resolve) => setTimeout(resolve, milliseconds)),
-  prepareLockTimeoutMs = 180_000,
   summaryTtlMs = 15_000,
 } = {}) {
   const root = path.resolve(projectRoot || process.cwd())
   const store = operationStore || resolveDataPreparationOperationStore(root)
-  const active = new Set()
   let summaryCache = null
   let summaryInFlight = null
-  let summaryGeneration = 0
-
-  function invalidateSummary() {
-    summaryGeneration += 1
-    summaryCache = null
-    summaryInFlight = null
-  }
-
-  function recoverOrphanedOperations() {
-    const executionLock = readDataPreparationExecutionLock(store)
-    if (executionLock && isProcessAlive(executionLock.pid)) {
-      return
-    }
-    if (executionLock) {
-      releaseDataPreparationExecutionLock(store, executionLock.operationId)
-    }
-    recoverInterruptedDataPreparationOperations(store, now().toISOString(), {
-      minimumAgeMs: INTERRUPTED_OPERATION_RECOVERY_GRACE_MS,
-    })
-  }
-  recoverOrphanedOperations()
-
   function readFullAcceptanceTarget() {
     const value = String(
       environment[LOCAL_ACCEPTANCE_DATABASE_BASE_URL_ENV] || ''
@@ -1129,176 +819,33 @@ export function createDevDataPreparationService({
     })
   }
 
-  function assertCustomerTrialPreflight(report) {
-    const runtime = report?.remote?.runtime
-    const config = runtime?.activeCustomerConfig
-    const debug = runtime?.debug
-    const debugDisabled =
-      debug?.environment === 'prod' &&
-      [
-        debug.seedEnabled,
-        debug.seedAllowed,
-        debug.cleanupEnabled,
-        debug.cleanupAllowed,
-        debug.businessDataClearEnabled,
-        debug.businessDataClearAllowed,
-      ].every((value) => value === false)
-    if (
-      report?.status !== 'passed' ||
-      report?.target !== CUSTOMER_TRIAL_133_DEPLOYMENT_TARGET ||
-      report?.trialTarget !== CUSTOMER_TRIAL_133_TARGET ||
-      report?.customer !== 'yoyoosun' ||
-      !/^[0-9a-f]{40}$/u.test(String(runtime?.serverSha || '')) ||
-      runtime?.webSha !== runtime.serverSha ||
-      report?.remote?.publicEntry?.gitSha !== runtime.serverSha ||
-      runtime?.databaseName !== CUSTOMER_TRIAL_133_DATABASE ||
-      runtime?.resourceIdentity !== 'passed' ||
-      !/^20[0-9]{12}$/u.test(String(runtime?.migrationVersion || '')) ||
-      runtime.migrationVersion <
-        MANUAL_ACCEPTANCE_CORE_CONTRACT.customerTrial133.minimumMigration ||
-      config?.revision !== CUSTOMER_TRIAL_133_CONFIG_REVISION ||
-      config?.productVersion !== CUSTOMER_TRIAL_133_CONFIG_PRODUCT_VERSION ||
-      config?.datasetVersion !== CURRENT_MANUAL_ACCEPTANCE_DATA_VERSION ||
-      runtime?.serverHealth !== 'passed' ||
-      runtime?.serverReady !== 'passed' ||
-      runtime?.webHealth !== 'passed' ||
-      report?.remote?.publicEntry?.status !== 'passed' ||
-      report?.remote?.backup?.tooling !== 'passed' ||
-      !debugDisabled
-    ) {
-      throw new Error(
-        'customer-trial-133 release, migration, configuration, debug, health, or backup preflight is not aligned'
-      )
-    }
-    return report
-  }
-
-  function customerTrialAttestation(report) {
-    const { runtime } = report.remote
-    return Object.freeze({
-      target: CUSTOMER_TRIAL_133_TARGET,
-      origin: CUSTOMER_TRIAL_133_ORIGIN,
-      customerKey: 'yoyoosun',
-      environment: 'prod',
-      release: runtime.serverSha,
-      migration: runtime.migrationVersion,
-      debug: Object.freeze({
-        seedEnabled: false,
-        seedAllowed: false,
-        cleanupEnabled: false,
-        cleanupAllowed: false,
-        businessDataClearEnabled: false,
-        businessDataClearAllowed: false,
-      }),
-    })
-  }
-
-  async function readCustomerTrialTargetIdentity() {
-    const report = assertCustomerTrialPreflight(
-      await readCustomerTrialPreflight()
-    )
-    const attestation = customerTrialAttestation(report)
-    const { runtime } = report.remote
-    const fingerprint = hashDataPreparationPlan({
-      targetAlias: CUSTOMER_TRIAL_133_TARGET,
-      databaseName: runtime.databaseName,
-      release: runtime.serverSha,
-      migration: runtime.migrationVersion,
-    })
-    return Object.freeze({
-      databaseName: runtime.databaseName,
-      attestation,
-      preflight: report,
-      summary: Object.freeze({
-        targetKey: CUSTOMER_TRIAL_133_TARGET,
-        releaseSha: runtime.serverSha,
-        safeTarget: `${CUSTOMER_TRIAL_133_DEPLOYMENT_TARGET}:${runtime.databaseName}`,
-        targetFingerprint: fingerprint,
-        preflightFingerprint: '0'.repeat(64),
-        disposable: false,
-        automaticCleanup: false,
-      }),
-    })
-  }
-
-  async function resolvePreparedTarget(
-    profileKey,
-    targetKey,
-    repository,
-    runId
-  ) {
-    if (
-      profileKey === 'scenario-demo' &&
-      targetKey === LOCAL_DEVELOPMENT_TARGET
-    ) {
-      const before = await readScenarioTargetIdentity()
-      const command = scenarioDemoPlanCommand(root)
-      const result = await commandRunner(command.command, command.args, {
-        ...command.options,
-        env: environment,
-        maxBuffer: 4 * 1024 * 1024,
-      })
-      const after = await readScenarioTargetIdentity()
-      if (
-        after.summary.targetFingerprint !== before.summary.targetFingerprint ||
-        after.databaseName !== before.databaseName
-      ) {
-        throw new Error('scenario demo target changed during preflight')
-      }
-      const plan = scenarioDemoPlanFingerprint(result.stdout, repository, {
-        targetKey: LOCAL_DEVELOPMENT_TARGET,
-        databaseName: after.databaseName,
-        targetFingerprint: after.summary.targetFingerprint,
-      })
-      return Object.freeze({
-        ...after.summary,
-        databaseName: after.databaseName,
-        preflightFingerprint: plan.fingerprint,
-        migrationVersion: plan.migrationVersion,
-        customerConfigRevision: plan.customerConfigRevision,
-        customerConfigProductVersion: plan.customerConfigProductVersion,
-      })
-    }
-    if (profileKey === 'scenario-demo') {
-      const target = await readCustomerTrialTargetIdentity()
-      const command = scenarioDemoPlanCommand(
-        root,
-        CUSTOMER_TRIAL_133_TARGET,
-        target.attestation
-      )
-      const result = await commandRunner(command.command, command.args, {
-        ...command.options,
-        env: environment,
-        maxBuffer: 4 * 1024 * 1024,
-      })
-      const plan = scenarioDemoPlanFingerprint(result.stdout, repository, {
-        targetKey: CUSTOMER_TRIAL_133_TARGET,
-        databaseName: target.databaseName,
-        targetFingerprint: target.summary.targetFingerprint,
-      })
-      return Object.freeze({
-        ...target.summary,
-        databaseName: target.databaseName,
-        preflightFingerprint: plan.fingerprint,
-        migrationVersion: plan.migrationVersion,
-        customerConfigRevision: plan.customerConfigRevision,
-        customerConfigProductVersion: plan.customerConfigProductVersion,
-        attestation: target.attestation,
-      })
-    }
-    const target = readFullAcceptanceTarget()
-    const command = fullAcceptancePlanCommand(root, repository, runId)
+  async function inspectLocalScenario(repository) {
+    const before = await readScenarioTargetIdentity()
+    const command = scenarioDemoPlanCommand(root)
     const result = await commandRunner(command.command, command.args, {
       ...command.options,
       env: environment,
+      maxBuffer: 4 * 1024 * 1024,
+    })
+    const after = await readScenarioTargetIdentity()
+    if (
+      after.summary.targetFingerprint !== before.summary.targetFingerprint ||
+      after.databaseName !== before.databaseName
+    ) {
+      throw new Error('scenario demo target changed during preflight')
+    }
+    const plan = scenarioDemoPlanFingerprint(result.stdout, repository, {
+      targetKey: LOCAL_DEVELOPMENT_TARGET,
+      databaseName: after.databaseName,
+      targetFingerprint: after.summary.targetFingerprint,
     })
     return Object.freeze({
-      ...target,
-      preflightFingerprint: fullAcceptancePlanFingerprint(
-        result.stdout,
-        repository,
-        runId
-      ),
+      ...after.summary,
+      databaseName: after.databaseName,
+      preflightFingerprint: plan.fingerprint,
+      migrationVersion: plan.migrationVersion,
+      customerConfigRevision: plan.customerConfigRevision,
+      customerConfigProductVersion: plan.customerConfigProductVersion,
     })
   }
 
@@ -1319,18 +866,13 @@ export function createDevDataPreparationService({
         }),
       },
     }
-    for (const [key, profileKey, targetKey, prepareTarget] of [
-      ['scenarioDemo', 'scenario-demo', LOCAL_DEVELOPMENT_TARGET, true],
-      ['fullAcceptance', 'full-acceptance', ISOLATED_LOCAL_TARGET, false],
+    for (const [key, profileKey] of [
+      ['scenarioDemo', 'scenario-demo'],
+      ['fullAcceptance', 'full-acceptance'],
     ]) {
       try {
-        const resolved = prepareTarget
-          ? await resolvePreparedTarget(
-              profileKey,
-              targetKey,
-              repositoryResult,
-              'summary'
-            )
+        const resolved = profileKey === 'scenario-demo'
+          ? await inspectLocalScenario(repositoryResult)
           : readFullAcceptanceTarget()
         target[key] = {
           status: 'available',
@@ -1367,7 +909,6 @@ export function createDevDataPreparationService({
   }
 
   async function buildSummary(recordsOnly = false) {
-    if (!recordsOnly) recoverOrphanedOperations()
     const issues = []
     const repositoryResult = await Promise.resolve(readRepositoryState(root))
       .then(validateRepositoryIdentity)
@@ -1489,12 +1030,9 @@ export function createDevDataPreparationService({
       return Promise.resolve(summaryCache.value)
     }
 
-    const generation = summaryGeneration
     const pending = buildSummary()
       .then((value) => {
-        if (generation === summaryGeneration) {
-          summaryCache = { readAt: Date.now(), value }
-        }
+        summaryCache = { readAt: Date.now(), value }
         return value
       })
       .finally(() => {
@@ -1529,432 +1067,20 @@ export function createDevDataPreparationService({
     if (operation.status !== 'ready') return projection
     const blockers = blockingDataPreparationOperations(operation, executionHistory || listDataPreparationOperations(store, { limit: 200 }))
     if (!blockers.length) return projection
-    return { ...projection,
-issues: [...projection.issues, {
-      code: 'unresolved_operation_outcome',
-severity: 'blocked',
-      message: `本计划仍受 ${blockers.length} 条未收口记录阻断：${blockers.slice(0, 3).map(({ id }) => id).join('、')}${blockers.length > 3 ? '等' : ''}。请在执行记录中核对目标和原始结果。`,
-    }] }
-  }
-
-  async function prepare(payload) {
-    const existing = readDataPreparationOperationByIdempotencyKey(
-      store,
-      payload.idempotencyKey,
-      payload.profileKey
-    )
-    if (existing) {
-      if (!isCurrentPublicOperation(existing)) {
-        throw new Error(
-          'data preparation idempotency key belongs to a previous contract'
-        )
-      }
-      return {
-        kind: 'plush.dev-data-preparation-action-result',
-        action: 'prepare',
-        operation: operationForPage(existing),
-        reused: true,
-      }
-    }
-    const deadline = Date.now() + prepareLockTimeoutMs
-    let claim
-    while (!claim) {
-      try {
-        claim = acquireDataPreparationIdempotencyLock(
-          store,
-          payload.idempotencyKey,
-          {
-            pid: processId,
-            now: now().toISOString(),
-          }
-        )
-      } catch (error) {
-        if (error?.code !== 'DATA_PREPARATION_IDEMPOTENCY_LOCKED') throw error
-        const completed = readDataPreparationOperationByIdempotencyKey(
-          store,
-          payload.idempotencyKey,
-          payload.profileKey
-        )
-        if (completed) {
-          if (!isCurrentPublicOperation(completed)) {
-            throw new Error(
-              'data preparation idempotency key belongs to a previous contract'
-            )
-          }
-          return {
-            kind: 'plush.dev-data-preparation-action-result',
-            action: 'prepare',
-            operation: operationForPage(completed),
-            reused: true,
-          }
-        }
-        const currentLock = readDataPreparationIdempotencyLock(
-          store,
-          payload.idempotencyKey
-        )
-        if (currentLock && !isProcessAlive(currentLock.pid)) {
-          releaseDataPreparationIdempotencyLock(
-            store,
-            payload.idempotencyKey,
-            currentLock.lockId
-          )
-          continue
-        }
-        if (Date.now() >= deadline) {
-          throw new Error('data preparation idempotency claim timed out')
-        }
-        await sleep(10)
-      }
-    }
-    try {
-      const completed = readDataPreparationOperationByIdempotencyKey(
-        store,
-        payload.idempotencyKey,
-        payload.profileKey
-      )
-      if (completed) {
-        if (!isCurrentPublicOperation(completed)) {
-          throw new Error(
-            'data preparation idempotency key belongs to a previous contract'
-          )
-        }
-        return {
-          kind: 'plush.dev-data-preparation-action-result',
-          action: 'prepare',
-          operation: operationForPage(completed),
-          reused: true,
-        }
-      }
-      const repository = validateRepositoryIdentity(
-        await readRepositoryState(root)
-      )
-      if (payload.profileKey === 'full-acceptance' && repository.dirty) {
-        throw new Error(
-          'full acceptance requires the exact clean current commit'
-        )
-      }
-      const runId = createRunId(now(), random)
-      const resolvedTarget = await resolvePreparedTarget(
-        payload.profileKey,
-        payload.targetKey,
-        repository,
-        runId
-      )
-      const target = operationTargetSummary(resolvedTarget, {
-        profileKey: payload.profileKey,
-        repository,
-        runId,
-      })
-      const planHash = hashDataPreparationPlan({
-        profileKey: payload.profileKey,
-        repository,
-        runId,
-        targetSummary: target,
-      })
-      const created = createOrReuseDataPreparationOperation(store, {
-        idempotencyKey: payload.idempotencyKey,
-        profileKey: payload.profileKey,
-        repository,
-        runId,
-        targetSummary: target,
-        planHash,
-        now: now().toISOString(),
-      })
-      invalidateSummary()
-      return {
-        kind: 'plush.dev-data-preparation-action-result',
-        action: 'prepare',
-        operation: operationForPage(created.operation),
-        reused: created.reused,
-      }
-    } finally {
-      releaseDataPreparationIdempotencyLock(
-        store,
-        payload.idempotencyKey,
-        claim.lockId
-      )
-    }
-  }
-
-  async function verifyExecutionIdentity(operation) {
-    const repository = validateRepositoryIdentity(
-      await readRepositoryState(root)
-    )
-    const expectedPlanHash = hashDataPreparationPlan({
-      profileKey: operation.profileKey,
-      repository: operation.repository,
-      runId: operation.runId,
-      targetSummary: operation.targetSummary,
-    })
-    if (
-      repository.commit !== operation.repository.commit ||
-      repository.dirty !== operation.repository.dirty ||
-      repository.fingerprint !== operation.repository.fingerprint ||
-      expectedPlanHash !== operation.planHash
-    ) {
-      throw new Error('repository identity changed after preparation')
-    }
-    const currentTarget = await resolvePreparedTarget(
-      operation.profileKey,
-      operation.targetSummary.targetKey ||
-        (operation.profileKey === 'full-acceptance'
-          ? ISOLATED_LOCAL_TARGET
-          : LOCAL_DEVELOPMENT_TARGET),
-      repository,
-      operation.runId
-    )
-    if (
-      currentTarget.targetFingerprint !==
-        operation.targetSummary.targetFingerprint ||
-      currentTarget.preflightFingerprint !==
-        operation.targetSummary.preflightFingerprint
-    ) {
-      throw new Error('database target changed after preparation')
-    }
-    if (operation.profileKey === 'full-acceptance' && repository.dirty) {
-      throw new Error('full acceptance requires the exact clean current commit')
-    }
-    return currentTarget
-  }
-
-  async function runFullAcceptance(operation) {
-    const command = await fullAcceptanceExecutionCommand(root, operation)
-    let commandError = null
-    try {
-      await commandRunner(command.command, command.args, {
-        ...command.options,
-        env: environment,
-        maxBuffer: 4 * 1024 * 1024,
-      })
-    } catch (error) {
-      commandError = error
-    }
-    let readback
-    try {
-      readback = validateAcceptanceReceipt(
-        await readLocalAcceptanceReceipt(root, operation.runId),
-        operation
-      )
-    } catch (receiptError) {
-      if (commandError) throw commandError
-      throw receiptError
-    }
-    if (
-      commandError ||
-      readback.reportStatus !== 'passed' ||
-      !readback.cleanupComplete ||
-      readback.residualDatabaseCount !== 0
-    ) {
-      const error = new Error(
-        'full acceptance did not produce a clean passed receipt'
-      )
-      error.readback = readback
-      throw error
-    }
-    return readback
-  }
-
-  async function runScenarioDemo(operation, target) {
-    const local = operation.targetSummary.targetKey === LOCAL_DEVELOPMENT_TARGET
-    const current = local ? await readScenarioTargetIdentity() : target
-    const currentSummary = local ? current.summary : current
-    if (
-      currentSummary.targetFingerprint !==
-      operation.targetSummary.targetFingerprint
-    ) {
-      throw new Error('scenario demo target readback changed')
-    }
-    const backupReceipt = local
-      ? null
-      : await createCustomerTrialBackup({
-          backupAlias: operation.targetSummary.rollbackPoint,
-          releaseSha: operation.targetSummary.releaseSha,
-          migrationVersion: operation.targetSummary.migrationVersion,
-        })
-    const command = scenarioDemoExecutionCommand(
-      root,
-      operation,
-      current.attestation
-    )
-    const scenarioConfirmation = [
-      'APPLY_SCENARIO_DEMO',
-      local ? 'scenario-demo' : CUSTOMER_TRIAL_133_TARGET,
-      current.databaseName,
-      SCENARIO_DEMO_DATA_VERSION,
-      SCENARIO_DEMO_RUN_ID,
-      operation.targetSummary.preflightFingerprint,
-    ].join(':')
-    try {
-      const result = await commandRunner(command.command, command.args, {
-        ...command.options,
-        env: {
-          ...environment,
-          SCENARIO_DEMO_CONFIRM: scenarioConfirmation,
-          ...(current.attestation
-            ? {
-                MANUAL_ACCEPTANCE_TARGET_ATTESTATION_JSON: JSON.stringify(
-                  current.attestation
-                ),
-                MANUAL_ACCEPTANCE_ADMIN_PASSWORD:
-                  environment.CUSTOMER_TRIAL_133_ADMIN_PASSWORD || '',
-                MANUAL_ACCEPTANCE_PASSWORD:
-                  environment.CUSTOMER_TRIAL_133_ROLE_PASSWORD || '',
-              }
-            : {}),
-        },
-        maxBuffer: 4 * 1024 * 1024,
-      })
-      const readback = parseScenarioDemoReadback(result.stdout, operation)
-      const generation = readOperationGeneration(operation)
-      if (!generation || generation.status !== 'passed') {
-        throw new Error('造数快照与本次执行未能核对，结果需要重新确认')
-      }
-      const completedReadback = backupReceipt
-        ? Object.freeze({ ...readback, backupReceipt })
-        : readback
-      return validateScenarioDemoPublicReadback(completedReadback, operation)
-    } catch {
-      const unknownOutcome = new Error(
-        'scenario demo write outcome is not proven; authoritative readback is required'
-      )
-      unknownOutcome.outcomeUnknown = true
-      throw unknownOutcome
-    }
-  }
-
-  function execute(payload) {
-    if (active.size > 0) {
-      throw new Error('another data preparation operation is running')
-    }
-    let operation = readDataPreparationOperation(store, payload.operationId)
-    if (!isCurrentPublicOperation(operation)) {
-      throw new Error('data preparation operation contract is not current')
-    }
-    if (!supportsDataPreparationTarget(operation.profileKey, operation.targetSummary.targetKey)) {
-      throw new Error('data preparation operation is read-only or has an invalid target')
-    }
-    const persistedOperations = listDataPreparationOperations(store, {
-      limit: 200,
-    })
-    if (
-      unresolvedDataPreparationOutcomeBlocksExecution(
-        operation,
-        persistedOperations
-      )
-    ) {
-      throw new Error('an unresolved data preparation outcome blocks execution')
-    }
-    if (operation.status === 'not_proven') {
-      throw new Error('an unresolved data preparation outcome blocks execution')
-    }
-    if (operation.status !== 'ready') {
-      throw new Error('data preparation operation is not ready')
-    }
-    const expected = publicOperation(operation).confirmationRequired
-    if (payload.confirmation !== expected) {
-      throw new Error('explicit data preparation confirmation does not match')
-    }
-    acquireDataPreparationExecutionLock(store, operation.id, {
-      pid: processId,
-      now: now().toISOString(),
-    })
-    try {
-      if (
-        listDataPreparationOperations(store, { limit: 200 }).some(
-          (item) =>
-            item.id !== operation.id &&
-            (item.status === 'launching' || item.status === 'running')
-        )
-      ) {
-        throw new Error(
-          'another persisted data preparation operation is active'
-        )
-      }
-      operation = transitionDataPreparationOperation(store, operation.id, {
-        status: 'launching',
-        message: 'fixed profile executor is launching',
-        now: now().toISOString(),
-      })
-      invalidateSummary()
-    } catch (error) {
-      releaseDataPreparationExecutionLock(store, operation.id)
-      throw error
-    }
-    active.add(operation.id)
-    ;(async () => {
-      try {
-        const executionTarget = await verifyExecutionIdentity(operation)
-        transitionDataPreparationOperation(store, operation.id, {
-          status: 'running',
-          message: 'fixed profile execution started',
-          now: now().toISOString(),
-        })
-        const readback =
-          operation.profileKey === 'scenario-demo'
-            ? await runScenarioDemo(operation, executionTarget)
-            : await runFullAcceptance(operation)
-        transitionDataPreparationOperation(store, operation.id, {
-          status: 'passed',
-          message: 'fixed profile execution and readback passed',
-          readback,
-          now: now().toISOString(),
-        })
-        invalidateSummary()
-      } catch (error) {
-        const readback = error?.readback
-        transitionDataPreparationOperation(store, operation.id, {
-          status: error?.outcomeUnknown === true ? 'not_proven' : 'failed',
-          message:
-            error?.outcomeUnknown === true
-              ? 'fixed profile write outcome requires authoritative readback'
-              : 'fixed profile execution failed',
-          issues: [
-            {
-              code:
-                error?.outcomeUnknown === true
-                  ? 'profile_execution_outcome_not_proven'
-                  : 'profile_execution_failed',
-              severity: 'blocked',
-              message:
-                error?.outcomeUnknown === true
-                  ? '数据写入结果未证明；请先权威读回，不自动重试或新建操作'
-                  : `数据准备未完成：${redactError(error)}`,
-            },
-          ],
-          ...(readback ? { readback } : {}),
-          now: now().toISOString(),
-        })
-        invalidateSummary()
-      } finally {
-        active.delete(operation.id)
-        releaseDataPreparationExecutionLock(store, operation.id)
-      }
-    })().catch(() => {
-      active.delete(operation.id)
-      try {
-        releaseDataPreparationExecutionLock(store, operation.id)
-      } catch {
-        // A mismatched persistent lock must remain fail-closed.
-      }
-    })
     return {
-      kind: 'plush.dev-data-preparation-action-result',
-      action: 'execute',
-      operation: operationForPage(operation),
+      ...projection,
+      issues: [...projection.issues, {
+      code: 'unresolved_operation_outcome',
+        severity: 'blocked',
+      message: `本计划仍受 ${blockers.length} 条未收口记录阻断：${blockers.slice(0, 3).map(({ id }) => id).join('、')}${blockers.length > 3 ? '等' : ''}。请在执行记录中核对目标和原始结果。`,
+      }],
     }
   }
 
   return {
     summary: getSummary,
     readOperation(operationId) {
-      recoverOrphanedOperations()
       return operationForPage(readDataPreparationOperation(store, operationId))
-    },
-    async act(value) {
-      const request = validateDevDataPreparationAction(value)
-      return request.action === 'prepare'
-        ? prepare(request.payload)
-        : execute(request.payload)
     },
   }
 }
@@ -1962,7 +1088,6 @@ severity: 'blocked',
 export function createDevDataPreparationMiddleware({
   projectRoot,
   service,
-  csrfToken = randomBytes(32).toString('base64url'),
 } = {}) {
   const dataService =
     service || createDevDataPreparationService({ projectRoot })
@@ -1975,9 +1100,12 @@ export function createDevDataPreparationMiddleware({
       return
     }
     const requestPath = requestURL.pathname
-    if (!requestPath.startsWith(`${DEV_DATA_PREPARATION_API_PREFIX}/`)) {
+    if (requestPath !== DEV_DATA_PREPARATION_API_PREFIX && !requestPath.startsWith(`${DEV_DATA_PREPARATION_API_PREFIX}/`)) {
       next()
       return
+    }
+    if (!['GET', 'HEAD'].includes(request.method) || [DEV_DATA_PREPARATION_SESSION_API_PATH, DEV_DATA_PREPARATION_ACTION_API_PATH].includes(requestPath.replace(/\/$/u, ''))) {
+      return sendJson(response, 403, EVIDENCE_WRITE_DENIED)
     }
     if (!isDevWorkbenchRequest(request)) {
       sendJson(response, 403, {
@@ -1987,21 +1115,7 @@ export function createDevDataPreparationMiddleware({
       return
     }
     try {
-      if (
-        request.method === 'GET' &&
-        requestPath === DEV_DATA_PREPARATION_SESSION_API_PATH
-      ) {
-        sendJson(response, 200, {
-          kind: 'plush.dev-data-preparation-session',
-          csrfToken,
-          apiPrefix: DEV_DATA_PREPARATION_API_PREFIX,
-        })
-        return
-      }
-      if (
-        request.method === 'GET' &&
-        requestPath === DEV_DATA_PREPARATION_SUMMARY_API_PATH
-      ) {
+      if (requestPath === DEV_DATA_PREPARATION_SUMMARY_API_PATH) {
         const summaryQuery = [...requestURL.searchParams.entries()]
         if (summaryQuery.length === 1 && requestURL.searchParams.get('scope') === 'records') {
           sendJson(response, 200, await dataService.summary({ recordsOnly: true }))
@@ -2023,40 +1137,18 @@ export function createDevDataPreparationMiddleware({
         return
       }
       const operationMatch = OPERATION_PATH_PATTERN.exec(requestPath)
-      if (request.method === 'GET' && operationMatch) {
+      if (operationMatch) {
         sendJson(response, 200, {
           kind: 'plush.dev-data-preparation-operation-result',
           operation: dataService.readOperation(operationMatch[1]),
         })
         return
       }
-      if (
-        request.method === 'POST' &&
-        requestPath === DEV_DATA_PREPARATION_ACTION_API_PATH
-      ) {
-        if (!isSameOriginJsonAction(request, csrfToken)) {
-          sendJson(response, 403, {
-            status: 'failed',
-            message: '请求来源或会话校验失败',
-          })
-          return
-        }
-        const result = await dataService.act(
-          validateDevDataPreparationAction(
-            await readJsonBody(request, {
-              maxBytes: MAX_DEV_DATA_PREPARATION_REQUEST_BYTES,
-              label: 'request',
-            })
-          )
-        )
-        sendJson(response, result.action === 'execute' ? 202 : 200, result)
-        return
-      }
       sendJson(
         response,
         405,
         { status: 'failed', message: '该数据准备接口不支持此方法或路径' },
-        { allow: 'GET, POST' }
+        { allow: 'GET, HEAD' }
       )
     } catch (error) {
       const inputError =

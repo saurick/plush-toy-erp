@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
   closeSync,
@@ -388,6 +389,19 @@ function readWorktreeCandidate(root, file) {
   const target = path.join(root, file);
   if (!existsSync(target) || !statSync(target).isFile()) return null;
   return readFileSync(target);
+}
+
+// Ignored local package-manager settings can change even at a clean HEAD.
+export function rangeSecretsInputDigest(root, range) {
+  const files = collectCandidateFiles({ root, mode: "range", range });
+  const hash = createHash("sha256");
+  for (const file of new Set([...files, ".gitleaksignore"])) {
+    assertSafeRelativePath(file);
+    const content = readWorktreeCandidate(root, file);
+    const digest = content === null ? null : createHash("sha256").update(content).digest("hex");
+    hash.update(JSON.stringify([file, digest]));
+  }
+  return hash.digest("hex");
 }
 
 function materializeCandidates(root, mode, files) {

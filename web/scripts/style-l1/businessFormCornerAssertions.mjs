@@ -72,6 +72,45 @@ async function inspectSectionEdge(section, edge) {
   }, { side: edge, headingSelector: sectionHeading })
 }
 
+export async function assertTaskFormFrame(editor, screenshotPath) {
+  await waitForFiniteAnimations(editor.page())
+  const screenshot = await editor.screenshot({ path: screenshotPath })
+  const frame = await editor.evaluate((node) => {
+    const style = getComputedStyle(node)
+    return {
+      overflow: style.overflow,
+      borders: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth],
+      radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map(Number.parseFloat),
+      color: style.borderTopColor,
+    }
+  })
+  const detail = JSON.stringify(frame)
+  assert.deepEqual(frame.borders, ['1px', '1px', '1px', '1px'], `表单外框应保留四条边 ${detail}`)
+  assert.ok(frame.radii.every((radius) => radius >= 6), `表单外框应保留四个圆角 ${detail}`)
+  // 命中测试可能返回已被圆角裁掉的子层。直接检查实截图中四条圆弧的中段。
+  const arcs = await editor.evaluate(async (node, { png, radii, color }) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${png}`
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.width
+    canvas.height = image.height
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(image, 0, 0)
+    const scale = image.width / node.getBoundingClientRect().width
+    return radii.map((radius, index) => {
+      const inset = Math.floor((radius - (radius - 0.5) * Math.SQRT1_2) * scale)
+      const x = index === 1 || index === 2 ? image.width - 1 - inset : inset
+      const y = index >= 2 ? image.height - 1 - inset : inset
+      // 元素截图向外取整，允许弧线中心与采样点相差一个设备像素。
+      const { data } = ctx.getImageData(x - 1, y - 1, 3, 3)
+      return data.some((_, i) => i % 4 === 0 && color.every((channel, c) => Math.abs(channel - data[i + c]) <= 4))
+    })
+  }, { png: screenshot.toString('base64'), radii: frame.radii, color: parseRgb(frame.color).slice(0, 3) })
+  assert.deepEqual(arcs, [true, true, true, true], `表单外框左上、右上、右下、左下圆弧应可见 ${detail}`)
+  assert.equal(frame.overflow, 'clip', `表单外框应裁切底色并保留原滚动容器 ${detail}`)
+}
+
 export async function assertBusinessFormCorners(page, editor) {
   await waitForFiniteAnimations(page)
   const initialUnsaved = await editor.getAttribute('data-unsaved')

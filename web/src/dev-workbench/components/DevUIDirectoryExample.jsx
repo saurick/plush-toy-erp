@@ -1,6 +1,7 @@
 import React, { useId, useLayoutEffect, useMemo, useRef } from 'react'
 import Directory, { DirectoryGroup, DirectoryItem } from '@/common/components/navigation/Directory.jsx'
 import useDirectoryReading from '../hooks/useDirectoryReading.js'
+import DevSimulationControls from './DevSimulationControls.jsx'
 
 const introduction = { key: 'overview', title: '交接总览', text: '先确认采购单范围和接手人，再核对随单资料与待办。' }
 const preparation = [
@@ -22,7 +23,7 @@ const groups = [
   { key: submission.key, title: submission.title, entries: [{ ...submission, chapterStart: true }, ...subsections], anchor: { 'data-directory-example-chapter': submission.key } },
 ]
 
-export default function DevUIDirectoryExample({ variant, usageExample }) {
+export default function DevUIDirectoryExample({ variant, usageExample, simulating }) {
   const hierarchical = variant !== 'flat'
   const prefix = useId()
   const scrollRef = useRef(null)
@@ -54,38 +55,47 @@ export default function DevUIDirectoryExample({ variant, usageExample }) {
   }
 
   return (
-    <div className="erp-control-navigation-comparison">
-      <Directory
-        className="erp-directory-list"
-        aria-label="目录导航样例"
-        title={<strong>目录</strong>}
-      >
-        {hierarchical ? groups.map(({ key, title, entries, anchor }) => {
-          return (
-            <DirectoryGroup
-              key={key}
-              label={<span>{title}</span>}
-              itemProps={anchor}
-            >
-              {entries.map(renderLink)}
-            </DirectoryGroup>
-          )
-        }) : sections.map(renderLink)}
-      </Directory>
-      <section className="erp-control-directory-reader erp-control-example-result" aria-label="当前目录内容" ref={scrollRef}>
-        <article ref={contentRef}>
-          {sections.map(({ key, title, text }) => (
-            <section
-              key={key}
-              className="erp-control-directory-reader__section"
-              data-sample-part={key === submission.key ? 'directory-submit-content' : undefined}
-            >
-              <h4 id={`${prefix}-${key}`} data-sample-part={key === 'submit' ? 'directory-submit-content' : undefined}>{title}</h4>
-              <p>{text}</p>
-            </section>
-          ))}
-        </article>
-      </section>
-    </div>
+    <>
+      {simulating && (
+        <DevSimulationControls
+          options={sections.map(({ title }, index) => ({ label: title, value: ids[index] }))}
+          value={currentId}
+          onChange={jumpTo}
+        />
+      )}
+      <div className="erp-control-navigation-comparison">
+        <Directory
+          className="erp-directory-list"
+          aria-label="目录导航样例"
+          title={<strong>目录</strong>}
+        >
+          {hierarchical ? groups.map(({ key, title, entries, anchor }) => {
+            return (
+              <DirectoryGroup
+                key={key}
+                label={<span>{title}</span>}
+                itemProps={anchor}
+              >
+                {entries.map(renderLink)}
+              </DirectoryGroup>
+            )
+          }) : sections.map(renderLink)}
+        </Directory>
+        <section className="erp-control-directory-reader erp-control-example-result" aria-label="当前目录内容" ref={scrollRef}>
+          <article ref={contentRef}>
+            {sections.map(({ key, title, text }) => (
+              <section
+                key={key}
+                className="erp-control-directory-reader__section"
+                data-sample-part={key === submission.key ? 'directory-submit-content' : undefined}
+              >
+                <h4 id={`${prefix}-${key}`} data-sample-part={key === 'submit' ? 'directory-submit-content' : undefined}>{title}</h4>
+                <p>{text}</p>
+              </section>
+            ))}
+          </article>
+        </section>
+      </div>
+    </>
   )
 }

@@ -1,14 +1,14 @@
-import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CloseOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
 import { useLocation } from 'react-router-dom'
+import useDiagramFullscreen from '@/common/components/diagram/useDiagramFullscreen.js'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { downloadMermaidSvg } from '@/common/components/diagram/mermaidSvg.mjs'
-import { DEFAULT_DIAGRAM_ZOOM_MODE, DIAGRAM_READING_MODE, fitNativeDiagramZoom, MERMAID_ZOOM, normalizeMermaidZoom } from '@/common/components/diagram/mermaidViewport.mjs'
+import { DEFAULT_DIAGRAM_ZOOM_MODE, fitNativeDiagramZoom, MERMAID_ZOOM, normalizeMermaidZoom } from '@/common/components/diagram/mermaidViewport.mjs'
 import { ConnectionSurface } from '@/common/components/diagram/DiagramConnections.jsx'
-import useDiagramReadingZoom from '@/common/components/diagram/useDiagramReadingZoom.js'
 import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
 
 import { centeredIntegrationSvg, renderIntegrationDrawing } from '../config/devIntegrationArchitectureSvg.mjs'
@@ -198,7 +198,23 @@ export default function DevIntegrationDiagram({
   const [size, setSize] = useState({ width: 0, height: 0, hostWidth: 0 })
   const [explicitDirection, setDirection] = useState(() => returned?.direction || '')
   const [view, setView] = useState(() => returned?.view ?? initialView)
-  const [fullscreen, setFullscreen] = useState(false)
+  const fullscreenControl = useDiagramFullscreen(host, {
+    button: fullscreenButton,
+    beforeEnter() {
+      restore.current = { view, left: viewport.current.scrollLeft, top: viewport.current.scrollTop }
+    },
+    onRejected() { restore.current = null },
+    onChange(expanded) {
+      if (expanded) setView(initialView)
+      else if (restore.current) {
+        const previous = restore.current
+        restore.current = null
+        setView(previous.view)
+        requestAnimationFrame(() => viewport.current?.scrollTo(previous.left, previous.top))
+      }
+    },
+  })
+  const fullscreen = fullscreenControl.active
   const [open, setOpen] = useState(hasEntry ? entryItem : returnedItem)
   const [selectedItem, setSelectedItem] = useState(() => hasEntry ? entryItem : returned?.selected || '')
   const [error, setError] = useState('')
@@ -221,8 +237,7 @@ export default function DevIntegrationDiagram({
   const { width, height } = diagram
   const system = diagram.kind === 'system'
   const fit = (viewportHeight) => fitNativeDiagramZoom({ width, height, viewportWidth: size.width - 16, viewportHeight })
-  const requested = view.mode === DIAGRAM_READING_MODE || view.mode === DEFAULT_DIAGRAM_ZOOM_MODE ? fit(size.height - 16) : view.mode === 'fit-width' ? fit() : view.zoom
-  const zoom = useDiagramReadingZoom(view.mode, requested, drawing, markup, fullscreen)
+  const zoom = view.mode === DEFAULT_DIAGRAM_ZOOM_MODE ? fit(size.height - 16) : view.mode === 'fit-width' ? fit() : view.zoom
   const active = graph.items.get(open)
   const counts = diagram.messages
     ? `${diagram.lanes.length} 个参与者 · ${diagram.messages.length} 条消息`
@@ -269,7 +284,7 @@ export default function DevIntegrationDiagram({
     observer.observe(host.current)
     measure()
     return () => observer.disconnect()
-  }, [])
+  }, [fullscreen])
 
   useLayoutEffect(() => {
     for (const element of drawing.current.querySelectorAll('[data-architecture-item]')) {
@@ -307,27 +322,6 @@ export default function DevIntegrationDiagram({
   }, [entryItem, hasEntry, rememberTrigger, restoredReading, returnedItem, size.height, size.width])
   useLayoutEffect(rememberPresentation, [rememberPresentation])
 
-  useEffect(() => {
-    const sync = () => {
-      const expanded = document.fullscreenElement === host.current
-      setFullscreen(expanded)
-      if (expanded) {
-        setView(initialView)
-        requestAnimationFrame(() => fullscreenButton.current?.focus({ preventScroll: true }))
-      } else if (restore.current) {
-        const previous = restore.current
-        restore.current = null
-        setView(previous.view)
-        requestAnimationFrame(() => {
-          viewport.current?.scrollTo(previous.left, previous.top)
-          fullscreenButton.current?.focus({ preventScroll: true })
-        })
-      }
-    }
-    document.addEventListener('fullscreenchange', sync)
-    return () => document.removeEventListener('fullscreenchange', sync)
-  }, [])
-
   const changeView = (mode, scale = 1) => {
     resetPan()
     setView({ mode, zoom: normalizeMermaidZoom(scale) })
@@ -337,20 +331,6 @@ export default function DevIntegrationDiagram({
     if (restore.current) restore.current = { view: initialView, left: 0, top: 0 }
     setDirection(nextDirection)
     changeView(DEFAULT_DIAGRAM_ZOOM_MODE)
-  }
-  const toggleFullscreen = async () => {
-    setError('')
-    try {
-      if (fullscreen) {
-        await document.exitFullscreen()
-        return
-      }
-      restore.current = { view, left: viewport.current.scrollLeft, top: viewport.current.scrollTop }
-      await host.current.requestFullscreen()
-    } catch {
-      if (!fullscreen) restore.current = null
-      setError('当前浏览器无法切换全屏。')
-    }
   }
   const exportSvg = () => {
     setError('')
@@ -432,7 +412,6 @@ export default function DevIntegrationDiagram({
               heading={{ title: diagram.subject || diagram.title, counts }}
               zoom={zoom}
               zoomMode={view.mode}
-              readingCanvas={drawing}
               readingViewport={viewport}
               drawing={markup}
               minZoom={MERMAID_ZOOM.min}
@@ -443,9 +422,8 @@ export default function DevIntegrationDiagram({
               onSwitchLayout={switchLayout}
               onZoom={(scale) => changeView('manual', scale)}
               onReset={() => changeView('reset')}
-              fullscreen={fullscreen}
+              fullscreenControl={fullscreenControl}
               fullscreenButtonRef={fullscreenButton}
-              onFullscreen={toggleFullscreen}
               exportAction={{ onClick: exportSvg }}
             />
             {sourceInfo && (

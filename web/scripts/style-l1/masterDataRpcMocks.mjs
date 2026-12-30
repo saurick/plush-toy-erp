@@ -208,6 +208,9 @@ export async function installMasterDataRpcMocks(page, context) {
     let data = {}
     let result
     switch (method) {
+      case 'suggest_business_number':
+        data = { suggested_no: `SIM-${params.kind}-001` }
+        break
       case 'list_payment_methods':
         data = { methods: ['银行转账', '现金', '银行承兑'].filter((value) => value.includes(String(params.keyword || '').trim())), has_more: false, keyword_exists: false, keyword_inactive: false, can_manage: false }
         break

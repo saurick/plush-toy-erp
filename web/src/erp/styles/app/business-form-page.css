@@ -112,19 +112,6 @@
   display: none;
 }
 
-.workflow-task-business-workspace .erp-business-editor-workspace,
-.mobile-task-business .erp-business-editor-workspace {
-  display: block;
-  height: auto;
-}
-
-.workflow-task-business-workspace .erp-business-editor-workspace__navigation,
-.mobile-task-business .erp-business-editor-workspace__navigation {
-  margin-bottom: 8px;
-}
-
-
-
 .erp-engineering-workspace__products {
   display: flex;
   align-items: center;
@@ -285,6 +272,33 @@
 
 .erp-business-form-page__main[hidden] {
   display: none;
+}
+
+/* 任务资料与办理表单共用外层滚动区。clip 保留圆角且不改变页签的吸顶容器。 */
+:is(.erp-task-action-drawer-root, .mobile-task-screen, .tracking-reading__task) {
+  & .erp-business-editor-workspace:not([hidden]) {
+    display: block;
+    height: auto;
+  }
+
+  & .erp-business-editor-workspace__navigation {
+    margin-bottom: 8px;
+  }
+
+  & .erp-business-form-page:not([hidden]) {
+    display: block;
+    flex: none;
+    overflow: clip;
+  }
+
+  & .erp-business-form-page > .erp-business-form-page__main {
+    overflow: visible;
+  }
+
+  & .erp-business-form-page > .erp-business-form-page__main > .erp-business-form-page__body {
+    display: block;
+    overflow: visible;
+  }
 }
 
 .erp-business-form-page__main[data-section-navigation='true'][data-form-display='all'] {

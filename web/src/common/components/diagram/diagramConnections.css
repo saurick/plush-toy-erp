@@ -243,6 +243,7 @@ g[data-connection-action]:focus-visible {
 }
 .erp-markdown-mermaid--fullscreen .erp-connections,
 .erp-dev-visualization__figure:is([data-layout='bounded'], :fullscreen) .erp-connections,
+.erp-dev-relations-plot:fullscreen .erp-connections,
 .erp-scene__drawing:fullscreen .erp-connections {
   align-items: stretch;
   height: 100%;
@@ -252,6 +253,7 @@ g[data-connection-action]:focus-visible {
   flex-direction: column;
 }
 /* 全屏高度从画布传到分栏内的滚动区，不能让原图反过来撑高分栏。 */
+.erp-dev-relations-plot:fullscreen .erp-connections__plot,
 .erp-dev-visualization__figure:is([data-layout='bounded'], :fullscreen) .erp-connections__plot {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
@@ -259,6 +261,7 @@ g[data-connection-action]:focus-visible {
 }
 .erp-markdown-mermaid--fullscreen .erp-connections__legend,
 .erp-dev-visualization__figure:is([data-layout='bounded'], :fullscreen) .erp-connections__legend,
+.erp-dev-relations-plot:fullscreen .erp-connections__legend,
 .erp-scene__drawing:fullscreen .erp-connections__legend {
   overflow: auto;
 }

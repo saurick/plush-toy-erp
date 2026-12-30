@@ -204,14 +204,17 @@ export function buildObservedQualityPaths(
   const upstream = latestLanePredecessor([webPath, serverPath]);
   const resourcePath = pathEndingAt("resource", resource,
     [...upstream.jobs, resourcePredecessor.job], upstream.startedAt);
+  const browserInput = latestLanePredecessor([
+    database, webLaneDurations.find(({ lane }) => lane === "build"),
+  ]);
   const paths = [
     ...standalone,
     webPath,
     serverPath,
     pathEndingAt("node", node, [nodePredecessor.job], nodePredecessor.startedAt),
     resourcePath,
-    pathEndingAt("browser", browser, [...resourcePath.jobs, browserPredecessor.job],
-      resourcePath.startedAt, upstream.shard + "_resource_browser"),
+    pathEndingAt("browser", browser, [browserInput.job, browserPredecessor.job],
+      browserInput.startedAt, browserInput.lane + "_browser"),
   ];
   if (
     paths.some(

@@ -4,7 +4,7 @@ import { useOutletContext } from 'react-router-dom'
 export const BusinessPageContext = createContext(null)
 export const TaskBusinessWorkspaceContext = createContext(null)
 export const TaskBusinessStepVisibleContext = createContext(true)
-export const TaskBusinessInformationContext = createContext(null)
+export const TaskHistoryStepVisibleContext = createContext(true)
 
 // A task hosts the existing business page without changing the surrounding route.
 export default function useBusinessPageContext() {

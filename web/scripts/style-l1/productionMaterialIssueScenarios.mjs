@@ -62,7 +62,7 @@ export function createProductionMaterialIssueScenarios(deps) {
           })
         },
         verify: async (page) => {
-          await expectHeading(page, '生产订单（MO）')
+          await expectHeading(page, '生产订单')
           const orderText = page.getByText('MO-STYLE-L1-20260713', {
             exact: true,
           })
@@ -143,6 +143,7 @@ export function createProductionMaterialIssueScenarios(deps) {
               ).replace(/\s+/gu, ' ')}`
             )
           }
+          await remainingQuantityCells.first().locator('xpath=ancestor::tr').getByRole('radio').check()
           const issueButton = detailModal.getByRole('button', {
             name: '领料',
             exact: true,

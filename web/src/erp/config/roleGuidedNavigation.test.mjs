@@ -21,43 +21,6 @@ const sections = [
   },
 ]
 
-test('roleGuidedNavigation: 历史查询为保留工具，只追加到其他入口末尾', () => {
-  const result = buildRoleGuidedNavigation({
-    visibleSections: [
-      ...sections,
-      {
-        title: '历史查询',
-        items: [
-          {
-            key: 'history-records',
-            path: '/erp/history',
-            access: 'history',
-          },
-        ],
-      },
-    ],
-    adminProfile: {
-      roles: [
-        {
-          role_key: 'sales',
-          navigation_mode: 'custom',
-          primary_menu_paths: ['/erp/history'],
-          secondary_menu_paths: [],
-        },
-      ],
-    },
-  })
-
-  assert.equal(
-    result.primaryItems.some((item) => item.path === '/erp/history'),
-    false
-  )
-  assert.deepEqual(
-    result.secondaryItems.slice(-1).map((item) => item.path),
-    ['/erp/history']
-  )
-})
-
 test('roleGuidedNavigation: 看板统一前置，常用只保留三个业务', () => {
   const result = buildRoleGuidedNavigation({
     visibleSections: sections,
@@ -84,16 +47,15 @@ test('roleGuidedNavigation: 看板统一前置，常用只保留三个业务', (
   )
 })
 
-test('roleGuidedNavigation: 财务系统推荐将应收、应付、发票和对账列为常用', () => {
+test('roleGuidedNavigation: 财务系统推荐将应收、应付、收付款列为常用', () => {
   const result = buildRoleGuidedNavigation({
     visibleSections: [
       {
         title: '财务管理',
         items: [
-          { key: 'reconciliation', path: '/erp/finance/reconciliation' },
           { key: 'receivables', path: '/erp/finance/receivables' },
           { key: 'payables', path: '/erp/finance/payables' },
-          { key: 'invoices', path: '/erp/finance/invoices' },
+          { key: 'finance-payments', path: '/erp/finance/payments' },
         ],
       },
     ],
@@ -105,8 +67,7 @@ test('roleGuidedNavigation: 财务系统推荐将应收、应付、发票和对�
     [
       '/erp/finance/receivables',
       '/erp/finance/payables',
-      '/erp/finance/invoices',
-      '/erp/finance/reconciliation',
+      '/erp/finance/payments',
     ]
   )
   assert.deepEqual(
@@ -236,8 +197,8 @@ test('roleGuidedNavigation: 老板优先项全是看板时仍补足三个电脑�
             path: '/erp/purchase/processing-contracts',
           },
           {
-            key: 'production-exceptions',
-            path: '/erp/production/exceptions',
+            key: 'production-progress',
+            path: '/erp/production/progress',
           },
         ],
       },
@@ -376,7 +337,7 @@ test('roleGuidedNavigation: 其他入口沿用 Admin 菜单分组且保留原始
     },
     {
       key: 'shipment',
-      title: '出货管理',
+      title: '仓储与发运',
       items: [
         {
           key: 'shipments',
@@ -429,7 +390,7 @@ test('roleGuidedNavigation: 其他入口沿用 Admin 菜单分组且保留原始
       '销售管理',
       '质检管理',
       '库存管理',
-      '出货管理',
+      '仓储与发运',
       '运营工具',
     ]
   )

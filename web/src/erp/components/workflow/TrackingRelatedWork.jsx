@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
-import { ProfileOutlined } from '@ant-design/icons'
+import { ApartmentOutlined, CarOutlined, ProfileOutlined } from '@ant-design/icons'
+import WorkSectionHeading from '../WorkSectionHeading.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
@@ -67,19 +69,17 @@ function MaterialRounds({ summary }) {
     return () => controller.abort()
   }, [summary, retry])
   if (result?.summary !== summary || result.retry !== retry) return <span role="status">正在核对送审资料…</span>
-  if (result.failed) return <p role="alert">本次用料与其他申请暂时无法核对。<Button type="link" onClick={() => setRetry((v) => v + 1)}>重新读取</Button></p>
+  if (result.failed) return <p role="alert">本次用料与其他申请暂时无法核对。<Button className="erp-icon-action" icon={recordActionIcons.reload} type="link" onClick={() => setRetry((v) => v + 1)}>重新读取</Button></p>
   const { rows, position, request } = result.value
   const totals = materialSummaryTotals(request.items)
   return (
     <section className="erp-workflow-tracking-rounds" aria-label="同单用料申请">
-      <div className="tracking-reading__section">
-        <h3><ProfileOutlined aria-hidden />第 {position + 1} 次送审 · {request.items.length} 种材料</h3>
-      </div>
+      <WorkSectionHeading flat icon={ProfileOutlined} title={<>第 {position + 1} 次送审 · {request.items.length} 种材料</>} />
       <p>送审用量 {totals.units.map((unit) => `${formatMaterialQuantity(unit.quantity)} ${unit.name}`).join('、')}</p>
       {[position - 1, position + 1].map((n) => {
         const row = rows[n]
         return row && (
-          <Button className="erp-workflow-tracking-round-link" type="link" key={row.id} aria-pressed={round === row.id} onClick={() => setRound(row.id)}>
+          <Button icon={n < position ? recordActionIcons.back : recordActionIcons.openSource} className="erp-workflow-tracking-round-link" type="link" key={row.id} aria-pressed={round === row.id} onClick={() => setRound(row.id)}>
             {n < position ? '上次申请' : '下次申请'} · {ENGINEERING_MATERIAL_STATUS[row.status] || '状态待核对'} · {formatWorkflowTaskEventTime(Math.floor(Date.parse(row.submitted_at) / 1000))}
           </Button>
         )
@@ -104,7 +104,7 @@ function RelatedSummary({ entry }) {
   }, [kind, id, retry])
   if (!result) return <p role="status">正在读取关联事项…</p>
   if (result.denied) return <p role="status">当前账号无权查看该事项。</p>
-  if (!result.data) return <Alert type="error" message="关联事项暂时无法读取" action={<Button onClick={() => { setResult(null); setRetry(retry + 1) }}>重试</Button>} />
+  if (!result.data) return <Alert type="error" message="关联事项暂时无法读取" action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => { setResult(null); setRetry(retry + 1) }}>重试</Button>} />
   const { summary, events } = result.data
   const event = events[0] && presentWorkflowTaskEvent(events[0])
   return (
@@ -174,10 +174,9 @@ function RelatedRows({ summary, direct }) {
   const chosen = rows.get(selected)
   return (
     <section aria-label="同单及关联事项">
-      <div className="tracking-reading__section">
-        <h3>关联事项</h3>
+      <WorkSectionHeading flat icon={ApartmentOutlined} title="关联事项">
         <span className="erp-workflow-tracking-meta">{rows.size ? `已显示 ${rows.size} 项` : ''}</span>
-      </div>
+      </WorkSectionHeading>
       {rows.size > 0 && (
         <AppReadTable className="tracking-reading__table">
           <thead><tr><th>事项与关系</th><th>当前负责</th><th>结束时间</th><th>状态</th></tr></thead>
@@ -185,7 +184,7 @@ function RelatedRows({ summary, direct }) {
             {Array.from(rows, ([key, row]) => (
               <tr key={key} aria-selected={key === selected} data-row-action onClick={(event) => openWorkflowTaskRow(event, () => setSelected(key))}>
                 <td>
-                  <button type="button" className="erp-task-title-entry erp-task-title-entry--compact" aria-pressed={key === selected} onClick={() => setSelected(key)}>{row.label}</button>
+                  <button data-business-cell-interaction="task-identity" type="button" className="erp-task-title-entry erp-task-title-entry--compact" aria-pressed={key === selected} onClick={() => setSelected(key)}><span>{row.label}</span>{recordActionIcons.view}</button>
                   <small>{row.relation}</small>
                   {row.routeTasks.map((item) => (
                     <WorkflowTaskRouteTag key={item.task_id ?? item.id} task={item} showCritical={false} />
@@ -201,10 +200,10 @@ function RelatedRows({ summary, direct }) {
       )}
       {busy || direct?.busy ? <p role="status">正在读取关联事项…</p> : null}
       {!rows.size && !busy && !direct?.busy && !page?.failed && !direct?.error && <Empty variant="inline" description="暂无其他可见事项" />}
-      {page?.failed && <Alert type="error" message="同单事项读取失败" action={<Button onClick={() => setRequest({ ...request })}>重试</Button>} />}
-      {!busy && !page?.failed && page?.next < page?.total && <Button onClick={() => setRequest({ offset: page.next })}>加载更多同单事项</Button>}
-      {direct?.error && <Alert type="error" message="直接关联任务读取失败" action={<Button onClick={direct.next}>重试</Button>} />}
-      {direct?.truncated && !direct.error && <Button loading={direct.busy} onClick={direct.next}>加载更多关联任务</Button>}
+      {page?.failed && <Alert type="error" message="同单事项读取失败" action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setRequest({ ...request })}>重试</Button>} />}
+      {!busy && !page?.failed && page?.next < page?.total && <Button className="erp-icon-action" icon={recordActionIcons.more} onClick={() => setRequest({ offset: page.next })}>加载更多同单事项</Button>}
+      {direct?.error && <Alert type="error" message="直接关联任务读取失败" action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={direct.next}>重试</Button>} />}
+      {direct?.truncated && !direct.error && <Button className="erp-icon-action" icon={recordActionIcons.more} loading={direct.busy} onClick={direct.next}>加载更多关联任务</Button>}
       {chosen?.entry && <RelatedSummary key={selected} entry={chosen.entry} />}
       {chosen?.task && (
         <section aria-label="所选关联事项" className="tracking-reading__selection">
@@ -241,7 +240,7 @@ export function TrackingDelivery({ summary, profile }) {
   if (!enabled || workspace.frame?.orderID !== orderID) return null
   return (
     <section aria-label="订单交付">
-      <h3>订单交付</h3>
+      <WorkSectionHeading flat icon={CarOutlined} title="订单交付" />
       <SalesDeliveryContent workspace={workspace} />
     </section>
   )

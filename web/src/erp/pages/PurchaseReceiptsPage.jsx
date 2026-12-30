@@ -3,6 +3,9 @@ import {
   DownOutlined,
 } from '@ant-design/icons'
 import { Alert, Button, Dropdown, Popconfirm, Tag } from 'antd'
+import PurchaseFollowupPanel from '../components/business-visualizations/PurchaseFollowupPanel.jsx'
+import usePurchaseFollowups from '../hooks/usePurchaseFollowups.js'
+import { purchaseFollowupParams } from '../utils/purchaseFollowup.mjs'
 import { BusinessLineageEmptyState } from '@/erp/components/help/BusinessLineage.jsx'
 import PurchaseInvoiceCheckEditor from '../components/purchase-receipts/PurchaseInvoiceCheckEditor.jsx'
 import { purchaseInvoiceAccess } from '../utils/purchaseInvoiceAccess.mjs'
@@ -11,6 +14,7 @@ import { recordActionIcons } from '../components/business-list/recordActionIcons
 import { BusinessStatusTag } from '../components/business-list/BusinessEventMark.jsx'
 import { statusTagColors } from '../utils/businessStatusTone.mjs'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
+import BusinessSourceDocument from '../components/business-list/BusinessSourceDocument.jsx'
 import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useTaskBusinessEditor from '../hooks/useTaskBusinessEditor.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
@@ -187,6 +191,48 @@ function receiptQuantityTotal(receipt = {}) {
   return sumPurchaseReceiptQuantities(receipt.items)
 }
 
+export function ReceiptReview() {
+  const context = useBusinessPageContext()
+  const [params, setParams] = useBusinessSearchParams()
+  const [state, setState] = useBusinessPageState('receiptReview', {})
+  const [keyword, setKeyword] = useBusinessPageState('reviewKeyword', '')
+  const [supplier, setSupplier] = useBusinessPageState('reviewSupplier', '')
+  const profile = context?.adminProfile
+  const finance = hasActionPermission(profile, PermissionCode.FINANCE_PAYABLE_READ) &&
+    hasActionPermission(profile, PermissionCode.FIELD_PROCUREMENT_COMMERCIAL_READ)
+  const view = state.filter && (state.filter !== 'unsettled' || finance) ? state : { filter: 'pr_stage', pageSize: state.pageSize }
+  const orderID = searchParamPositiveInt(params, 'purchase_order_id')
+  const salesOrderID = searchParamPositiveInt(params, 'sales_order_id')
+  const invalid = (params.has('purchase_order_id') && !orderID) || (params.has('sales_order_id') && !salesOrderID)
+  const query = purchaseFollowupParams(view, { keyword, supplierID: supplier, orderID, salesOrderID })
+  const result = usePurchaseFollowups({ enabled: !invalid, params: query, profile })
+  const registerPageRefresh = context?.registerPageRefresh
+  useEffect(() => registerPageRefresh?.(result.reload), [registerPageRefresh, result.reload])
+  const clear = () => {
+    setState({ filter: 'pr_stage', pageSize: view.pageSize })
+    setKeyword('')
+    setSupplier('')
+    setParams({ warehouse_view: 'receipt-review' })
+  }
+  if (invalid) return <Alert type="error" message="关联单据定位无效" action={<Button onClick={clear}>清除定位</Button>} />
+  return <PurchaseFollowupPanel
+    receipt
+    board={result.board}
+    error={result.error}
+    loading={result.loading}
+    onRetry={result.reload}
+    queryParams={query}
+    viewState={view}
+    onViewStateChange={setState}
+    keyword={keyword}
+    onKeywordChange={setKeyword}
+    supplierFilter={supplier}
+    onSupplierChange={setSupplier}
+    onClear={clear}
+    onShowOrders={() => setParams({ warehouse_view: 'purchase' })}
+  />
+}
+
 export default function PurchaseReceiptsPage() {
   const reportBusinessResult = useWorkflowTaskBusinessResult()
   const outletContext = useBusinessPageContext()
@@ -332,15 +378,13 @@ export default function PurchaseReceiptsPage() {
   const canOpenPurchaseOrders = canOpenRelatedPath(
     BUSINESS_ROUTE_PATHS.purchaseOrders
   )
-  const canOpenQualityInspections = canOpenRelatedPath(
+  const canOpenQualityInspections = hasActionPermission(adminProfile, PermissionCode.QUALITY_INSPECTION_READ) && canOpenRelatedPath(
     BUSINESS_ROUTE_PATHS.qualityInspections
   )
-  const canOpenInventory = canOpenRelatedPath(BUSINESS_ROUTE_PATHS.inventory)
+  const canReadInventory = hasActionPermission(adminProfile, PermissionCode.WAREHOUSE_INVENTORY_READ)
+  const canOpenInventory = canReadInventory && canOpenRelatedPath(BUSINESS_ROUTE_PATHS.inventory)
   const relatedMenuItems = useMemo(() => {
     const items = []
-    if (selectedRow?.purchase_order_id && canOpenPurchaseOrders) {
-      items.push({ key: 'purchase-orders', label: '采购订单' })
-    }
     if (canOpenQualityInspections) {
       items.push({ key: 'quality-inspections', label: '来料质检' })
     }
@@ -357,15 +401,13 @@ export default function PurchaseReceiptsPage() {
     return items
   }, [
     canOpenInventory,
-    canOpenPurchaseOrders,
     canOpenQualityInspections,
     canReadReturn,
     canReadAdjustment,
     saving,
-    selectedRow?.purchase_order_id,
   ])
   const relatedActionAvailability = resolveRelatedRecordActionAvailability({
-    authorized: canOpenPurchaseOrders || canOpenQualityInspections || canOpenInventory || canReadReturn || canReadAdjustment,
+    authorized: relatedMenuItems.length > 0,
     record: selectedRow,
     itemCount: relatedMenuItems.length,
   })
@@ -494,7 +536,7 @@ export default function PurchaseReceiptsPage() {
     [inventoryLotOptions, materialOptions, unitOptions, warehouseOptions]
   )
   const openRelatedTable = ({ key }) => {
-    if (!selectedRow) return
+    if (!selectedRow?.id || !relatedMenuItems.some((item) => item.key === key)) return
     if (key === 'exception-records') {
       if ((canReadReturn || canReadAdjustment) && !saving) {
         setReceiptExceptionRecordsOpen(true)
@@ -502,15 +544,6 @@ export default function PurchaseReceiptsPage() {
       return
     }
     const pathByKey = {
-      'purchase-orders': relatedDocumentRoute(
-        BUSINESS_ROUTE_PATHS.purchaseOrders,
-        { purchase_order_id: selectedRow.purchase_order_id },
-        {
-          keyword: selectedRow.purchase_order_no,
-          source: 'purchase-receipt',
-          fields: ['purchase_order_no'],
-        }
-      ),
       'quality-inspections': relatedDocumentRoute(
         BUSINESS_ROUTE_PATHS.qualityInspections,
         { purchase_receipt_id: selectedRow.id },
@@ -556,7 +589,7 @@ export default function PurchaseReceiptsPage() {
         date_from: dateFilterStart || undefined,
         date_to: dateFilterEnd || undefined,
         material_id: materialFilter || undefined,
-        warehouse_id: warehouseFilter || undefined,
+        warehouse_id: (canReadInventory && warehouseFilter) || undefined,
         lot_id: lotFilter || undefined,
         purchase_order_id: routePurchaseOrderID || undefined,
       }),
@@ -572,6 +605,7 @@ export default function PurchaseReceiptsPage() {
       routeReceiptID,
       statusFilter,
       supplierFilter,
+      canReadInventory,
       warehouseFilter,
     ]
   )
@@ -666,7 +700,7 @@ export default function PurchaseReceiptsPage() {
     try {
       const [unitResult, warehouseResult] = await Promise.all([
         listAllUnits({}, { signal: request.signal }),
-        listAllWarehouses({ active_only: true }, { signal: request.signal }),
+        canReadInventory ? listAllWarehouses({ active_only: true }, { signal: request.signal }) : {},
       ])
       if (!request.isCurrent()) return null
       setReadErrors((current) => ({ ...current, references: null }))
@@ -678,7 +712,7 @@ export default function PurchaseReceiptsPage() {
       setReadErrors((current) => ({ ...current, references: getActionErrorMessage(error, '加载收货单位和仓库') }))
       return false
     } finally { request.finish() }
-  }, [beginLatestRequest])
+  }, [beginLatestRequest, canReadInventory])
 
   useEffect(() => {
     loadReferenceOptions()
@@ -996,6 +1030,7 @@ export default function PurchaseReceiptsPage() {
         },
         {
           defaultPriority: 20,
+          align: 'center',
           title: '状态',
           exportTitle: '状态',
           dataIndex: 'status',
@@ -1016,6 +1051,7 @@ export default function PurchaseReceiptsPage() {
         },
         {
           defaultPriority: 40,
+          align: 'center',
           title: '收货日期',
           exportTitle: '收货日期',
           dataIndex: 'received_at',
@@ -1025,7 +1061,28 @@ export default function PurchaseReceiptsPage() {
           exportValue: (record) => formatUnixDate(record?.received_at, { emptyText: '' }),
         },
         {
+          defaultPriority: 45,
+          title: '采购订单',
+          exportTitle: '采购订单',
+          dataIndex: 'purchase_order_no',
+          copyable: true,
+          detailCopyable: true,
+          width: 180,
+          sortType: 'text',
+          render: (_, record) => (
+            <BusinessSourceDocument
+              type="PURCHASE_ORDER"
+              id={record.purchase_order_id}
+              number={record.purchase_order_no}
+              showType={false}
+              fallback="—"
+            />
+          ),
+          exportValue: (record) => record.purchase_order_no || '',
+        },
+        {
           defaultPriority: 70,
+          align: 'center',
           title: '过账时间',
           exportTitle: '过账时间',
           dataIndex: 'posted_at',
@@ -1054,8 +1111,9 @@ export default function PurchaseReceiptsPage() {
           key: 'quantity_total',
           width: 200,
           sortValue: receiptQuantityTotal,
-          sorter: (left, right) =>
-            comparePurchaseReceiptQuantityTotals(left?.items, right?.items),
+          showSorterTooltip: { title: '当前页先按单位分组，同单位按数量排序', target: 'sorter-icon' },
+          sorter: (left, right, order) =>
+            comparePurchaseReceiptQuantityTotals(left?.items, right?.items, order, left.id, right.id),
           render: (_, record) => {
             const quantity = purchaseReceiptQuantitySummary(record.items, unitOptions)
             const inboundLabel = record.status === PurchaseReceiptStatus.CANCELLED ? '原入库' : '已入库'
@@ -1157,7 +1215,7 @@ export default function PurchaseReceiptsPage() {
 
   return (
     <ReferenceRecordsProvider component={BusinessPageLayout} adminProfile={adminProfile} handlers={{ suppliers: mergeSuppliers, materials: mergeMaterials, inventory_lots: mergeInventoryLots }} inWorkspace className="erp-purchase-receipts-page">
-      <PageHeaderCard compact helpKey="inbound" helpViewKey="purchase" title={getBusinessDocumentTitle('purchase_receipt')} />
+      <PageHeaderCard compact title={getBusinessDocumentTitle('purchase_receipt')} />
       {(readErrors.rows || readErrors.references) && (
         <Alert
           type="error"
@@ -1248,19 +1306,21 @@ export default function PurchaseReceiptsPage() {
                 resetBusinessPaginationCurrent(setPagination)
               }}
             />
-            <SelectFilter
-              aria-label="仓库"
-              className="erp-business-filter-control--status"
-              value={warehouseFilter}
-              options={[{ label: '全部仓库', value: '' }, ...warehouseOptions]}
-              placeholder="仓库"
-              showSearch
-              optionFilterProp="label"
-              onChange={(nextWarehouse) => {
-                setWarehouseFilter(nextWarehouse || '')
-                resetBusinessPaginationCurrent(setPagination)
-              }}
-            />
+            {canReadInventory && (
+              <SelectFilter
+                aria-label="仓库"
+                className="erp-business-filter-control--status"
+                value={warehouseFilter}
+                options={[{ label: '全部仓库', value: '' }, ...warehouseOptions]}
+                placeholder="仓库"
+                showSearch
+                optionFilterProp="label"
+                onChange={(nextWarehouse) => {
+                  setWarehouseFilter(nextWarehouse || '')
+                  resetBusinessPaginationCurrent(setPagination)
+                }}
+              />
+            )}
             <RemoteReferenceSelect
               component={SelectFilter}
               referenceType="inventory_lots"
@@ -1321,15 +1381,7 @@ export default function PurchaseReceiptsPage() {
             )] : []}
             onExport={exportRows}
             exportDisabled={loading || exporting || total === 0}
-            exportDisabledReason={
-              exporting
-                ? '正在准备导出，请稍候'
-                : loading
-                  ? '采购入库单加载完成后可导出'
-                  : total === 0
-                    ? '当前筛选没有可导出的采购入库单'
-                    : ''
-            }
+            exportState={{ exporting, loading, failed: readErrors.rows }}
             onOpenColumnOrder={openColumnOrder}
           />
         }

@@ -26,7 +26,7 @@ test('任务单据筛选复用页签和筛选按钮，切换模块清空类型�
   assert.equal(choices().querySelectorAll('button').length, 3, '同一生产记录只显示一个选项')
   assert.equal(choices().querySelectorAll('.erp-filter-chip').length, 3)
   assert.equal(document.querySelectorAll('[role="combobox"]').length, 0)
-  await harness.click(harness.button('采购管理'))
+  await harness.click(harness.button('采购'))
   assert.equal(document.querySelector('[role="tablist"]') === tabs, true)
   assert.deepEqual(changes.at(-1), { sourceSection: 'purchase', sourceType: 'all' })
   assert.equal(choices().querySelector('[aria-pressed="true"]').textContent, '不限')

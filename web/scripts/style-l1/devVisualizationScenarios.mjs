@@ -3,17 +3,120 @@ import { expect } from 'playwright/test'
 import { chooseWorkbenchFilter } from './workbenchFilter.mjs'
 import { BUSINESS_CONNECTION_RULES_PATH, readBusinessConnectionRules } from '../../src/dev-workbench/config/devBusinessConnectionRules.mjs'
 import { assertFitCenter, verifyDiagramInventory } from './diagramGeometryScenario.mjs'
-import { verifyNodeSlice } from './modelWorkspaceMenu.mjs'
+import { verifyArchiveLinks, verifyNodeSlice } from './modelWorkspaceMenu.mjs'
 import { inspectDrawing } from './diagramGeometryChecks.mjs'
 import { readExample } from './diagramMeasurements.mjs'
 import { verifyLegendDivider } from './splitDividerAssertions.mjs'
-import { assertReadingView, assertCompleteDiagramTools } from './diagramViewControlsAssertions.mjs'
+import { assertReadingView, assertCompleteDiagramTools, zoomToReadable } from './diagramViewControlsAssertions.mjs'
 import { assertReadableOnBackground } from './colorAssertions.mjs'
 import { clickERPThemeOption } from './themeAssertions.mjs'
 import { createMermaidSvgExportScenario } from './mermaidSvgExportScenario.mjs'
 
 async function verifyFormalDirectory(page, assert, assertNoHorizontalOverflow) {
-  const directoryCount = 28
+  const library = page.getByRole('navigation', { name: '图形目录', exact: true })
+  const detail = page.locator('.erp-figure-detail')
+  const find = page.getByRole('searchbox', { name: '搜索正式图形' })
+  await expect(library.getByRole('button', { name: /^业务地图/u })).toHaveAttribute('aria-current', 'true')
+  const groupBy = async (name) => {
+    const radio = page.getByRole('radio', { name, exact: true })
+    await radio.locator('..').click()
+    await expect(radio).toBeChecked()
+  }
+  await expect(page.getByRole('radio', { name: '按图种', exact: true })).toBeChecked()
+  await expect(library.getByRole('button', { name: /^关系图\s*\d+/u })).toBeVisible()
+  await expect(detail).toContainText('关系图 · 业务结构')
+  const divider = page.getByRole('slider', { name: '调整图形目录宽度' })
+  await divider.press('ArrowRight')
+  await library.getByRole('button', { name: /^采购链路图/u }).press('Enter')
+  await expect(detail.getByRole('link', { name: '采购链路图' })).toHaveAttribute('href', '/__dev/flow-explorer?chain=purchase_to_inventory')
+  await expect(detail).toContainText('BusinessChainDesigner.jsx:')
+  await expect(detail).toContainText('dev-diagram-geometry')
+  await expect(detail).toContainText('模块引用')
+  await expect(detail.getByRole('region', { name: '关联规则示例' })).toBeVisible()
+  await groupBy('按用途')
+  await expect(library.getByRole('button', { name: /^业务结构\s*\d+/u })).toBeVisible()
+  await expect(library.locator('[data-figure-id="purchase"]')).toHaveAttribute('aria-current', 'true')
+  await expect(page).toHaveURL((url) => url.searchParams.get('group') === 'task' && url.searchParams.get('item') === 'purchase')
+  await groupBy('按图种')
+  await expect(library.locator('[data-figure-id="purchase"]')).toBeInViewport()
+  await find.fill('决策图表')
+  await expect(library.locator('[data-figure-id]')).toHaveCount(2)
+  await library.locator('[data-figure-id="decisions"]').click()
+  await groupBy('按用途')
+  await expect(find).toHaveValue('决策图表')
+  const decisionLink = detail.getByRole('link', { name: 'DMN 决策表与决策需求图', exact: true })
+  await decisionLink.click()
+  await expect(page.getByRole('tab', { name: '决策规则', selected: true })).toBeVisible()
+  await page.goBack()
+  await expect(decisionLink).toBeFocused()
+  await expect(page.getByRole('radio', { name: '按用途', exact: true })).toBeChecked()
+  await expect(find).toHaveValue('决策图表')
+  await chooseWorkbenchFilter(page, '阅读任务', '测试与执行')
+  await expect(library.locator('[data-figure-id]')).toHaveCount(1)
+  await groupBy('按图种')
+  await expect(library.locator('[data-figure-id="release"]')).toHaveAttribute('aria-current', 'true')
+  await expect(page).toHaveURL((url) => !url.searchParams.has('group') && url.searchParams.get('task') === '测试与执行' && url.searchParams.get('q') === '决策图表')
+  await page.getByRole('button', { name: '清除筛选', exact: true }).click()
+  await find.fill('系统分层职责与扩展边界')
+  await expect(detail.locator('figure[data-doc-diagram="architecture"]')).toBeVisible()
+  await expect(detail.getByRole('link', { name: /six-layers/u })).toHaveAttribute('href', /#six-layers$/u)
+  await find.fill('useBusinessStatistics')
+  await expect(library.locator('button[data-figure-id]')).toHaveCount(3)
+  await library.locator('[data-figure-id="share"]').click()
+  await detail.getByRole('button', { name: /白熊 · 已交齐 80%/u }).click()
+  await expect(detail.getByRole('status')).toContainText('已交齐 8 / 10 单')
+  await library.getByRole('button', { name: /^客户应收账龄图/u }).click()
+  await expect(detail).toContainText('业务汇总 › 应收账龄')
+  await find.fill('')
+  await chooseWorkbenchFilter(page, '引用检查', /^目录外使用/u)
+  await expect(library.locator('[data-figure-id]')).toHaveCount(0)
+  await chooseWorkbenchFilter(page, '引用检查', /^ERP 使用/u)
+  await expect(library.getByRole('button', { name: /^列表交付进度/u })).toBeVisible()
+  await find.fill('ProgressCompactContent.jsx')
+  await chooseWorkbenchFilter(page, '引用检查', /^未发现引用/u)
+  await expect(page.getByText('当前范围未发现孤立绘图文件')).toBeVisible()
+  await find.fill('')
+  await chooseWorkbenchFilter(page, '引用检查', /^仅演示/u)
+  await expect(library.locator('[data-figure-id="share"], [data-figure-id="shortage"], [data-figure-id="batch"]')).toHaveCount(0)
+  await chooseWorkbenchFilter(page, '引用检查', /^ERP 使用/u)
+  await library.locator('[data-figure-id="document-topology"]').click()
+  const topology = detail.locator('.erp-document-topology')
+  const overview = topology.getByRole('button', { name: '适应单据血缘拓扑全图' })
+  await assertReadingView(overview)
+  await assertCompleteDiagramTools(page, '单据血缘拓扑')
+  const rework = topology.locator('[data-graph-node="again"]')
+  await rework.click()
+  await expect(detail.locator('.erp-figure-sample > [role=status]')).toHaveText('返工 B')
+  await expect(topology.locator('path[data-connection-kind="exception"]')).toHaveCSS('stroke-dasharray', /8.+3.+3.+3/u)
+  await topology.getByRole('button', { name: '适配单据血缘拓扑宽度' }).click()
+  await topology.getByRole('button', { name: '隐藏图例' }).click()
+  await expect(topology.locator('[data-diagram-legend-target]')).toBeHidden()
+  await expect(rework).toHaveAttribute('aria-pressed', 'true')
+  await topology.getByRole('button', { name: '显示图例' }).click()
+  await assertReadingView(overview)
+  await library.locator('[data-figure-id="delivery-change"]').click()
+  await expect(detail.getByRole('img', { name: /延期 5 天/u })).toBeVisible()
+  await library.getByRole('button', { name: /^批次甘特图/u }).click()
+  const listedIds = () => library.locator('[data-figure-id]').evaluateAll((items) => items.map((item) => item.dataset.figureId).sort())
+  const erpFigures = await listedIds()
+  await detail.getByRole('button', { name: 'B 批' }).click()
+  await expect(detail.getByRole('status')).toHaveText('B 批 · 历时 3 天')
+  await page.setViewportSize({ width: 390, height: 760 })
+  await expect(divider).toHaveCount(0)
+  await groupBy('按用途')
+  await expect(detail.getByRole('status')).toHaveText('B 批 · 历时 3 天')
+  await expect(library.getByRole('button', { name: /^进度与数量\s*7$/u })).toBeVisible()
+  assert.deepEqual(await listedIds(), erpFigures, '换组保留全部 ERP 图形')
+  await groupBy('按图种')
+  await expect(detail.getByRole('status')).toHaveText('B 批 · 历时 3 天')
+  assert.deepEqual(await listedIds(), erpFigures)
+  await assertNoHorizontalOverflow(page, '图形目录窄屏')
+  await library.getByRole('button', { name: /^物料缺口图/u }).click()
+  await expect(detail.getByRole('region', { name: '物料齐套缺口图' })).toContainText('净缺口 600 颗')
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await divider.press('Enter')
+  await page.getByRole('button', { name: '用途速查' }).click()
+  const directoryCount = 29
   const table = page.getByRole('table', { name: '正式控制台图形目录', exact: true })
   const questions = table.locator('th[scope="row"]')
   const rows = table.locator('tbody tr:has(th[scope="row"])')
@@ -42,7 +145,7 @@ async function verifyFormalDirectory(page, assert, assertNoHorizontalOverflow) {
   await expect(count).toHaveText(`${directoryCount} 个查看目的`)
   await expect(toolbar.getByRole('link')).toHaveCount(0)
   await expect(table.locator('th[scope="rowgroup"]')).toHaveText([
-    '业务结构9 项', '数据与架构7 项', '责任与治理4 项', '测试与执行7 项', '资源组织1 项',
+    '业务结构10 项', '数据与架构7 项', '责任与治理4 项', '测试与执行7 项', '资源组织1 项',
   ])
   await expect(table.getByRole('link')).toHaveCount(directoryCount)
   await expect(table.locator('tr[data-row-action]')).toHaveCount(directoryCount)
@@ -90,7 +193,7 @@ async function verifyFormalDirectory(page, assert, assertNoHorizontalOverflow) {
   await expect(rows.first().locator('td').last()).toHaveCSS('padding', '4px 11px')
   assert.deepEqual(geometry.rows, Array.from({ length: directoryCount }, (_, i) => i === directoryCount - 1 ? 47 : 48))
   assert(geometry.identity.width > 0 && geometry.identity.left >= geometry.action.left && geometry.identity.right <= geometry.action.right, '工具名称完整保留在查阅行内')
-  assert.equal(geometry.shadow, 'none', '目录用水平行线分隔')
+  assert.equal(geometry.shadow, 'rgb(220, 228, 223) -1px 0px 0px 0px inset', '目录首列沿用共享查阅表的网格列线')
 
   await page.setViewportSize({ width: 1166, height: 984 })
   await assertNoHorizontalOverflow(page, '正式图形目录 1166')
@@ -160,7 +263,8 @@ async function verifyFormalDirectory(page, assert, assertNoHorizontalOverflow) {
   await expect(openGraph).toHaveAttribute('href', entityUrl)
   await openGraph.press('Enter')
   await expect(page).toHaveURL((url) => url.pathname + url.search === entityUrl)
-  await expect(page.getByRole('tab', { name: 'ERD 实体关系', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 })
+  await expect(page.getByRole('button', { name: '链路图形：ERD 实体关系', exact: true })).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('[data-integration-diagram="entities"] [data-diagram-notation="entities"]')).toHaveText('ERD 实体关系图')
   await page.goBack()
   await expect(page).toHaveURL(directoryUrl)
   await expect(openGraph).toBeFocused()
@@ -290,7 +394,7 @@ async function verifyFormalDirectory(page, assert, assertNoHorizontalOverflow) {
     return parseFloat(getComputedStyle(label).fontSize) * sheet.getBoundingClientRect().width / sheet.offsetWidth
   })
   await expect.poll(captionSize).toBeLessThan(12)
-  await documentFigure.getByRole('button', { name: /^放大阅读/u }).click()
+  await zoomToReadable(documentFigure.locator('[data-diagram-zoom-action="zoom-in"]'), captionSize)
   await expect.poll(captionSize).toBeGreaterThanOrEqual(12)
   await documentFigure.locator('[data-diagram-zoom-action="fit-all"]').click()
   await assertFitCenter(page, '采购入库文档图恢复全图', true)
@@ -436,7 +540,8 @@ export function createDevVisualizationScenarios({ assert, assertNoHorizontalOver
         await expect(page).toHaveURL(({ searchParams }) =>
           searchParams.get('pane') === pane && searchParams.get('node') === group &&
           searchParams.get('domain') === 'engineering' && searchParams.get('page') === '1')
-        await expect(panel.locator('a, [role=link]')).toHaveCount(0)
+        await verifyArchiveLinks(panel)
+        if (pane === 'facts' || pane === 'uses') await expect(panel.getByRole('link')).toHaveCount(0)
         await assertNoHorizontalOverflow(page, name)
       }
       const capture = (name) => page.screenshot({ path: `${outputDir}/node-${name}.png`, animations: 'disabled' })
@@ -560,6 +665,12 @@ export function createDevVisualizationScenarios({ assert, assertNoHorizontalOver
       await reader.getByRole('button', { name: /^流程变体/u }).click()
       await page.getByRole('dialog', { name: '选择流程变体' }).getByText(/工程/u).click()
       await expect(reader).toHaveAttribute('data-selected-node', /approval_engineering_pmc:submit_sales_order$/u)
+      await expect(reader).toContainText('默认单链画布中合并到')
+      await reader.getByRole('link', { name: '在节点拓扑定位合并步骤' }).click()
+      await expect(page.locator('[data-design-node$="approval_pmc:submit_sales_order"][data-selected]')).toBeVisible()
+      await page.goBack()
+      await expect(reader).toHaveAttribute('data-selected-node', /approval_engineering_pmc:submit_sales_order$/u)
+      await expect(query).toHaveValue('提交销售订单')
       await expect(reader.getByRole('button', { name: /档案索引/u })).toHaveCount(0)
       await tablist.getByRole('tab', { name: /^状态跃迁/u }).click()
       await expect(panel).toContainText('业务事件与交接凭据')
@@ -1045,7 +1156,7 @@ async function verifyNotation(page, assert, assertNoHorizontalOverflow) {
   assert.equal(new Set(Object.values(samples).map((sample) => sample.strokeDasharray)).size, 3)
   const rules = page.getByRole('region', { name: '连线规则', exact: true })
   const hint = page.locator('.erp-notation-hint')
-  await expect(hint).toHaveText('数据与账据流 · 数据从哪里来、供谁使用、如何追溯与纠正？这些关联不直接派发任务。')
+  await expect(hint).toHaveText('关系图 · 数据与账据流 · 数据从哪里来、供谁使用、如何追溯与纠正？这些关联不直接派发任务。')
   await expect(rules.getByRole('heading', { name: '数据与账据流 · 数据血缘 · 3 类', exact: true })).toBeVisible()
   await expect(rules.locator('dl[aria-label="数据血缘"] [data-notation="lineage"]')).toHaveCount(3)
   for (const kind of ['supply', 'reference', 'correction']) {
@@ -1057,7 +1168,7 @@ async function verifyNotation(page, assert, assertNoHorizontalOverflow) {
   await expect(rules.locator('[data-notation="bpmn"]')).toHaveCount(0)
   await chooseLegend(page, 'BPMN 流程')
   await expect(legend).toHaveCount(0)
-  await expect(hint).toHaveText('推进流 · 下一步由谁办理？在什么条件下继续、分支、汇合或回退？')
+  await expect(hint).toHaveText('流程图 · 推进流 · 下一步由谁办理？在什么条件下继续、分支、汇合或回退？')
   await expect(rules.getByRole('heading', { name: '推进流 · BPMN 流程片段 · 6 类', exact: true })).toBeVisible()
   await expect(rules.locator('dl[aria-label="BPMN 流程片段"] [data-notation="bpmn"]')).toHaveCount(6)
   await verifyOutcomeColors(rules, assert)
@@ -1175,7 +1286,7 @@ async function verifyLegendTopics(page, assert, assertNoHorizontalOverflow) {
   await expect(guide).toHaveAttribute('data-topic', 'state')
   const exampleLabel = '[data-legend-purpose="example"]'
   const convention = '[data-legend-purpose="project"]'
-  await expect(guide.getByRole('heading', { name: '状态转换 · 图例说明' })).toBeVisible()
+  await expect(guide.getByRole('heading', { name: '状态图 · 状态转换' })).toBeVisible()
   await expect(guide.locator('.erp-legend-notation')).toHaveText('UML 状态机（参考）')
   await expect(guide.locator(convention)).toHaveText('项目约定 · 分类与配色')
   await expect(example.locator(exampleLabel)).toHaveText('业务示例')
@@ -1314,22 +1425,45 @@ async function verifyInteractions(page, assert, assertNoHorizontalOverflow) {
   await modeling.click()
   await expect(page.getByText('核对依据', { exact: true })).toBeVisible()
   await expect(page.getByRole('table', { name: '采购收货行决策' })).toHaveCount(0)
-  for (const label of ['BPMN 流程图', '状态机', 'RBAC 权限', '数据关系与血缘', '事实与轨迹', 'DMN 决策表']) {
-    const button = page.getByRole('button', { name: label, exact: true })
+  const guide = page.locator('.erp-dev-visualization[data-view="modeling"]')
+  for (const [label, method] of [
+    ['流程与交接', 'BPMN 流程图'],
+    ['状态与生命周期', 'UML 状态机'],
+    ['岗位与权限', 'RBAC、权限矩阵'],
+    ['数据关系与来源', 'ERD、数据血缘'],
+    ['执行结果与追溯', '事实记录、事件轨迹'],
+    ['条件与决策', 'DMN 决策表'],
+  ]) {
+    const button = guide.getByRole('button', { name: label, exact: true })
     await button.click()
     await expect(button).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible()
-    if (label === 'BPMN 流程图') {
-      await expect(page.getByRole('link', { name: '图例与交互 · 链路标记' })).toHaveAttribute('href', '/__dev/visualization?view=semantics&legend=symbols')
+    await expect(guide.getByText(method, { exact: true })).toBeVisible()
+    for (const field of ['判定内容', '适用场景', '核对依据', '核对边界']) {
+      await expect(guide.getByText(field, { exact: true })).toBeVisible()
     }
+    const references = label === '条件与决策' ? ['建模分工', '决策表读法'] : ['建模分工']
+    await expect(guide.getByRole('link')).toHaveText(references)
+    await expect(guide.getByRole('region', { name: 'BPMN 标准图例' })).toHaveCount(0)
+    await expect(guide.locator('[data-route-role], [data-legend-route], .erp-chain-route__guide')).toHaveCount(0)
   }
-  await page.getByRole('link', { name: '查看决策规则' }).click()
-  await expect(page.getByRole('tab', { name: '决策规则', selected: true })).toBeVisible()
-  await page.goBack()
-  await expect(modeling).toHaveAttribute('aria-selected', 'true')
+  for (const [name, heading] of [['建模分工', /Modeling Responsibilities/u], ['决策表读法', /Decision Tables/u]]) {
+    const link = guide.getByRole('link', { name, exact: true })
+    await link.click()
+    await expect(page.getByRole('heading', { name: heading })).toBeInViewport()
+    await page.goBack()
+    await expect(modeling).toHaveAttribute('aria-selected', 'true')
+    await expect(guide.getByRole('button', { name: '条件与决策' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(link).toBeFocused()
+  }
   await page.getByRole('tab', { name: '图例与交互', exact: true }).click()
   await chooseLegend(page, '链路标记')
   await verifyChainSymbols(page, assert)
+  const decisions = page.getByRole('navigation', { name: '标准图例与实例' }).getByRole('link', { name: 'DMN 决策表' })
+  await decisions.click()
+  await expect(page.getByRole('tab', { name: '决策规则', selected: true })).toBeVisible()
+  await page.goBack()
+  await expect(decisions).toBeFocused()
   await chooseLegend(page, 'BPMN 流程')
   for (const [label, heading] of [['建模范围', /BPMN Scope/u], ['画法规范', /BPMN Notation/u]]) {
     const link = page.getByRole('link', { name: label, exact: true })

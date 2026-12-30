@@ -285,7 +285,49 @@ function sameGitSnapshot(left, right) {
   );
 }
 
-export async function readRepositoryIdentity(
+// 只有只读展示可以选择短期复用。构建和写入前后的身份检查必须取得独立双快照。
+const identityReads = new Map();
+
+export function clearRepositoryIdentityCache(projectRoot) {
+  if (projectRoot === undefined) identityReads.clear();
+  else identityReads.delete(path.resolve(projectRoot));
+}
+
+export function readRepositoryIdentity(projectRoot, options = {}) {
+  const { cacheTtlMs = 0 } = options;
+  if (!(Number.isSafeInteger(cacheTtlMs) && cacheTtlMs > 0)) {
+    return collectRepositoryIdentity(projectRoot, options);
+  }
+  const root = path.resolve(projectRoot);
+  const limits = [
+    options.maxGitOutputBytes ?? DEFAULT_MAX_GIT_OUTPUT_BYTES,
+    options.maxUntrackedFileBytes ?? DEFAULT_MAX_UNTRACKED_FILE_BYTES,
+    options.maxUntrackedTotalBytes ?? DEFAULT_MAX_UNTRACKED_TOTAL_BYTES,
+  ];
+  if (!limits.every(Number.isSafeInteger)) return collectRepositoryIdentity(root, options);
+  const key = limits.join("/");
+  const previous = identityReads.get(root);
+  if (previous?.key === key &&
+      (previous.pending || performance.now() - previous.at < Math.min(cacheTtlMs, previous.ttl))) {
+    return previous.promise;
+  }
+  const entry = { key, pending: true, ttl: cacheTtlMs };
+  entry.promise = collectRepositoryIdentity(root, options).then(
+    (value) => {
+      entry.at = performance.now();
+      entry.pending = false;
+      return Object.freeze(value);
+    },
+    (error) => {
+      if (identityReads.get(root) === entry) identityReads.delete(root);
+      throw error;
+    },
+  );
+  identityReads.set(root, entry);
+  return entry.promise;
+}
+
+async function collectRepositoryIdentity(
   projectRoot,
   {
     maxGitOutputBytes = DEFAULT_MAX_GIT_OUTPUT_BYTES,

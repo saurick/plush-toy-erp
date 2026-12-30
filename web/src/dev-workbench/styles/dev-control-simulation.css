@@ -7,7 +7,6 @@
 .erp-sim-controls,
 .erp-sim-heading,
 .erp-sim-tools,
-.erp-sim-quantities,
 .erp-sim-footer {
   display: flex;
   align-items: center;
@@ -24,8 +23,7 @@
 
 .erp-sim-controls > strong,
 .erp-sim-heading > span,
-.erp-sim-footer > span,
-.erp-sim-quantities {
+.erp-sim-footer > span {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-small);
 }
@@ -105,18 +103,6 @@
   min-width: 0;
 }
 
-.erp-sim-quantities {
-  padding: 12px;
-  column-gap: 28px;
-  background: var(--erp-surface-bg-muted);
-  border: 1px solid var(--erp-border);
-  border-radius: 8px;
-}
-
-.erp-sim-quantities strong {
-  color: var(--erp-text);
-}
-
 .erp-sim-receipt {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -166,11 +152,6 @@
   }
 }
 
-.erp-sim-tabs {
-  display: flex;
-  gap: 8px;
-}
-
 .erp-sim-feedback {
   display: flex;
   flex-wrap: wrap;
@@ -191,7 +172,6 @@
   .erp-sim-tabs {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px;
   }
 
   .erp-sim-tab {

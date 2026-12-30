@@ -13,16 +13,13 @@ import SlidingTabList from '@/common/components/navigation/SlidingTabList'
 import FilterChipGroup from '@/common/components/navigation/FilterChipGroup.jsx'
 import Table from '@/common/components/table/AppTable'
 import WorkbenchMarkdown from '../components/WorkbenchMarkdown.jsx'
-import {
-  RpcMethod,
-  RpcTransport,
-} from '@/common/consts/rpcMethods.generated.mjs'
-import apiSource from '../../../../server/docs/api.md?raw'
+import { RpcTransport } from '@/common/consts/rpcMethods.generated.mjs'
+import { integrationSource } from '../config/devIntegrationSource.mjs'
 import { BusinessDataTable, BusinessOperationPanel } from '@/erp/components/business-list/BusinessListLayout.jsx'
 import { recordDetailRow } from '@/erp/components/business-list/RecordDetailLayout.jsx'
 import DevPageHeader, { DevPageRefresh } from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
-import { WorkbenchEmpty, WorkbenchSection, WorkbenchSurface, useWorkbenchPanelFocus, useWorkbenchListGroups } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchEmpty, WorkbenchSection, WorkbenchSurface, useWorkbenchPanelFocus, workbenchListGroups } from '../components/WorkbenchPattern.jsx'
 import DevIntegrationGuide from '../components/DevIntegrationGuide.jsx'
 
 import DevProjectGraphView from '../components/DevProjectGraphView.jsx'
@@ -33,31 +30,22 @@ import DevRPCContractReview from '../components/DevRPCContractReview.jsx'
 import { DevIntegrationAccess } from '../components/DevIntegrationRelationships.jsx'
 import { IntegrationRelations, ScenarioOperations } from '../components/DevIntegrationOperationLinks.jsx'
 import { operationByMethod, sequenceType } from '../config/devIntegrationOperations.mjs'
-import { buildIntegrationDomainSelectOptions } from '../config/devCatalogSelectOptions.mjs'
 import { integrationDetailViews, parseIntegrationSearch, sequenceLabels } from '../config/devIntegrationQuery.mjs'
 import { readPermissionRelationshipSnapshot } from '../config/devPermissionRelationshipApi.mjs'
 import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE, normalizeBusinessPageSize } from '@/common/utils/pagination.mjs'
 import { DEV_INTEGRATION_TITLE } from '../config/devRoutes.mjs'
 import {
-  buildIntegrationEntries,
   filterIntegrationEntries,
   integrationEndpoint,
   integrationAccessLabel,
   integrationPermissions,
   readIntegrationEvidence,
-  readIntegrationBoundary,
-  readIntegrationScenarios,
 } from '../config/devIntegration.mjs'
 import '../styles/dev-integration.css'
-import { RpcInspection } from '../config/rpcInspection.generated.mjs'
 import DevIntegrationDomainFilter from '../components/DevIntegrationDomainFilter.jsx'
 
 const DevIntegrationArchitecture = lazy(() => import('../components/DevIntegrationArchitecture.jsx'))
 const DevIntegrationSequence = lazy(() => import('../components/DevIntegrationSequence.jsx'))
-const entries = buildIntegrationEntries(RpcMethod, apiSource, RpcInspection)
-const methodContracts = new Map(entries.map((entry) => [entry.key, entry.contract]))
-const integrationBoundary = readIntegrationBoundary(apiSource)
-const scenarios = readIntegrationScenarios(apiSource)
 
 const emptyPermissions = new Map()
 const accessPanelId = 'integration-access-panel'
@@ -65,7 +53,6 @@ const accessViews = [
   ['evidence', '接入验证'],
   ['guide', '接入指引'],
 ].map(([value, label]) => ({ value, label, tabId: `integration-tab-${value}`, panelId: accessPanelId }))
-const domainOptions = buildIntegrationDomainSelectOptions(entries)
 const contractLabel = (contract) =>
   contract?.kind === 'detail' ? '明细合同' :
     contract?.documentation?.generated ? '生成合同' : contract?.documentation ? '字段合同' : '章节说明'
@@ -104,11 +91,37 @@ function SequenceFilterLabel() {
 }
 
 export default function DevIntegrationPage() {
+  const [catalog, setCatalog] = useState(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    let active = true
+    integrationSource.catalog().then(
+      (data) => { if (active) setCatalog(data) },
+      () => { if (active) setCatalog(false) }
+    )
+    return () => { active = false }
+  }, [attempt])
+  if (catalog === null) return <p role="status">正在读取接口目录…</p>
+  const retry = () => {
+    setCatalog(null)
+    setAttempt((n) => n + 1)
+  }
+  if (!catalog) {
+    return (
+      <div role="alert">
+        接口目录读取失败。
+        <Button onClick={retry}>重新读取</Button>
+      </div>
+    )
+  }
+  return <IntegrationWorkspace {...catalog} />
+}
+
+function IntegrationWorkspace({ entries, methodContracts, integrationBoundary, scenarios, domainOptions }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [params, setParams] = useSearchParams()
   const inventorySurface = useRef(null)
-  useWorkbenchListGroups(inventorySurface)
   const reportContractFocus = useWorkbenchPanelFocus()
   const drawerPanel = useRef(null)
   const detailMethod = useRef('')
@@ -256,7 +269,7 @@ export default function DevIntegrationPage() {
     updateQuery({ ...values, page: query.rpc ? 1 : '' }, replace)
   const clearFilters = () => updateFilters({ domain: '', q: '', timing: '' })
   const permissionMap = permissionState.data?.associations || emptyPermissions
-  const matches = useMemo(() => filterIntegrationEntries(entries, { domain: query.domain, q: query.q }), [query.domain, query.q])
+  const matches = useMemo(() => filterIntegrationEntries(entries, { domain: query.domain, q: query.q }), [entries, query.domain, query.q])
   const byTiming = useMemo(() => Object.groupBy(matches, sequenceType), [matches])
   const filtered = query.timing === 'all' ? matches : byTiming[query.timing] || []
   const selected = readingCatalog
@@ -419,6 +432,7 @@ export default function DevIntegrationPage() {
                   <WorkbenchSection flat className="erp-dev-integration__surface--catalog" aria-label="接口清单">
                     <div className="erp-workbench-records" data-table-scroll-scope="">
                       <BusinessOperationPanel
+                        toolbarProps={workbenchListGroups}
                         compact
                         actions={(
                           <ToolbarButton icon={<DownloadOutlined aria-hidden="true" />} onClick={exportInventory} disabled={filtered.length === 0}>导出目录</ToolbarButton>
@@ -454,9 +468,7 @@ export default function DevIntegrationPage() {
                             {query.domain || query.q || query.timing !== 'all' ? <ToolbarButton aria-label="重置筛选" onClick={clearFilters}>重置</ToolbarButton> : null}
                           </div>
                         )}
-                      />
-                      <BusinessDataTable
-                        tableHeader={(
+                        summary={(
                           <div className="erp-dev-integration__source" role="group" aria-label="权限来源">
                             <span aria-live="polite">接口清单 · {filtered.length} 项</span>
                             {permissionState.loading ? <span>正在读取登记开发库的权限关联。</span> : null}
@@ -464,6 +476,8 @@ export default function DevIntegrationPage() {
                             {permissionState.data ? <DevTimestamp value={permissionState.data.readAt} action="权限登记读取于" /> : null}
                           </div>
                         )}
+                      />
+                      <BusinessDataTable
                         aria-label="接口清单"
                         rowKey="key"
                         rowClassName={(entry) => entry.key === selected?.key ? 'erp-dev-integration__row--selected' : ''}

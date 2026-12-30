@@ -5,6 +5,7 @@ import (
 	v1 "server/api/jsonrpc/v1"
 	"server/internal/biz"
 	"server/internal/errcode"
+	"time"
 )
 
 func (d *jsonrpcDispatcher) handleWorkflowExceptions(ctx context.Context, id string, pm map[string]any) (string, *v1.JsonrpcResult, error) {
@@ -57,16 +58,22 @@ func (d *jsonrpcDispatcher) handleWorkflowExceptions(ctx context.Context, id str
 	if err != nil {
 		return id, d.mapWorkflowError(ctx, err), nil
 	}
+	snapshot := time.Now().Unix()
 	items := make([]any, 0, len(board.Items))
 	taskSummaries := func(tasks []*biz.WorkflowTask) []any {
 		values := make([]any, 0, len(tasks))
 		for _, task := range tasks {
-			full := workflowTaskToMap(task)
-			summary := map[string]any{}
-			for _, key := range []string{"id", "task_name", "task_group", "task_status_key", "owner_role_key", "assignee_id", "source_type", "source_no", "discovery"} {
-				summary[key] = full[key]
+			var createdAt any
+			if !task.CreatedAt.IsZero() {
+				createdAt = task.CreatedAt.Unix()
 			}
-			values = append(values, summary)
+			values = append(values, map[string]any{
+				"id": task.ID, "task_name": task.TaskName, "task_group": task.TaskGroup,
+				"task_status_key": task.TaskStatusKey, "owner_role_key": task.OwnerRoleKey,
+				"assignee_id": workflowIntValue(task.AssigneeID), "source_type": task.SourceType,
+				"source_no": workflowStringValue(task.SourceNo), "discovery": workflowTaskDiscoveryToMap(task.Discovery),
+				"created_at": createdAt, "completed_at": optionalTimeUnix(task.CompletedAt),
+			})
 		}
 		return values
 	}
@@ -88,7 +95,7 @@ func (d *jsonrpcDispatcher) handleWorkflowExceptions(ctx context.Context, id str
 		for _, source := range item.QualityPhotoSources {
 			photoSources = append(photoSources, map[string]any{"id": source.ID, "number": source.Number})
 		}
-		items = append(items, map[string]any{"key": item.Key, "number": item.Number, "reason": item.Reason, "state": item.State, "disposition": item.Disposition, "batch_no": item.BatchNo, "occurred_at": item.OccurredAt, "task_ids": ids, "tasks": tasks, "orders": orders, "quality_photo_sources": photoSources})
+		items = append(items, map[string]any{"key": item.Key, "number": item.Number, "reason": item.Reason, "state": item.State, "disposition": item.Disposition, "batch_no": item.BatchNo, "occurred_at": item.OccurredAt, "occurred_unix": item.OccurrenceUnix, "recheck_failures": item.RecheckFailures, "awaiting_recheck": item.AwaitingRecheck, "snapshot_at": snapshot, "task_ids": ids, "tasks": tasks, "orders": orders, "quality_photo_sources": photoSources})
 	}
 	return id, &v1.JsonrpcResult{Code: errcode.OK.Code, Message: errcode.OK.Message, Data: newDataStruct(map[string]any{"items": items, "tasks": taskSummaries(board.Tasks), "orders": orderSummaries(board.Orders), "view_total": board.ViewTotal, "total": board.Total, "open": board.Open, "closed": board.Closed, "pending_plan": board.PendingPlan, "executing": board.Executing, "pending_tasks": board.PendingTasks, "affected_orders": board.AffectedOrders, "limit": board.Limit, "offset": board.Offset})}, nil
 }

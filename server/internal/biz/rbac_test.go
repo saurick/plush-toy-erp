@@ -379,6 +379,23 @@ func TestAdminVisibleMenusFiltersByPermissionCode(t *testing.T) {
 	}
 }
 
+func TestWarehouseMenuReadBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		permission string
+		menu       string
+	}{
+		{PermissionWarehouseInboundRead, "inbound"},
+		{PermissionPurchaseReceiptRead, "inbound"},
+		{PermissionShipmentRead, "shipments"},
+		{PermissionWarehouseAdjustmentApprove, "inventory"},
+	} {
+		menus := AdminVisibleMenus(&AdminUser{Permissions: []string{tc.permission}})
+		if len(menus) != 1 || menus[0].Key != tc.menu {
+			t.Errorf("%s should only open %s, got %v", tc.permission, tc.menu, menus)
+		}
+	}
+}
+
 func TestBuiltinAdminMenusAlignCurrentRuntimeNavigation(t *testing.T) {
 	menusByKey := map[string]AdminMenu{}
 	for _, menu := range BuiltinAdminMenus() {
@@ -411,19 +428,19 @@ func TestBuiltinAdminMenusAlignCurrentRuntimeNavigation(t *testing.T) {
 		},
 		{
 			key:         "receivables",
-			label:       "应收管理",
+			label:       "应收与对账",
 			path:        "/erp/finance/receivables",
 			permissions: []string{PermissionFinanceReceivableRead},
 		},
 		{
 			key:         "payables",
-			label:       "应付管理",
+			label:       "应付与对账",
 			path:        "/erp/finance/payables",
 			permissions: []string{PermissionFinancePayableRead},
 		},
 		{
 			key:         "finance-payments",
-			label:       "收付款单",
+			label:       "收付款",
 			path:        "/erp/finance/payments",
 			permissions: []string{PermissionFinancePaymentRead},
 		},
@@ -441,7 +458,7 @@ func TestBuiltinAdminMenusAlignCurrentRuntimeNavigation(t *testing.T) {
 		},
 		{
 			key:         "material-bom",
-			label:       "BOM 管理",
+			label:       "物料清单（BOM）",
 			path:        "/erp/purchase/material-bom",
 			permissions: []string{PermissionBOMRead},
 		},
@@ -472,12 +489,10 @@ func TestBuiltinAdminMenusAlignCurrentRuntimeNavigation(t *testing.T) {
 		}
 	}
 	expectedFinanceMenuKeys := []string{
-		"reconciliation",
 		"receivables",
 		"payables",
 		"finance-payments",
 		"invoices",
-		"finance-month-end-check",
 	}
 	if strings.Join(financeMenuKeys, "\x00") != strings.Join(expectedFinanceMenuKeys, "\x00") {
 		t.Fatalf("finance menu order = %#v, want %#v", financeMenuKeys, expectedFinanceMenuKeys)
@@ -513,8 +528,8 @@ func TestAdminMenuRequirementsDistinguishAnyAndAll(t *testing.T) {
 		}
 
 		reconciliationMenus := AdminVisibleMenus(&AdminUser{Permissions: []string{PermissionFinanceReconciliationRead}})
-		if !adminMenusContainKey(reconciliationMenus, "reconciliation") || adminMenusContainKey(reconciliationMenus, "invoices") {
-			t.Fatal("reconciliation read must expose only the reconciliation page among exact finance families")
+		if !adminMenusContainKey(reconciliationMenus, "receivables") || !adminMenusContainKey(reconciliationMenus, "payables") || adminMenusContainKey(reconciliationMenus, "invoices") {
+			t.Fatal("reconciliation read must expose both account workspaces among exact finance families")
 		}
 	})
 
@@ -532,8 +547,8 @@ func TestAdminMenuRequirementsDistinguishAnyAndAll(t *testing.T) {
 
 	t.Run("monthly cost requires finance reports and production source read", func(t *testing.T) {
 		reportOnly := AdminVisibleMenus(&AdminUser{Permissions: []string{PermissionFinanceReportRead}})
-		if !adminMenusContainKey(reportOnly, "finance-month-end-check") || adminMenusContainKey(reportOnly, "production-monthly-cost") || adminMenusContainKey(reportOnly, "finance-payments") {
-			t.Fatal("report permission alone must expose the checklist without costs or payment records")
+		if len(reportOnly) != 0 || adminMenusContainKey(reportOnly, "production-monthly-cost") || adminMenusContainKey(reportOnly, "finance-payments") {
+			t.Fatal("report permission alone must not expose costs or payment records")
 		}
 		for _, sourcePermission := range []string{PermissionPMCPlanRead, PermissionProductionWIPRead} {
 			if adminMenusContainKey(AdminVisibleMenus(&AdminUser{Permissions: []string{sourcePermission}}), "production-monthly-cost") {
@@ -546,7 +561,7 @@ func TestAdminMenuRequirementsDistinguishAnyAndAll(t *testing.T) {
 		}
 	})
 
-	t.Run("production progress requires its exact fact read permission", func(t *testing.T) {
+	t.Run("production progress accepts fact but not plan alone", func(t *testing.T) {
 		planMenus := AdminVisibleMenus(&AdminUser{Permissions: []string{PermissionPMCPlanRead}})
 		if adminMenusContainKey(planMenus, "production-progress") {
 			t.Fatal("plan read alone must not expose a page whose initial list requires production fact read")
@@ -558,35 +573,28 @@ func TestAdminMenuRequirementsDistinguishAnyAndAll(t *testing.T) {
 		}
 	})
 
-	t.Run("production scheduling requires plan context and workflow task read", func(t *testing.T) {
-		for _, permissions := range [][]string{
-			{PermissionPMCPlanRead},
-			{PermissionWorkflowTaskRead},
-		} {
-			if adminMenusContainKey(AdminVisibleMenus(&AdminUser{Permissions: permissions}), "production-scheduling") {
-				t.Fatalf("partial permissions %#v must not expose a page whose initial list requires both capabilities", permissions)
-			}
-		}
-		permissions := []string{PermissionPMCPlanRead, PermissionWorkflowTaskRead}
-		if !adminMenusContainKey(AdminVisibleMenus(&AdminUser{Permissions: permissions}), "production-scheduling") {
-			t.Fatalf("permissions %#v must expose production scheduling", permissions)
+	t.Run("workflow access alone only opens the task board", func(t *testing.T) {
+		menus := AdminVisibleMenus(&AdminUser{Permissions: []string{PermissionWorkflowTaskRead}})
+		if len(menus) != 1 || menus[0].Key != "task-board" {
+			t.Fatal("workflow read cannot open production records")
 		}
 	})
 
-	t.Run("production exception page accepts each real task or decision read entry", func(t *testing.T) {
+	t.Run("production workspace accepts each source permission", func(t *testing.T) {
 		for _, permission := range []string{
-			PermissionWorkflowTaskRead,
+			PermissionProductionWIPRead,
+			PermissionProductionOverIssueSubmit,
 			PermissionPMCRiskRead,
 			PermissionProductionFactRead,
 			PermissionProductionExceptionSubmit,
 			PermissionProductionExceptionApprove,
 		} {
 			menus := AdminVisibleMenus(&AdminUser{Permissions: []string{permission}})
-			if !adminMenusContainKey(menus, "production-exceptions") {
+			if !adminMenusContainKey(menus, "production-progress") {
 				t.Fatalf("permission %q must expose the matching production exception surface", permission)
 			}
 		}
-		if adminMenusContainKey(AdminVisibleMenus(&AdminUser{Permissions: []string{PermissionQualityInspectionRead}}), "production-exceptions") {
+		if adminMenusContainKey(AdminVisibleMenus(&AdminUser{Permissions: []string{PermissionQualityInspectionRead}}), "production-progress") {
 			t.Fatal("quality inspection read alone must not expose a page that has no matching inspection list")
 		}
 	})

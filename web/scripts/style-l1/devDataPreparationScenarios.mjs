@@ -23,7 +23,7 @@ const RUN_ID = 'd260729020000_01020304'
 const CREATED_AT = '2026-07-29T02:00:00.000Z'
 const UPDATED_AT = '2026-07-29T02:01:00.000Z'
 const ACCEPTANCE_PLAN = buildManualAcceptanceBusinessChainReviewPlan({
-  catalogTargetCount: 50,
+  catalogTargetCount: 51,
   datasetStageKeys: MANUAL_ACCEPTANCE_DATASET_STAGE_KEYS,
 })
 
@@ -98,8 +98,8 @@ release: repository.commit,
 sourceDocumentCount: 1002,
 processRuntimeCount: 160,
       factCount: 500,
-catalogReadyCount: 40,
-catalogTargetCount: 50,
+catalogReadyCount: 41,
+catalogTargetCount: 51,
 browserChecksPending: 10,
       manualAcceptanceCompleted: false,
 cleanupSupported: false,

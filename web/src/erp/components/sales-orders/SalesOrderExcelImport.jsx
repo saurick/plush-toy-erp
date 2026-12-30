@@ -247,12 +247,6 @@ export default function SalesOrderExcelImport({
         )
       },
     },
-    { title: '明细',
-key: 'detail',
-width: 120,
-render: (_, order) => (
-  <Button type="link" aria-label={`查看订单 ${order.order_no} 的明细`} aria-haspopup="dialog" onClick={() => setPreviewOrderNo(order.order_no)}>查看明细</Button>
-    ) },
     { title: '核对提示', key: 'review', width: 180, render: (_, order) => order.reviewIssues.join('；') || '已补全，仍需核对明细' },
   ]
 
@@ -327,7 +321,15 @@ render: (_, order) => (
         filteredEmptyDescription={reviewOnly ? '当前范围没有待核对订单' : '没有符合条件的订单'}
         filterResetKey={JSON.stringify([sourceCustomer, reviewOnly])}
         filterRow={(order) => (sourceCustomer === undefined || order.customer === sourceCustomer) && (!reviewOnly || order.reviewIssues.length > 0)}
-        renderFilters={() => [
+        renderFilters={({ selectedRows }) => [
+          <Button
+            key="details"
+            disabled={selectedRows.length !== 1}
+            aria-haspopup="dialog"
+            title="请选择一张订单"
+            onClick={() => setPreviewOrderNo(selectedRows[0].order_no)}
+          >查看明细
+          </Button>,
           <Select
             key="customer"
             aria-label="原表客户筛选"

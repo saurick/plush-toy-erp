@@ -28,6 +28,7 @@ import (
 	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
 	"github.com/go-kratos/kratos/v2/log"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type adminManageRepo struct {
@@ -1698,15 +1699,18 @@ func normalizeRuntimeAuditEventCreate(ctx context.Context, event *biz.RuntimeAud
 	if event == nil || strings.TrimSpace(event.EventType) == "" || strings.TrimSpace(event.Source) == "" {
 		return "", "", "", "", biz.ErrBadParam
 	}
-	payload := make(map[string]any, len(event.Payload)+1)
+	payload := make(map[string]any, len(event.Payload)+2)
 	for key, value := range event.Payload {
-		if strings.EqualFold(strings.TrimSpace(key), "request_id") {
+		if name := strings.TrimSpace(key); strings.EqualFold(name, "request_id") || strings.EqualFold(name, "trace_id") {
 			continue
 		}
 		payload[key] = value
 	}
 	if requestID := strings.TrimSpace(pkglogger.RequestIDFromContext(ctx)); requestID != "" {
 		payload["request_id"] = requestID
+	}
+	if sc := trace.SpanFromContext(ctx).SpanContext(); sc.TraceID().IsValid() {
+		payload["trace_id"] = sc.TraceID().String()
 	}
 	encodedPayload, err := json.Marshal(payload)
 	if err != nil {
@@ -1786,7 +1790,9 @@ func controlAuditEvent(id int, kind, key, source, raw string, at time.Time) biz.
 			payload = map[string]any{"_decode_error": "invalid_payload_json"}
 		}
 	}
-	return biz.RuntimeAuditEvent{ID: id, EventType: kind, EventKey: key, Source: source, Payload: payload, CreatedAt: at}
+	requestID, _ := payload["request_id"].(string)
+	traceID, _ := payload["trace_id"].(string)
+	return biz.RuntimeAuditEvent{ID: id, EventType: kind, EventKey: key, Source: source, Payload: payload, CreatedAt: at, RequestID: requestID, TraceID: traceID}
 }
 
 func controlAuditPredicates(filter biz.RuntimeAuditEventListFilter) []predicate.RuntimeAuditEvent {
@@ -1829,12 +1835,18 @@ func controlAuditPredicates(filter biz.RuntimeAuditEventListFilter) []predicate.
 		match := runtimeAuditPayloadFieldEquals(targetKey, []string{"target", "key"})
 		conditions = append(conditions, match)
 	}
+	if filter.RequestID != "" {
+		conditions = append(conditions, runtimeAuditPayloadFieldEquals(filter.RequestID, []string{"request_id"}))
+	}
+	if filter.TraceID != "" {
+		conditions = append(conditions, runtimeAuditPayloadFieldEquals(filter.TraceID, []string{"trace_id"}))
+	}
 	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
 		predicate := runtimeauditevent.Or(
 			runtimeauditevent.EventTypeContainsFold(keyword),
 			runtimeauditevent.EventKeyContainsFold(keyword),
 			runtimeauditevent.SourceContainsFold(keyword),
-			runtimeauditevent.PayloadContainsFold(keyword),
+			auditBusinessPayloadContains(keyword),
 			runtimeAuditActorMatch(keyword, false),
 		)
 		conditions = append(conditions, predicate)

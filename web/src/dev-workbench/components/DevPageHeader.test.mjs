@@ -4,6 +4,26 @@ import { createElement as h, useRef, useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { createReactTestHarness } from '../../../scripts/test/reactRuntime.mjs'
 
+test('门禁规则和核对专题切换页面时共用同一个页签条', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { DevWorkspaceNavigation, DevPageHeaderNavigation, useDevWorkspaceNavigation } = await import('./DevPageNav.jsx')
+  function Page() {
+    const { currentTool } = useDevWorkspaceNavigation()
+    return h(DevPageHeaderNavigation, { key: currentTool.view.review || 'rules' })
+  }
+  const header = h(DevWorkspaceNavigation, null, h(Page))
+  await ui.render(h(MemoryRouter, { initialEntries: ['/__dev/quality-gates?view=governance'] }, header))
+  const strip = ui.container.querySelector('[role="tablist"]')
+  assert.ok(strip)
+  for (const label of ['同源真源核对', 'CI 与原型门禁', '门禁规则']) {
+    const button = [...strip.querySelectorAll('[role="tab"]')].find((item) => item.textContent === label)
+    assert.ok(button, label)
+    await ui.act(() => button.click())
+    assert.equal(ui.container.querySelector('[role="tablist"]') === strip, true)
+    assert.equal(button.getAttribute('aria-selected'), 'true')
+  }
+})
+
 test('GitLab 主按钮和六个快捷入口固定指向项目，新标签页与控制台隔离', async (t) => {
   const ui = await createReactTestHarness(t)
   const { default: Header } = await import('./DevPageHeader.jsx')

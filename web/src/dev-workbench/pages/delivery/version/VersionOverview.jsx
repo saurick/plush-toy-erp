@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Space, Tag, Typography } from 'antd'
+import ReleaseDocumentNotice from '../ReleaseDocumentNotice.jsx'
 import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import WorkbenchObject from '../../../components/WorkbenchObject.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
@@ -215,6 +216,7 @@ export function VersionOverview({
           )}
         />
         <Paragraph>{releaseDecision.description}</Paragraph>
+        <ReleaseDocumentNotice result={showPrevious ? null : summary?.documentSync} reading={initialLoading || reading} />
 
         <section
           className="erp-dev-version-quality-gate-summary"

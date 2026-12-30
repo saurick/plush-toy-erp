@@ -1096,15 +1096,11 @@ export function createPermissionCenterScenarios({
         )
         await assertTextAbsent(page.getByRole('region', { name: '岗位实际菜单' }), '系统管理')
         await assertTextAbsent(page, '更多功能')
-        await expectText(page, '工作概览')
+        await expectText(page, '业务汇总')
         await expectText(page, '任务管理')
         await expectText(page, '基础资料')
         await expectText(page, '销售管理')
-        await expectText(page, '仓储管理')
-        await assertTextAbsent(
-          page.getByRole('region', { name: '岗位实际菜单' }),
-          '业务历史查询'
-        )
+        await expectText(page, '仓储与发运')
         await assertTextAbsent(page.getByRole('region', { name: '岗位实际菜单' }), '帮助中心')
         await pageAccessTab.click()
         await expectText(page, '已按公司当前启用配置核对')
@@ -1463,13 +1459,13 @@ export function createPermissionCenterScenarios({
           }
         })
         assert.equal(controls.length, 7)
-        assert(Math.abs(panelHeight - Math.max(...controls.map(({ height }) => height)) - 10) <= 1,
-          '紧凑查询行上下各留 5px，记录操作另起一行')
+        assert(Math.abs(panelHeight - Math.max(...controls.map(({ height }) => height)) - 12) <= 1,
+          '查询行上下各留 6px，记录操作另起一行')
         for (const [i, control] of controls.entries()) {
           assert(Math.abs(control.center - controls[0].center) <= 1, '状态、搜索和创建应在同一水平线上')
           if (i) assert(control.x > controls[i - 1].right, '快捷状态在左、搜索居中、创建在右')
         }
-        await panel.screenshot({ path: 'output/playwright/style-l1/permission-account-toolbar.png' })
+        await panel.screenshot({ path: `${outputDir}/permission-account-toolbar.png` })
         await accountStatus(page, '临时停用', 1).click()
         await expectText(page, '命中 1/7 个员工账号')
         await search.fill('assistant')

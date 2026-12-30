@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { getInventoryOperation } from '../../api/inventoryApi.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import InventoryOperationDetails from './InventoryOperationDetails.jsx'
@@ -25,7 +26,7 @@ export default function InventoryOperationTaskReview({ task, onReady, overviewTa
     return () => controller.abort()
   }, [id, revision, onReady])
   if (!id) return null
-  if (error) return <Alert type="error" message={error} action={<Button onClick={() => setRevision((value) => value + 1)}>重新读取</Button>} />
+  if (error) return <Alert type="error" message={error} action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setRevision((value) => value + 1)}>重新读取</Button>} />
   if (!result || Number(result.id) !== id) return <Spin tip="正在读取库存作业明细"><div style={{ minHeight: 80 }} /></Spin>
   return <InventoryOperationDetails operation={result} overviewTask={overviewTask} />
 }

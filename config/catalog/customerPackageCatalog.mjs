@@ -41,7 +41,7 @@ export const customerPackageCatalog = Object.freeze({
     { key: "quality_inspections", label: "质量检验", layer: "Fact" },
     { key: "outsourcing_orders", label: "委外订单", layer: "SourceDocument" },
     { key: "inventory", label: "库存台账", layer: "FactReadModel" },
-    { key: "shipments", label: "出货单", layer: "Fact" },
+    { key: "shipments", label: "成品出货", layer: "Fact" },
     { key: "finance", label: "财务业务", layer: "FactCandidate" },
     { key: "finance_payments", label: "收付款与核销", layer: "Fact" },
     { key: "workflow_tasks", label: "协同任务", layer: "Workflow" },
@@ -67,8 +67,8 @@ export const customerPackageCatalog = Object.freeze({
   pages: Object.freeze([
     {
       key: "global-dashboard",
-      label: "工作概览",
-      requiredCapabilityKeys: ["erp.workbench.read", "workflow.task.read"],
+      label: "业务汇总",
+      requiredAnyCapabilityKeys: ["erp.workbench.read", "erp.business_dashboard.read"],
     },
     {
       key: "task-board",
@@ -77,7 +77,7 @@ export const customerPackageCatalog = Object.freeze({
     },
     {
       key: "business-dashboard",
-      label: "进度看板",
+      label: "交付进度",
       requiredAnyCapabilityKeys: ["sales_order.read", "erp.business_dashboard.read"],
     },
     {
@@ -106,7 +106,7 @@ export const customerPackageCatalog = Object.freeze({
     },
     {
       key: "material-bom",
-      label: "BOM 管理",
+      label: "物料清单（BOM）",
       requiredCapabilityKeys: ["bom.read", "product.read", "material.read"],
     },
     {
@@ -151,26 +151,17 @@ export const customerPackageCatalog = Object.freeze({
     },
     {
       key: "inbound",
-      label: "采购入库",
-      requiredCapabilityKeys: [
-        "purchase.receipt.read",
-        "supplier.read",
-        "material.read",
-        "warehouse.inventory.read",
-      ],
+      label: "收货入库",
+      requiredAnyCapabilityKeys: ["purchase.receipt.read", "warehouse.inbound.read", "production.fact.read", "outsourcing.fact.read"],
     },
     {
       key: "inventory",
       label: "库存台账",
-      requiredCapabilityKeys: [
-        "warehouse.inventory.read",
-        "material.read",
-        "product.read",
-      ],
+      requiredAnyCapabilityKeys: ["warehouse.inventory.read", "warehouse.adjustment.create", "warehouse.adjustment.approve", "warehouse.outbound.read"],
     },
     {
       key: "processing-contracts",
-      label: "加工合同",
+      label: "委外加工单",
       requiredCapabilityKeys: [
         "outsourcing.order.read",
         "outsourcing.fact.read",
@@ -191,14 +182,9 @@ export const customerPackageCatalog = Object.freeze({
       requiredAnyCapabilityKeys: ["pmc.plan.read", "production.wip.read"],
     },
     {
-      key: "production-scheduling",
-      label: "生产排程",
-      requiredCapabilityKeys: ["pmc.plan.read", "workflow.task.read"],
-    },
-    {
       key: "production-progress",
-      label: "生产进度",
-      requiredCapabilityKeys: ["production.fact.read"],
+      label: "生产执行与异常",
+      requiredAnyCapabilityKeys: ["production.wip.read", "pmc.risk.read", "production.fact.read", "production.exception.submit", "production.over_issue.submit", "production.exception.approve"],
     },
     {
       key: "production-monthly-cost",
@@ -207,29 +193,13 @@ export const customerPackageCatalog = Object.freeze({
       requiredAnyCapabilityKeys: ["pmc.plan.read", "production.wip.read"],
     },
     {
-      key: "production-exceptions",
-      label: "生产异常处置",
-      requiredCapabilityKeys: [],
-      requiredAnyCapabilityKeys: [
-        "workflow.task.read",
-        "pmc.risk.read",
-        "production.fact.read",
-        "production.exception.submit",
-        "production.over_issue.submit",
-        "production.exception.approve",
-      ],
-    },
-    {
       key: "outbound",
-      label: "库存预留",
-      requiredCapabilityKeys: [
-        "warehouse.outbound.read",
-        "warehouse.inventory.read",
-      ],
+      label: "发料领用",
+      requiredAnyCapabilityKeys: ["production.fact.read", "outsourcing.fact.read"],
     },
     {
       key: "shipments",
-      label: "出货单",
+      label: "成品出货",
       requiredCapabilityKeys: [
         "shipment.read",
         "customer.read",
@@ -242,19 +212,14 @@ export const customerPackageCatalog = Object.freeze({
       ],
     },
     {
-      key: "reconciliation",
-      label: "业务对账",
-      requiredCapabilityKeys: ["finance.reconciliation.read"],
-    },
-    {
       key: "payables",
-      label: "应付台账",
-      requiredCapabilityKeys: ["finance.payable.read"],
+      label: "应付与对账",
+      requiredAnyCapabilityKeys: ["finance.payable.read", "finance.reconciliation.read"],
     },
     {
       key: "receivables",
-      label: "应收台账",
-      requiredCapabilityKeys: ["finance.receivable.read"],
+      label: "应收与对账",
+      requiredAnyCapabilityKeys: ["finance.receivable.read", "finance.reconciliation.read"],
     },
     {
       key: "invoices",
@@ -271,11 +236,6 @@ export const customerPackageCatalog = Object.freeze({
         "customer.read",
         "supplier.read",
       ],
-    },
-    {
-      key: "finance-month-end-check",
-      label: "月末检查",
-      requiredCapabilityKeys: ["finance.report.read"],
     },
     {
       key: "print-center",

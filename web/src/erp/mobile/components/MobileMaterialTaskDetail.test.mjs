@@ -64,7 +64,7 @@ test('mobile material task separates on-demand reading from versioned task proce
     if (method === 'list_task_events') {
       return { data: { items: [], truncated: false } }
     }
-    if (method === 'list_attachments') return { data: { items: [] } }
+    if (method === 'list_attachments') return { data: { attachments: [] } }
     if (method === 'get_engineering_material_request') return { data: request }
     if (method === 'boss_review_engineering_material_request') {
       return { data: { ...request, version: 3, status: 'BOSS_APPROVED' } }
@@ -138,8 +138,10 @@ test('mobile material task separates on-demand reading from versioned task proce
     calls.filter(({ method }) => method === 'get_engineering_material_request').length,
     1
   )
+  await click(document.querySelector('[data-step-key="related"]'))
   assert.match(document.querySelector('[aria-label="任务处理链"]').textContent, /用料汇总已自动送审/)
   assert.match(document.querySelector('[aria-label="任务处理链"]').textContent, /老板审核/)
+  await click(document.querySelector('[data-step-key="detail"]'))
   await click(button('查看材料汇总'))
   assert.equal(document.querySelectorAll('.ant-modal-footer').length, 0)
   assert.equal(Boolean(button('审核通过，交财务')), false)
@@ -151,7 +153,8 @@ test('mobile material task separates on-demand reading from versioned task proce
   const review = () => document.querySelector('.workflow-material-check__actions')
   const stage = () => document.querySelector('.workflow-task-steps [aria-current="step"]')
   assert.match(stage().textContent, /老板审核待审批/u)
-  assert.equal(document.querySelector('.mobile-role-action-bar').hidden, true)
+  assert.equal(document.querySelector('.mobile-role-action-bar'), null)
+  assert.equal(document.querySelector('[data-testid="workflow-task-processing-section"]').hidden, false)
   assert.ok(review().querySelector('[aria-label="选择审批意见"]'))
   await click(button('同意'))
   assert.deepEqual(openedActions, [['', { taskID: task.id, taskVersion: task.version, decision: 'approve', version: request.version }]])
@@ -163,22 +166,22 @@ test('mobile material task separates on-demand reading from versioned task proce
     2
   )
   assert.equal(document.querySelectorAll('[data-step-key]').length, 3)
-  assert.equal(document.querySelector('[data-step-key="process"]').disabled, false)
-  assert.equal(review().querySelectorAll('button').length, 4)
+  assert.equal(document.querySelector('[data-step-key="detail"]').getAttribute('aria-selected'), 'true')
+  assert.equal(review().querySelectorAll('button').length, 3)
   assert.ok(review().querySelector('[aria-label="查看材料汇总"]'))
-  assert.ok(review().querySelector('[data-testid="mobile-task-attachment-action"]'))
+  assert.ok(document.querySelector('.workflow-task-info-card__attachments [data-testid="mobile-task-attachment-action"]'))
   assert.ok(calls.every(({ method }) => !method.includes('review_engineering')))
 
   await render({ selectedTask: { ...task, id: 9, assignee_id: 99 } })
   assert.equal(openDialogs().length, 0)
   assert.ok(button('查看材料汇总'))
-  assert.equal(review().querySelectorAll('button').length, 2)
+  assert.equal(review().querySelectorAll('button').length, 1)
   assert.equal(review().querySelector('[aria-label="选择审批意见"]'), null)
   assert.equal(openedActions.length, 1)
   assert.equal(document.querySelector('[data-step-key="process"]'), null)
   await render({ selectedTask: { ...task, id: 10, task_status_key: 'done' } })
   assert.ok(button('查看材料汇总'))
-  assert.equal(review().querySelectorAll('button').length, 2)
+  assert.equal(review().querySelectorAll('button').length, 1)
   assert.equal(review().querySelector('[aria-label="选择审批意见"]'), null)
   assert.equal(openedActions.length, 1)
   assert.equal(document.querySelector('[data-step-key="process"]'), null)

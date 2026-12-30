@@ -111,7 +111,7 @@ export function createProductionRecordScenarios(deps) {
     })),
     {
       name: 'business-production-workspaces-refresh',
-      path: '/erp/production/scheduling',
+      path: '/erp/production/progress',
       auth: 'admin',
       viewport: { width: 1440, height: 900 },
       effectiveSession: {
@@ -123,7 +123,7 @@ export function createProductionRecordScenarios(deps) {
     },
     {
       name: 'business-production-exception-tabs-desktop',
-      path: '/erp/production/exceptions',
+      path: '/erp/production/progress?display=exceptions',
       auth: 'admin',
       effectiveSession: {
         ...customerRuntimeEffectiveSession,
@@ -163,7 +163,7 @@ export function createProductionRecordScenarios(deps) {
             const toolbar = node.querySelector('.erp-business-operation-panel')
             const table = node.querySelector('.erp-business-data-table-card')
             return { gap: table.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom,
-              expected: parseFloat(getComputedStyle(node).rowGap) }
+              expected: parseFloat(getComputedStyle(toolbar.parentElement).rowGap) }
           })
           assert.ok(bounds.gap >= 0 && Math.abs(bounds.gap - bounds.expected) <= 1, JSON.stringify(bounds))
           await assertNoHorizontalOverflow(page, name)
@@ -252,7 +252,7 @@ export function createProductionRecordScenarios(deps) {
       },
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await expectHeading(page, '生产订单（MO）')
+        await expectHeading(page, '生产订单')
         await expectText(page, 'MO-STYLE-L1-20260713')
         await expectButton(page, '新建生产订单')
         await assertBusinessPageRefreshEntrypoint(page, {

@@ -226,6 +226,9 @@ func (r *productionOrderRepo) ListProductionOrders(ctx context.Context, filter b
 
 func (r *productionOrderRepo) productionOrderListQuery(filter biz.ProductionOrderFilter) *ent.ProductionOrderQuery {
 	query := r.data.postgres.ProductionOrder.Query()
+	if filter.ProcessOnly {
+		query.Where(productionorder.StatusIn(biz.ProductionOrderStatusReleased, biz.ProductionOrderStatusClosed))
+	}
 	if filter.Keyword != "" {
 		query = query.Where(productionorder.Or(
 			businessDocumentKeyword("production", filter.Keyword), productionorder.OrderNoContainsFold(filter.Keyword), productionorder.NoteContainsFold(filter.Keyword)))
@@ -1430,9 +1433,9 @@ func freezeProductionOrderMaterialRequirements(ctx context.Context, client *ent.
 	return nil
 }
 
-func loadProductionOrderMaterialRequirements(ctx context.Context, client *ent.Client, orderID int) ([]*biz.ProductionOrderMaterialRequirement, error) {
+func loadProductionOrderMaterialRequirements(ctx context.Context, client *ent.Client, orderIDs ...int) ([]*biz.ProductionOrderMaterialRequirement, error) {
 	rows, err := client.ProductionOrderMaterialRequirement.Query().
-		Where(productionordermaterialrequirement.ProductionOrderID(orderID)).
+		Where(productionordermaterialrequirement.ProductionOrderIDIn(orderIDs...)).
 		Order(ent.Asc(productionordermaterialrequirement.FieldProductionOrderItemID), ent.Asc(productionordermaterialrequirement.FieldID)).
 		All(ctx)
 	if err != nil {

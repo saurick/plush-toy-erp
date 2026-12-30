@@ -1,20 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
-import apiSource from '../../../../../server/docs/api.md?raw'
+import { integrationSource } from '../../config/devIntegrationSource.mjs'
 import { useCoverageReports } from '../../hooks/useCoverageReports.mjs'
 import { useMostRecentChainAudit } from '../../components/DevTestingOverview.jsx'
-import { readIntegrationEvidence, readIntegrationScenarios } from '../../config/devIntegration.mjs'
+import { readIntegrationEvidence } from '../../config/devIntegration.mjs'
 import { buildBusinessRuleRows, normalizeBusinessRuleEvidence } from '../../config/devBusinessRules.mjs'
 import { businessConnectionRules } from '../../config/devBusinessConnectionRuleSource.mjs'
 import { reviewCases, simulateReview } from '../../config/devModelReview.mjs'
 
-const interfaces = readIntegrationScenarios(apiSource)
+const noInterfaces = []
 function useReports(revision) {
   const coverage = useCoverageReports(true, true)
   const batch = useMostRecentChainAudit(true, undefined, revision)
+  const [document, setDocument] = useState(null)
   const [database, setDatabase] = useState(null)
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
+    integrationSource.document().then(
+      ({ scenarios }) => { if (!signal.aborted) setDocument({ revision, scenarios }) },
+      () => { if (!signal.aborted) setDocument({ revision, failed: true }) }
+    )
     readIntegrationEvidence({ signal })
       .then((value) => {
         if (signal.aborted) return
@@ -40,16 +45,18 @@ function useReports(revision) {
       }),
     [report, readStatus, coverage.snapshot, db]
   )
+  const currentDocument = document?.revision === revision ? document : null
   const errors = [
+    currentDocument?.failed && '接口文档',
     readStatus === 'failed' && '覆盖报告',
     db?.status === 'failed' && '隔离测试',
     batch?.failed && '链路实测',
   ].filter(Boolean)
-  return { rules, batch, db, errors, loading: readStatus === 'pending' || !db || !batch }
+  return { rules, batch, db, errors, interfaces: currentDocument?.scenarios || noInterfaces, loading: !currentDocument || readStatus === 'pending' || !db || !batch }
 }
 
 export function useReviewEvidence({ settings, reviewMode, revision }) {
-  const { rules, batch, db, errors, loading } = useReports(revision)
+  const { rules, batch, db, errors, loading, interfaces } = useReports(revision)
   const audit = batch?.audit
   const pending = !batch
   const failed = batch?.failed
@@ -64,7 +71,7 @@ export function useReviewEvidence({ settings, reviewMode, revision }) {
         readStatus: db?.status || 'pending',
         connectionRules: businessConnectionRules,
       }),
-    [rules, settings, pending, audit, failed, db]
+    [rules, settings, pending, audit, failed, db, interfaces]
   )
   const rows = useMemo(
     () => simulateReview(analysis.rows, reviewMode, settings),

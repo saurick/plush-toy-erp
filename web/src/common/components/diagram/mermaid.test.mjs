@@ -5,9 +5,6 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import {
   DEFAULT_DIAGRAM_ZOOM_MODE,
-  DIAGRAM_READING_MODE,
-  diagramReadingZoom,
-  enlargedReadingZoom,
   fitMermaidZoom,
   fitNativeDiagramZoom,
   getMermaidDirection,
@@ -49,15 +46,9 @@ test('only DiagramViewer selects the backend and controls, generated diagrams re
   assert.deepEqual(consumers, ['common/components/diagram/DiagramViewer.jsx'])
 })
 
-test('共享查看器默认完整显示，字号补偿只能由放大阅读触发', () => {
+test('共享查看器默认适应全图，缩放由工具栏控制', () => {
   assert.equal(DEFAULT_DIAGRAM_ZOOM_MODE, 'fit-all')
-  assert.notEqual(DIAGRAM_READING_MODE, DEFAULT_DIAGRAM_ZOOM_MODE)
   assert.equal(fitNativeDiagramZoom({ width: 900, height: 487, viewportWidth: 785, viewportHeight: 520 }), 0.87)
-  assert.equal(enlargedReadingZoom(0.75, 16), 0.75)
-  assert.equal(enlargedReadingZoom(0.29, 12), 1)
-  assert.equal(enlargedReadingZoom(0.29, 11.9999999), 1)
-  assert(enlargedReadingZoom(0.29, 11.2) * 11.2 >= 14)
-  assert.equal(enlargedReadingZoom(0.29, Infinity), 1)
   // 调用方属性由 shared-controls/syntax 按导入来源检查，独立实现可以使用同名属性。
   assert.doesNotMatch(componentSource, /\bdefaultZoomMode\b/u)
   assert.match(componentSource, /const initialZoomMode = printSize \? 'manual' : DEFAULT_DIAGRAM_ZOOM_MODE/u)
@@ -73,14 +64,6 @@ test('shared toolbar zoom uses one step for the current canvas scale', () => {
   const proportional = { ...limits, proportional: true }
   assert.equal(stepDiagramZoom(0.2, 1, proportional), 0.24)
   assert.equal(stepDiagramZoom(0.24, -1, proportional), 0.2)
-})
-
-test('放大阅读按最终字号判断，12px 达标，补偿图内和外部缩放', () => {
-  assert.equal(diagramReadingZoom(12, 0.75), null)
-  assert.equal(diagramReadingZoom(Infinity, 1), null)
-  assert.equal(diagramReadingZoom(5.32, 0.38), 1)
-  assert.equal(diagramReadingZoom(7, 1), 2)
-  assert(diagramReadingZoom(11.99, 1) * 11.99 >= 14)
 })
 
 test('Mermaid viewer reuses shared controls and owns its viewport styles', () => {

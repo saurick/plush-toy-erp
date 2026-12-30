@@ -23,7 +23,7 @@ import DevPageHeader from '../DevPageHeader.jsx'
 import { DevReadingReturn } from '../DevReadingNavigation.jsx'
 import { WorkbenchSection, WorkbenchSurface, WorkbenchToolbar, useWorkbenchPanelFocus } from '../WorkbenchPattern.jsx'
 import { BpmnFlow } from './TaskSwimlanes.jsx'
-import { ACTION_MAPPING_PANEL, PRODUCTION_SCENE, SCENE_PANELS, planReviewActions, sceneRoleLanes } from '../../config/devBusinessScenes.mjs'
+import { ACTION_MAPPING_PANEL, PRODUCTION_SCENE, SCENE_PANELS, planReviewActions, sceneActionTarget, sceneLaneConnections, sceneRoleLanes } from '../../config/devBusinessScenes.mjs'
 import BusinessScenarioMapCanvas from './BusinessScenarioMapCanvas.jsx'
 import BusinessSceneLanes, { RoleMatrix } from './BusinessSceneLanes.jsx'
 import { NodeFlow } from './BusinessNodeFlow.jsx'
@@ -459,10 +459,8 @@ export default function BusinessScenarioMap({
   }, [connections, row])
   const panel = SCENE_PANELS.find((item) => item.value === display)
   const panelFocus = useWorkbenchPanelFocus()
-  const [stepping, setStepping] = useState(false)
   const handoff = scene.handoffs.get(row)
   const [opened, setOpened] = useState(null)
-  const [failedRecheck, setFailedRecheck] = useState(false)
   const [purchaseReview, setPurchaseReview] = useState(false)
   const planReview = planReviewActions(section)
   const inlineHandoff = Boolean(planReview || (scene.key === PRODUCTION_SCENE && section.key === 'exception'))
@@ -486,10 +484,6 @@ export default function BusinessScenarioMap({
   const showing = requested && !panel
   const narrowDetail = showing && wide === false
   const showHandoff = handoff && opened?.row === row
-  // 关闭详情和浏览器退回主图都会结束试走，临时打开查阅面板则保留进度。
-  useLayoutEffect(() => {
-    if (!requested) setStepping(false)
-  }, [requested])
   const openDetail = (source) => {
     if (!detail.current?.contains(source)) {
       trigger.current = source
@@ -556,37 +550,35 @@ export default function BusinessScenarioMap({
   }, [row, section, wide, showing, narrowDetail, showHandoff, plan])
   const position = section.rows.indexOf(row)
   const home = { scene: scene.key, display }
-  const change = (item, target = item.rows[0]) => {
+  // 复检失败只属于从补制批进入的这次异常处置。浏览器返回时恢复对应来源。
+  const recovery = scene.key === PRODUCTION_SCENE && section.key === 'exception' && location.state?.failedRecheck
+  const select = (item, target = item.rows[0], failedRecheck = item === section && recovery) => {
     setOverride(null)
-    onSelect({ ...home, stage: item.key, at: target.id })
+    onSelect({ ...home, stage: item.key, at: target.id }, { failedRecheck })
   }
   const disposition = section.disposition || scene.disposition
-  const main = !section.branch
-  const recovery = section.key === 'exception' && failedRecheck
   const retest = section.key === 'rework' && row.stepKey === 'wip_batch:requires:finished_quality'
   const optional = section.rows[position + 1]
   const customer = optional?.substepKey === 'customer'
   const reverse = optional?.stepKey === 'returned_material_stock:reverses:production_material_return'
-  const proceed = () => {
-    if (customer || reverse) {
-      if (section.rows[position + 2]) change(section, section.rows[position + 2])
-      else if (next) change(next)
-      else setStepping(false)
-    }
-  }
-  const next = section.branch?.next
-    ? scene.sections.find((s) => s.key === section.branch.next)
-    : main
-      ? scene.routes[scene.routes.indexOf(section) + 1]
-      : null
-  const last = position + 1 === section.rows.length || row === planReview?.approved
+  const resume = recovery ? 'rework' : section.branch?.next
+  const next = resume && scene.sections.find((item) => item.key === resume)
   const entry = composition.get(row.nodeID || `step:${row.stepKey}`)
   const nodeID = entry?.node.id
-  const handoffs = entry?.outgoing.filter((edge) => edge.matched || edge.kind === 'dependency') || []
-  const select = (item, action) => {
-    if (item !== section) setFailedRecheck(false)
-    change(item, action)
-  }
+  const handoffs = entry?.outgoing.filter((edge) => edge.kind === 'dependency' || (edge.matched && !planReview)) || []
+  const planExits = planReview
+    ? sceneLaneConnections({ plan: planReview }, composition).filter((link) => link.from === row)
+    : []
+  const destinations = handoffs.map((edge) => {
+    const target = edge.matched && sceneActionTarget(scene, section, edge.to, composition)
+    const label = target && !target.grouped ? target.row.label : composition.get(edge.to).node.label
+    const caption = reverse && target?.row === optional ? '退仓有误' : connectionCaption(edge)
+    return { edge, target, label, caption }
+  })
+  const linked = (item) => destinations.some(({ target }) => target?.section === item)
+  const branches = scene.branches.filter((item) => item.branch.at === section.key && !linked(item) &&
+    !disposition?.exits.some((exit) => exit.scene === scene.key && exit.stage === item.key))
+  const hasChoices = destinations.length || branches.length || planExits.length || declined || retest || customer || reverse
   const locate = (item, action = item === section ? row : item.rows[0]) => {
     if (document.fullscreenElement && drawing.current?.contains(document.fullscreenElement)) {
       document.exitFullscreen()
@@ -604,7 +596,6 @@ export default function BusinessScenarioMap({
   }
   const closePanel = (item, action) => {
     panelFocus.close()
-    if (item && item !== section) setFailedRecheck(false)
     const chosen = item || section
     const target = action || (item ? chosen.rows[0] : row)
     if (item) {
@@ -614,7 +605,7 @@ export default function BusinessScenarioMap({
       scene: scene.key,
       ...((item || located) && { stage: chosen.key, at: target.id }),
       display: 'route',
-    }, { replace: true })
+    }, { replace: true, failedRecheck: chosen === section && recovery })
   }
   const view = {
     composition,
@@ -636,7 +627,7 @@ export default function BusinessScenarioMap({
           ...home,
           ...((requested || located) && { stage: section.key, at: row.id }),
           display: value,
-        }, { replace: Boolean(panel) })
+        }, { replace: Boolean(panel), failedRecheck: recovery })
       }}
     >
       {label}
@@ -688,18 +679,6 @@ export default function BusinessScenarioMap({
           role="group"
           tools={(
             <>
-              <ToolbarButton
-                onClick={() => {
-                  if (!stepping) {
-                    if (!showing) locate(section)
-                    else showLanes(null)
-                    setFailedRecheck(false)
-                  }
-                  setStepping(!stepping)
-                }}
-              >
-                {stepping ? '退出试走' : '逐步试走'}
-              </ToolbarButton>
               {SCENE_PANELS.map(lookupButton)}
               <FormulaRefBadge
                 modelTopic="handoff"
@@ -718,8 +697,6 @@ export default function BusinessScenarioMap({
             value={scene.key}
             groups={chainOptionGroups}
             onChange={(key) => {
-              setStepping(false)
-              setFailedRecheck(false)
               onSelect({ scene: key, display: 'route' })
             }}
           />
@@ -795,7 +772,7 @@ export default function BusinessScenarioMap({
                         type="button"
                         aria-label={action.label}
                         aria-pressed={action === row}
-                        onClick={() => change(section, action)}
+                        onClick={() => select(section, action)}
                       >
                         <span>{section.rows.indexOf(action) + 1}</span>
                         <strong>{action.label}</strong>
@@ -805,19 +782,55 @@ export default function BusinessScenarioMap({
                   </div>
                   <article aria-live="polite">
                     <NodeFlow node={entry?.node} row={row} ports={scenePorts(composition, row)} role={row.roles.join('、')} />
-                    {handoffs.length > 0 && (
+                    {Boolean(hasChoices) && (
                       <div className="erp-scene__connections" aria-label="关联条件与去向" role="group">
-                        {handoffs.map((edge) => {
-                          const target = composition.get(edge.to).node
-                          const local = section.rows.find((action) => action.id === edge.to)
-                          return (
-                            <span key={edge.to} data-dependency={!edge.matched || undefined}>
-                              {connectionCaption(edge)}
+                        {destinations.map(({ edge, target, label, caption }) => {
+                          const content = (
+                            <>
+                              {caption}
                               {edge.matched ? <ArrowRightOutlined aria-hidden="true" /> : <BranchesOutlined aria-label="关联条件" />}
-                              {local?.label || target.label}
-                            </span>
+                              {label}
+                            </>
                           )
+                          return target ? (
+                            <ToolbarButton
+                              key={edge.to}
+                              size="small"
+                              aria-label={`查看${caption} · ${label}${target.grouped ? '所在分组' : ''}`}
+                              onClick={() => select(target.section, target.row)}
+                            >
+                              <span className="erp-scene__destination">{content}{target.grouped && '（所在分组）'}</span>
+                            </ToolbarButton>
+                          ) : <span key={edge.to} data-dependency={!edge.matched || undefined}>{content}</span>
                         })}
+                        {branches.map((item) => (
+                          <ToolbarButton key={item.key} size="small" onClick={() => select(item)}>
+                            环节分支 · {item.title}
+                          </ToolbarButton>
+                        ))}
+                        {planExits.map(({ to, label }) => (
+                          <ToolbarButton key={to.id} size="small" onClick={() => select(section, to)}>
+                            {label} · {to.label}
+                          </ToolbarButton>
+                        ))}
+                        {declined && (
+                          <ToolbarButton size="small" onClick={() => select(scene.routes.find((item) => item.key === 'make'))}>原计划继续 · 领料与加工</ToolbarButton>
+                        )}
+                        {customer && (
+                          <>
+                            <ToolbarButton size="small" onClick={() => select(section, optional)}>需要客户验货</ToolbarButton>
+                            <ToolbarButton size="small" onClick={() => select(section, section.rows[position + 2])}>无需客户验货 · 查看入库草稿</ToolbarButton>
+                          </>
+                        )}
+                        {reverse && <span>退仓无误 · 结束</span>}
+                        {retest && (
+                          <>
+                            <ToolbarButton size="small" onClick={() => select(section, optional)}>复检通过 · 抽检</ToolbarButton>
+                            <ToolbarButton size="small" onClick={() => select(scene.sections.find((item) => item.key === 'exception'), undefined, true)}>
+                              复检不合格 · 整批异常处置
+                            </ToolbarButton>
+                          </>
+                        )}
                       </div>
                     )}
                     {scene.key === PRODUCTION_SCENE && ['receive', 'pack'].includes(section.key) && (
@@ -833,12 +846,8 @@ export default function BusinessScenarioMap({
                           <p key={exit.stage}>
                             <strong>{exit.caption}</strong> · {exit.hint}
                             {section.key === exit.stage ? '（当前出口）' : (
-                              <ToolbarButton onClick={() => {
-                                setStepping(false)
-                                setFailedRecheck(false)
-                                onSelect({ scene: exit.scene, stage: exit.stage, display: 'route' })
-                              }}
-                              >查看{exit.caption}步骤
+                              <ToolbarButton onClick={() => onSelect({ scene: exit.scene, stage: exit.stage, display: 'route' })}>
+                                查看{exit.caption}步骤
                               </ToolbarButton>
                             )}
                           </p>
@@ -855,94 +864,21 @@ export default function BusinessScenarioMap({
                       <div className="erp-scene__outcome">
                         <BranchesOutlined aria-hidden="true" />
                         <span>{section.hint} · {section.branch.outcome}</span>
-                        {!stepping && next && <span>{section.disposition && '仅手工返工 · '}后续环节 · {next.title}</span>}
+                        {recovery && <span>补制批未收仓，批准后另行执行，库存不再扣减</span>}
+                        {next && !linked(next) && (
+                          <ToolbarButton
+                            size="small"
+                            onClick={() => select(next, recovery ? next.rows.find((action) => action.stageKey === 'handwork_execute') : next.rows[0])}
+                          >
+                            {recovery ? '转到新批补制' : `${section.disposition ? '仅手工返工 · ' : ''}后续环节 · ${next.title}`}
+                          </ToolbarButton>
+                        )}
                       </div>
                     )}
                     {scene.key === PRODUCTION_SCENE && section.key === 'rework' && (
                       <ReworkExample section={section} row={row} select={select} />
                     )}
                   </article>
-                  {stepping && (
-                    <div className="erp-scene__footer">
-                      <div>
-                        <span>按条件试走，不写入 ERP</span>
-                        {(customer || reverse) && (
-                          <ToolbarButton onClick={() => change(section, optional)}>
-                            {customer ? '需要客户验货' : '退仓有误，查看冲正'}
-                          </ToolbarButton>
-                        )}
-                        {(row === planReview?.submit || row === planReview?.review) && (
-                          <ToolbarButton onClick={() => change(section, planReview.declined)}>
-                            {row === planReview.submit ? '申请人撤回' : '驳回'}
-                          </ToolbarButton>
-                        )}
-                        {retest && (
-                          <ToolbarButton
-                            onClick={() => {
-                              setFailedRecheck(true)
-                              change(scene.sections.find((item) => item.key === 'exception'))
-                            }}
-                          >
-                            复检不合格
-                          </ToolbarButton>
-                        )}
-                        {recovery && <span>补制批未收仓，批准后另行执行，库存不再扣减</span>}
-                        {scene.branches
-                          .filter((item) => item.branch.at === section.key)
-                          .map((item) => (
-                            <ToolbarButton key={item.key} onClick={() => change(item)}>
-                              {item.title}
-                            </ToolbarButton>
-                          ))}
-                      </div>
-                      <div>
-                        <ToolbarButton
-                          disabled={!position && (!main || section === scene.routes[0])}
-                          onClick={() => {
-                            if (declined) change(section, planReview.review)
-                            else if (position) change(section, section.rows[position - 1])
-                            else {
-                              const previous = scene.routes[scene.routes.indexOf(section) - 1]
-                              change(previous, previous.rows.at(-1))
-                            }
-                          }}
-                        >
-                          上一步
-                        </ToolbarButton>
-                        <ToolbarButton
-                          type="primary"
-                          onClick={() => {
-                            if (declined) change(scene.routes.find((s) => s.key === 'make'))
-                            else if (customer || reverse) proceed()
-                            else if (!last) change(section, section.rows[position + 1])
-                            else if (recovery) {
-                              const rework = scene.sections.find((item) => item.key === 'rework')
-                              setFailedRecheck(false)
-                              change(
-                                rework,
-                                rework.rows.find((action) => action.stageKey === 'handwork_execute')
-                              )
-                            } else if (next) change(next)
-                            else setStepping(false)
-                          }}
-                        >
-                          {declined ? '原计划继续' : row === planReview?.submit ? '交生产经理审批' : row === planReview?.review ? '批准后复查齐套' : customer
-                            ? '无需客户验货，继续'
-                            : reverse
-                              ? '退仓无误，结束'
-                              : retest
-                                ? '复检通过'
-                                : !last
-                                  ? '下一步'
-                                  : recovery
-                                    ? '转到新批补制'
-                                    : next
-                                      ? `${section.disposition ? '手工返工，' : ''}转到${next.title}`
-                                      : '结束试走'}
-                        </ToolbarButton>
-                      </div>
-                    </div>
-                  )}
                   {purchaseAction && <div className="erp-model-row">{purchaseAction}</div>}
                 </div>
                 {inlineHandoff && (

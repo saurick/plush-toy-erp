@@ -1,0 +1,352 @@
+/* 本单关联任务：顶部筛选、范围统计与分级任务卡片布局 */
+
+.erp-progress-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.erp-progress-drawer--desktop .erp-progress-tasks {
+  --erp-list-scroll-padding: 12px;
+}
+
+.erp-document-tasks-results > .erp-progress-tasks {
+  padding: 12px 16px;
+}
+
+.erp-progress-task-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--erp-border);
+}
+
+.erp-progress-task-filters {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  min-width: 0;
+}
+
+.erp-progress-task-role-filter {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.erp-progress-task-role-filter .erp-filter-field--inline {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.erp-progress-task-role-filter .erp-filter-field__label {
+  color: var(--erp-text-subtle);
+  font-size: var(--erp-font-caption);
+  white-space: nowrap;
+}
+
+.erp-progress-task-role-filter .erp-business-filter-control--select {
+  min-width: 152px;
+}
+
+.erp-progress-task-meta-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.erp-progress-task-scope {
+  margin: 0;
+  color: var(--erp-text-subtle);
+  font-size: var(--erp-font-caption);
+  line-height: 1.5;
+}
+
+.erp-progress-task-summary {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin-inline-start: auto;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.erp-progress-task-summary__item {
+  white-space: nowrap;
+}
+
+.erp-progress-task-summary__sep {
+  color: var(--erp-border-strong);
+}
+
+.erp-progress-task-summary__blocked {
+  color: var(--erp-visual-danger-text);
+  font-weight: 600;
+}
+
+.erp-progress-task-summary__total {
+  color: var(--erp-text-subtle);
+  white-space: nowrap;
+}
+
+.erp-progress-task-alert {
+  margin-block: 2px;
+}
+
+.erp-progress-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.erp-progress-tasks .erp-progress-task-record {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-business-card-radius);
+  background: var(--erp-surface-bg);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.erp-progress-drawer--mobile .erp-progress-tasks .erp-progress-task-record {
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+.erp-progress-tasks .erp-progress-task-record:hover,
+.erp-progress-tasks .erp-progress-task-record:focus-within {
+  border-color: var(--erp-border-strong);
+  background: var(--erp-primary-softer);
+}
+
+.erp-progress-tasks .erp-progress-task-record[data-task-state='blocked'] {
+  border-color: color-mix(in srgb, var(--erp-visual-danger-text) 30%, var(--erp-border));
+  background: color-mix(in srgb, var(--erp-visual-danger-text) 5%, var(--erp-surface-bg));
+}
+
+.erp-progress-tasks .erp-progress-task-record[data-task-state='blocked']:hover,
+.erp-progress-tasks .erp-progress-task-record[data-task-state='blocked']:focus-within {
+  border-color: color-mix(in srgb, var(--erp-visual-danger-text) 48%, var(--erp-border));
+  background: color-mix(in srgb, var(--erp-visual-danger-text) 8%, var(--erp-surface-bg));
+}
+
+.erp-progress-tasks .erp-progress-task-record[data-task-state='handoff'] {
+  border-color: color-mix(in srgb, var(--erp-warning-border) 68%, var(--erp-border));
+  background: color-mix(in srgb, var(--erp-warning-bg) 52%, var(--erp-surface-bg));
+}
+
+.erp-progress-tasks .erp-progress-task-record[data-task-state='handoff']:hover,
+.erp-progress-tasks .erp-progress-task-record[data-task-state='handoff']:focus-within {
+  border-color: var(--erp-warning-border);
+  background: color-mix(in srgb, var(--erp-warning-bg) 80%, var(--erp-surface-bg));
+}
+
+.erp-progress-tasks .erp-progress-task-record[data-task-state='ended'] {
+  border-color: color-mix(in srgb, var(--erp-border) 82%, transparent);
+  background: var(--erp-surface-bg-soft);
+}
+
+.erp-progress-tasks .erp-progress-task-record[data-task-state='ended']:hover,
+.erp-progress-tasks .erp-progress-task-record[data-task-state='ended']:focus-within {
+  border-color: var(--erp-border-strong);
+  background: var(--erp-surface-bg);
+}
+
+.erp-progress-task-record .erp-progress-record-main {
+  flex: 1 1 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.erp-progress-task-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.erp-progress-task-status.ant-tag {
+  margin: 0;
+  flex: 0 0 auto;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.erp-progress-task-title {
+  color: var(--erp-text);
+  font-size: var(--erp-font-body);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.erp-progress-task-record[data-task-state='ended'] .erp-progress-task-title {
+  color: var(--erp-text-muted);
+  font-weight: 500;
+}
+
+.erp-progress-task-record[data-task-state='ended']:hover .erp-progress-task-title,
+.erp-progress-task-record[data-task-state='ended']:focus-within .erp-progress-task-title {
+  color: var(--erp-text);
+}
+
+.erp-progress-task-note {
+  margin: 0;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.erp-progress-task-note.erp-progress-danger {
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--erp-visual-danger-text) 7%, var(--erp-surface-bg));
+  color: var(--erp-visual-danger-text);
+}
+
+.erp-progress-task-details {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--erp-text-subtle);
+  font-size: var(--erp-font-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+.erp-progress-task-assignee {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.erp-progress-task-role {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--erp-surface-bg-soft);
+  border: 1px solid color-mix(in srgb, var(--erp-border) 85%, transparent);
+  color: var(--erp-text-muted);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.erp-progress-task-record[data-task-state='ended'] .erp-progress-task-role {
+  background: var(--erp-surface-bg);
+}
+
+.erp-progress-task-owner {
+  color: var(--erp-text-muted);
+}
+
+.erp-progress-task-owner.is-unassigned {
+  color: var(--erp-text-subtle);
+}
+
+.erp-progress-task-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.erp-progress-task-meta-label {
+  color: var(--erp-text-subtle);
+}
+
+.erp-progress-task-number {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.erp-progress-task-number .erp-task-copy-field__value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--erp-font-caption);
+  color: var(--erp-text-muted);
+}
+
+.erp-progress-task-record .erp-progress-record-actions {
+  margin-inline-start: auto;
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.erp-progress-task-open.ant-btn {
+  white-space: nowrap;
+}
+
+.erp-progress-task-loading {
+  display: flex;
+  justify-content: center;
+  padding: 20px 0;
+}
+
+.erp-progress-tasks .erp-task-pagination {
+  margin-top: 2px;
+}
+
+@container progress-detail (max-width: 420px) {
+  .erp-progress-task-filters {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .erp-progress-task-summary {
+    margin-inline-start: 0;
+  }
+
+  .erp-progress-task-record .erp-progress-record-actions {
+    width: 100%;
+    align-items: flex-end;
+    padding-top: 6px;
+    border-top: 1px dashed color-mix(in srgb, var(--erp-border) 80%, transparent);
+  }
+}
+
+.erp-progress-drawer--mobile .erp-progress-task-filters {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.erp-progress-drawer--mobile .erp-progress-task-summary {
+  margin-inline-start: 0;
+}
+
+.erp-progress-drawer--mobile .erp-progress-task-record .erp-progress-record-actions {
+  width: 100%;
+  align-items: stretch;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--erp-border) 80%, transparent);
+}
+
+.erp-progress-drawer--mobile .erp-progress-task-open.ant-btn {
+  width: 100%;
+  justify-content: center;
+}

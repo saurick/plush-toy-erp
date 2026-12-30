@@ -181,7 +181,8 @@ test('交付摘要仅在本地快照变化时重采一次，发布写入口的�
   assert.equal(reads, 2)
   assert.equal(versionReads, 1)
   assert.equal(preflights, first.targets.length)
-  const second = await service.summary({ requestId: 'snapshot-2' })
+  assert.equal(await service.summary(), first)
+  const second = await service.summary({ requestId: 'snapshot-2', forcePreflight: true })
   assert.equal(reads, 4)
   assert.equal(second.status, 'partial')
   assert.equal(second.repository, null)
@@ -980,6 +981,8 @@ test('delivery middleware only reads evidence even with an old CSRF token', asyn
   assert.equal(unrelated.nextCalled, true)
 })
 
+const passedDocuments = { total: 3, review: 0, blocked: 0, broken: 0, unverified: 0, ready: true }
+
 function releaseCI() {
   return {
     listPipelineTimings: async () => ({
@@ -1025,6 +1028,7 @@ test('release dispatch is idempotent and never writes the target', async (t) => 
   }
   const service = createDevDeliveryService({
     projectRoot: root,
+    readDocuments: () => passedDocuments,
     operationStore: store,
     provider,
     now: () => '2026-07-29T01:00:00.000Z',
@@ -1074,6 +1078,7 @@ test('ambiguous release dispatch requires readback and refuses a duplicate retry
   let dispatchCount = 0
   const service = createDevDeliveryService({
     projectRoot: root,
+    readDocuments: () => passedDocuments,
     operationStore: store,
     now: () => '2026-07-29T01:00:00.000Z',
     provider: {
@@ -2575,6 +2580,7 @@ test('overlapping refreshes share probes, keep history readable and age successf
   const { root, store } = createProject(t)
   let clock = 0
   t.mock.method(Date, 'now', () => clock)
+  const probesStarted = Promise.withResolvers()
   let resolveProbe
   const pending = new Promise((resolve) => {
     resolveProbe = resolve
@@ -2600,13 +2606,14 @@ test('overlapping refreshes share probes, keep history readable and age successf
     }),
     runPreflight: async (target) => {
       reads.push(target)
+      if (reads.length === 3) probesStarted.resolve()
       await pending
       return { target, status: 'passed' }
     },
     readRecoveryEvidence: () => null,
   })
   const loads = Array.from({ length: 4 }, () => service.summary())
-  await new Promise((resolve) => setImmediate(resolve))
+  await probesStarted.promise
   assert.equal(reads.length, 3)
   assert.equal(versions, 1)
   assert.equal(
@@ -2630,11 +2637,12 @@ test('overlapping refreshes share probes, keep history readable and age successf
   )
   assert.equal(
     versions,
-    2,
-    'completed summaries are never retained as fresh refresh results'
+    1,
+    'successful summaries share the completion-based short TTL'
   )
   clock = 131
   await service.summary()
+  assert.equal(versions, 2)
   assert.equal(reads.length, 6)
 })
 
@@ -2732,6 +2740,7 @@ test('a write invalidates pending read evidence without letting an older complet
     status: 'passed',
     message: 'finished',
   })
+  const oldStarted = Promise.withResolvers()
   let finishOld
   const old = new Promise((resolve) => {
     finishOld = resolve
@@ -2754,6 +2763,7 @@ test('a write invalidates pending read evidence without letting an older complet
     runPreflight: async (target) => {
       const captured = generation
       reads++
+      if (reads === 3) oldStarted.resolve()
       if (!captured) await old
       return { status: 'passed', target, generation: captured }
     },
@@ -2763,7 +2773,7 @@ test('a write invalidates pending read evidence without letting an older complet
     },
   })
   const stale = service.summary()
-  await new Promise((resolve) => setImmediate(resolve))
+  await oldStarted.promise
   await service.act({
     action: 'sync-gitlab-record',
     payload: { operationId: operation.id },
@@ -2785,6 +2795,7 @@ test('preflight rejection never strands an operation in waiting, missing evidenc
     let attempted = 0
     const service = createDevDeliveryService({
       projectRoot: root,
+      readDocuments: () => passedDocuments,
 operationStore: store,
       now: () => '2026-07-29T01:00:00.000Z',
       provider: {
@@ -2810,6 +2821,7 @@ test('rejected requests require explicit retry, uncertain sends cannot inherit a
   let attempts = 0
   const service = createDevDeliveryService({
     projectRoot: root,
+    readDocuments: () => passedDocuments,
     operationStore: store,
     now: () => '2026-07-29T01:00:00.000Z',
     readRepositoryState: async () => ({ commit: SHA, dirty: false, fingerprint: 'b'.repeat(64) }),
@@ -2841,4 +2853,41 @@ test('rejected requests require explicit retry, uncertain sends cannot inherit a
   const next = listDeliveryOperations(store).find((item) => item.id !== parent.id)
   assert.equal((await service.readOperation(next.id)).status, 'waiting')
   assert.equal(attempts, 2)
+})
+
+test('文档核对独立于历史制品，派发前重读并拒绝待复核项', async (t) => {
+  for (const published of [false, true]) {
+    const { root, store } = createProject(t)
+    let reads = 0
+    const version = '2026.07.29-1'
+    const service = createDevDeliveryService({
+      projectRoot: root,
+      operationStore: store,
+      now: () => '2026-07-29T01:00:00.000Z',
+      readRepositoryState: () => ({ commit: SHA, dirty: false, fingerprint: 'b'.repeat(64) }),
+      readDocuments: () => ++reads === 1 ? passedDocuments : { ...passedDocuments, review: 2, ready: false },
+      runPreflight: (target) => ({ target, status: 'passed' }),
+      provider: {
+        ...releaseCI(),
+        listVersions: () => [],
+        getReleaseStatus: () => published
+          ? { status: 'published', release: { version, completeAssets: true, promotionEligible: true } }
+          : { status: 'missing' },
+        dispatchRelease: () => assert.fail('不得派发'),
+      },
+    })
+    assert.equal((await service.summary()).documentSync.ready, true)
+    const request = service.act({
+      action: 'dispatch-release',
+      payload: { gitSha: SHA, version, idempotencyKey: IDEMPOTENCY_KEY },
+    })
+    if (published) {
+      assert.equal((await request).operation.status, 'passed')
+      assert.equal(reads, 1)
+    } else {
+      await assert.rejects(request, { code: 'release_documents_not_ready', message: /文档待复核 2 篇/u })
+      assert.equal(reads, 2)
+      assert.equal(listDeliveryOperations(store)[0].status, 'failed')
+    }
+  }
 })

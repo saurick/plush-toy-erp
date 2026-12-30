@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useState } from 'react'
 import { Alert, Button, Spin, Tag } from 'antd'
+import BusinessCopyButton, { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
 import BusinessDetailsModal from '../business-list/BusinessDetailsModal.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Table from '@/common/components/table/AppTable.jsx'
@@ -21,6 +22,7 @@ import { OUTSOURCING_RETURN_QUALITY_GATE_STATES } from '../../utils/qualityInspe
 import { formatUnitQuantitySummary } from '../../utils/sourceOrderAmounts.mjs'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 import { buildOutsourcingReturnProgress, outsourcingReturnProgressLines } from './outsourcingReturnProgress.mjs'
+import { OutsourcingFlows } from '../business-visualizations/DeliverySignals.jsx'
 import './outsourcingReturnProgress.css'
 
 const QUALITY_TONES = {
@@ -92,7 +94,7 @@ function batchDetails(batch, quantityLabel) {
   const { fact, quality } = batch
   const inspection = quality?.inspection
   const fields = [
-    { title: '回货记录号', dataIndex: 'fact_no' },
+    { title: '回货记录号', dataIndex: 'fact_no', detailCopyable: true },
     { title: '回货入库确认', dataIndex: 'postedAt' },
     ...(fact.posted_by_name ? [{ title: '确认人', dataIndex: 'posted_by_name' }] : []),
     ...(Number(fact.returned_to_vendor_quantity) > 0 ? [
@@ -100,7 +102,7 @@ function batchDetails(batch, quantityLabel) {
       { title: '已退回加工厂', dataIndex: 'returnedToVendor' },
     ] : []),
     ...(inspection ? [
-      { title: '质检单号', dataIndex: 'inspectionNo' },
+      { title: '质检单号', dataIndex: 'inspectionNo', detailCopyable: true },
       { title: '质检状态', dataIndex: 'inspectionStatus' },
       ...(inspection.inspected_at ? [{ title: '质检时间', dataIndex: 'inspectedAt' }] : []),
       ...(inspection.inspector_name ? [{ title: '检验人', dataIndex: 'inspectorName' }] : []),
@@ -161,6 +163,7 @@ function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality 
         return (
           <>
             <Button
+              data-business-cell-interaction="identity"
               id={batchButtonID(fact.id)}
               type="link"
               size="small"
@@ -169,12 +172,14 @@ function ReturnRecords({ order, lines, unitOptions, canReadQuality, loadQuality 
             >
               {label}
             </Button>
+            <BusinessCopyButton label="回货批次号" value={fact.lot_no} />
             {!fact.lot_no && <div className="erp-outsourcing-return-progress__note">批次号未记录</div>}
           </>
         )
       },
     },
     {
+      align: 'center',
       title: '回货日期',
       key: 'date',
       width: 105,
@@ -307,7 +312,7 @@ function StageBatches({ orderID, batchIDs, canReadQuality }) {
   const { data } = result
   return (
     <section aria-label="工序委外进度">
-      <strong>生产订单 {data.productionOrder.order_no}</strong>
+      <strong>生产订单 <BusinessCopyField label="生产订单号" value={data.productionOrder.order_no} /></strong>
       {[...batchIDs].map((id) => {
         const batch = data.batches.find((item) => item.id === id)
         if (!batch) return <p key={id}>该生产订单中没有可核对的关联批次。</p>
@@ -315,7 +320,7 @@ function StageBatches({ orderID, batchIDs, canReadQuality }) {
         const status = productionWipStatusMeta(batch.status)
         return (
           <div key={id}>
-            {batch.batch_no} · {productionWipOperationDisplayLabel(operation)} <Tag color={status.color}>{status.label}</Tag>
+            <BusinessCopyField label="在制批次号" value={batch.batch_no} /> · {productionWipOperationDisplayLabel(operation)} <Tag color={status.color}>{status.label}</Tag>
             {canReadQuality && <span>{productionWipQualitySummary(data, batch)}</span>}
           </div>
         )
@@ -358,7 +363,8 @@ export default function OutsourcingReturnProgress({
   const stageLine = items.find((item) => item.production_wip_batch_id)
   const hasStageLines = Boolean(order.source_wip_batch_id || stageLine)
   const lines = outsourcingReturnProgressLines(order, items)
-  if (status === 'success' && !lines.length && !hasStageLines) return null
+  const flows = items.map((item) => item.outsourcing_flow).filter(Boolean)
+  if (status === 'success' && !lines.length && !hasStageLines && !flows.length) return null
 
   return (
     <BusinessFormSection title="回货进度" layout="content">
@@ -369,6 +375,7 @@ export default function OutsourcingReturnProgress({
           <div className="erp-outsourcing-return-progress__loading" role="status"><Spin size="small" /> 正在读取合同明细…</div>
         ) : (
           <>
+            <OutsourcingFlows rows={flows} />
             {lines.length > 0 && (
               <ReturnRecords
                 order={order}

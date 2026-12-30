@@ -205,7 +205,7 @@ test("Web, Server and Browser internal lane catalogs partition canonical work on
     ["server", "environment_profile", "server", "server", "critical_postgres"],
   );
   assert.equal(CI_WEB_QUALITY_LANES.checks.requiresTests, true);
-  assert.equal(CI_WEB_QUALITY_LANES.checks.chromium, true);
+  assert.equal(CI_WEB_QUALITY_LANES.checks.chromium, true, "Web unit fixtures launch real Chromium");
   assert.equal(CI_WEB_QUALITY_LANES.build.requiresTests, false);
   assert.equal(CI_SERVER_QUALITY_LANES.schema.postgres, false);
   assert.equal(CI_SERVER_QUALITY_LANES.schema.makeData, true);
@@ -225,7 +225,7 @@ test("Web, Server and Browser internal lane catalogs partition canonical work on
     "task-event-paging-desktop",
     "task-event-paging-mobile",
     "business-production-workspaces-refresh",
-    "business-selection-production-scheduling-retry",
+    "production-exception-task-inline",
     "sales-order-source-reservation-create-desktop",
     "sales-order-demand-and-material-approval-desktop",
     "shipment-batch-dropdown-stability",
@@ -633,6 +633,10 @@ test("布局按 CI 变更清单选测，保留全部固定场景", () => {
   }
   assert.deepEqual(selectLayoutRoutes(["web/src/common/theme/erpAppearance.mjs"]), LAYOUT_SAMPLES);
   assert.deepEqual(selectLayoutRoutes(["web/scripts/style-l1/buttonSpacingAssertions.mjs"]), LAYOUT_SAMPLES);
+  assert.deepEqual(selectLayoutRoutes(["web/scripts/style-l1/businessTableAssertions.mjs"]), LAYOUT_SAMPLES);
+  for (const file of ["web/src/erp/styles/app/progress-board.css", "web/src/erp/components/business-list/BusinessListLayout.jsx", "web/src/common/components/layout/toolbarGroups.css"]) {
+    assert(selectLayoutRoutes([file]).includes("/erp/business-dashboard"), file);
+  }
   assert(selectLayoutRoutes(["web/src/dev-workbench/components/flow-state/businessRelations.css"])
     .some((route) => route.startsWith("/__dev/")));
   const scenarios = browserScenarioPlan(lane, roles);
@@ -765,7 +769,11 @@ test("控制台巡检按同版菜单逐项核对，缺文件、少主题、同�
     }))),
   );
   const read = () => readBrowserObservation(directory, names, routes, 100);
-  const save = (rows) => writeFile(path.join(directory, "workbench-layouts.json"), JSON.stringify(rows));
+  const save = (rows) => Promise.all(["light", "dark"].map((mode, index) =>
+    writeFile(path.join(directory, "workbench-layouts-" + mode + ".json"),
+      JSON.stringify(index ? rows.slice(checks.length / 2) : rows.slice(0, checks.length / 2)))));
+  const plan = browserScenarioPlan(CI_BROWSER_QUALITY_LANES.boundary_entry_print, routes);
+  assert.deepEqual(plan.slice(-2), [LAYOUT_SCENARIO, "page-layout-workbench-dark"]);
   await writeFile(path.join(directory, "browser-run.json"), JSON.stringify(browserObservationFixture(names, routes, checks)));
   assert.throws(read, /ENOENT/u);
   await save(checks);
@@ -783,11 +791,16 @@ test("控制台巡检按同版菜单逐项核对，缺文件、少主题、同�
     route: routes[0], width, expected: 6, gaps: [6, 6], sharedSurface: false,
     background: "white", fills: ["white", "white", "white"], overflow: 0,
   }));
-  browser.browser.layout = { id: LAYOUT_SCENARIO, attempts: 1, durationMs: 10, status: "passed", measurements, workbench: checks };
+  browser.browser.layout = { id: LAYOUT_SCENARIO, attempts: 1, durationMs: 10, status: "passed", measurements, workbench: checks,
+    dark: { id: "page-layout-workbench-dark", attempts: 1, durationMs: 12, status: "passed" } };
   const validate = () => validateCiQualityStageLaneReceipt(browser, {
     shard: "browser", lane, expected: { ...expected, layoutRoutes: routes },
   });
   validate();
+  assert.equal(observation.groups.length, 4);
+  browser.browser.layout.dark.attempts = 2;
+  assert.throws(validate, /invalid/u);
+  browser.browser.layout.dark.attempts = 1;
   for (const rows of [[], checks.slice(1), [...checks, checks[0]], [checks[1], ...checks.slice(1)],
     ...[{ mode: "dark" }, { route: "/__dev/unknown" }, { width: 1024 }, { errors: ["缺页"] },
       { metrics: {} }, { metrics: { errors: ["未通过"] } }, { gaps: [6, 92] }].map((change) =>

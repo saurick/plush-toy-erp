@@ -3,7 +3,7 @@ import { CONNECTIONS, CONNECTION_TONES } from '@/common/components/diagram/diagr
 import BusinessChainSymbol, { NotationMark } from './BusinessChainSymbol.jsx'
 import { WorkflowTaskDiscoveryCatalog } from '@/common/consts/workflowTaskDiscovery.generated.mjs'
 import { useReferenceLegend } from './useChainLegend.mjs'
-import { CHAIN_RELATION_LAYERS } from '../../config/devBusinessChainReading.mjs'
+import { CHAIN_DISPLAY_OPTIONS, CHAIN_ARROW_SIZE, businessChainDataOutlinePath } from '../../config/devBusinessChainDesignView.mjs'
 import source from '../../../../../docs/design/可视化表达规范.md?raw'
 import { readVisualizationRows } from '../../config/devVisualization.mjs'
 import { VISUALIZATION_DOCUMENT } from '../../config/devWorkspaceDocumentViews.mjs'
@@ -14,7 +14,6 @@ import { decisionURL, receiptStateURL } from '../../config/devModeling.mjs'
 import { DIAGRAM_DOMAINS, diagramDomainStyle } from '@/common/components/diagram/diagramSemantics.mjs'
 import { ProjectConvention } from '../LegendPurpose.jsx'
 import { ConnectionLegendGroup, ConnectionLegendPanel, ConnectionSample } from '@/common/components/diagram/DiagramConnections.jsx'
-import { CHAIN_ARROW_SIZE, businessChainDataOutlinePath } from '../../config/devBusinessChainDesignView.mjs'
 import { businessChainLegend, chainArrowTypes, chainLegendExamples } from '../../config/devBusinessChainLegend.mjs'
 import './businessChainDesigner.css'
 
@@ -133,22 +132,6 @@ function RouteSample({ role }) {
   return <span className="erp-chain-route__sample" data-route-role={role} aria-hidden="true" />
 }
 
-export function TaskRouteGuide({ reference = false }) {
-  return (
-    <div className="erp-chain-route__guide">
-      {!reference && <strong>任务路线 · 项目约定</strong>}
-      {!reference && routeRoles.map(({ key, label }) => (
-        <span key={key}><RouteSample role={key} /><b>{label}</b> {routeHints.get(label)}</span>
-      ))}
-      <p>
-        <DevDocumentReferenceLink path={VISUALIZATION_DOCUMENT} headingId="task-route-boundaries">三做四不做</DevDocumentReferenceLink>
-        {' '}路线只用于 L1 阶段与岗位分工（含单链拓扑）、电脑与手机任务入口、具有办理依据的工作跟踪与任务处理链。
-        单对象状态机、决策与公式、L2 节点血缘、单次审批泳道保留原有记法。任务受阻、关键路径和事实过账各查自身依据。
-      </p>
-    </div>
-  )
-}
-
 function RouteLegend({ controls }) {
   const entries = routeRoles.filter(({ key }) => controls.groups.has(`route:${key}`)).map(({ key, label }) => ({
     kind: `route:${key}`,
@@ -265,9 +248,13 @@ export function BusinessChainLegendReference() {
           <DevReferenceLink to={`${DEV_INTEGRATION_ROUTE}?view=architecture&architecture=entities&chain=purchase_to_inventory`}><NotationMark kind="erd" />ERD 实体关系</DevReferenceLink>
         </nav>
       </header>
-      <TaskRouteGuide reference />
+      <p className="erp-chain-route__guide">
+        <DevDocumentReferenceLink path={VISUALIZATION_DOCUMENT} headingId="task-route-boundaries">三做四不做</DevDocumentReferenceLink>
+        {' '}路线只用于 L1 阶段与岗位分工（含单链拓扑）、电脑与手机任务入口、具有办理依据的工作跟踪与任务处理链。
+        单对象状态机、决策与公式、L2 节点血缘、单次审批泳道保留原有记法。任务受阻、关键路径和事实过账各查自身依据。
+      </p>
       <p>
-        节点拓扑工具栏切换范围（{CHAIN_RELATION_LAYERS.map(({ label }) => label).join(' / ')}）。
+        节点拓扑工具栏切换展示粒度（{Object.values(CHAIN_DISPLAY_OPTIONS).map(({ label }) => label).join(' / ')}）。
         右侧图例只在当前范围内追踪路线。泳道和图标色标看业务领域，图标形状看节点类型，悬停或多选看路线外框和关联线。
       </p>
       <div className="erp-chain-design__legend" data-complete-legend>

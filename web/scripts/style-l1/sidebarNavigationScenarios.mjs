@@ -151,7 +151,7 @@ export function createSidebarNavigationScenarios({
         await page.getByRole('button', { name: '打开导航菜单' }).click()
         const drawer = page.locator('.erp-admin-drawer:visible')
         const menu = drawer.locator('.erp-admin-menu')
-        await menu.getByRole('menuitem', { name: '工作概览', exact: true }).waitFor()
+        await menu.getByRole('menuitem', { name: '业务汇总', exact: true }).waitFor()
         await page.setViewportSize({ width: 390, height: 400 })
         await waitForFiniteAnimations(page)
         const account = drawer.getByTestId('drawer-account-menu-trigger')
@@ -176,20 +176,20 @@ export function createSidebarNavigationScenarios({
       effectiveSession: customerRoleRuntimeSession(['finance'], 'style-l1-sidebar-finance'),
       viewport: { width: 1280, height: 720 },
       verify: async (page) => {
-        await (await findVisibleBusinessPage(page, '应收管理')).click()
+        await (await findVisibleBusinessPage(page, '应收与对账')).click()
         await page.waitForURL('**/erp/finance/receivables')
         await page.locator('.erp-admin-menu .ant-menu-item-selected').filter({ hasText: '财务管理' }).waitFor()
       },
     },
     {
-      name: 'sidebar-permission-boundary', path: '/erp/history', auth: 'admin',
+      name: 'sidebar-permission-boundary', path: '/erp/warehouse/inventory', auth: 'admin',
       adminProfile: { is_super_admin: false, permissions: [], menus: [] },
       effectiveSession: { ...customerRuntimeEffectiveSession, pages: [], actions: [] },
       viewport: { width: 1280, height: 720 },
       verify: async (page) => {
         const menu = page.locator('.erp-admin-sider .erp-admin-menu')
-        await menu.getByRole('menuitem', { name: '业务历史查询', exact: true }).waitFor()
-        assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), ['业务历史查询'])
+        await page.getByText('当前账号暂无可用页面', { exact: true }).waitFor()
+        assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), [])
       },
     },
     {
@@ -200,7 +200,7 @@ export function createSidebarNavigationScenarios({
         const editor = page.locator('.erp-business-form-page:not([hidden])')
         const note = editor.locator('textarea:visible').first()
         await note.fill('导航跳转保留输入')
-        const home = page.locator('.erp-admin-sider .erp-admin-menu').getByRole('menuitem', { name: '工作概览', exact: true })
+        const home = page.locator('.erp-admin-sider .erp-admin-menu').getByRole('menuitem', { name: '业务汇总', exact: true })
         await home.click()
         await page.getByRole('button', { name: '继续编辑', exact: true }).click()
         assert.equal(await note.inputValue(), '导航跳转保留输入')

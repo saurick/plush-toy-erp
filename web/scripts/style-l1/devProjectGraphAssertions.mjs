@@ -1,6 +1,7 @@
-import { chooseWorkbenchFilter } from './workbenchFilter.mjs'
 import { readFileSync } from 'node:fs'
 import { expect } from 'playwright/test'
+import { chooseWorkspaceTool, domainTools } from './devWorkspaceNavigation.mjs'
+import { chooseWorkbenchFilter } from './workbenchFilter.mjs'
 import { verifyLegendDivider, verifyReadingDivider } from './splitDividerAssertions.mjs'
 import { assertMermaidFits, waitForMermaidFit } from './mermaidViewerAssertions.mjs'
 import { RpcMethod } from '../../src/common/consts/rpcMethods.generated.mjs'
@@ -12,11 +13,11 @@ import { permissionRelationshipFixture } from './permissionRelationshipScenarios
 import { DEV_PROJECT_GRAPH_EXAMPLES } from '../../src/dev-workbench/config/devRelationshipPerspectives.mjs'
 import { DEV_SYSTEM_ARCHITECTURE_FULL } from '../../src/dev-workbench/config/devSystemArchitecture.mjs'
 import { DEV_DOCS_ROUTE, DEV_INTEGRATION_ROUTE } from '../../src/dev-workbench/config/devRoutes.mjs'
-import { getDevWorkspaceAreaTools } from '../../src/dev-workbench/config/devWorkspaceTools.mjs'
+
 import { buildProjectGraph } from '../../src/dev-workbench/config/devProjectGraph.mjs'
 import { verifyMobileNavigationMotion as verifySlidingMotion } from './slidingMotionAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
-import { chooseDiagramOverview, assertCompleteDiagramTools } from './diagramViewControlsAssertions.mjs'
+import { chooseDiagramOverview, assertCompleteDiagramTools, zoomToReadable } from './diagramViewControlsAssertions.mjs'
 import { measureDiagramFit } from './diagramFitMeasurements.mjs'
 import { verifyRPCContractReviewTable, verifyRPCContractReviewWorkspace } from './devRPCContractReviewAssertions.mjs'
 import { installMissingCoverage } from './devTestingOverviewAssertions.mjs'
@@ -87,8 +88,6 @@ function methodDetail(page, method) {
 
 export async function verifyIntegrationNavigation(page, { assert, assertNoHorizontalOverflow }) {
   const entry = new URL(DEV_INTEGRATION_ROUTE, page.url())
-  const nav = page.getByRole('group', { name: '研发资源工作入口', exact: true })
-  const menu = nav.getByRole('link', { name: '接口与数据', exact: true })
   const header = page.locator('.app-side-source .erp-dev-integration__header')
   const heading = header.getByRole('heading', { name: '接口与数据', exact: true })
   const primary = header.getByRole('tablist', { name: '接口与数据视图', exact: true })
@@ -107,7 +106,7 @@ export async function verifyIntegrationNavigation(page, { assert, assertNoHorizo
 
   await open(entry.href)
   await expect(page).toHaveTitle(/^接口与数据 · /u)
-  await expect(nav.getByRole('link')).toHaveText(['接口与数据', '网络与存储', '设计与组件', '文档与规范', 'Agent 规范与约束'])
+  assert.deepEqual((await domainTools(page)).map((item) => item.label), ['规则与事实', '接口与数据', '设计与组件'])
   await expect(primary.getByRole('tab')).toHaveText(['接口目录', '接口变更', '架构与数据', '接入核对'])
   await expect(inventory).toHaveAttribute('aria-selected', 'true')
   await expect(secondary).toHaveCount(0)
@@ -141,7 +140,7 @@ export async function verifyIntegrationNavigation(page, { assert, assertNoHorizo
   await expect(evidencePanel.getByRole('region', { name: '模拟接入运行证据', exact: true }).getByText(/原始回执/u)).toBeVisible()
   assert.equal(new URL(await access.getAttribute('href'), entry).href, directEvidence.href)
   await access.click()
-  await menu.click()
+  await chooseWorkspaceTool(page, '接口与数据')
   await expect(page).toHaveURL(directEvidence.href)
   const inventoryHref = new URL(await inventory.getAttribute('href'), entry)
   assert.equal(inventoryHref.searchParams.get('view'), 'inventory')
@@ -370,7 +369,7 @@ export async function verifyIntegrationContent(page, { assert, assertNoHorizonta
   await dialog.getByRole('button', { name: '查看示例结果' }).click()
   await expect(dialog.getByText(/仅新增合格行/u)).toBeVisible()
   await dialog.getByRole('tab', { name: '调用与权限' }).click()
-  await expect(dialog.getByText('入库办理 → 库存查询')).toBeVisible()
+  await expect(dialog.getByText('收货入库 → 库存台账')).toBeVisible()
   await expect(dialog.getByText(/主要写入.*库存流水/u)).toBeVisible()
   await dialog.getByRole('link', { name: '定位数据血缘' }).click()
   await expect(page).toHaveURL(/lineage=purchase_inbound/u)
@@ -1137,7 +1136,7 @@ async function assertProjectGraphFits(figure, assert, { firstScreen = false } = 
   assert.equal(fitState.centered, true, '全图在画布内水平和垂直居中')
   const readings = await figure.evaluate(measureDiagramFit)
   assert(readings.some(({ layer }) => layer.endsWith('/content')), '实测项目关系图的节点、连线和标签')
-  assert.deepEqual(readings.filter((item) => item.error), [], '项目关系图须完整居中且文字可放大阅读')
+  assert.deepEqual(readings.filter((item) => item.error), [], '项目关系图须完整居中且文字可放大')
   if (firstScreen) assert.equal(fitState.firstScreen, true, `主动选择全图后整张图在浏览器首屏内 ${JSON.stringify(fitState.geometry)}`)
   const labels = readings.find((entry) => entry.layer === '.erp-dev-relations-plot__viewport/labels')
   assert(labels?.font > 0, '项目关系图须测量文字的实际字号')
@@ -1205,7 +1204,7 @@ async function verifySystemArchitecture(page, { assert, assertNoHorizontalOverfl
 }
 
 export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizontalOverflow }) {
-  await expect(page.getByRole('group', { name: '研发资源工作入口' }).getByRole('link')).toHaveCount(getDevWorkspaceAreaTools('development-resources').length)
+  assert.equal((await domainTools(page)).length, 3)
   await expect(page.getByRole('tab', { name: '项目关系', exact: true, selected: true })).toBeVisible()
   await expect(page.getByRole('tab', { name: '架构与数据', exact: true, selected: true })).toBeVisible()
   const panel = page.getByRole('region', { name: '项目关系图', exact: true })
@@ -1333,17 +1332,19 @@ export async function verifyProjectGraphDirectory(page, { assert, assertNoHorizo
   await diagram.locator('[data-diagram-zoom-action="reset"]').click()
   await diagram.getByRole('button', { name: '全屏查看图表', exact: true }).press('Enter')
   const fullscreen = page.getByRole('dialog', { name: '项目整体关系', exact: true })
+  await expect.poll(() => fullscreen.evaluate((node) => document.fullscreenElement === node)).toBe(true)
   await verifyVisibleProjectGraphTools(fullscreen, assert)
   await page.waitForFunction(() => document.activeElement?.dataset.diagramFullscreenAction === 'close')
   const minimum = await assertProjectGraphFits(fullscreen, assert)
   if (minimum < 12) {
     const viewport = fullscreen.locator('.erp-dev-relations-plot__viewport')
-    await fullscreen.getByRole('button', { name: /^放大阅读/u }).click()
-    await expect(viewport).toBeFocused()
-    await expect.poll(() => viewport.evaluate((area) => {
+    const font = () => viewport.evaluate((area) => {
       const node = area.querySelector('[data-graph-node]')
       return parseFloat(getComputedStyle(node).fontSize) * node.getBoundingClientRect().width / node.offsetWidth
-    })).toBeGreaterThanOrEqual(12)
+    })
+    await zoomToReadable(fullscreen.locator('[data-diagram-zoom-action="zoom-in"]'), font)
+    await expect(viewport).toBeFocused()
+    await expect.poll(font).toBeGreaterThanOrEqual(12)
     await fullscreen.locator('[data-diagram-zoom-action="fit-all"]').click()
     await assertProjectGraphFits(fullscreen, assert)
   }

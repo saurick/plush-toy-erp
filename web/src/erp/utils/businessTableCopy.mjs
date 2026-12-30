@@ -21,6 +21,7 @@ export function normalizeBusinessTableCopyText(value) {
   if (
     text === '-' ||
     text === '—' ||
+    ['已关联', '未编号记录', '按明细核对'].includes(text) ||
     /^[^/（）()\n]{1,24}已关联$/u.test(text)
   ) {
     return ''

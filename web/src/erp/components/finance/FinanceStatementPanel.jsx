@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Space } from 'antd'
+import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
+import { canReadReference, mergeReferenceRecords } from '../../utils/remoteReferences.mjs'
 import { getFinanceStatement } from '../../api/operationalFactApi.mjs'
-import { listAllCustomers, listAllSuppliers } from '../../api/masterDataOrderApi.mjs'
+import { listCustomers, listSuppliers } from '../../api/masterDataOrderApi.mjs'
 import { BusinessDataTable, BusinessOperationPanel, SelectFilter } from '../business-list/BusinessListLayout.jsx'
 import { DateRangeFilter } from '../business-list/BusinessDateInputs.jsx'
 import { downloadBusinessList } from '../business-list/BusinessListToolbarActions.jsx'
@@ -14,9 +16,9 @@ import { partyOption } from './financePaymentPresentation.jsx'
 import { createWorkCenterTablePagination, WORK_CENTER_DEFAULT_PAGE_SIZE } from '../../utils/workCenterPagination.mjs'
 
 const columns = [
-  { title: '记账日期', dataIndex: 'date', width: 130 },
-  { title: '业务类型', dataIndex: 'kind', width: 140, render: financeStatementKindLabel, exportValue: (row) => financeStatementKindLabel(row.kind) },
-  { title: '业务单号', dataIndex: 'number', width: 230 },
+  { align: 'center', title: '记账日期', dataIndex: 'date', width: 130 },
+  { align: 'center', title: '业务类型', dataIndex: 'kind', width: 140, render: financeStatementKindLabel, exportValue: (row) => financeStatementKindLabel(row.kind) },
+  { title: '业务单号', dataIndex: 'number', copyable: true, width: 230 },
   { title: '增减金额', dataIndex: 'amount', width: 150, align: 'right' },
   { title: '往来余额', dataIndex: 'balance', width: 150, align: 'right' },
 ]
@@ -26,7 +28,9 @@ function firstParty(list) {
   return item ? Number(item.id) : undefined
 }
 
-export default function FinanceStatementPanel({ reviewMonth, canReadReceivables, canReadPayables, inWorkspace = false }) {
+export default function FinanceStatementPanel({ reviewMonth, adminProfile, moduleKey, inWorkspace = false }) {
+  const canReadReceivables = Boolean(adminProfile) && moduleKey === 'receivables' && canReadReference(adminProfile, 'customers')
+  const canReadPayables = Boolean(adminProfile) && moduleKey === 'payables' && canReadReference(adminProfile, 'suppliers')
   const today = currentBusinessDate()
   const [query, setQuery] = useState({
     page: 1,
@@ -51,8 +55,8 @@ export default function FinanceStatementPanel({ reviewMonth, canReadReceivables,
     setStatement(null)
     setPartyError('')
     Promise.allSettled([
-      canReadReceivables ? listAllCustomers({}, { signal: abort.signal }) : Promise.resolve({ customers: [] }),
-      canReadPayables ? listAllSuppliers({}, { signal: abort.signal }) : Promise.resolve({ suppliers: [] }),
+      canReadReceivables ? listCustomers({ limit: 1, offset: 0, lifecycle_scope: 'all' }, { signal: abort.signal }) : Promise.resolve({ customers: [] }),
+      canReadPayables ? listSuppliers({ limit: 1, offset: 0, lifecycle_scope: 'all' }, { signal: abort.signal }) : Promise.resolve({ suppliers: [] }),
     ]).then(([customers, suppliers]) => {
       if (abort.signal.aborted) return
       const lists = {
@@ -64,12 +68,10 @@ export default function FinanceStatementPanel({ reviewMonth, canReadReceivables,
       if (failed) setPartyError(getActionErrorMessage(failed.reason, '加载往来方'))
       setQuery((current) => {
         const { counterparty_type: type, counterparty_id: selected } = current.filter
-        const other = type === 'CUSTOMER' ? 'SUPPLIER' : 'CUSTOMER'
         const preferred = firstParty(lists[type])
-        const next = preferred || !firstParty(lists[other]) ? type : other
         const id = selected && lists[type].some((item) => Number(item.id) === selected)
-          ? selected : firstParty(lists[next])
-        return { page: 1, size: current.size, filter: { ...current.filter, counterparty_type: next, counterparty_id: id } }
+          ? selected : preferred
+        return { page: 1, size: current.size, filter: { ...current.filter, counterparty_id: id } }
       })
       setLoadingParties(false)
     })
@@ -143,18 +145,29 @@ export default function FinanceStatementPanel({ reviewMonth, canReadReceivables,
     } catch (err) { if (revision === request.current) setError(getActionErrorMessage(err, '导出期间对账')) }
     finally { setExporting(false) }
   }
-  const options = [canReadReceivables && { value: 'CUSTOMER', label: '客户' }, canReadPayables && { value: 'SUPPLIER', label: '供应商' }].filter(Boolean)
-  if (!options.length) return <Alert type="info" message="查看期间对账需要对应的应收或应付查看权限。" />
+  if (!canReadReceivables && !canReadPayables) return <Alert type="info" message="期间对账需要应收与客户查看权限，或应付与供应商查看权限。" />
   return (
     <>
       <BusinessOperationPanel
-        lineage={{ pageKey: 'reconciliation', viewKey: 'statement' }}
+        lineage={{ pageKey: moduleKey, viewKey: 'statement' }}
         inWorkspace={inWorkspace}
         compact
         filters={(
           <>
-            <SelectFilter inline style={{ width: 104 }} aria-label="对账往来类型" allowClear={false /* 不可清空：查询须明确客户或供应商 */} value={filter.counterparty_type} options={options} onChange={(value) => change({ counterparty_type: value, counterparty_id: firstParty(parties[value]) })} />
-            <SelectFilter inline style={{ width: 186 }} loading={loadingParties} aria-label="对账往来方" placeholder="选择往来方" showSearch optionFilterProp="label" value={filter.counterparty_id} options={parties[filter.counterparty_type].map((item) => partyOption(item, '往来方'))} onChange={(value) => change({ counterparty_id: value })} />
+            <RemoteReferenceSelect
+              component={SelectFilter}
+              inline
+              style={{ width: 186 }}
+              aria-label="对账往来方"
+              placeholder="选择往来方"
+              disabled={loadingParties}
+              referenceType={filter.counterparty_type === 'CUSTOMER' ? 'customers' : 'suppliers'}
+              params={{ active_only: false, lifecycle_scope: 'all' }}
+              value={filter.counterparty_id}
+              options={parties[filter.counterparty_type].map((item) => partyOption(item, '往来方'))}
+              onRecords={(rows) => setParties((current) => ({ ...current, [filter.counterparty_type]: mergeReferenceRecords(current[filter.counterparty_type], rows) }))}
+              onChange={(value) => change({ counterparty_id: value })}
+            />
             <SelectFilter inline style={{ width: 98 }} optionLabelProp="value" aria-label="对账币种" allowClear={false /* 不可清空：不同币种不能合并为一个余额 */} value={filter.currency} options={BUSINESS_CURRENCY_OPTIONS} onChange={(value) => change({ currency: value })} />
             <DateRangeFilter
               inline
@@ -174,12 +187,16 @@ export default function FinanceStatementPanel({ reviewMonth, canReadReceivables,
             <Button disabled={!statement || busy} loading={exporting} onClick={exportRows}>导出对账单</Button>
           </Space>
         }
+        summary={(
+          <>
+            <p className="erp-business-inline-note">按中国日期、财务确认入账时间计算，含预收预付、退款和冲销。正数为应收或应付，负数为预收或预付净额。未录入的期初账款不在本表内。</p>
+            {partyError && <Alert type="error" showIcon message={partyError} />}
+            {error ? <Alert type="error" showIcon message={error} /> : null}
+            {statement ? <p className="erp-business-inline-note">{statementPartyName} · {statement.currency} · {statement.date_from} 至 {statement.date_to}</p> : null}
+            {statement ? <Space wrap aria-label="期间对账汇总"><span>期初 {statement.opening}</span><span>本期增加 {statement.increase}</span><span>本期减少 {statement.decrease}</span><strong>期末 {statement.closing} {statement.currency}</strong></Space> : null}
+          </>
+        )}
       />
-      <p className="erp-business-inline-note">按中国日期、财务确认入账时间计算，含预收预付、退款和冲销。正数为应收或应付，负数为预收或预付净额。未录入的期初账款不在本表内。</p>
-      {partyError && <Alert type="error" showIcon message={partyError} />}
-      {error ? <Alert type="error" showIcon message={error} /> : null}
-      {statement ? <p className="erp-business-inline-note">{statementPartyName} · {statement.currency} · {statement.date_from} 至 {statement.date_to}</p> : null}
-      {statement ? <Space wrap aria-label="期间对账汇总"><span>期初 {statement.opening}</span><span>本期增加 {statement.increase}</span><span>本期减少 {statement.decrease}</span><strong>期末 {statement.closing} {statement.currency}</strong></Space> : null}
       <BusinessDataTable
         rowKey="key"
         columns={columns}

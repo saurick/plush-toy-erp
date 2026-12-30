@@ -1,4 +1,5 @@
 import React, { useId, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Tooltip } from 'antd'
 import '../styles/dev-evidence-ring.css'
 
@@ -35,7 +36,7 @@ export default function DevEvidenceRing({ unit, items, note, label, selected, on
 }
 
 // 分母只计算当前列表中的互斥分类。点击同一段恢复全部，不能把报告数量当成验证通过率。
-export function EvidenceBreakdown({ label, unit, rows, groups, children, onFilterChange }) {
+export function EvidenceBreakdown({ label, unit, rows, groups, children, onFilterChange, controlsHost }) {
   const prefix = useId()
   const [filter, setFilter] = useState('')
   const choose = (next) => {
@@ -49,44 +50,47 @@ export function EvidenceBreakdown({ label, unit, rows, groups, children, onFilte
   const selected = segments.length > 1 && segments.find(({ key }) => key === filter)
   if (!rows.length) return children(rows)
   const describe = ({ name, count }) => `${name} · ${count} / ${rows.length} ${unit} · ${Number((100 * count / rows.length).toFixed(1))}%`
+  const controls = (
+    <div role="group" aria-label={label} className="erp-dev-breakdown">
+      <button className="erp-dev-breakdown__option" type="button" aria-pressed={!selected} onClick={() => choose('')}>
+        全部 <b>{rows.length}</b> {unit}
+      </button>
+      <div className="erp-dev-breakdown__bar" aria-hidden="true">
+        {segments.map((segment) => (
+          <Tooltip key={segment.key} title={describe(segment)}>
+            <label
+              htmlFor={prefix + segment.key}
+              data-tone={segment.tone}
+              style={{ flexGrow: segment.count }}
+              data-muted={Boolean(selected && segment.key !== filter)}
+            />
+          </Tooltip>
+        ))}
+      </div>
+      {segments.map((segment) => {
+        const { key, name, count, tone } = segment
+        const detail = describe(segment)
+        return (
+          <Tooltip key={key} title={detail} trigger={['hover', 'focus']}>
+            <button
+              id={prefix + key}
+              aria-label={`${name} ${count} ${unit}`}
+              type="button"
+              className="erp-dev-breakdown__option"
+              data-tone={tone}
+              aria-pressed={selected?.key === key}
+              onClick={() => choose(selected?.key === key || segments.length === 1 ? '' : key)}
+            >
+              <i aria-hidden="true" />{name} <b>{count}</b>
+            </button>
+          </Tooltip>
+        )
+      })}
+    </div>
+  )
   return (
     <>
-      <div role="group" aria-label={label} className="erp-dev-breakdown">
-        <button className="erp-dev-breakdown__option" type="button" aria-pressed={!selected} onClick={() => choose('')}>
-          全部 <b>{rows.length}</b> {unit}
-        </button>
-        <div className="erp-dev-breakdown__bar" aria-hidden="true">
-          {segments.map((segment) => (
-            <Tooltip key={segment.key} title={describe(segment)}>
-              <label
-                htmlFor={prefix + segment.key}
-                data-tone={segment.tone}
-                style={{ flexGrow: segment.count }}
-                data-muted={Boolean(selected && segment.key !== filter)}
-              />
-            </Tooltip>
-          ))}
-        </div>
-        {segments.map((segment) => {
-          const { key, name, count, tone } = segment
-          const detail = describe(segment)
-          return (
-            <Tooltip key={key} title={detail} trigger={['hover', 'focus']}>
-              <button
-                id={prefix + key}
-                aria-label={`${name} ${count} ${unit}`}
-                type="button"
-                className="erp-dev-breakdown__option"
-                data-tone={tone}
-                aria-pressed={selected?.key === key}
-                onClick={() => choose(selected?.key === key || segments.length === 1 ? '' : key)}
-              >
-                <i aria-hidden="true" />{name} <b>{count}</b>
-              </button>
-            </Tooltip>
-          )
-        })}
-      </div>
+      {controlsHost ? createPortal(controls, controlsHost) : controls}
       {children(selected ? rows.filter(({ group }) => group === filter) : rows)}
     </>
   )

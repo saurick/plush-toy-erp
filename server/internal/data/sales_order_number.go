@@ -95,6 +95,9 @@ func allocateSalesOrderNumber(ctx context.Context, client *ent.Client, orderDate
 	if err != nil {
 		return "", err
 	}
+	return nextBusinessNumber(prefix, numbers)
+}
+func nextBusinessNumber(prefix string, numbers []string) (string, error) {
 	maximum := new(big.Int)
 	for _, number := range numbers {
 		suffix := strings.TrimPrefix(number, prefix)

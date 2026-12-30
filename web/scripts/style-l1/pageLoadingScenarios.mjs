@@ -268,7 +268,7 @@ function desktopLoadingScenario({ assert, outputDir, customerRuntimeEffectiveSes
     },
     verify: async (page) => {
       try {
-        await page.getByRole('heading', { name: '工作概览', exact: true }).waitFor()
+        await page.getByRole('heading', { name: '业务汇总', exact: true }).waitFor()
         await page.evaluate(() => { window.__loadingSidebar = document.querySelector('.ant-layout-sider') })
         const started = performance.now()
         await page.getByRole('menuitem', { name: '模板打印中心', exact: true }).click()
@@ -277,18 +277,18 @@ function desktopLoadingScenario({ assert, outputDir, customerRuntimeEffectiveSes
         const feedbackMs = performance.now() - started
         assert(feedbackMs < 1000, `切页后应在 1 秒内明确反馈: ${feedbackMs}`)
         assert.match(await loading.innerText(), /正在加载模板打印中心/u)
-        assert.equal(await page.getByRole('heading', { name: '工作概览', exact: true }).isVisible(), false)
+        assert.equal(await page.getByRole('heading', { name: '业务汇总', exact: true }).isVisible(), false)
         assert.equal(await page.evaluate(() => window.__loadingSidebar === document.querySelector('.ant-layout-sider') && Boolean(document.querySelector('.erp-admin-outlet .erp-route-loading'))), true)
         await page.screenshot({ path: path.join(outputDir, 'desktop-route-loading-pending.png') })
-        await page.getByRole('menuitem', { name: '工作概览', exact: true }).click()
-        await page.getByRole('heading', { name: '工作概览', exact: true }).waitFor()
+        await page.getByRole('menuitem', { name: '业务汇总', exact: true }).click()
+        await page.getByRole('heading', { name: '业务汇总', exact: true }).waitFor()
         assert.equal(await loading.count(), 0)
         moduleGate.release()
         await page.getByRole('menuitem', { name: '模板打印中心', exact: true }).click()
         await page.getByRole('heading', { name: '模板打印中心', exact: true }).waitFor()
         assert.equal(await loading.count(), 0)
-        await page.getByRole('menuitem', { name: '工作概览', exact: true }).click()
-        await page.getByRole('heading', { name: '工作概览', exact: true }).waitFor()
+        await page.getByRole('menuitem', { name: '业务汇总', exact: true }).click()
+        await page.getByRole('heading', { name: '业务汇总', exact: true }).waitFor()
         assert.equal(await page.evaluate(() => window.__loadingSidebar === document.querySelector('.ant-layout-sider')), true)
         await writeFile(path.join(outputDir, 'desktop-route-loading-performance.json'), JSON.stringify({ feedbackMs, sidebarRetained: true, pendingNavigationCancellable: true }, null, 2))
       } finally {

@@ -197,15 +197,17 @@ function createExecutableCacheFixture(
 function executableCacheRunCommand(
   root,
   commandBin = installTargetReleaseCacheCommandShims(root),
+  peerRoot = "",
 ) {
   return (_command, args, options) => {
     const separator = args.lastIndexOf("--");
     assert.notEqual(separator, -1);
     const quotedRoot = `'${root.replaceAll("'", `'\"'\"'`)}'`;
     const source = options.input.replace(
-      /^root=\/root\/deploy\/plush-toy-erp-demo-v1$/mu,
+      /^root=\/root\/deploy\/plush-toy-erp-(?:demo|test)-v1$/mu,
       `root=${quotedRoot}`,
-    );
+    ).replace(/^peer_root=\/root\/deploy\/plush-toy-erp-(?:demo|test)-v1$/mu, "peer_root='" + peerRoot + "'");
+    assert.doesNotMatch(source, /^(?:peer_)?root=\/root\//mu);
     return spawnSync("bash", ["-s", "--", ...args.slice(separator + 1)], {
       encoding: "utf8",
       env: envWithLinuxCommandShims(commandBin),
@@ -514,6 +516,12 @@ test("both target cache paths use fixed SSH scripts and fail closed", (t) => {
       ),
       true,
     );
+    for (const { input } of calls.slice(offset, offset + 2)) {
+      const peer = { "demo-133": "customer-test-133", "customer-test-133": "demo-133" }[targetKey];
+      const expected = peer ? getDeploymentTarget(peer).filesystem.root : "";
+      assert.equal(input.match(/^peer_root=(.*)$/mu)?.[1], expected);
+      assert.doesNotMatch(input, /peer_root\/incoming/u);
+    }
     assert.match(calls[offset].input, /invalid formal cache/u);
     assert.match(calls[offset].input, /owned_directory "\$root"/u);
     assert.match(calls[offset].input, /cache_root=\$root\/release-cache-v2/u);
@@ -571,6 +579,43 @@ test("formal GitLab cache executes probe and prepare with the exact payloads", (
       statSync(path.join(fixture.candidate, name)).ino,
     );
   }
+});
+
+test("co-located targets reuse only verified formal files and matching loaded images", (t) => {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "plush-shared-cache-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const peer = path.join(root, "peer");
+  mkdirSync(peer, { mode: 0o700 });
+  const { identity, candidate, payload } = createExecutableCacheFixture(peer);
+  const bin = installTargetReleaseCacheCommandShims(root);
+  const options = { targetKey: "customer-test-133", runCommand: executableCacheRunCommand(root, bin, peer) };
+  const probe = () => probeTargetReleaseCache(identity, options);
+  assert.equal(probe().imageHit, false);
+  writeFileSync(path.join(bin, "docker"), [
+    "#!/bin/sh",
+    'case "$4" in',
+    '  "{{.Id}}") case "$5" in *-server:*) echo ' + identity.serverContentId + ';; *) echo ' + identity.webContentId + ';; esac;;',
+    '  *Architecture*) echo linux/amd64;;',
+    '  *Config.Env*) echo GIT_SHA=' + SHA + ';;',
+    '  *) exit 1;;',
+    'esac',
+  ].join("\n"));
+  const hit = probe();
+  assert.equal(hit.packageHit, true);
+  assert.equal(hit.imageHit, true);
+  assert.equal(hit.sourceToken, "peer_formal");
+  const operationId = "123e4567-e89b-42d3-a456-426614174003";
+  prepareTargetReleaseIncoming({ operationId, identity, probe: hit }, options);
+  for (const file of Object.keys(payload)) {
+    const copy = path.join(root, "incoming", operationId, file);
+    assert.notEqual(statSync(copy).ino, statSync(path.join(candidate, file)).ino);
+    assert.equal(sha256(readFileSync(copy)), sha256(payload[file]));
+  }
+  writeFileSync(path.join(candidate, "source.tar"), "corrupted");
+  assert.throws(probe, /target release cache/u);
+  assert.throws(() => prepareTargetReleaseIncoming({
+    operationId: "123e4567-e89b-42d3-a456-426614174004", identity, probe: hit,
+  }, options), /target release cache/u);
 });
 
 test("retained v2 cache reuses only its verified payload inventory", (t) => {

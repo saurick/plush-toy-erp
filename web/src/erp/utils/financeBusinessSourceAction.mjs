@@ -23,7 +23,7 @@ const ACTION_CONFIGS = Object.freeze({
     sourceType: 'PURCHASE_RECEIPT',
     sourceIDKey: 'purchase_receipt_id',
     factNoPrefix: 'AP',
-    successMessage: '应付草稿已生成，请到应付管理核对并确认',
+    successMessage: '应付草稿已生成，请到应付与对账核对并确认',
   }),
   [FINANCE_BUSINESS_SOURCE_ACTIONS.OUTSOURCING_RETURN_PAYABLE]: Object.freeze({
     key: FINANCE_BUSINESS_SOURCE_ACTIONS.OUTSOURCING_RETURN_PAYABLE,
@@ -33,7 +33,7 @@ const ACTION_CONFIGS = Object.freeze({
     sourceType: 'OUTSOURCING_FACT',
     sourceIDKey: 'outsourcing_fact_id',
     factNoPrefix: 'AP',
-    successMessage: '应付草稿已生成，请到应付管理核对并确认',
+    successMessage: '应付草稿已生成，请到应付与对账核对并确认',
   }),
   [FINANCE_BUSINESS_SOURCE_ACTIONS.OUTSOURCING_ORDER_PAYABLE]: Object.freeze({
     key: FINANCE_BUSINESS_SOURCE_ACTIONS.OUTSOURCING_ORDER_PAYABLE,
@@ -43,7 +43,7 @@ const ACTION_CONFIGS = Object.freeze({
     sourceType: 'OUTSOURCING_ORDER',
     sourceIDKey: 'outsourcing_order_id',
     factNoPrefix: 'AP',
-    successMessage: '应付草稿已生成，请到应付管理核对并确认',
+    successMessage: '应付草稿已生成，请到应付与对账核对并确认',
   }),
   [FINANCE_BUSINESS_SOURCE_ACTIONS.SINGLE_FACT_RECONCILIATION]: Object.freeze({
     key: FINANCE_BUSINESS_SOURCE_ACTIONS.SINGLE_FACT_RECONCILIATION,
@@ -53,7 +53,7 @@ const ACTION_CONFIGS = Object.freeze({
     sourceType: 'FINANCE_FACT',
     sourceIDKey: 'finance_fact_id',
     factNoPrefix: 'REC',
-    successMessage: '单笔核对草稿已生成，请到对账管理核对并确认',
+    successMessage: '单笔核对草稿已生成，请到相应账款页的单笔核对中确认',
   }),
 })
 

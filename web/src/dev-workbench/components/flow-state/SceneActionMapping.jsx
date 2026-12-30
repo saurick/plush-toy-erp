@@ -15,6 +15,8 @@ import { PRODUCTION_SCENE } from '../../config/devBusinessScenes.mjs'
 import { CYCLE_ACTION, FLOW_API } from '../../config/devFlowProposal.mjs'
 import { requestWorkbenchJson } from '../../config/devWorkbenchRequest.mjs'
 import { bindCycleOccurrences } from '../../config/devProductionCycleEvidence.mjs'
+import { ChainActionFacts } from './BusinessChainReadingDetails.jsx'
+import { businessChainActionFacts } from '../../config/devBusinessChainProjection.mjs'
 import { auditMappingRows, sceneActionMapping } from '../../config/devSceneActionMapping.mjs'
 
 const read = (path, signal) => requestWorkbenchJson(fetch, path, { method: 'GET', signal })
@@ -131,6 +133,14 @@ function Implementation({ mapping, result, allCalls }) {
 
 export default function SceneActionMapping({ scene, composition, section, row, select, detailId }) {
   const mappings = useMemo(() => sceneActionMapping(scene, composition, catalog), [scene, composition])
+  const facts = useMemo(() => new Map([...mappings].map(([action, mapping]) => {
+    // 履约工序可借用场景上下文，只有明确绑定的登记步骤能说明状态。
+    const steps = mapping.steps.map(({ chain, key }) => {
+      const definition = catalog.businessChains.find((item) => item.key === chain)
+      return businessChainActionFacts(catalog, definition, definition.steps.find((step) => step.key === key))
+    })
+    return [action, steps]
+  })), [mappings])
   const { directory, batch, selected, change, refresh } = useEvidence(scene, mappings)
   const toolbar = useRef(null)
   useTableStickyToolbar(toolbar, true)
@@ -148,6 +158,7 @@ export default function SceneActionMapping({ scene, composition, section, row, s
     const notes = evidence?.get(action)
     const missing = mapping.issues.length > 0 || (evidence && !notes?.some((note) => note.hasProof))
     const keywords = [item.title, action.label, mapping.kind, mapping.taskAction, ...mapping.issues, ...action.roles, ...commands, ...decisions,
+      ...facts.get(action).flatMap((item) => item.keywords),
       ...interfaces.flatMap(({ key, calls, targets }) => [key, ...(allCalls ? calls : targets)]),
       ...rules.flatMap((rule) => [rule.label, ...rule.tests.map((test) => test.name)])]
     if ((onlyMissing && !missing) || !keywords.join(' ').toLowerCase().includes(query.toLowerCase())) return []
@@ -163,7 +174,7 @@ export default function SceneActionMapping({ scene, composition, section, row, s
           options={categories.map((value) => ({ value, label: value }))}
           onChange={setKind}
         />
-        <SearchInput className="erp-scene__mapping-search" aria-label="搜索动作对应表" placeholder="动作、入口、规则或用例" value={query} allowClear submitOnClear onSearch={(q) => setQuery(q.trim())} />
+        <SearchInput className="erp-scene__mapping-search" aria-label="搜索动作对应表" placeholder="动作、状态、入口、规则或用例" value={query} allowClear submitOnClear onSearch={(q) => setQuery(q.trim())} />
         <ToolbarButton aria-pressed={onlyMissing} onClick={() => setOnlyMissing(!onlyMissing)}>{onlyMissing ? '显示全部' : '只看缺项'}</ToolbarButton>
         <ToolbarButton aria-pressed={names} onClick={() => showNames(!names)}>{names ? '显示用例数' : '显示用例名'}</ToolbarButton>
         <strong role="status">{rows.length} / {mappings.size} 项</strong>
@@ -194,6 +205,7 @@ export default function SceneActionMapping({ scene, composition, section, row, s
             <tr>
               <th scope="col">环节与动作{batch && ' · 本批记录'}</th>
               <th scope="col">实现入口</th>
+              <th scope="col">对象状态与接续动作</th>
               <th scope="col">决策、验证规则与用例</th>
             </tr>
           </thead>
@@ -217,6 +229,11 @@ export default function SceneActionMapping({ scene, composition, section, row, s
                 </th>
                 <td><Implementation mapping={mapping} result={action.result} allCalls={allCalls} /></td>
                 <td>
+                  {facts.get(action).length ? facts.get(action).map((item) => (
+                    <ChainActionFacts key={item.step.key} facts={item} />
+                  )) : '未绑定链路动作'}
+                </td>
+                <td>
                   {mapping.decisions.map((label) => <small key={label}>决策 · {label}</small>)}
                   {mapping.rules.map(({ id, label, tests }) => (
                     <div key={id}>
@@ -229,7 +246,7 @@ export default function SceneActionMapping({ scene, composition, section, row, s
                 </td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={3}>没有匹配的动作</td></tr>}
+            {!rows.length && <tr><td colSpan={4}>没有匹配的动作</td></tr>}
           </tbody>
         </AppReadTable>
       </TableScrollRegion>

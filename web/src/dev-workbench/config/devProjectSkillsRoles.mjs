@@ -157,7 +157,7 @@ export function roleFlow(mode, brain = 'Carbon') {
     title: '⑥ 只读终审放行',
     hint: '摘要与 4K 实页图',
     model: neon ? 'Neon' : 'Carbon',
-    entry: '同版差异摘要、门禁回执与实页图齐备',
+    entry: '核对决定版本、执行轮次与实际改动，查同版门禁回执与实页图',
     stop: local
       ? '不调用 Codex，缺口退原执行者'
       : neon
@@ -237,8 +237,8 @@ export function roleFlow(mode, brain = 'Carbon') {
     hint: 'write: true · 唯一写入',
     model: 'Codex (Astra)',
     entry: '无冲突或裁决已放行，主力 Astra（批量替换/补测可选低费率 Sol）',
-    stop: '同仓严守单一写入者（无 Worktree 禁双写）；仅准跑测不改码，长任务交 Helium codex-worker 零轮询盯单',
-    output: '改动摘要、沙箱结果与本机待验项',
+    stop: '单一写入者。Helium codex-worker 零轮询等待。超时或重启先核轮次、进程和差异，原写入者退出后才可接手',
+    output: '按文件列实际改动、已验证行为与本机待验项。已落地的改动从缺少的验证继续',
   }
   return {
     nodes: [plan, prepare, audit, judge, code, verify, review],

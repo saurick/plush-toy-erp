@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 const pageLevelAttachmentEntrypoints = [
-  '../pages/WorkflowBusinessModulePage.jsx',
   '../pages/PurchaseReceiptsPage.jsx',
   '../pages/OperationalFactsPage.jsx',
   '../mobile/components/MobileTaskDetailScreen.jsx',
@@ -18,6 +17,7 @@ const formModalAttachmentEntrypoints = [
   '../components/shipments/ShipmentEditor.jsx',
   '../components/purchase-orders/PurchaseOrderEditor.jsx',
   '../components/sales-orders/SalesOrderEditor.jsx',
+  '../components/sales-orders/SalesOrderDetailsModal.jsx',
 ]
 
 test('page-level attachment entrypoints open attachments through modal actions', () => {
@@ -27,7 +27,7 @@ test('page-level attachment entrypoints open attachments through modal actions',
     let attachmentSource = source
     if (relativePath === '../mobile/components/MobileTaskDetailScreen.jsx') {
       assert.match(source, /import MobileTaskAttachments from '\.\/MobileTaskAttachments\.jsx'/u)
-      assert.match(source, /<MobileTaskAttachments task=\{selectedTask\} canManage=\{canManageAttachments\} compact=\{inlineReview\}\s*\/>/u)
+      assert.match(source, /attachments=\{selectedTask\.id \? <MobileTaskAttachments task=\{selectedTask\} canManage=\{canManageAttachments\} busy=\{busy\}\s*\/> : null\}/u)
       attachmentSource = readFileSync(new URL('../mobile/components/MobileTaskAttachments.jsx', import.meta.url), 'utf8')
       assert.match(attachmentSource, /<BusinessAttachmentModalButton/u)
       assert.match(attachmentSource, /ownerType="workflow_task"/u)
@@ -164,4 +164,20 @@ test('BusinessDetailsModal remains a read-only BusinessFormModal wrapper', () =>
   assert(source.includes('<BusinessFormModal'))
   assert(source.includes('<Button key="close" onClick={onClose}>'))
   assert(!source.includes('onOk='))
+})
+
+test('销售订单详情只用附件面板自带的只读分区，汇总禁用改期入口', () => {
+  const modal = readFileSync(new URL('../components/sales-orders/SalesOrderDetailsModal.jsx', import.meta.url), 'utf8')
+  const panel = modal.match(/<BusinessAttachmentPanel\s[^>]+\/>/u)?.[0]
+  assert.ok(panel)
+  assert.match(modal, /hasActionPermission\(adminProfile, PermissionCode\.SALES_ORDER_READ\) && \(\s*<BusinessAttachmentPanel/u)
+  for (const prop of ['title="订单附件"', 'ownerType="sales_order"', 'ownerId={record.id}',
+    'canUpload={false}', 'canWithdraw={false}', 'allowPendingAttachmentsWithoutOwner={false}']) {
+    assert.ok(panel.includes(prop), prop)
+  }
+  assert.doesNotMatch(panel, /compact|variant=/u)
+  assert.match(modal, /renderExtraActions=\{readOnly \? undefined : renderExtraActions\}/u)
+  const summary = readFileSync(new URL('../components/workbench/SalesOrderSummaryPanel.jsx', import.meta.url), 'utf8')
+  assert.match(summary, /<SalesOrderDetailsModal\s+readOnly\b/u)
+  assert.doesNotMatch(summary, /BusinessAttachmentModalButton|mayRequestChange|mayConfirmChange/u)
 })

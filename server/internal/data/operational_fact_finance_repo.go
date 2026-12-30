@@ -4,6 +4,7 @@ import (
 	"context"
 	stdsql "database/sql"
 	"errors"
+	"sort"
 	"time"
 
 	"server/internal/biz"
@@ -738,13 +739,32 @@ func (r *operationalFactRepo) listFinanceFacts(
 	scope *biz.FinanceFactAccessScope,
 ) ([]*biz.FinanceFact, int, error) {
 	q := r.financeFactListQuery(filter, scope)
-	total, err := q.Clone().Count(ctx)
+	var page []int
+	var total int
+	var err error
+	if filter.DueFilter != "" || filter.CreditEligible {
+		page, total, err = r.financeBalancePage(ctx, q.Clone(), filter)
+		if err == nil && len(page) == 0 {
+			return []*biz.FinanceFact{}, total, nil
+		}
+		q.Where(financefact.IDIn(page...))
+		filter.Offset = 0
+	} else {
+		total, err = q.Clone().Count(ctx)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
 	rows, err := q.WithPoster().WithSettler().WithCanceller().Order(ent.Desc(financefact.FieldID)).Limit(filter.Limit).Offset(filter.Offset).All(ctx)
 	if err != nil {
 		return nil, 0, err
+	}
+	if len(page) > 0 {
+		positions := map[int]int{}
+		for i, id := range page {
+			positions[id] = i
+		}
+		sort.Slice(rows, func(i, j int) bool { return positions[rows[i].ID] < positions[rows[j].ID] })
 	}
 	references := make([]businessSourceReference, 0, len(rows))
 	for _, row := range rows {
@@ -768,8 +788,78 @@ func (r *operationalFactRepo) listFinanceFacts(
 	return out, total, nil
 }
 
+// 余额沿用核销和调整的精确十进制口径。分块读取排序所需字段，仅回填本页完整单据。
+func (r *operationalFactRepo) financeBalancePage(ctx context.Context, q *ent.FinanceFactQuery, filter biz.OperationalFactFilter) ([]int, int, error) {
+	type entry struct {
+		id, rank int
+		date, no string
+	}
+	var candidates []entry
+	var counts biz.FinanceDueCounts
+	now := time.Now()
+	for {
+		rows, err := q.Clone().Select(financefact.FieldID, financefact.FieldFactNo, financefact.FieldDueAt, financefact.FieldAmount, financefact.FieldStatus).Order(ent.Desc(financefact.FieldID)).Limit(500).All(ctx)
+		if err != nil {
+			return nil, 0, err
+		}
+		balances, err := financeFactOutstandingAmounts(ctx, r.data.postgres, rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, row := range rows {
+			if filter.CreditEligible && !balances[row.ID].IsPositive() {
+				continue
+			}
+			key, rank := counts.Classify(row.Status, balances[row.ID].IsZero(), row.DueAt, now)
+			if filter.DueFilter != "" && filter.DueFilter != "all" && key != filter.DueFilter {
+				continue
+			}
+			date := "9999-12-31"
+			if row.DueAt != nil {
+				date = row.DueAt.In(time.FixedZone("Asia/Shanghai", 8*3600)).Format(time.DateOnly)
+			}
+			candidates = append(candidates, entry{row.ID, rank, date, row.FactNo})
+		}
+		if len(rows) < 500 {
+			break
+		}
+		q.Where(financefact.IDLT(rows[len(rows)-1].ID))
+	}
+	if filter.DueCounts != nil {
+		*filter.DueCounts = counts
+	}
+	if filter.DueFilter != "" {
+		sort.SliceStable(candidates, func(i, j int) bool {
+			a, b := candidates[i], candidates[j]
+			if a.rank != b.rank {
+				return a.rank < b.rank
+			}
+			if a.date != b.date {
+				return a.date < b.date
+			}
+			return a.no < b.no
+		})
+	}
+	total := len(candidates)
+	start := min(filter.Offset, total)
+	ids := []int{}
+	for _, row := range candidates[start : start+min(filter.Limit, total-start)] {
+		ids = append(ids, row.id)
+	}
+	return ids, total, nil
+}
+
 func (r *operationalFactRepo) financeFactListQuery(filter biz.OperationalFactFilter, scope *biz.FinanceFactAccessScope) *ent.FinanceFactQuery {
 	q := r.data.postgres.FinanceFact.Query()
+	if filter.Currency != "" {
+		q.Where(financefact.Currency(filter.Currency))
+	}
+	if filter.CreditEligible || filter.DueFilter != "" {
+		q.Where(financefact.FactTypeIn(biz.FinanceFactReceivable, biz.FinanceFactPayable))
+	}
+	if filter.ID > 0 {
+		q.Where(financefact.ID(filter.ID))
+	}
 	if scope != nil {
 		q = q.Where(financefact.FactTypeIn(scope.AllowedTypes()...))
 	}

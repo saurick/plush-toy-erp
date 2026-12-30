@@ -29,6 +29,10 @@ func (d *jsonrpcDispatcher) handleOperationalFactShipment(
 		if res := d.requireCustomerConfigModulesReadable(ctx, "sales_orders"); res != nil {
 			return id, res, nil
 		}
+		includeOrders, valid := productionOrderOptionalBool(pm, "include_source_orders", true)
+		if !valid {
+			return id, invalidParamResult(), nil
+		}
 		filter, ok := shipmentSourceCandidateFilterFromParams(pm)
 		if !ok {
 			return id, invalidParamResult(), nil
@@ -37,7 +41,10 @@ func (d *jsonrpcDispatcher) handleOperationalFactShipment(
 		if err != nil {
 			return id, d.mapOperationalFactError(ctx, err), nil
 		}
-		orders, err := d.shipmentUC.ListShipmentSourceOrderOptions(ctx, filter.Selectable)
+		var orders []*biz.ShipmentSourceOrderOption
+		if includeOrders {
+			orders, err = d.shipmentUC.ListShipmentSourceOrderOptions(ctx, filter.Selectable)
+		}
 		if err != nil {
 			return id, d.mapOperationalFactError(ctx, err), nil
 		}
@@ -491,7 +498,7 @@ func shipmentDraftSaveFromParams(pm map[string]any) (*biz.ShipmentDraftSave, boo
 }
 
 func shipmentSourceCandidateFilterFromParams(pm map[string]any) (biz.ShipmentSourceCandidateFilter, bool) {
-	if !jsonRPCParamsAllowed(pm, "keyword", "sales_order_id", "customer_id", "selectable", "limit", "offset") {
+	if !jsonRPCParamsAllowed(pm, "include_source_orders", "keyword", "sales_order_id", "customer_id", "selectable", "limit", "offset") {
 		return biz.ShipmentSourceCandidateFilter{}, false
 	}
 	keyword := ""

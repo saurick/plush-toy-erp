@@ -1,7 +1,4 @@
-import {
-  getUtilityNavigationSections,
-  getNavigationSections,
-} from '../../erp/config/seedData.mjs'
+import { getNavigationSections } from '../../erp/config/seedData.mjs'
 import {
   ROLE_NAVIGATION_MODES,
   buildRoleGuidedNavigation,
@@ -23,7 +20,6 @@ import {
   getPermissionRelationshipContext,
 } from './devPermissionRelationshipGraph.mjs'
 import { formatAdminIdentity } from '../../erp/utils/adminIdentity.mjs'
-import { getHistoryCenterSources } from '../../erp/utils/historyRecordCatalog.mjs'
 import {
   getBusinessModuleSidebarKey,
   groupSidebarNavigationSections,
@@ -80,10 +76,7 @@ function getCurrentNavigationSections(navigationSections, customerMenuConfig) {
   if (Array.isArray(navigationSections)) {
     return navigationSections
   }
-  return [
-    ...getNavigationSections(customerMenuConfig),
-    ...getUtilityNavigationSections(),
-  ]
+  return getNavigationSections(customerMenuConfig)
 }
 
 function getEffectivePathSet(accesses = []) {
@@ -100,17 +93,13 @@ function getEffectivePathSet(accesses = []) {
 
 function filterNavigationSections(
   navigationSections = [],
-  effectivePaths = new Set(),
-  historyAvailable = false
+  effectivePaths = new Set()
 ) {
   return normalizeList(navigationSections)
     .map((section) => ({
       ...section,
       items: normalizeList(section?.items).filter(
-        (item) =>
-          item?.access === 'history'
-            ? historyAvailable
-            : effectivePaths.has(item?.path)
+        (item) => effectivePaths.has(item?.path)
       ),
     }))
     .filter((section) => section.items.length > 0)
@@ -149,29 +138,16 @@ function buildMenuSections({
   effectivePaths,
   roles,
   presentation,
-  accesses,
 }) {
-  const permissions = new Set(accesses.flatMap((access) =>
-    normalizeList(access?.permissions)
-      .filter((permission) => permission.effective === true)
-      .map((permission) => permission.permission_key)
-  ))
-  const historySources = getHistoryCenterSources({
-    visibleMenuPaths: normalizeList(navigationSections).flatMap((section) => normalizeList(section.items))
-      .filter((item) => effectivePaths.has(item.path)).map((item) => item.path),
-    canReadPermission: (permission) => permissions.has(permission),
-  })
   const visibleSections = getSidebarNavigationSections(
-    filterNavigationSections(navigationSections, effectivePaths, historySources.length > 0)
+    filterNavigationSections(navigationSections, effectivePaths)
   )
   const decorate = (sections) => {
     const visiblePages = visibleSections.flatMap((section) => section.items)
     return sections.map((section) => ({
       ...section,
       items: section.items.map((entry) => {
-        const pages = entry.access === 'history' ? historySources.map((source) => ({
-          label: source.label, path: source.menuPath, history: true,
-        })) : visiblePages.filter((page) =>
+        const pages = visiblePages.filter((page) =>
           getBusinessModuleSidebarKey(page.path) === getBusinessModuleSidebarKey(entry.path))
         return { ...entry, pages }
       }),
@@ -280,7 +256,6 @@ function buildRoleNavigationModel({
     effectivePaths,
     roles: [role],
     presentation,
-    accesses: [access],
   })
   return readyModel({
     placement,
@@ -353,7 +328,6 @@ function buildAccountNavigationModel({
     effectivePaths,
     roles: selectedRoles,
     presentation,
-    accesses,
   })
   const singleRoleSettings =
     selectedRoles.length === 1
@@ -454,8 +428,8 @@ export function permissionMenuPages(model, input, context, rows) {
       pages: entry.pages.flatMap((ref) => {
         const page = pages.get(ref.path)
         if (!page?.visible) return []
-        if (!ref.history) page.inMenu = true
-        return [ref.history ? { ...page, label: ref.label, history: true } : page]
+        page.inMenu = true
+        return [page]
       }),
     })),
   }))

@@ -21,7 +21,7 @@ const pageSources = [
     end: '\n  return {',
     saveCall: 'saveSalesOrderWithItems',
     allItemsCall: 'listAllSalesOrderItems',
-    detailsItemsLoader: 'loadSalesOrderDetailsItems',
+    detailsItemsSource: readFileSync(new URL('../components/sales-orders/salesOrderDetails.jsx', import.meta.url), 'utf8'),
     bindCall: /setEditingOrder\(savedOrder\)/u,
     openStart: 'const openEditOrder = async (order) => {',
     openEnd: 'const saveOrder = async () => {',
@@ -92,7 +92,7 @@ const pageSources = [
     openEnd: 'const closeModal',
     editBindCall: /setEditingRow\(record\)/u,
     editModalCall: /setModalOpen\(true\)/u,
-    recordOpenCall: /openOutsourcingOrderRecordRef\.current = openOutsourcingOrderRecord[\s\S]*?onOpenRecord=\{\(record\) => openOutsourcingOrderRecordRef\.current\(record\)\}/u,
+    recordOpenCall: /openOutsourcingOrderRecordRef\.current = openOutsourcingOrderRecord[\s\S]*?onOpenRecord=\{blocked \? undefined : \(record\) => openOutsourcingOrderRecordRef\.current\(record\)\}/u,
     detailsOpenStart: 'const openOutsourcingOrderDetails = (record) => {',
     detailsOpenEnd: 'const openOutsourcingOrderRecord = (record) => {',
     detailsModalEnd: '{columnOrderModal}',
@@ -289,7 +289,18 @@ test('source-document read-only modals load complete line items', () => {
       page.detailsModalEnd
     )
     assert.match(detailsModal, /lineItems=\{/u)
-    assert.match(detailsModal, new RegExp(`load: ${page.detailsItemsLoader}`))
+    if (page.detailsItemsSource) {
+      const summary = readFileSync(new URL('../components/workbench/SalesOrderSummaryPanel.jsx', import.meta.url), 'utf8')
+      assert.match(detailsModal, /lineItems=\{buildSalesOrderLineItems\(adminProfile, unitOptions\)\}/u)
+      assert.match(summary, /lineItems=\{buildSalesOrderLineItems\(adminProfile\)\}/u)
+      assert.match(page.detailsItemsSource, /PermissionCode\.SALES_ORDER_ITEM_READ\)\) return null/u)
+      assert.match(page.detailsItemsSource, /load: unitOptions \? loadSalesOrderDetailsItems : loadSalesOrderDetailsWithUnits/u)
+      assert.match(page.detailsItemsSource, /listAllSalesOrderItems\(\s*\{\s*sales_order_id: order.id,\s*expected_version: order.version,/u)
+      assert.match(page.detailsItemsSource, /loadSalesOrderDetailsItems\(order, options\),\s*listAllUnits\(\{\}, options\)/u)
+      assert.match(page.detailsItemsSource, /key: salesOrderLineGroupKey\(item\)/u)
+    } else {
+      assert.match(detailsModal, new RegExp(`load: ${page.detailsItemsLoader}`))
+    }
     assert.doesNotMatch(detailsModal, /列表首列展开/u)
   }
 

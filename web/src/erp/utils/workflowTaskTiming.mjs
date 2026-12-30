@@ -116,6 +116,21 @@ export function getWorkflowTaskBlockedAt(task = {}, events = []) {
     : null
 }
 
+// 用进入岗位和截止的原始时间计算，转交或催办不会重置停留时间。
+export function workflowTaskElapsedHint(task, nowMs = Date.now()) {
+  if (!task || isTerminalWorkflowTask(task)) return ''
+  const overdue = getWorkflowTaskDueStatus(task, nowMs) === 'overdue'
+  const start = taskDate(overdue ? task.due_at : task.created_at)
+  if (!start || start.getTime() > nowMs) return ''
+  const minutes = Math.floor((nowMs - start.getTime()) / 60000)
+  const hours = Math.floor(minutes / 60)
+  const days = Math.floor(hours / 24)
+  const duration = days ? `${days}天${hours % 24 ? `${hours % 24}小时` : ''}`
+    : hours ? `${hours}小时${minutes % 60 ? `${minutes % 60}分钟` : ''}`
+      : minutes ? `${minutes}分钟` : '不足1分钟'
+  return `${overdue ? '逾期' : '已停留'}${duration}`
+}
+
 export function getWorkflowTaskTiming(
   task = {},
   { detail = false, events = [], nowMs = Date.now(), showDueRisk = true } = {}

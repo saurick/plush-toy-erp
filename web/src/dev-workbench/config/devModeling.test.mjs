@@ -7,23 +7,31 @@ import { receiptLaneDiagram } from './devTaskSwimlanes.mjs'
 import { TASK_HANDLING_ROWS, validateTaskHandlingSearch } from './devTaskHandling.mjs'
 import { buildFulfillmentSubflow } from './devFulfillmentSubflow.mjs'
 import { canonicalizeDevFlowStateSearchParams } from '../pages/devFlowStateQuery.mjs'
-import { DEV_PAGE_TITLE_BY_ROUTE } from './devRoutes.mjs'
 
 const docs = (file) => readFileSync(new URL(`../../../../docs/${file}.md`, import.meta.url), 'utf8')
 const source = docs('business/warehouse/仓库与品质业务')
-const guide = docs('architecture/各类流程建模边界评审')
+const guide = docs('architecture/业务节点驱动规范')
 
-test('建模规范只从登记表读取，六个入口均指向控制台已注册页面', () => {
+test('建模规范只读六项分工和核对边界，不绑定业务操作或实例地址', () => {
   const topics = readModelingGuide(guide)
   assert.deepEqual(topics.map(({ value }) => value), ['bpmn', 'dmn', 'state', 'access', 'data', 'fact'])
+  assert.deepEqual(topics.map(({ label, method }) => [label, method]), [
+    ['流程与交接', 'BPMN 流程图'],
+    ['条件与决策', 'DMN 决策表'],
+    ['状态与生命周期', 'UML 状态机'],
+    ['岗位与权限', 'RBAC、权限矩阵'],
+    ['数据关系与来源', 'ERD、数据血缘'],
+    ['执行结果与追溯', '事实记录、事件轨迹'],
+  ])
   for (const item of topics) {
-    assert.ok(DEV_PAGE_TITLE_BY_ROUTE[item.destination.split('?')[0]])
-    assert.ok(item.question && item.limit && item.basis)
+    assert.deepEqual(Object.keys(item).sort(), ['basis', 'label', 'limit', 'method', 'question', 'use', 'value'])
+    assert.ok(Object.values(item).every((field) => field.trim()))
   }
-  assert.match(topics.find((item) => item.value === 'data').destination, /architecture=lineage&chain=purchase_to_inventory$/u)
-  assert.match(topics.find((item) => item.value === 'access').destination, /target=warehouse$/u)
+  assert.deepEqual(readModelingGuide(guide.replace('流程与交接 | BPMN 流程图 |', '流程与交接 |')), [])
   assert.deepEqual(readModelingGuide(guide.replace('model-bpmn', 'model-dmn')), [])
   assert.deepEqual(readModelingGuide(guide.replace('model-access', 'model-other')), [])
+  assert.deepEqual(readModelingGuide(guide.replace(/^.*model-fact.*$/mu, '')), [])
+  assert.deepEqual(readModelingGuide(guide.replace(/(model-state.*?\|)[^|]+\|/u, '$1 |')), [])
 })
 
 test('决策表唯一命中，当前两行示例校验仓库逐行与整单命令边界，缺项或重叠均不可用', () => {

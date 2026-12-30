@@ -353,7 +353,7 @@ test('card lists render native list items and links only after the standalone ma
   const source = [
     '## 文档地图',
     '<!-- dev-docs:cards -->',
-    '- [业务](business/README.md#岗位) 字段和责任\n- [架构](architecture/README.md) 系统边界',
+    '- [业务](business/页面来源生成入口规则.md#总图) 字段和责任\n- [架构](architecture/README.md) 系统边界',
     '## 步骤',
     '- 普通条目',
     '~~~md\n<!-- dev-docs:cards -->\n- 语法示例\n~~~',
@@ -367,7 +367,7 @@ test('card lists render native list items and links only after the standalone ma
   const cards = container.querySelector('ul.erp-markdown-card-grid')
   assert.equal(cards?.children.length, 2)
   assert.equal(cards?.firstElementChild?.textContent, '业务 字段和责任')
-  assert.equal(cards?.querySelector('a')?.getAttribute('href'), 'business/README.md#岗位')
+  assert.equal(cards?.querySelector('a')?.getAttribute('href'), 'business/页面来源生成入口规则.md#总图')
   assert.equal(container.querySelectorAll('.erp-markdown-card-grid').length, 1)
   assert.equal(container.querySelector('h2#文档地图')?.nextElementSibling === cards, true)
   assert.match(container.querySelector('pre')?.textContent, /<!-- dev-docs:cards -->/u)
@@ -387,10 +387,10 @@ test('the opt-in workbench link resolver sets the actual anchor destination', as
     dom.restore()
   })
 
-  const source = '[可交互设计](preview) [其他文档](设计依据.md#规则) [站外](https://example.com/index.html)'
+  const source = '[可交互设计](preview) [其他文档](交互设计说明.md#规则) [站外](https://example.com/index.html)'
   const hrefs = () => [...container.querySelectorAll('a')].map((link) => link.getAttribute('href'))
   await act(async () => root.render(createElement(Markdown, { source })))
-  assert.deepEqual(hrefs(), ['preview', '设计依据.md#规则', 'https://example.com/index.html'])
+  assert.deepEqual(hrefs(), ['preview', '交互设计说明.md#规则', 'https://example.com/index.html'])
 
   await act(async () => root.render(createElement(Markdown, {
     source,
@@ -399,7 +399,7 @@ test('the opt-in workbench link resolver sets the actual anchor destination', as
       ? cloneElement(link, { 'data-reading-link': true })
       : link,
   })))
-  assert.deepEqual(hrefs(), ['/__dev/ui-design', '设计依据.md#规则', 'https://example.com/index.html'])
+  assert.deepEqual(hrefs(), ['/__dev/ui-design', '交互设计说明.md#规则', 'https://example.com/index.html'])
   assert.equal(container.querySelector('a')?.textContent, '可交互设计')
   assert.equal(container.querySelector('[data-reading-link]')?.getAttribute('href'), '/__dev/ui-design')
 })

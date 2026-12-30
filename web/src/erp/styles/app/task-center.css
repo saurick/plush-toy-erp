@@ -89,10 +89,25 @@
   height: max(36px, var(--erp-touch-target, 0px));
 }
 
+.erp-task-management-scope {
+  container: task-header / inline-size;
+}
+
 .erp-task-board-scope-filter {
   min-width: 0;
   margin-bottom: 0;
   overflow-x: auto;
+}
+
+@container task-header (max-width: 720px) {
+  .erp-task-management-views {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+
+  .erp-task-board-scope-filter {
+    width: 100%;
+  }
 }
 
 .erp-task-board-categories > .ant-tabs-nav {
@@ -163,20 +178,41 @@
 .erp-task-action-drawer .app-panel-header {
   position: relative;
   min-height: 48px;
+  gap: 8px;
   padding: 2px 10px;
 }
 
 .erp-task-action-drawer .app-panel-extra {
-  position: absolute;
-  top: 50%;
-  right: 12px;
+  position: static;
+  flex: 0 0 auto;
   margin: 0;
-  transform: translateY(-50%);
+  transform: none;
+}
+
+.erp-task-action-drawer__header-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.erp-task-action-drawer__maximize-toggle.ant-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 8px;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  white-space: nowrap;
+}
+
+.erp-task-action-drawer__maximize-toggle.ant-btn:hover,
+.erp-task-action-drawer__maximize-toggle.ant-btn:focus-visible {
+  color: var(--erp-text);
 }
 
 .erp-task-action-drawer .app-panel-header-title {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  grid-template-columns: 44px minmax(0, 1fr);
   align-items: center;
 }
 
@@ -192,6 +228,34 @@
   grid-column: 2;
   min-width: 0;
   text-align: center;
+}
+
+/* 窄分栏把工具留在右上角，三项导航独占下一行。 */
+.erp-task-action-drawer {
+  container: task-drawer / inline-size;
+}
+
+@container task-drawer (max-width: 430px) {
+  .erp-task-action-drawer .app-panel-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+
+  .erp-task-action-drawer .app-panel-header-title,
+  .erp-task-action-drawer .app-panel-title {
+    display: contents;
+  }
+
+  .erp-task-action-drawer .app-panel-extra {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .erp-task-action-drawer__navigation {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 .erp-workflow-drawer .app-panel-body {
@@ -242,7 +306,6 @@
   padding-inline: 4px;
 }
 
-.erp-task-action-drawer__summary,
 .erp-task-action-drawer__action-panel,
 .erp-task-action-drawer__action-choices {
   min-width: 0;
@@ -251,31 +314,9 @@
   background: var(--erp-surface-bg);
 }
 
-.erp-task-action-drawer__summary {
-  display: grid;
-  gap: 10px;
-  padding: 13px;
-}
-
-.erp-task-action-drawer__summary--task {
-  gap: 10px;
-}
-
-.erp-task-action-drawer__source,
-.erp-task-action-drawer__receipt-context {
+.erp-task-action-drawer__source {
   color: var(--erp-text-muted);
   font-size: var(--erp-font-small);
-}
-
-.erp-task-action-drawer__receipt-context {
-  display: grid;
-  gap: 6px;
-}
-
-.erp-task-action-drawer__summary--task .erp-business-image-thumbnail {
-  flex-basis: 48px;
-  width: 48px;
-  height: 48px;
 }
 
 .erp-task-action-drawer__resources {
@@ -301,12 +342,12 @@
 
 
 
-.erp-task-action-drawer--context .app-panel-body {
+.erp-task-action-drawer .app-panel-body {
   background: var(--erp-surface-bg-soft);
   scrollbar-gutter: stable;
 }
 
-.erp-task-action-drawer--context .erp-task-action-drawer__body {
+.erp-task-action-drawer .erp-task-action-drawer__body {
   min-block-size: var(--task-reading-min-size, auto);
   align-content: start;
 }
@@ -444,12 +485,6 @@
 
 .erp-task-action-drawer__outcome-note[data-tone='warning'] {
   border-color: color-mix(in srgb, var(--erp-warning-text) 35%, var(--erp-border));
-}
-
-.erp-task-count-scope {
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
-  white-space: nowrap;
 }
 
 .erp-task-action-drawer__guide {
@@ -730,18 +765,6 @@
 
 .erp-task-action-drawer .erp-task-timing__icon {
   display: none;
-}
-
-.erp-task-action-drawer .erp-task-timing--detail dl {
-  width: 100%;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 16px;
-}
-
-.erp-task-action-drawer .erp-task-timing__row {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: 10px;
 }
 
 .erp-task-action-drawer .erp-task-timing--detail dt {

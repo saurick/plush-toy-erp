@@ -12,7 +12,7 @@ export const INTEGRATION_EVIDENCE_API =
 
 const sectionCache = new Map()
 
-function documentSections(source) {
+function parsedDocument(source) {
   if (sectionCache.has(source)) return sectionCache.get(source)
   const tokens = new Remarkable().parse(source, {})
   const headings = extractMarkdownHeadings(source, [1, 2, 3, 4, 5, 6])
@@ -48,8 +48,9 @@ function documentSections(source) {
     }]
   })
   if (sectionCache.size >= 2) sectionCache.delete(sectionCache.keys().next().value)
-  sectionCache.set(source, sections)
-  return sections
+  const parsed = { sections, tokens, headings }
+  sectionCache.set(source, parsed)
+  return parsed
 }
 
 function integrationTestReferences(tokens) {
@@ -143,7 +144,7 @@ export function readIntegrationNames(source, rpcMethods) {
   let domain = ''
   let row = null
   let namesTable = false
-  for (const token of new Remarkable().parse(source, {})) {
+  for (const token of parsedDocument(source).tokens) {
     if (token.type === 'heading_open' && token.hLevel <= 3) domain = ''
     if (token.type === 'inline' && !row) {
       domain = codes(token).find((name) => Object.hasOwn(rpcMethods, name)) || domain
@@ -170,7 +171,7 @@ export function readIntegrationNames(source, rpcMethods) {
 }
 
 export function readIntegrationCallDetails(source, rpcMethods) {
-  const sections = documentSections(source)
+  const { sections } = parsedDocument(source)
   const result = new Map()
   for (const section of sections) {
     if (section.level !== 4) continue
@@ -213,7 +214,7 @@ export function readIntegrationCallDetails(source, rpcMethods) {
 }
 
 export function readIntegrationBoundary(source) {
-  const section = documentSections(source).find(
+  const section = parsedDocument(source).sections.find(
     (item) => item.level === 2 &&
       item.heading.title === '代表性接口合同与系统接入边界'
   )
@@ -254,7 +255,7 @@ export function readIntegrationGuide(source) {
 // Scenario identities and method associations are read from the formal API
 // table; this projection owns no independent scenario catalogue.
 export function readIntegrationScenarios(source) {
-  const tokens = new Remarkable().parse(source, {})
+  const { tokens } = parsedDocument(source)
   const scenarios = []
   let active = false
   let row = null
@@ -351,8 +352,7 @@ const codes = (token) =>
 // References come from the existing API document. A method mention is only a
 // chapter reference; only an explicit domain/method table row is a detail contract.
 export function readIntegrationContracts(source, rpcMethods) {
-  const tokens = new Remarkable().parse(source, {})
-  const headings = extractMarkdownHeadings(source, [1, 2, 3, 4, 5, 6])
+  const { tokens, headings } = parsedDocument(source)
   const result = new Map()
   let headingIndex = 0
   let heading = null
@@ -478,6 +478,7 @@ export function integrationAccessLabel({ domain, method, inspection }) {
 
 // 读取导出数据属于查询，独立登记导出审计会追加记录。
 function integrationOperation(method) {
+  if (method === RpcMethod.masterdata.SUGGEST_BUSINESS_NUMBER) return '查询'
   if (method === RpcMethod.admin.RECORD_LIST_EXPORT) return '写入'
   if (/^(?:get|list|export|download|check|preview|validate|explain)(?:_|$)/u.test(method) ||
       ['audit_logs', 'me', 'effective_role_access', 'legal_notice_status', 'rbac_options',
@@ -490,7 +491,7 @@ function integrationOperation(method) {
 export function buildIntegrationEntries(rpcMethods, source, inspections = {}) {
   const contracts = readIntegrationContracts(source, rpcMethods)
   const names = readIntegrationNames(source, rpcMethods)
-  const domainLabels = new Map(documentSections(source)
+  const domainLabels = new Map(parsedDocument(source).sections
     .filter((section) => section.level === 3)
     .flatMap((section) => section.names
       .filter((name) => Object.hasOwn(rpcMethods, name))

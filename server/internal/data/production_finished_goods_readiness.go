@@ -52,17 +52,19 @@ func loadVisibleProductionWIP(ctx context.Context, client *ent.Client, orderID i
 
 // 生产进度按订单可见，收仓明细按当前仓库授权可见。只处理本次返回值，
 // 不把授权结果写入事件快照。旧回执也用原收仓事实核仓，不能靠缺少的仓库字段推断。
-func restrictProductionWIPReceipts(ctx context.Context, client *ent.Client, aggregate *biz.ProductionWIPAggregate) error {
+func restrictProductionWIPReceipts(ctx context.Context, client *ent.Client, aggregates ...*biz.ProductionWIPAggregate) error {
 	scope, scoped := biz.WarehouseDataScopeFromContext(ctx)
 	if !scoped || scope.IsAll() {
 		return nil
 	}
 	visible := make(map[int]bool)
-	if len(scope.WarehouseIDs) > 0 && len(aggregate.FinishedGoodsReceipts) > 0 {
-		ids := make([]int, 0, len(aggregate.FinishedGoodsReceipts))
+	var ids []int
+	for _, aggregate := range aggregates {
 		for _, receipt := range aggregate.FinishedGoodsReceipts {
 			ids = append(ids, receipt.ID)
 		}
+	}
+	if len(scope.WarehouseIDs) > 0 && len(ids) > 0 {
 		allowed, err := client.ProductionFact.Query().Where(
 			productionfact.IDIn(ids...), productionfact.FactType(biz.ProductionFactFinishedGoodsReceipt),
 			productionfact.WarehouseIDIn(scope.WarehouseIDs...),
@@ -74,6 +76,15 @@ func restrictProductionWIPReceipts(ctx context.Context, client *ent.Client, aggr
 			visible[id] = true
 		}
 	}
+	for _, aggregate := range aggregates {
+		if err := filterProductionWIPReceipts(aggregate, visible); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func filterProductionWIPReceipts(aggregate *biz.ProductionWIPAggregate, visible map[int]bool) error {
 	// 受限账号不能用整批数量减去本仓记录推算余额。先按全量快照核算，再隐藏明细。
 	batches := make(map[int]*biz.ProductionWIPBatch, len(aggregate.Batches))
 	packaging := make(map[int]bool)

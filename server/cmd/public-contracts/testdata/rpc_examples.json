@@ -139,20 +139,6 @@
         "pages": [
           {
             "effective": true,
-            "key": "global-dashboard",
-            "label": "工作概览",
-            "missing_all": [],
-            "missing_any": [],
-            "path": "/erp/dashboard",
-            "rbac_granted": true,
-            "reasons": [],
-            "required_all": [],
-            "required_any": [
-              "erp.workbench.read"
-            ]
-          },
-          {
-            "effective": true,
             "key": "task-board",
             "label": "任务管理",
             "missing_all": [],
@@ -168,11 +154,9 @@
           {
             "effective": false,
             "key": "business-dashboard",
-            "label": "进度看板",
+            "label": "交付进度",
             "missing_all": [],
-            "missing_any": [
-              "erp.business_dashboard.read"
-            ],
+            "missing_any": [],
             "path": "/erp/business-dashboard",
             "rbac_granted": false,
             "reasons": [
@@ -183,6 +167,22 @@
             ],
             "required_all": [],
             "required_any": [
+              "sales_order.read",
+              "erp.business_dashboard.read"
+            ]
+          },
+          {
+            "effective": true,
+            "key": "global-dashboard",
+            "label": "业务汇总",
+            "missing_all": [],
+            "missing_any": [],
+            "path": "/erp/dashboard",
+            "rbac_granted": true,
+            "reasons": [],
+            "required_all": [],
+            "required_any": [
+              "erp.workbench.read",
               "erp.business_dashboard.read"
             ]
           },
@@ -246,7 +246,7 @@
           {
             "effective": true,
             "key": "processes",
-            "label": "工序档案",
+            "label": "加工环节",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/engineering/processes",
@@ -274,7 +274,7 @@
           {
             "effective": false,
             "key": "material-bom",
-            "label": "BOM 管理",
+            "label": "物料清单（BOM）",
             "missing_all": [],
             "missing_any": [
               "bom.read"
@@ -309,7 +309,7 @@
           {
             "effective": true,
             "key": "inbound",
-            "label": "入库办理",
+            "label": "收货入库",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/warehouse/inbound",
@@ -317,8 +317,8 @@
             "reasons": [],
             "required_all": [],
             "required_any": [
-              "warehouse.inbound.read",
               "purchase.receipt.read",
+              "warehouse.inbound.read",
               "production.fact.read",
               "outsourcing.fact.read"
             ]
@@ -326,7 +326,7 @@
           {
             "effective": true,
             "key": "quality-inspections",
-            "label": "质量检验",
+            "label": "质量检验记录",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/production/quality-inspections",
@@ -340,7 +340,7 @@
           {
             "effective": true,
             "key": "inventory",
-            "label": "库存查询",
+            "label": "库存台账",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/warehouse/inventory",
@@ -348,13 +348,16 @@
             "reasons": [],
             "required_all": [],
             "required_any": [
-              "warehouse.inventory.read"
+              "warehouse.inventory.read",
+              "warehouse.adjustment.create",
+              "warehouse.adjustment.approve",
+              "warehouse.outbound.read"
             ]
           },
           {
             "effective": true,
             "key": "processing-contracts",
-            "label": "委外订单",
+            "label": "委外加工单",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/purchase/processing-contracts",
@@ -382,55 +385,18 @@
           },
           {
             "effective": true,
-            "key": "production-scheduling",
-            "label": "排产确认",
-            "missing_all": [],
-            "missing_any": [],
-            "path": "/erp/production/scheduling",
-            "rbac_granted": true,
-            "reasons": [],
-            "required_all": [
-              "workflow.task.read"
-            ],
-            "required_any": [
-              "pmc.plan.read"
-            ]
-          },
-          {
-            "effective": false,
             "key": "production-progress",
-            "label": "生产记录",
-            "missing_all": [],
-            "missing_any": [
-              "production.fact.read"
-            ],
-            "path": "/erp/production/progress",
-            "rbac_granted": false,
-            "reasons": [
-              {
-                "code": "missing_rbac_permission",
-                "label": "岗位基础权限不足"
-              }
-            ],
-            "required_all": [],
-            "required_any": [
-              "production.fact.read"
-            ]
-          },
-          {
-            "effective": true,
-            "key": "production-exceptions",
-            "label": "异常处理",
+            "label": "生产执行与异常",
             "missing_all": [],
             "missing_any": [],
-            "path": "/erp/production/exceptions",
+            "path": "/erp/production/progress",
             "rbac_granted": true,
             "reasons": [],
             "required_all": [],
             "required_any": [
-              "workflow.task.read",
-              "pmc.risk.read",
+              "production.wip.read",
               "production.fact.read",
+              "pmc.risk.read",
               "production.exception.submit",
               "production.over_issue.submit",
               "production.exception.approve"
@@ -438,8 +404,25 @@
           },
           {
             "effective": true,
+            "key": "production-monthly-cost",
+            "label": "月度成本",
+            "missing_all": [],
+            "missing_any": [],
+            "path": "/erp/production/monthly-cost",
+            "rbac_granted": true,
+            "reasons": [],
+            "required_all": [
+              "finance.report.read"
+            ],
+            "required_any": [
+              "pmc.plan.read",
+              "production.wip.read"
+            ]
+          },
+          {
+            "effective": true,
             "key": "outbound",
-            "label": "出库办理",
+            "label": "发料领用",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/warehouse/outbound",
@@ -447,8 +430,6 @@
             "reasons": [],
             "required_all": [],
             "required_any": [
-              "warehouse.outbound.read",
-              "shipment.read",
               "production.fact.read",
               "outsourcing.fact.read"
             ]
@@ -456,7 +437,7 @@
           {
             "effective": true,
             "key": "shipments",
-            "label": "出货单",
+            "label": "成品出货",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/warehouse/shipments",
@@ -469,22 +450,8 @@
           },
           {
             "effective": true,
-            "key": "reconciliation",
-            "label": "对账管理",
-            "missing_all": [],
-            "missing_any": [],
-            "path": "/erp/finance/reconciliation",
-            "rbac_granted": true,
-            "reasons": [],
-            "required_all": [],
-            "required_any": [
-              "finance.reconciliation.read"
-            ]
-          },
-          {
-            "effective": true,
             "key": "receivables",
-            "label": "应收管理",
+            "label": "应收与对账",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/finance/receivables",
@@ -492,13 +459,14 @@
             "reasons": [],
             "required_all": [],
             "required_any": [
-              "finance.receivable.read"
+              "finance.receivable.read",
+              "finance.reconciliation.read"
             ]
           },
           {
             "effective": true,
             "key": "payables",
-            "label": "应付管理",
+            "label": "应付与对账",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/finance/payables",
@@ -506,13 +474,14 @@
             "reasons": [],
             "required_all": [],
             "required_any": [
-              "finance.payable.read"
+              "finance.payable.read",
+              "finance.reconciliation.read"
             ]
           },
           {
             "effective": true,
             "key": "finance-payments",
-            "label": "收付款核销",
+            "label": "收付款",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/finance/payments",
@@ -1171,11 +1140,12 @@
       "menus": [
         {
           "key": "global-dashboard",
-          "label": "工作概览",
+          "label": "业务汇总",
           "path": "/erp/dashboard",
           "required_all": [],
           "required_any": [
-            "erp.workbench.read"
+            "erp.workbench.read",
+            "erp.business_dashboard.read"
           ]
         }
       ],
@@ -2312,11 +2282,12 @@
       "menus": [
         {
           "key": "global-dashboard",
-          "label": "工作概览",
+          "label": "业务汇总",
           "path": "/erp/dashboard",
           "required_all": [],
           "required_any": [
-            "erp.workbench.read"
+            "erp.workbench.read",
+            "erp.business_dashboard.read"
           ]
         }
       ],
@@ -2472,11 +2443,12 @@
       "menus": [
         {
           "key": "global-dashboard",
-          "label": "工作概览",
+          "label": "业务汇总",
           "path": "/erp/dashboard",
           "required_all": [],
           "required_any": [
-            "erp.workbench.read"
+            "erp.workbench.read",
+            "erp.business_dashboard.read"
           ]
         }
       ],
@@ -2923,7 +2895,7 @@
         "production": true,
         "sales": true,
         "tasks": false,
-        "wip": false
+        "wip": true
       },
       "task_total": 0,
       "has_more": {},
@@ -2973,9 +2945,36 @@
         "updated_at": "2026-10-19",
         "view": "orders",
         "waiting_batches": 0,
-        "remaining_quantity": "7"
+        "remaining_quantity": "7",
+        "delivery_health": "on_track",
+        "original_due_date": "2026-11-23",
+        "latest_delivery_change_line": 1,
+        "latest_delivery_change_reason": "交付窗口调整",
+        "latest_delivery_change_status": "confirmed",
+        "latest_requested_due_date": "2026-11-25"
       },
       "sections": {
+        "batches": [
+          {
+            "id": 4,
+            "kind": "batch",
+            "number": "WIP-DEMO-04",
+            "label": "车缝",
+            "status": "ACCEPTED",
+            "step_no": 2,
+            "start_date": "2026-10-14",
+            "started_at": "2026-10-14T08:15:00+08:00",
+            "completed_at": "2026-10-16T16:45:00+08:00",
+            "date": "2026-10-18",
+            "quantity": "11",
+            "unit": "个",
+            "owner": "",
+            "role": "",
+            "note": "",
+            "product_id": 1,
+            "parent_id": 2
+          }
+        ],
         "lines": [
           {
             "id": 1,
@@ -3053,9 +3052,14 @@
                 "upstream_number": "",
                 "status": "active",
                 "business_date": "2026-10-19",
-                "detail": "明细 1 款"
+                "detail": "明细 1 款",
+                "node_key": "sales_order:2",
+                "stage_key": "sales_order"
               }
-            ]
+            ],
+            "restricted": false,
+            "planned_date": "2026-11-04",
+            "actual_state": "confirmed"
           },
           {
             "stage_key": "procurement",
@@ -3072,9 +3076,12 @@
                 "business_date": "2026-10-19",
                 "detail": "",
                 "unit_price_text": "CNY 2",
-                "amount_text": "CNY 10"
+                "amount_text": "CNY 10",
+                "node_key": "purchase_order:2",
+                "stage_key": "procurement"
               }
-            ]
+            ],
+            "restricted": false
           },
           {
             "stage_key": "production",
@@ -3091,9 +3098,16 @@
                 "business_date": "2026-10-19",
                 "detail": "",
                 "quantity": "11",
-                "unit": "个"
+                "unit": "个",
+                "node_key": "production_order:2",
+                "stage_key": "production",
+                "dwell_hours": 4,
+                "dwell_level": "normal"
               }
-            ]
+            ],
+            "restricted": false,
+            "dwell_hours": 4,
+            "dwell_level": "normal"
           },
           {
             "stage_key": "quality_inbound",
@@ -3110,9 +3124,12 @@
                 "business_date": "2026-10-19",
                 "detail": "",
                 "quantity": "3",
-                "unit": "个"
+                "unit": "个",
+                "node_key": "finished_goods_receipt:2",
+                "stage_key": "quality_inbound"
               }
-            ]
+            ],
+            "restricted": false
           },
           {
             "stage_key": "shipment",
@@ -3129,9 +3146,12 @@
                 "business_date": "2026-10-19",
                 "detail": "APPROVED",
                 "quantity": "3",
-                "unit": "个"
+                "unit": "个",
+                "node_key": "shipment:2",
+                "stage_key": "shipment"
               }
-            ]
+            ],
+            "restricted": false
           },
           {
             "stage_key": "finance",
@@ -3148,9 +3168,126 @@
                 "business_date": "2026-10-19",
                 "detail": "",
                 "amount_text": "CNY 60",
-                "balance_text": "CNY 60"
+                "balance_text": "CNY 60",
+                "node_key": "receivable:2",
+                "stage_key": "finance"
               }
-            ]
+            ],
+            "restricted": false
+          }
+        ],
+        "restricted": false,
+        "truncated": false,
+        "nodes": [
+          {
+            "id": 2,
+            "document_type": "sales_order",
+            "number": "SO-DEMO-02",
+            "upstream_number": "",
+            "status": "active",
+            "business_date": "2026-10-19",
+            "detail": "明细 1 款",
+            "node_key": "sales_order:2",
+            "stage_key": "sales_order"
+          },
+          {
+            "id": 2,
+            "document_type": "purchase_order",
+            "number": "PO-DEMO-02",
+            "upstream_number": "SO-DEMO-02",
+            "status": "approved",
+            "business_date": "2026-10-19",
+            "detail": "",
+            "unit_price_text": "CNY 2",
+            "amount_text": "CNY 10",
+            "node_key": "purchase_order:2",
+            "stage_key": "procurement"
+          },
+          {
+            "id": 2,
+            "document_type": "production_order",
+            "number": "MO-DEMO-02",
+            "upstream_number": "SO-DEMO-02",
+            "status": "RELEASED",
+            "business_date": "2026-10-19",
+            "detail": "",
+            "quantity": "11",
+            "unit": "个",
+            "node_key": "production_order:2",
+            "stage_key": "production",
+            "dwell_hours": 4,
+            "dwell_level": "normal"
+          },
+          {
+            "id": 2,
+            "document_type": "finished_goods_receipt",
+            "number": "INB-DEMO-02",
+            "upstream_number": "MO-DEMO-02",
+            "status": "POSTED",
+            "business_date": "2026-10-19",
+            "detail": "",
+            "quantity": "3",
+            "unit": "个",
+            "node_key": "finished_goods_receipt:2",
+            "stage_key": "quality_inbound"
+          },
+          {
+            "id": 2,
+            "document_type": "shipment",
+            "number": "SHP-DEMO-02",
+            "upstream_number": "SO-DEMO-02",
+            "status": "SHIPPED",
+            "business_date": "2026-10-19",
+            "detail": "APPROVED",
+            "quantity": "3",
+            "unit": "个",
+            "node_key": "shipment:2",
+            "stage_key": "shipment"
+          },
+          {
+            "id": 2,
+            "document_type": "receivable",
+            "number": "AR-DEMO-02",
+            "upstream_number": "SHP-DEMO-02",
+            "status": "POSTED",
+            "business_date": "2026-10-19",
+            "detail": "",
+            "amount_text": "CNY 60",
+            "balance_text": "CNY 60",
+            "node_key": "receivable:2",
+            "stage_key": "finance"
+          }
+        ],
+        "edges": [
+          {
+            "from_key": "sales_order:2",
+            "to_key": "purchase_order:2",
+            "relation": "purchases",
+            "is_loop": false
+          },
+          {
+            "from_key": "sales_order:2",
+            "to_key": "production_order:2",
+            "relation": "produces",
+            "is_loop": false
+          },
+          {
+            "from_key": "production_order:2",
+            "to_key": "finished_goods_receipt:2",
+            "relation": "inbound",
+            "is_loop": false
+          },
+          {
+            "from_key": "sales_order:2",
+            "to_key": "shipment:2",
+            "relation": "ships",
+            "is_loop": false
+          },
+          {
+            "from_key": "shipment:2",
+            "to_key": "receivable:2",
+            "relation": "receivable",
+            "is_loop": false
           }
         ]
       }
@@ -3310,7 +3447,9 @@
           "unlinked": false,
           "updated_at": "",
           "view": "orders",
-          "waiting_batches": 0
+          "waiting_batches": 0,
+          "delivery_health": "overdue_blocked",
+          "original_due_date": "2026-10-17"
         }
       ],
       "snapshot_at": "2026-10-19T07:16:23.192414Z",
@@ -3379,7 +3518,15 @@
       "date_from": "",
       "date_to": "",
       "group_name": "DEMO",
-      "rows": [],
+      "rows": [
+        {
+          "id": 11,
+          "number": "AR-1",
+          "source_type": "SHIPMENT",
+          "source_id": 21,
+          "source_number": "SH-1"
+        }
+      ],
       "snapshot_at": "2026-10-19T07:16:23.192414Z",
       "total": 1
     },
@@ -14874,6 +15021,12 @@
     },
     "test": "TestJsonrpcDispatcher_MasterDataCoreAPIRequiresEnabledModules"
   },
+  "masterdata.suggest_business_number": {
+    "basis": "backend-wire-shape",
+    "data": { "suggested_no": "MAT-20261230-002" },
+    "message": "OK",
+    "params": { "kind": "materials" }
+  },
   "masterdata.list_customers": {
     "basis": "handler-fixture",
     "data": {
@@ -16665,7 +16818,7 @@
         "cancelled_by": null,
         "cancelled_by_name": null,
         "created_at": 1792394184,
-        "fact_no": "PRT-DEMO-01",
+        "fact_no": "PRT-20261230-001",
         "fact_type": "MATERIAL_RETURN",
         "id": 502,
         "idempotency_key": "PRT-DEMO-01",
@@ -16702,7 +16855,6 @@
     },
     "message": "OK",
     "params": {
-      "fact_no": "PRT-DEMO-01",
       "idempotency_key": "PRT-DEMO-01",
       "quantity": "2",
       "reason": "完工后退回未用面料",
@@ -17218,6 +17370,7 @@
           "code": "PRODUCT-7",
           "name": "模拟小熊",
           "sku_code": "SKU-7",
+          "unit_name": "件",
           "subject_id": 7,
           "subject_type": "PRODUCT"
         },
@@ -17322,7 +17475,10 @@
           "reversal_of_credit_note_id": null,
           "source_id": null,
           "source_type": null,
-          "status": "POSTED"
+          "status": "POSTED",
+          "has_reversal": false,
+          "can_reverse": true,
+          "reversal_block_reason": ""
         }
       ],
       "limit": 10,
@@ -17346,11 +17502,22 @@
       "finance_facts": [],
       "limit": 20,
       "offset": 0,
-      "total": 0
+      "total": 0,
+      "due_counts": {
+        "total": 0,
+        "overdue": 0,
+        "dueSoon": 0,
+        "unknown": 0,
+        "unscheduled": 0,
+        "settled": 0
+      }
     },
     "message": "OK",
     "params": {
-      "limit": 20
+      "limit": 20,
+      "fact_type": "RECEIVABLE",
+      "due_filter": "all",
+      "currency": "CNY"
     },
     "test": "TestJsonrpcDispatcher_FinanceFactAPIRequiresEnabledModule"
   },
@@ -17428,7 +17595,8 @@
     },
     "message": "OK",
     "params": {
-      "limit": 20
+      "limit": 20,
+      "id": 42
     },
     "test": "TestJsonrpcDispatcher_OutsourcingFactAPIRequiresEnabledModule"
   },
@@ -17436,9 +17604,15 @@
     "basis": "backend-wire-shape",
     "data": {
       "outsourcing_return_dispositions": [],
-      "total": 1
+      "total": 0,
+      "limit": 50,
+      "offset": 0
     },
-    "params": {}
+    "params": {
+      "quality_inspection_id": 21,
+      "limit": 50,
+      "offset": 0
+    }
   },
   "operational_fact.list_production_exceptions": {
     "basis": "handler-fixture",
@@ -17572,7 +17746,8 @@
     "message": "OK",
     "params": {
       "customer_id": 2,
-      "selectable": true
+      "selectable": true,
+      "include_source_orders": true
     },
     "test": "TestJSONRPCListShipmentSourceCandidatesAllowsUpdateWithoutCreate"
   },
@@ -18668,7 +18843,8 @@
           "unit_id": 1,
           "unit_name_snapshot": "只",
           "unit_price": null,
-          "updated_at": 1
+          "updated_at": 1,
+          "outsourcing_flow": null
         }
       ],
       "total": 1
@@ -18720,7 +18896,8 @@
           "unit_id": 0,
           "unit_name_snapshot": null,
           "unit_price": "3",
-          "updated_at": -62135596800
+          "updated_at": -62135596800,
+          "outsourcing_flow": null
         }
       ],
       "limit": 20,
@@ -20174,6 +20351,163 @@
     },
     "test": "TestProductionWIPJSONRPCCanonicalReadCancelAndSplit"
   },
+  "production_wip.list_production_wip": {
+    "basis": "handler-fixture",
+    "data": {
+      "has_more": false,
+      "orders": [
+        {
+          "finished_goods_receipts": [],
+          "material_requirements": [
+            {
+              "approved_over_issue_quantity": "0",
+              "bom_header_id": 61,
+              "bom_item_id": 71,
+              "created_at": 1784246400,
+              "effective_limit_quantity": "0",
+              "id": 51,
+              "issued_quantity": "0",
+              "loss_rate_snapshot": "0",
+              "material_code_snapshot": "FAB-01",
+              "material_id": 81,
+              "material_name_snapshot": "短毛绒",
+              "planned_quantity": "12",
+              "production_order_id": 1,
+              "production_order_item_id": 11,
+              "remaining_quantity": "0",
+              "unit_code_snapshot": "",
+              "unit_id": 31,
+              "unit_name_snapshot": "米",
+              "unit_quantity_snapshot": "0",
+              "updated_at": 1784246400
+            }
+          ],
+          "outsourcing_allocations": [],
+          "packaging_confirmations": [
+            {
+              "confirmed_at": 1784246400,
+              "confirmed_by": 7,
+              "created_at": 1784246400,
+              "id": 301,
+              "note": null,
+              "packaging_version_snapshot": "PKG-V3",
+              "production_order_id": 1,
+              "production_order_item_id": 11,
+              "status": "CONFIRMED",
+              "updated_at": 1784246400,
+              "version": 2
+            }
+          ],
+          "production_order": {
+            "cancel_reason": null,
+            "cancelled_at": null,
+            "cancelled_by": null,
+            "close_reason": null,
+            "closed_at": null,
+            "closed_by": null,
+            "created_at": 1784246400,
+            "created_by": 7,
+            "id": 1,
+            "note": null,
+            "order_no": "MO-WIP-001",
+            "planned_end_at": null,
+            "planned_start_at": null,
+            "released_at": null,
+            "released_by": null,
+            "status": "RELEASED",
+            "updated_at": 1784246400,
+            "version": 2
+          },
+          "production_order_items": [
+            {
+              "bom_header_id": null,
+              "bom_version_snapshot": null,
+              "created_at": 1784246400,
+              "customer_inspection_required": true,
+              "id": 11,
+              "line_no": 1,
+              "note": null,
+              "planned_quantity": "10.5",
+              "product_code_snapshot": null,
+              "product_id": 21,
+              "product_name_snapshot": null,
+              "product_sku_id": null,
+              "production_order_id": 1,
+              "route_code": "PLUSH_SEW_HAND_V1",
+              "sales_order_item_id": null,
+              "sku_code_snapshot": null,
+              "unit_id": 31,
+              "unit_name_snapshot": null,
+              "updated_at": 1784246400
+            }
+          ],
+          "production_order_operations": [
+            {
+              "business_confirmation_code": null,
+              "created_at": 1784246400,
+              "id": 101,
+              "inhouse_allowed": true,
+              "operation_code": "SEWING",
+              "output_code": "SHELL",
+              "outsourcing_allowed": true,
+              "planned_quantity": "10.5",
+              "process_code_snapshot": "SEWING",
+              "process_id": 41,
+              "process_name_snapshot": "车缝",
+              "production_order_id": 1,
+              "production_order_item_id": 11,
+              "required_quality_gates": [
+                "SHELL"
+              ],
+              "route_code": "PLUSH_SEW_HAND_V1",
+              "route_version": 1,
+              "step_no": 20
+            }
+          ],
+          "production_wip_batches": [
+            {
+              "batch_no": "WIP-1-11-20-001",
+              "completed_at": null,
+              "created_at": 1784246400,
+              "created_by": 7,
+              "execution_mode": "IN_HOUSE",
+              "finished_goods_receipt_id": null,
+              "flow_type": "NORMAL",
+              "id": 201,
+              "origin_exception_decision_id": null,
+              "origin_rework_fact_id": 901,
+              "production_order_id": 1,
+              "production_order_item_id": 11,
+              "production_order_operation_id": 101,
+              "quantity": "10.5",
+              "receipt_remaining_quantity": null,
+              "receipt_scope_limited": false,
+              "rework_reason": null,
+              "source_batch_id": null,
+              "started_at": null,
+              "status": "IN_PROGRESS",
+              "updated_at": 1784246400,
+              "version": 3
+            }
+          ],
+          "quality_inspections": [
+            {
+              "gate_code": "SHELL",
+              "id": 401,
+              "production_wip_batch_id": 201,
+              "result": null,
+              "status": "PASSED"
+            }
+          ]
+        }
+      ]
+    },
+    "message": "OK",
+    "params": {
+      "before_id": 0
+    },
+    "test": "TestProductionWIPJSONRPCList"
+  },
   "production_wip.list_warehouse_production_work": {
     "basis": "backend-wire-shape",
     "data": {
@@ -20630,6 +20964,7 @@
             "original_lot_status": "HOLD",
             "product_code": null,
             "product_name": null,
+            "production_order_id": null,
             "production_order_item_id": null,
             "production_order_no": null,
             "production_wip_batch_id": null,
@@ -21097,9 +21432,18 @@
     "basis": "backend-wire-shape",
     "data": {
       "purchase_rejection_dispositions": [],
-      "total": 1
+      "total": 0,
+      "active_count": 0,
+      "active_quantity": "0",
+      "cancelled_count": 0,
+      "limit": 50,
+      "offset": 0
     },
-    "params": {}
+    "params": {
+      "quality_inspection_id": 21,
+      "limit": 50,
+      "offset": 0
+    }
   },
   "purchase.list_purchase_returns": {
     "basis": "handler-fixture",
@@ -21566,12 +21910,37 @@
         "quality": false
       },
       "as_of_date": "2026-10-26",
-      "counts": {},
+      "counts": {
+        "po_stage": 1,
+        "unscheduled": 1
+      },
       "days": {},
       "limit": 25,
       "offset": 0,
-      "rows": [],
-      "total": 0
+      "rows": [
+        {
+          "date_source": "expected",
+          "due_date": "",
+          "key": "purchase_order:1:2",
+          "kind": "unscheduled",
+          "line_id": 2,
+          "line_no": "1",
+          "material_code": "DEMO",
+          "material_name": "面料",
+          "order_id": 1,
+          "order_no": "PO-DEMO",
+          "price_status": "",
+          "purchased_quantity": "10",
+          "quantity": "6",
+          "source_id": 1,
+          "source_no": "PO-DEMO",
+          "source_type": "purchase_order",
+          "supplier_id": 3,
+          "supplier_name": "示例供应商",
+          "unit_name": "米"
+        }
+      ],
+      "total": 1
     },
     "message": "OK",
     "params": {
@@ -21770,6 +22139,7 @@
         "original_lot_status": "",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -21828,6 +22198,7 @@
         "original_lot_status": "REJECTED",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -21887,6 +22258,7 @@
         "original_lot_status": "",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -21949,6 +22321,7 @@
         "original_lot_status": "",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -22008,6 +22381,7 @@
         "original_lot_status": "",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -22068,6 +22442,7 @@
         "original_lot_status": "",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -22128,6 +22503,7 @@
           "original_lot_status": "ACTIVE",
           "product_code": null,
           "product_name": null,
+          "production_order_id": null,
           "production_order_item_id": null,
           "production_order_no": null,
           "production_wip_batch_id": null,
@@ -22193,6 +22569,7 @@
           "original_lot_status": "ACTIVE",
           "product_code": null,
           "product_name": null,
+          "production_order_id": null,
           "production_order_item_id": null,
           "production_order_no": null,
           "production_wip_batch_id": null,
@@ -22297,6 +22674,7 @@
           "original_lot_status": "ACTIVE",
           "product_code": null,
           "product_name": null,
+          "production_order_id": null,
           "production_order_item_id": null,
           "production_order_no": null,
           "production_wip_batch_id": null,
@@ -22373,6 +22751,7 @@
         "original_lot_status": "ACTIVE",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -22454,6 +22833,7 @@
         "original_lot_status": "ACTIVE",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -22524,6 +22904,7 @@
         "original_lot_status": "ACTIVE",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -24067,6 +24448,8 @@
         "next_event_id": 0,
         "nodes": [],
         "summary": {
+          "snapshot_at": 1790384520,
+          "current_nodes": [],
           "completed_at": null,
           "current_tasks": [
             {
@@ -24173,7 +24556,11 @@
           "disposition": "",
           "key": "quality:1",
           "number": "QI-1",
-          "occurred_at": "",
+          "occurred_at": "2026-09-26T01:00:00Z",
+          "occurred_unix": 1790384400,
+          "snapshot_at": 1790384520,
+          "recheck_failures": 0,
+          "awaiting_recheck": false,
           "orders": [
             {
               "id": 2,
@@ -24189,6 +24576,8 @@
           "tasks": [
             {
               "assignee_id": null,
+              "created_at": 1790384460,
+              "completed_at": null,
               "discovery": {
                 "assignee_name": "检验员",
                 "chain_key": "fulfillment",
@@ -24307,6 +24696,8 @@
       "items": [
         {
           "completed_at": null,
+          "current_nodes": [],
+          "snapshot_at": 1792394186,
           "current_tasks": [],
           "display_context": null,
           "id": 1,

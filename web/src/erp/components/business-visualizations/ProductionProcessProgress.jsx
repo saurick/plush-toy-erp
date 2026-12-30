@@ -1,17 +1,19 @@
 import React, { useMemo, useRef } from 'react'
-import { ArrowRightOutlined } from '@ant-design/icons'
-import { Button, Tag } from 'antd'
-import Select from '@/common/components/select/AppSelect'
+import { Button, Radio, Tag } from 'antd'
+import { useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
+import { ProductionOrderStatus } from '../../../common/consts/statuses.generated.mjs'
+import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
+import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
 import Segmented from '@/common/components/navigation/SlidingSegmented'
 import {
-  BusinessOperationPanel,
+  BusinessOperationPanel, SelectionActionBar, SelectionClearAction, BusinessActionTooltip,
   BusinessSearchInput,
 } from '../business-list/BusinessListLayout.jsx'
 import BusinessStatusFilter from '../business-list/BusinessStatusFilter.jsx'
 import { paginateVisualizationRows } from '../../utils/businessVisualizationModels.mjs'
 import { normalizeVisualizationPageSize, VISUALIZATION_PAGE_SIZE_OPTIONS } from '@/common/utils/pagination.mjs'
 import {
-  buildProductionProcessWorkspace,
+  buildProductionProcessRows,
   buildProductionProcessFilters,
   filterProductionProcessItems,
 } from '../../utils/productionProcessWorkspace.mjs'
@@ -24,28 +26,41 @@ import ProductIdentity from '../master-data/ProductIdentity.jsx'
 import ProductionProcessDrawer from './ProductionProcessDrawer.jsx'
 
 const ORDER_STATUS_LABELS = Object.freeze({
-  RELEASED: '生产中',
-  CLOSED: '已关闭',
+  [ProductionOrderStatus.RELEASED]: '生产中',
+  [ProductionOrderStatus.CLOSED]: '已关闭',
 })
 const VIEWS = [
   { value: 'current', label: '当前事项' },
   { value: 'matrix', label: '工序对照' },
 ]
 
+function productionOrderOption(order) {
+  return { value: order.id, label: `${order.order_no} · ${ORDER_STATUS_LABELS[order.status]}` }
+}
+
+function processSummary(item) {
+  if (item.current) return item.current.title
+  if (!item.steps.length) return '尚未形成在制工序'
+  return item.steps.every((step) => step.state.key === 'done')
+    ? '本产品工序已完成'
+    : '等待前道移交，暂未形成当前批次'
+}
+
 function ProcessProduct({ item, onOpen }) {
   return (
     <ProductIdentity productId={item.productID} name={item.productName} compact>
-      <Button
-        type="link"
-        size="small"
-        onClick={onOpen}
-        aria-label={`查看${item.productName}生产进度`}
-        title={item.productName}
-      >
-        <span className="erp-production-process__product-name">
-          {item.productName}
-        </span>
-      </Button>
+      {onOpen ? (
+        <Button
+          type="link"
+          size="small"
+          disabled={!item.steps.length}
+          onClick={onOpen}
+          aria-label={`查看${item.productName}生产进度`}
+          title={item.productName}
+        >
+          <span className="erp-production-process__product-name">{item.productName}</span>
+        </Button>
+      ) : <span className="erp-production-process__product-name">{item.productName}</span>}
       <small>
         {[item.productCode, item.skuCode].filter(Boolean).join(' · ') ||
           `第 ${item.lineNo} 行`}
@@ -58,9 +73,8 @@ function ProcessProduct({ item, onOpen }) {
 }
 
 export default function ProductionProcessProgress({
-  orders,
+  aggregates,
   selectedOrderID,
-  aggregate,
   loading,
   error,
   onRetry,
@@ -74,24 +88,14 @@ export default function ProductionProcessProgress({
   viewState = {},
   onViewStateChange,
 }) {
-  const model = useMemo(
-    () => buildProductionProcessWorkspace(aggregate),
-    [aggregate]
-  )
+  const items = useMemo(() => buildProductionProcessRows(aggregates), [aggregates])
+  const visible = useOverlayScope()?.visible !== false
   const returnFocus = useRef(null)
-  const options = useMemo(
-    () =>
-      (Array.isArray(orders) ? orders : [])
-        .filter((order) => Number(order?.id || 0) > 0)
-        .map((order) => ({
-          value: Number(order.id),
-          label: `${order.order_no || '生产订单未编号'} · ${ORDER_STATUS_LABELS[order.status] || '状态待核对'}`,
-        })),
-    [orders]
-  )
+  const selectedOrder = selectedOrderID ? aggregates[0]?.productionOrder : null
+  const options = selectedOrder ? [productionOrderOption(selectedOrder)] : []
   const filter = viewState.filter || 'all'
   const layout = viewState.layout === 'matrix' ? 'matrix' : 'current'
-  const searchMatches = filterProductionProcessItems(model.items, {
+  const searchMatches = filterProductionProcessItems(items, {
     query: viewState.query,
   })
   const filters = buildProductionProcessFilters(searchMatches)
@@ -108,12 +112,17 @@ export default function ProductionProcessProgress({
   const filtered = filterProductionProcessItems(searchMatches, {
     filter,
   })
-  const pagination = paginateVisualizationRows(filtered, viewState.page, normalizeVisualizationPageSize(viewState.pageSize))
-  const selectedItem = model.items.find((item) => item.id === viewState.itemID)
+  const pageSize = normalizeVisualizationPageSize(viewState.pageSize)
+  const selectedIndex = filtered.findIndex((item) => item.id === viewState.itemID)
+  // 办理返回后优先定位重排后的原行，手动翻页或筛选即解除定位。
+  const page = selectedIndex >= 0 ? Math.floor(selectedIndex / pageSize) + 1 : viewState.page
+  const pagination = paginateVisualizationRows(filtered, page, pageSize)
+  const selectedItem = filtered[selectedIndex]
   const selectedStep = selectedItem?.steps.find(
     (step) => step.id === viewState.stepID
   )
   const change = (patch) => onViewStateChange?.({ ...viewState, ...patch })
+  const changePage = (patch) => change({ itemID: null, stepID: null, ...patch })
   const open = (item, step, event) => {
     const target = step || item.currentStep
     if (!target) return
@@ -136,29 +145,20 @@ export default function ProductionProcessProgress({
   }
   const act = (matter) => {
     if (!available(matter)) return
-    const product = model.items.find((item) => item.matters.includes(matter))
-    change({ itemID: product?.id || null, stepID: null })
+    const product = items.find((item) => item.matters.includes(matter))
+    if (!product) return
+    change({ itemID: product.id, stepID: null })
     if (matter.target === 'wip') {
-      onOpenOrder(selectedOrderID, matter.batchID, matter.action)
+      onOpenOrder(product.orderID, matter.batchID, matter.action)
     }
     if (matter.target === 'inspection') onOpenInspection(matter.recordID)
     if (matter.target === 'record') onOpenRecord(matter.recordID)
-    if (matter.target === 'exceptions') onOpenExceptions()
+    if (matter.target === 'exceptions') onOpenExceptions(product.orderID)
   }
-  const rowAction = (item) => (
-    <Button
-      size="small"
-      onClick={(event) =>
-        available(item.current)
-          ? act(item.current)
-          : open(item, undefined, event)
-      }
-      icon={<ArrowRightOutlined aria-hidden="true" />}
-      iconPosition="end"
-    >
-      {available(item.current) ? item.current.label : '查看进度'}
-    </Button>
-  )
+  const active = !loading && !error && layout === 'current' ? selectedItem : null
+  const matter = active?.current
+  const handle = available(matter)
+  const select = (item) => change({ itemID: item?.id || null, stepID: null, page: pagination.page })
   return (
     <section
       className="erp-production-process"
@@ -167,27 +167,30 @@ export default function ProductionProcessProgress({
     >
       {switcher}
       <BusinessOperationPanel
+        hidden={!visible}
+        inWorkspace
+        lineage={{ pageKey: 'production-progress', viewKey: 'process' }}
         compact
         filters={
           <>
             <BusinessStatusFilter
               inline
-              aria-label="本单产品事项"
+              aria-label="生产产品事项"
               value={filter === 'all' ? '' : filter}
               options={statusOptions}
               counts={counts}
               allCount={searchMatches.length}
               allLabel="全部产品"
               loading={loading || Boolean(error)}
-              onChange={(value) => change({ filter: value || 'all', page: 1 })}
+              onChange={(value) => changePage({ filter: value || 'all', page: 1 })}
             />
             <BusinessSearchInput
               aria-label="搜索生产产品或规格"
-              placeholder="搜本单产品或规格"
-              searchHint="可搜索：本单产品、规格编码"
+              placeholder="搜生产单号、产品或规格"
+              searchHint="可搜索生产单号、产品名称、产品编码和规格编码"
               allowClear
               value={viewState.query || ''}
-              onSearch={(value) => change({ query: value, page: 1 })}
+              onSearch={(value) => changePage({ query: value, page: 1 })}
             />
           </>
         }
@@ -210,7 +213,10 @@ export default function ProductionProcessProgress({
         >
           <div className="erp-production-process__order-picker">
             <label htmlFor="production-process-order">生产订单</label>
-            <Select
+            <RemoteReferenceSelect
+              referenceType="production_orders"
+              params={{ lifecycle_scope: 'all', process_only: true }}
+              mapOption={productionOrderOption}
               id="production-process-order"
               aria-label="选择生产订单"
               showSearch
@@ -218,47 +224,62 @@ export default function ProductionProcessProgress({
               optionFilterProp="label"
               value={selectedOrderID || undefined}
               options={options}
-              placeholder="选择生产订单"
+              placeholder="全部生产订单"
               onChange={(value) => onSelectOrder?.(value ?? null)}
             />
           </div>
+          {!selectedOrderID && !loading && !error && <span>生产中 {aggregates.length} 单</span>}
         </div>
+        {layout === 'current' && (
+          <SelectionActionBar embedded selectedCount={active ? 1 : 0} selectedLabel={active && `${active.orderNo} · ${active.productName}`}>
+            <SelectionClearAction selectedCount={active ? 1 : 0} onClear={() => select(null)} />
+            <BusinessActionTooltip disabled={!active?.currentStep} disabledReason={active ? '尚未安排工序' : '请先选择产品行'}>
+              <Button
+                size="small"
+                data-business-action-role="view"
+                data-business-action-key="process-detail"
+                disabled={!active?.currentStep}
+                onClick={(event) => open(active, undefined, event)}
+              >查看进度
+              </Button>
+            </BusinessActionTooltip>
+            {handle && (
+              <Button
+                size="small"
+                type="primary"
+                data-business-action-key="process-handle"
+                onClick={() => act(matter)}
+              >
+                {matter.label}
+              </Button>
+            )}
+          </SelectionActionBar>
+        )}
       </BusinessOperationPanel>
       <BusinessVisualizationFrame
-        title="本单生产进度"
+        title={selectedOrderID ? '本单生产进度' : '全部在产订单进度'}
         loading={loading}
         error={error}
       >
         <VisualizationState
           loading={loading}
           error={error}
-          empty={!loading && !error && options.length === 0}
+          empty={!loading && !error && filtered.length === 0}
           onRetry={onRetry}
         />
-        {!loading && !error && options.length > 0 && !aggregate ? (
-          <div className="erp-business-visual-state">
-            请选择可查看的生产订单
-          </div>
-        ) : null}
-        {!loading && !error && aggregate && !model.initialized ? (
-          <div className="erp-business-visual-state">
-            当前订单尚未形成在制工序；请先到生产订单办理工序安排。
-          </div>
-        ) : null}
-        {!loading && !error && model.initialized ? (
+        {!loading && !error && filtered.length > 0 ? (
           <>
-            <VisualizationState empty={filtered.length === 0} />
             {layout === 'current' && pagination.rows.length > 0 ? (
               <div className="erp-production-process__current">
-                <table data-table-lines="appearance" aria-label="当前生产事项">
+                <table data-business-record-table="" data-table-lines="appearance" aria-label="当前生产事项">
                   <thead>
                     <tr>
-                      <th>产品与规格</th>
+                      <th>选择</th><th>产品与规格</th>
+                      <th>生产单号</th>
                       <th>当前工序</th>
                       <th>进度</th>
                       <th className="erp-production-process__quantity">数量</th>
                       <th>当前事项与负责岗位</th>
-                      <th>办理入口</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -266,13 +287,17 @@ export default function ProductionProcessProgress({
                       <tr
                         key={item.id}
                         data-product-id={item.id}
+                        onClick={(event) => {
+                          if (!event.target.closest('button, a, input, label') && !window.getSelection()?.toString()) select(item)
+                        }}
                         data-selected={selectedItem?.id === item.id}
                       >
+                        <td><Radio aria-label={`选择 ${item.orderNo} 第 ${item.lineNo} 行`} checked={active?.id === item.id} onChange={() => select(item)} /></td>
                         <td>
-                          <ProcessProduct
-                            item={item}
-                            onOpen={(event) => open(item, undefined, event)}
-                          />
+                          <ProcessProduct item={item} />
+                        </td>
+                        <td data-label="生产单号">
+                          <BusinessCopyField label="生产单号" value={item.orderNo} />
                         </td>
                         <td data-label="当前工序">
                           {item.currentStep?.name || '工序待核对'}
@@ -292,24 +317,16 @@ export default function ProductionProcessProgress({
                           {item.current ? `${item.current.quantity} ${item.unitName}` : '—'}
                         </td>
                         <td data-label="当前事项与负责岗位">
-                          <span>
-                            {item.current?.title ||
-                              (item.steps.every(
-                                (step) => step.state.key === 'done'
-                              )
-                                ? '本产品工序已完成'
-                                : '等待前道移交，暂未形成当前批次')}
-                          </span>
+                          <span>{processSummary(item)}</span>
                           <small>
                             {item.current
                               ? `负责岗位：${item.current.owner}`
-                              : '检验与成品入库分别核对'}
+                              : item.steps.length ? '检验与成品入库分别核对' : '负责岗位：生产安排'}
                             {item.matters.length > 1
                               ? ` · 另有 ${item.matters.length - 1} 项待跟进`
                               : ''}
                           </small>
                         </td>
-                        <td>{rowAction(item)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -322,7 +339,7 @@ export default function ProductionProcessProgress({
                   <div className="erp-production-process__head">
                     <span>产品与规格</span>
                     <div className="erp-production-process__steps">
-                      {pagination.rows[0].steps.map((step) => (
+                      {pagination.rows.find((item) => item.steps.length)?.steps.map((step) => (
                         <strong key={step.id}>{step.name}</strong>
                       ))}
                     </div>
@@ -334,12 +351,14 @@ export default function ProductionProcessProgress({
                     key={item.id}
                   >
                     <div className="erp-production-process__identity">
+                      <BusinessCopyField label="生产单号" value={item.orderNo} />
                       <ProcessProduct
                         item={item}
                         onOpen={(event) => open(item, undefined, event)}
                       />
                     </div>
                     <div className="erp-production-process__steps">
+                      {!item.steps.length && <span>尚未安排工序</span>}
                       {item.steps.map((step) => (
                         <button
                           type="button"
@@ -371,17 +390,18 @@ export default function ProductionProcessProgress({
               pagination={pagination}
               recordLabel="产品行"
               pageSizeOptions={VISUALIZATION_PAGE_SIZE_OPTIONS}
-              onChange={(page, pageSize) => change({ page, pageSize })}
+              onChange={(page, pageSize) => changePage({ page, pageSize })}
             />
           </>
         ) : null}
         <ProductionProcessDrawer
           item={selectedItem}
+          listed={pagination.rows.includes(selectedItem)}
           step={selectedStep}
-          aggregate={aggregate}
-          orderNo={model.order?.orderNo}
+          aggregate={selectedItem?.aggregate}
+          orderNo={selectedItem?.orderNo}
           open={Boolean(selectedStep) && !loading && !error}
-          onClose={() => change({ stepID: null, itemID: null })}
+          onClose={() => change({ stepID: null, page: pagination.page })}
           afterOpenChange={(isOpen) => {
             if (!isOpen && returnFocus.current?.isConnected) {
               returnFocus.current.focus({ preventScroll: true })

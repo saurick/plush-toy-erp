@@ -1,7 +1,6 @@
 .mobile-progress-panel,
 .mobile-progress-search-results {
   --erp-work-item-gap: 6px;
-  --erp-work-item-padding: 9px;
   --erp-work-item-radius: 12px;
   --mobile-progress-bg: var(--erp-page-bg);
   --mobile-progress-card: var(--erp-surface-bg);
@@ -65,13 +64,6 @@
   display: flex;
   width: 100%;
   flex-direction: column;
-  padding: 3px 0 4px;
-  text-align: left;
-}
-.mobile-progress-card-main {
-  --business-card-gap: 0;
-  padding: 0 8px;
-  color: inherit;
   text-align: left;
 }
 .mobile-progress-line-identity {
@@ -161,16 +153,13 @@
 }
 
 .mobile-progress-line-due strong {
+  display: inline-flex;
+  align-items: baseline;
   color: var(--mobile-progress-text);
   font-weight: 500;
   font-size: var(--erp-font-small);
 }
 
-.mobile-progress-card-main--summary {
-  padding: 7px 11px 4px;
-  --business-card-gap: 4px;
-  grid-template-columns: minmax(0, 1fr);
-}
 .mobile-progress-card-identity {
   display: block;
   min-width: 0;
@@ -277,8 +266,8 @@
   align-items: center;
   border: 0;
   border-top: 1px solid var(--mobile-progress-line);
-  margin: 0 11px;
-  padding: 7px 0 5px;
+  gap: 6px;
+  padding: 0;
   background: transparent;
   color: var(--erp-primary-strong);
   text-align: left;
@@ -286,12 +275,23 @@
 .mobile-progress-task-entry--empty {
   min-height: 0;
 }
-.mobile-progress-blocker {
+.mobile-progress-task-entry > .erp-progress-attention {
   flex: 1;
+  line-height: 20px;
+}
+.mobile-progress-task-entry > .anticon {
+  flex: none;
+}
+.mobile-progress-task-entry .erp-progress-attention-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.mobile-progress-task-entry .erp-progress-attention-title {
+  display: flex;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  align-items: center;
+  gap: 6px;
   color: var(--erp-text);
 }
 .mobile-progress-card .mobile-progress-line-facts > .erp-progress-delivery {
@@ -324,14 +324,40 @@
   overflow: hidden;
   background: var(--erp-surface-bg);
 }
-.erp-progress-drawer--mobile .app-panel-footer {
+.mobile-progress-tools {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  --erp-touch-target: 44px;
+}
+
+.mobile-progress-tools .erp-progress-badges {
+  flex-direction: column;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+
+.mobile-progress-info-button {
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
-  border-top: 0;
+  border: 0;
+  background: transparent;
+  color: var(--erp-primary-strong);
+  font: inherit;
+  font-size: var(--erp-font-body);
 }
-.erp-progress-drawer--mobile .mobile-task-flow-status {
-  margin: 0;
-  white-space: normal;
+
+.mobile-progress-info .erp-progress-detail-header {
+  padding: 6px 4px;
 }
+.mobile-progress-product-info {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
 .mobile-progress-detail-records:focus-visible {
   outline: 2px solid var(--erp-primary);
   outline-offset: 2px;
@@ -372,51 +398,25 @@
   font-size: var(--erp-font-caption);
 }
 
-.mobile-progress-detail-actions {
-  grid-template-columns: auto minmax(0, 1fr);
-}
-
-.mobile-progress-detail-actions > .ant-btn {
-  min-height: 44px;
-}
-
-.mobile-progress-detail-actions > .ant-btn:only-child {
-  grid-column: 1 / -1;
-}
-
 .erp-progress-drawer--mobile .erp-progress-record .ant-btn {
   min-height: 44px;
 }
 
-/* 标题、关注事项和四类导航留在固定区，列表独立滚动。 */
-.erp-progress-drawer--mobile .erp-progress-detail-header { padding: 4px 16px 10px; }
-.erp-progress-drawer--mobile .erp-progress-overview-identity { gap: 5px; }
-.erp-progress-drawer--mobile .erp-progress-overview-product .erp-business-image-thumbnail { width: 40px; height: 40px; flex-basis: 40px; }
-.erp-progress-drawer--mobile .erp-progress-header-meta { font-size: var(--erp-font-caption); }
-.erp-progress-drawer--mobile .erp-progress-overview-attention { margin-top: 8px; padding: 6px 8px; gap: 8px; }
-.erp-progress-drawer--mobile .erp-progress-overview-attention > button { min-height: 44px; }
-.erp-progress-drawer--mobile .erp-progress-detail-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; padding-inline: 12px; }
+/* 单号与页签固定，当前关注随总览滚动。 */
+.erp-progress-drawer--mobile .erp-progress-overview-attention { margin: 0 0 8px; padding: 6px 8px; }
+.erp-progress-drawer--mobile .erp-order-blocker { margin-bottom: 0; }
+.erp-progress-drawer--mobile .erp-progress-detail-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding-inline: 12px; }
 .erp-progress-drawer--mobile .erp-progress-detail-tabs > [role='tab'] { min-width: 0; min-height: 48px; padding-inline: 6px; }
 .erp-progress-drawer--mobile .erp-progress-detail-scroll { padding: 8px 24px 12px 12px; }
-.erp-progress-drawer--mobile .erp-progress-overview-facts { gap: 12px; }
 .erp-progress-drawer--mobile .erp-progress-overview-stage { gap: 4px; grid-template-columns: 32px minmax(0, 1fr) 44px; }
 .erp-progress-drawer--mobile .erp-progress-overview-stage-content { gap: 4px; }
 .erp-progress-drawer--mobile .mobile-progress-recent { margin-top: 8px; }
-.erp-progress-drawer--mobile .erp-progress-record { gap: 6px; padding-block: 8px; }
-.erp-progress-drawer--mobile .erp-progress-record-actions { max-width: 100px; }
-
-/* 短屏保留受阻原因和操作尺寸，摘要次要信息点按可看全文。 */
-@media (max-height: 650px) {
-  .erp-progress-drawer--mobile .erp-progress-product-copy > span,
-  .erp-progress-drawer--mobile .erp-progress-attention-summary .erp-progress-attention > span:not(.erp-progress-attention-reason) {
-    -webkit-line-clamp: 1;
-  }
-}
+.erp-progress-drawer--mobile .erp-progress-record:not(.erp-progress-task-record) { gap: 6px; padding-block: 8px; }
+.erp-progress-drawer--mobile .erp-progress-record:not(.erp-progress-task-record) .erp-progress-record-actions { max-width: 100px; }
 
 .mobile-progress-execution .erp-sliding-tab-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
 }
 
 .mobile-progress-execution .erp-sliding-tab-list > [role='tab'] {
@@ -442,9 +442,5 @@
   .mobile-progress-metrics .erp-progress-delivery {
     column-gap: 3px;
     padding-inline-start: 6px;
-  }
-
-  .mobile-progress-card-main--summary {
-    padding-inline: 9px;
   }
 }

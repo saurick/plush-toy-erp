@@ -7,6 +7,7 @@ export default function BusinessCard({
   children,
   className = '',
   contentClassName = '',
+  mobile = false,
   compact = false,
   selected = false,
   label,
@@ -18,7 +19,7 @@ export default function BusinessCard({
   return (
     <Component
       {...props}
-      className={`erp-business-card${compact ? ' erp-business-card--compact' : ''} ${className}`}
+      className={`erp-business-card${mobile ? ' erp-business-card--mobile' : ''}${compact ? ' erp-business-card--compact' : ''} ${className}`}
       data-selected={selected || undefined}
     >
       {onOpen && (
@@ -50,4 +51,13 @@ BusinessCard.Body = function Body({ as: Element = 'div', className = '', ...prop
 
 BusinessCard.Footer = function Footer({ className = '', ...props }) {
   return <div {...props} className={`erp-business-card__footer ${className}`} />
+}
+
+// 行按钮只控制当前记录的补充资料，附件预览等独立动作放在按钮外。
+BusinessCard.Row = function Row({ current, onSelect, className, children }) {
+  return (
+    <button type="button" className={className} aria-expanded={current} onClick={onSelect}>
+      {children}
+    </button>
+  )
 }

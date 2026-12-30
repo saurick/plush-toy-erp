@@ -205,14 +205,6 @@
   background: var(--erp-surface-bg);
 }
 
-.erp-dev-test-step-controls {
-  display: flex;
-  gap: 6px;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
 .erp-dev-test-scene {
   display: grid;
   grid-template-columns: auto 1fr;

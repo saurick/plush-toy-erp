@@ -43,10 +43,14 @@ export function createMobileInputScenarios({ outputDir }) {
       let contextReads = 0
       await page.route('**/rpc/workflow', (route) => {
         const body = route.request().postDataJSON()
+        if (body.method === 'list_task_events') {
+          return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: { items: [], truncated: false } } } })
+        }
         assert.equal(body.method, 'get_task_process_context')
         assert.equal(body.params.task_id, 98001)
         contextReads += 1
-        if (contextReads === 1) {
+        // 概况与审批输入分别核对流程，首次读取均失败，手动重读才恢复。
+        if (contextReads <= 2) {
           return route.fulfill({
             json: { jsonrpc: '2.0', id: body.id, result: { code: 1, message: '读取失败' } },
           })
@@ -110,7 +114,7 @@ export function createMobileInputScenarios({ outputDir }) {
         await waitForFiniteAnimations(page)
         assert(await button.isEnabled(), `可提交的审批操作不可用 ${themeMode}/${state}`)
         const paint = await button.evaluate((element) => ({
-          foreground: getComputedStyle(element.querySelector('span')).color,
+          foreground: getComputedStyle(element).color,
           background: getComputedStyle(element).backgroundColor,
         }))
         const contrast = getContrastRatio(parseRgb(paint.foreground), parseRgb(paint.background))
@@ -119,8 +123,7 @@ export function createMobileInputScenarios({ outputDir }) {
         await page.screenshot({ path: `${outputDir}/mobile-approval-${themeMode}-${state}.png` })
       }
       const output = page.getByTestId('input-submission')
-      const footer = page.locator('.mobile-task-action-footer')
-      const blocked = footer.getByRole('alert').filter({ hasText: '审批表单读取或核对失败' })
+      const blocked = page.getByTestId('mobile-task-action-screen').getByRole('alert').filter({ hasText: '审批表单读取或核对失败' })
       await blocked.waitFor()
       assert.equal(await submit.isEnabled(), false)
       const draft = '等待审批表单时填写的意见'
@@ -134,7 +137,7 @@ export function createMobileInputScenarios({ outputDir }) {
       await quantityHint.waitFor({ state: 'visible' })
       assert.equal(await quantity.getAttribute('placeholder'), '选填')
       const titlePaint = await page
-        .locator('[data-testid="mobile-task-action-screen"] h2')
+        .locator('[data-testid="mobile-task-detail-screen"] .workflow-task-info-card__title')
         .first()
         .evaluate((title) => ({
           color: getComputedStyle(title).color,
@@ -231,25 +234,15 @@ export function createMobileInputScenarios({ outputDir }) {
       await quantity.waitFor()
       assert.equal(await quantity.inputValue(), '')
       await page.setViewportSize({ width: 320, height: 360 })
-      await page.waitForFunction(() => {
-        const footer = document.querySelector('.mobile-task-action-footer')
-        return (
-          footer && footer.getBoundingClientRect().bottom <= innerHeight + 1
-        )
-      })
       await reason.focus()
       await assertMobileEditableInputSize(page, `短屏输入 ${themeMode}`)
-      const geometry = await page
-        .locator('.mobile-task-action-footer')
-        .evaluate((element) => {
-          const rect = element.getBoundingClientRect()
-          return {
-            top: rect.top,
-            bottom: rect.bottom,
-            height: rect.height,
-            viewport: innerHeight,
-          }
-        })
+      await submit.scrollIntoViewIfNeeded()
+      await submit.click({ trial: true })
+      const geometry = await submit.evaluate((element) => {
+        if (!element.closest('[data-testid="workflow-task-processing-section"]')) throw new Error('审批按钮不在任务处理区')
+        const rect = element.getBoundingClientRect()
+        return { top: rect.top, bottom: rect.bottom, height: rect.height, viewport: innerHeight }
+      })
       assert(
         geometry.height >= 44 &&
           geometry.top >= 0 &&

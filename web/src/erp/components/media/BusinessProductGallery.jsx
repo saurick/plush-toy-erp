@@ -44,7 +44,7 @@ function ProductGallerySession({ products, productCount, coverProductID, title =
   }
   return (
     <span className={`erp-product-gallery${compact ? ' erp-product-gallery--compact' : ''}`}>
-      <button ref={trigger} type="button" className="erp-product-gallery__trigger" aria-label={triggerLabel || (count > 1 ? `查看${title}的 ${count} 款产品图片` : `查看${cover?.name || title}大图`)} aria-haspopup="dialog" aria-busy={busy} disabled={busy} onClick={open} onDoubleClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}>
+      <button data-business-cell-interaction="preview" ref={trigger} type="button" className="erp-product-gallery__trigger" aria-label={triggerLabel || (count > 1 ? `查看${title}的 ${count} 款产品图片` : `查看${cover?.name || title}大图`)} aria-haspopup="dialog" aria-busy={busy} disabled={busy} onClick={open} onDoubleClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}>
         <span className={count > 1 ? 'erp-product-gallery__stack' : 'erp-product-gallery__thumbnail'}>{children}</span>
         {compact ? null : <span className="erp-product-gallery__summary"><span>{count > 1 ? `共 ${count} 款产品` : cover?.name || '产品图片'}</span><small>{busy ? '正在读取' : '查看图片'}</small></span>}
       </button>

@@ -39,7 +39,13 @@ export default function useAppendPages({
     const controller = new AbortController()
     request.current = controller
     const base = { queryKey, refreshKey, page: previous?.page, error: '', appendError: '' }
-    save({ ...base, refreshKey: previous?.refreshKey, pending: append ? 'append' : 'initial' })
+    // 续载重试时保留原行占位，避免 WebKit 在新行到达前缩短滚动区并夹回阅读位置。
+    save({
+      ...base,
+      refreshKey: previous?.refreshKey,
+      pending: append ? 'append' : 'initial',
+      appendError: append ? previous.appendError : '',
+    })
     try {
       const rows = new Map(append ? base.page.items.map((item) => [identify.current(item), item]) : [])
       const target = append ? 0 : base.page?.items.length ?? 0

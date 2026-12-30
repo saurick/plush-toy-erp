@@ -7,6 +7,7 @@ import { arrangeBusinessChainMap, projectBusinessChainMap, showBusinessChainWhol
 import {
   buildBusinessChainDesignLibrary,
   businessChainActionId,
+  businessChainCanvasTargets,
   emptyBusinessChainDraft,
 } from '../config/devBusinessChainDesign.mjs'
 import {
@@ -103,6 +104,13 @@ test('节点角色只接受节点库中的单值，未指定时保留全库', ()
     assert.equal(resolve(`library=all&kind=${kind}`).error, '建模目录入口无效，请重新选择。')
   }
   assert.ok(resolve('chain=all&kind=action').error)
+  for (const query of ['canvas&kind=standard', 'groups&kind=group', 'related&kind=reference']) {
+    assert.ok(resolve(`library=all&presence=${query}`).nodeDirectory)
+  }
+  for (const value of ['', 'all', 'constructor', 'unknown', 'groups&presence=canvas']) {
+    assert.ok(resolve(`library=all&presence=${value}`).error)
+  }
+  assert.ok(resolve('chain=all&presence=canvas').error)
 })
 
 test('档案的查阅入口限于登记的控制台目的地', () => {
@@ -198,7 +206,7 @@ test('单链直达和概览进入采用相同的自动坐标，保留手工位�
   const library = buildBusinessChainDesignLibrary(catalog)
   const chainKey = 'production_to_inventory'
   for (const savedLayout of [undefined, 'lanes', 'flow']) {
-    const layout = savedLayout ?? 'lanes'
+    const layout = savedLayout ?? 'flow'
     const overview = arrangeBusinessChainMap(showBusinessChainWhole(emptyBusinessChainDraft(), library, 'all'), library, 'overview', layout)
     const draft = { ...overview, presentation: { mode: 'overview', layout: savedLayout } }
     const scoped = showBusinessChainWhole(draft, library, chainKey)
@@ -219,7 +227,7 @@ test('单链直达和概览进入采用相同的自动坐标，保留手工位�
   }
 })
 
-test('节点直达默认按业务泳道定位，并遵循已保存的阶段排布', () => {
+test('节点直达默认按阶段排布定位，保留已选泳道和方向', () => {
   const library = buildBusinessChainDesignLibrary(catalog)
   const entry = { chainKey: 'purchase_to_inventory', nodeKey: 'purchase_receipt' }
   const open = (layout) => applyDevFlowExplorerEntry({
@@ -228,8 +236,9 @@ test('节点直达默认按业务泳道定位，并遵循已保存的阶段排�
   const draft = open()
   const lanes = open('lanes')
   const stage = open('flow')
-  assert.deepEqual(draft.map.focusPositions, lanes.map.focusPositions)
-  assert.notDeepEqual(draft.map.focusPositions, stage.map.focusPositions)
+  assert.deepEqual(draft.map.focusPositions, stage.map.focusPositions)
+  assert.notDeepEqual(draft.map.focusPositions, lanes.map.focusPositions)
+  assert.equal(lanes.presentation.layout, 'lanes')
   assert.equal(stage.presentation.layout, 'flow')
   assert.equal(draft.presentation.direction, 'TB')
 })
@@ -245,8 +254,7 @@ test('每条登记动作定位到可见的办理节点，分组展开后保留�
       const id = next.map.focusId
       assert(view.nodes.some((node) => node.id === (view.visibleId?.get(id) ?? id)), nodeId)
       const source = library.byId.get(nodeId)
-      const action = library.byId.get(source.representedBy || nodeId)
-      assert.deepEqual((action.splitInto || [action.id]).filter((key) => !next.map.visibleIds.includes(key)), [], nodeId)
+      for (const target of businessChainCanvasTargets(library, source)) assert(next.map.visibleIds.includes(target.id), nodeId)
     }
   }
 })
@@ -262,18 +270,33 @@ test('旧总纲书签回到默认全景，混合参数仍需校验', () => {
   assert.ok(resolve('workspace=guide&chain=all').error)
 })
 
-test('单链关系参数严格校验，定位驳回和单据自动扩展，旧定位仍打开局部', () => {
+test('单轴粒度参数严格校验，定位驳回和单据自动扩展，旧定位仍打开局部', () => {
   const library = buildBusinessChainDesignLibrary(catalog)
   const chain = 'purchase_to_inventory'
   const resolve = (extra) => resolveDevFlowExplorerEntry(new URLSearchParams(`chain=${chain}&${extra}`), catalog, library)
   assert(resolve('layer=unknown').error)
   assert(resolve('layer=all&layer=mainline').error)
   const open = (extra) => applyDevFlowExplorerEntry(emptyBusinessChainDraft(), library, resolve(extra).entry)
-  for (const layer of ['mainline', 'exception', 'all']) assert.equal(open(`layer=${layer}`).presentation.relationLayer, layer)
+  for (const param of ['mode=mainline', 'mode=all', 'layer=mainline', 'layer=exception', 'layer=all']) {
+    const result = resolveDevFlowExplorerEntry(new URLSearchParams(param), catalog, library)
+    assert.deepEqual(result.entry, { chainKey: 'all', mode: param.split('=')[1] })
+  }
+  assert(resolve('mode=unknown').error)
+  assert(resolve('mode=all&mode=mainline').error)
+  for (const mode of ['mainline', 'exception', 'all']) {
+    for (const key of ['mode', 'layer']) {
+      const view = open(`${key}=${mode}`)
+      assert.deepEqual(view.presentation, { mode })
+    }
+  }
+  assert.equal(open('mode=all&layer=exception').presentation.mode, 'exception')
+  assert.equal(open('mode=overview&layer=mainline').presentation.mode, 'overview')
+  assert.equal(open('node=purchase_rejected').presentation.mode, 'exception')
+  assert.equal(open('node=purchase_receipt&mode=exception').presentation.mode, 'all')
   assert.equal(open('node=purchase_order').map.scope, 'local')
   for (const [node, expected] of [['purchase_rejected', 'exception'], ['purchase_order', 'all']]) {
     const view = open(`node=${node}&layer=mainline`)
-    assert.equal(view.presentation.relationLayer, expected)
+    assert.equal(view.presentation.mode, expected)
     assert(view.map.visibleIds.includes(`node:${node}`))
   }
 })

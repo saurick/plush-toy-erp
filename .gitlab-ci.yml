@@ -69,6 +69,7 @@ variables:
   PNPM_INSTALL_REGISTRY: "https://registry.npmmirror.com"
   # Concurrent installs share the VM. Keep each pnpm pool independent of its vCPU count.
   PNPM_MAX_WORKERS: "2"
+  PLUSH_PNPM_STORE_MODE: ""
   GIT_STRATEGY: fetch
   GIT_DEPTH: "0"
   # Preserve download caches only; every job recreates runtime and evidence.
@@ -85,7 +86,7 @@ variables:
   cache:
     - &pnpm_cache_entry
       key:
-        prefix: plush-ci-node-24.24.0-pnpm-v1
+        prefix: plush-ci-node-24.24.0-pnpm-v1$PLUSH_PNPM_STORE_MODE
         files:
           - web/pnpm-lock.yaml
       paths:
@@ -230,6 +231,10 @@ prepare:
   <<: *main_quality_rules
   cache:
     - <<: *pnpm_cache_entry
+      key:
+        prefix: plush-ci-node-24.24.0-pnpm-v1
+        files:
+          - web/pnpm-lock.yaml
       policy: pull-push
     - <<: *playwright_cache_entry
       policy: pull-push
@@ -246,6 +251,7 @@ prepare:
         -u NPM_CONFIG_PROXY -u NPM_CONFIG_HTTPS_PROXY \
         npm_config_proxy= npm_config_https_proxy= \
         pnpm --dir web install --frozen-lockfile --prefer-offline --registry="$PNPM_INSTALL_REGISTRY"
+      bash scripts/qa/ci-pnpm-install.sh --seed
       node scripts/qa/ci-playwright-runtime.mjs seed
       (cd server && go mod download)
       test -d "$PNPM_STORE_PATH"
@@ -532,7 +538,7 @@ quality_server_schema:
 
 quality_server_upgrade:
   <<: *quality_shard
-  # Keep upgrade serial across pipelines while allowing one other server lane.
+  # Keep upgrades serial across pipelines.
   resource_group: quality-server-upgrade
   needs:
     - job: plan
@@ -549,7 +555,7 @@ quality_server_upgrade:
 
 quality_server_test_build:
   <<: [*quality_shard, *browser_cache_pull]
-  resource_group: quality-server-heavy
+  resource_group: quality-server-test-build
   needs:
     - job: plan
       artifacts: true
@@ -698,15 +704,12 @@ quality_node:
       artifacts: false
     - job: quality_web_build
       artifacts: true
-    # Finish database and Bootstrap fixture networking before Chromium opens
-    # loopback connections that must survive full document navigation.
+    # Only the database jobs change Docker networks. Bootstrap uses a fixture CLI.
     - job: quality_server_schema
       artifacts: false
     - job: quality_server_upgrade
       artifacts: false
     - job: quality_server_critical_postgres
-      artifacts: false
-    - job: quality_resource
       artifacts: false
   script:
     - node scripts/qa/ci-quality-stage-lane.mjs --shard browser --lane boundary_entry_print
@@ -1159,7 +1162,8 @@ publish_release:
       candidate_status=$?
       set -e
       case "$candidate_status" in
-        0) ;;
+        # 恢复的候选不会再次打包，发布前仍须核对同一提交的文档。
+        0) node scripts/deploy/release-documents.mjs ;;
         3)
           curl --config "$private_token_config" --fail --silent --show-error \
             "$CI_API_V4_URL/projects/$CI_PROJECT_ID/releases?per_page=100&order_by=released_at&sort=desc" \

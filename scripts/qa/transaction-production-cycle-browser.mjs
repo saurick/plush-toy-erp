@@ -534,7 +534,7 @@ async function run(input) {
     const line = pending.materials.find(row => row.material_id === source.aux.material.id)
     assert.deepEqual([line.ordered, line.issued, line.required, line.remaining].map(Number), [110, 80, 110, 30])
     assert.deepEqual(balances(), before)
-    await expect(button(view, '变更待审批')).toBeVisible()
+    await expect(button(view, '撤回在制变更')).toBeVisible()
     await record('pmc', '按已领数量提交在制变更，原计划仍有效', [12], {
       reviewAction: 'submit', reviewVersion: pending.review_version, plan: 90, ordered: line.ordered, issued: line.issued, remaining: line.remaining,
     })

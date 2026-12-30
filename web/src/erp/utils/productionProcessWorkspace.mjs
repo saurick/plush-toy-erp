@@ -472,7 +472,7 @@ export function filterProductionProcessItems(
         (filter === 'all' ||
           item.matters.some((matter) => matter.key === filter)) &&
         (!keyword ||
-          [item.productName, item.productCode, item.skuCode].some((value) =>
+          [item.orderNo, item.productName, item.productCode, item.skuCode].some((value) =>
             String(value || '')
               .toLocaleLowerCase()
               .includes(keyword)
@@ -483,12 +483,28 @@ export function filterProductionProcessItems(
         filter === 'all'
           ? item.current
           : item.matters.find((matter) => matter.key === filter)
-      return current === item.current
-        ? item
-        : {
-            ...item,
-            current,
-            currentStep: item.steps.find((step) => step.id === current.stepID),
-          }
+      if (current === item.current) return item
+      // 同批可同时待质检、待入库。列表、工序对照和抽屉按所选事项展示同一个办理入口。
+      const steps = item.steps.map((step) => step.id === current.stepID
+        ? { ...step, primary: current, color: current.color, state: { key: current.key, label: current.state } }
+        : step)
+      return { ...item, current, steps, currentStep: steps.find((step) => step.id === current.stepID) }
     })
+}
+
+// 保留每行所属单据和完整批次上下文，同款在不同订单中分别办理。
+export function buildProductionProcessRows(aggregates) {
+  const rows = aggregates.flatMap((aggregate) => {
+    const { items, order } = buildProductionProcessWorkspace(aggregate)
+    return items.map((item) => ({
+      ...item,
+      orderID: order.id,
+      orderNo: order.orderNo,
+      aggregate,
+    }))
+  })
+  return rows.sort((a, b) =>
+    (a.current?.rank ?? 6) - (b.current?.rank ?? 6) ||
+    b.orderID - a.orderID || a.lineNo - b.lineNo || a.id - b.id
+  )
 }

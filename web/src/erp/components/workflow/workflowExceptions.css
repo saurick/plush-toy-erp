@@ -4,7 +4,7 @@
   min-width: 0;
 }
 .workflow-exceptions__controls .workflow-task-discovery {
-  flex: 0 1 clamp(160px, 30cqi, 230px);
+  flex: 0 1 clamp(160px, 20cqi, 230px);
   min-width: min(100%, 160px);
 }
 .workflow-exceptions__controls:not([hidden]) {
@@ -54,25 +54,16 @@
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
 }
-.workflow-exceptions__item {
-  border: 1px solid var(--erp-border);
-  border-radius: var(--erp-work-item-radius);
-  padding: var(--erp-work-item-padding);
-  background: var(--erp-surface-bg);
+.workflow-exceptions__item p {
+  margin: 0;
 }
 .workflow-exceptions__loading {
   min-height: 180px;
 }
-.workflow-exceptions__tasks > h3 {
-  padding: 12px 0;
-  min-height: 44px;
-}
+.workflow-exceptions__tasks,
+.workflow-exceptions__photos,
 .workflow-exceptions__pending {
   margin-top: 10px;
-}
-.workflow-exceptions__pending > span {
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-caption);
 }
 .workflow-exceptions__task {
   display: grid;
@@ -170,14 +161,135 @@
   min-height: 0;
 }
 
-.workflow-exceptions__photos > h3 {
-  min-height: 44px;
-  padding: 10px 0;
-  border-top: 1px solid var(--erp-border);
-  font-weight: 600;
-}
-
 .workflow-exceptions__workspace[data-split-layout='stack'] .workflow-exceptions__record {
   grid-row: 1;
   height: clamp(380px, 72dvh, 760px);
+}
+
+.workflow-exceptions__number,
+.workflow-exceptions__work,
+.workflow-exceptions__subline {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.workflow-exceptions__distribution {
+  display: contents;
+}
+
+.workflow-exceptions__track,
+.workflow-exceptions__phases {
+  order: 1;
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+/* 查询行放不下汇总和表格横移按钮时，汇总与阶段共用下方筛选行。 */
+@container business-command (max-width: 740px) {
+  .workflow-exceptions__distribution {
+    display: grid;
+    flex: 1 0 100%;
+    order: 1;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .workflow-exceptions__track {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+}
+
+.workflow-exceptions__marker {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+
+.workflow-exceptions__segment--pending_plan {
+  background: var(--erp-warning-text);
+}
+
+.workflow-exceptions__segment--executing {
+  background: var(--erp-visual-info-text);
+}
+
+.workflow-exceptions__segment--closed {
+  background: var(--erp-visual-success-text);
+}
+
+.workflow-exceptions__route,
+.workflow-exceptions__timeline {
+  display: grid;
+  min-width: 0;
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  font-size: var(--erp-font-small);
+  overflow-wrap: anywhere;
+}
+
+.workflow-exceptions__route {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.workflow-exceptions__route li {
+  position: relative;
+  padding: 6px 4px;
+  text-align: center;
+  text-wrap: balance;
+  border-radius: 6px;
+  color: var(--erp-text-muted);
+  background: var(--erp-surface-bg-soft);
+}
+
+.workflow-exceptions__route li:not(:last-child)::after {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: 14px;
+  transform: translateY(-50%);
+  content: '→';
+}
+
+.workflow-exceptions__route [aria-current] {
+  color: var(--erp-primary-strong);
+  background: var(--erp-primary-soft);
+  box-shadow: inset 0 0 0 1px var(--erp-primary);
+}
+
+.workflow-exceptions__route span {
+  display: block;
+  font-size: var(--erp-font-caption);
+}
+
+.workflow-exceptions .workflow-exceptions__loop {
+  color: var(--erp-visual-danger-text);
+  font-weight: 600;
+}
+
+.workflow-exceptions__timeline li {
+  position: relative;
+  margin-left: 6px;
+  padding: 0 0 12px 14px;
+  border-inline-start: 1px solid var(--erp-border-strong);
+}
+
+.workflow-exceptions__timeline li::before {
+  position: absolute;
+  top: 5px;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--erp-border-strong);
+  content: '';
+}
+
+.workflow-exceptions__timeline li[data-current]::before {
+  background: var(--erp-primary);
 }

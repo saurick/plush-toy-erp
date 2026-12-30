@@ -443,6 +443,8 @@ test('协作流程保留冲突裁决、同线程回修、Carbon/Neon 双主脑�
       assert.match(stage('audit').hint, value === 'audit' ? /只读/u : /审施合一.*同线程/u)
       assert.match(stage('judge').stop, neon ? /限 1 轮.*手切 Carbon/u : /限 1 轮.*交负责人/u)
       assert.match(stage('code').stop, /Helium codex-worker 零轮询/u)
+      assert.match(stage('code').stop, /超时或重启.*轮次.*进程.*差异.*原写入者退出/u)
+      assert.match(stage('review').entry, /决定版本.*执行轮次.*同版门禁回执/u)
       assert.equal(stage('verify').model, 'Helium')
       assert.equal(stage('review').model, brain)
     }
@@ -715,7 +717,7 @@ test('project rules bind each scenario to the current AGENTS paragraph and a val
   assert.deepEqual(collaboration.cells[2].sources.map(({ heading }) => heading), ['Git 与交接', '个人开发方式与工作区'])
   const punctuation = source.replace('main`，单会话', 'main`。单会话')
   assert.deepEqual(filterProjectRules(buildProjectRules(punctuation, catalog), 'issues', ''), [])
-  for (const phrase of ['单会话内单一写入者', '互不重叠模块默认免 Worktree 并行直跑', 'Worktree 须明确授权', 'Carbon 起手只做讨论规划', 'Neon 起手统筹定界终审并可直接产出高保真原型', '3 步未收口即硬熔断下放', '严禁 Codex 调用 Gemini',
+  for (const phrase of ['单会话内单一写入者', '默认不传 `--scope` 免 Worktree 并行直跑', 'Worktree 须明确授权', 'Carbon 起手只做讨论规划', 'Neon 起手统筹定界终审并可直接产出高保真原型', '3 步未收口即硬熔断下放', '严禁 Codex 调用 Gemini',
     '开启、无锁且 Codex 百分比额度 > 0%', '施工前源码反例审计', '常规实施审施合一', 'Neon 起手可提示手切 Carbon']) {
     const changed = buildProjectRules(source.replace(phrase, '待核实'), catalog)
     assert.deepEqual(filterProjectRules(changed, 'issues', '').map(({ id }) => id), ['collaboration'])

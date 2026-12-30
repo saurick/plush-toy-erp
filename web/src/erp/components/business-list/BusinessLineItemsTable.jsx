@@ -173,6 +173,7 @@ export function BusinessLineItemRow({
           </BusinessLineEditorRowControls>
           {canFold ? (
             <Button
+              data-business-cell-interaction="expand"
               className="erp-line-editor__details-toggle"
               size="small"
               type="text"

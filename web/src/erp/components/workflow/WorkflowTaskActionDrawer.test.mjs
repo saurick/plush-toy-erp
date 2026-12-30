@@ -31,6 +31,9 @@ const processingHintSource = readFileSync(
 )
 
 test('task action drawer exposes the shared task attachment action with task resources', () => {
+  assert.doesNotMatch(source, /standalone=|100vw|lockSource=|erp-task-action-drawer__summary/u)
+  assert.match(source, /sidePanel=\{taskInfoPanel\}/u)
+  assert.doesNotMatch(source, /wideEditor|hasDedicatedWorkspaceEditor|taskActionPanel/u)
   assert.match(source, /BusinessAttachmentModalButton/u)
   assert.match(source, /canViewAttachments = false/u)
   assert.match(source, /canManageAttachments = false/u)
@@ -82,7 +85,7 @@ test('task action drawer shows task-scoped process position without exposing QA-
   assert.match(handlingChainSource, /data-linked-task=/u)
   assert.match(handlingChainSource, /item\.attemptLabel/u)
   assert.match(processReadSource, /task\?\.process_node_instance_id/u)
-  assert.match(source, /task\?\.version/u)
+  assert.match(source, /task\.version/u)
   assert.doesNotMatch(source, /模拟展示数据|不计入流程闭环证据/u)
 })
 
@@ -101,22 +104,22 @@ test('task detail keeps current responsibility ahead of history and groups copy 
   assert.match(current.textContent, /采购.*林工/u)
   assert.equal(summary.querySelector('h2').textContent, '核对材料')
   assert.equal(summary.textContent.match(/PO-42/gu)?.length, 1)
-  assert.ok(document.querySelector('.app-panel-header button[aria-label="复制选项"]'))
-  assert.equal(summary.querySelector('button[aria-label="复制选项"]'), null)
+  assert.ok(document.querySelector('.workflow-task-info-card__heading button[aria-label="复制选项"]'))
+  assert.equal(document.querySelector('.app-panel-header button[aria-label="复制选项"]'), null)
   assert.equal(summary.querySelector('button[aria-label="复制任务链接"]'), null)
   assert.equal(current.querySelectorAll('.workflow-task-info-facts > div').length, 2)
   const tabs = ui.tabs()
-  assert.deepEqual(tabs.map((tab) => tab.textContent), ['任务办理', '任务资料', '同单关联', '处理记录'])
-  const dataButton = tabs[1]
+  assert.deepEqual(tabs.map((tab) => tab.textContent), ['任务详情', '同单关联', '处理记录'])
+  const dataButton = tabs[0]
   const reading = ui.activeStepPanel()
-  assert.equal(reading.getAttribute('aria-labelledby'), tabs[3].id)
-  assert.equal(dataButton.textContent, '任务资料')
-  assert.equal(summary.querySelector('.workflow-task-info-card__details'), null)
+  assert.equal(reading.getAttribute('aria-labelledby'), tabs[2].id)
+  assert.equal(dataButton.textContent, '任务详情')
+  assert.ok(summary.querySelector('.workflow-task-info-card__details'))
   assert.equal(document.querySelector('[aria-label="业务资料"]').hidden, true)
-  assert.match(document.querySelector('[aria-label="本次流程"]').textContent, /未关联正式流程/u)
+  assert.equal(document.querySelector('[aria-label="本次流程"]'), null)
   const stepTabs = document.querySelector('[aria-label="任务处理步骤"]')
   assert.ok(stepTabs)
-  const menu = document.querySelector('.app-panel-header button[aria-label="复制选项"]')
+  const menu = document.querySelector('.workflow-task-info-card__heading button[aria-label="复制选项"]')
   const panel = document.querySelector('.app-panel-body')
   panel.scrollTop = 72
   dataButton.focus()
@@ -125,10 +128,10 @@ test('task detail keeps current responsibility ahead of history and groups copy 
   assert.equal(reading.getAttribute('aria-labelledby'), dataButton.id)
   assert.equal(document.activeElement === dataButton, true)
   assert.equal(document.querySelector('[aria-label="任务处理步骤"]') === stepTabs, true)
-  assert.equal(document.querySelector('.app-panel-header button[aria-label="复制选项"]') === menu, true)
-  assert.equal(summary.querySelector('.workflow-task-info-card__details'), null)
+  assert.equal(document.querySelector('.workflow-task-info-card__heading button[aria-label="复制选项"]') === menu, true)
+  assert.ok(summary.querySelector('.workflow-task-info-card__details'))
   assert.equal(document.querySelector('[aria-label="业务资料"]').hidden, false)
-  assert.match(document.querySelector('.workflow-task-information').textContent, /未关联正式流程/u)
+  assert.equal(document.querySelectorAll('.workflow-task-info-card__details').length, 1)
   const taskInformation = document.querySelector('.workflow-task-information .workflow-task-info-card__details')
   assert.equal(dataButton.compareDocumentPosition(taskInformation), window.Node.DOCUMENT_POSITION_FOLLOWING)
   assert.equal(taskInformation.tagName, 'SECTION')
@@ -140,26 +143,27 @@ test('task detail keeps current responsibility ahead of history and groups copy 
   assert.equal(back.getAttribute('aria-label'), '返回列表')
   assert.equal(document.querySelector('button[aria-label="返回任务信息"]'), null)
   panel.scrollTop = 150
-  tabs[3].focus()
-  await act(async () => tabs[3].click())
-  assert.equal(panel.scrollTop, 72)
-  assert.equal(document.activeElement === tabs[3], true)
-  assert.equal(information.querySelector('[aria-label="业务资料"]').hidden, true)
-  const headings = [...information.querySelectorAll('.workflow-task-section-heading h3, .workflow-task-progress__heading')].filter((el) => !el.closest('[hidden]'))
-  assert.deepEqual(headings.map((heading) => heading.textContent.trim()), ['本任务处理记录'])
+  tabs[2].focus()
   await act(async () => tabs[2].click())
+  assert.equal(panel.scrollTop, 72)
+  assert.equal(document.activeElement === tabs[2], true)
+  assert.equal(information.querySelector('[aria-label="业务资料"]').hidden, true)
+  const headings = [...information.querySelectorAll('.workflow-task-section-heading h3')].filter((el) => !el.closest('[hidden]'))
+  assert.deepEqual(headings.map((heading) => heading.textContent.trim()), ['本任务处理记录'])
+  await act(async () => tabs[1].click())
+  assert.equal(information.querySelector('[aria-label="本次流程"]').closest('[hidden]'), null)
   assert.match(information.querySelector('section[aria-label="相关工作"]').textContent, /当前账号无权查看相关工作/u)
   assert.equal(information.querySelectorAll('section[aria-label="相关工作"]').length, 1)
   const related = information.querySelector('[aria-label="相关工作"]')
   await act(async () => dataButton.click())
   assert.equal(back.getAttribute('aria-label'), '返回列表')
-  await act(async () => tabs[2].click())
-  assert.equal(tabs[2].getAttribute('aria-selected'), 'true')
+  await act(async () => tabs[1].click())
+  assert.equal(tabs[1].getAttribute('aria-selected'), 'true')
   assert.equal(information.querySelector('[aria-label="相关工作"]') === related, true)
   await act(async () => dataButton.click())
-  tabs[3].focus()
-  await act(async () => tabs[3].click())
-  assert.equal(document.activeElement === tabs[3], true)
+  tabs[2].focus()
+  await act(async () => tabs[2].click())
+  assert.equal(document.activeElement === tabs[2], true)
   assert.ok(related.closest('[hidden]'))
   assert.equal(summary.querySelectorAll('button[aria-label="复制任务信息"]').length, 0)
   assert.equal(document.querySelector('.workflow-task-event-trail__body').tagName, 'DIV')
@@ -199,25 +203,44 @@ test('switching tasks or sources closes linked-content details and clears stale 
   assert.equal(document.querySelector('.erp-task-linked-items-modal .ant-modal-title').textContent, '关联内容')
 })
 
-test('task resources stay in the footer beside attachments and leave the information card focused on facts', async (t) => {
+test('任务概况内显示授权附件及材料汇总，切换查阅页签保留同一个附件入口', async (t) => {
   let summaries = 0
   const sourceSummary = createElement('button', { type: 'button', onClick: () => summaries++ }, '材料汇总')
   const ui = await mountDrawer(t, { sourceSummary, canViewAttachments: true })
-  await ui.click(ui.button('任务资料'))
   const info = document.querySelector('.workflow-task-info-card[aria-label="任务信息"]')
-  const footer = document.querySelector('.erp-task-action-drawer__footer')
-  assert.equal(info.querySelectorAll('.erp-task-action-drawer__resources').length, 0)
-  assert.equal(footer.querySelectorAll('.erp-task-action-drawer__resources button').length, 1)
-  assert.ok(footer.querySelector('[data-testid="workflow-task-attachment-action"]'))
-  await ui.click(footer.querySelector('.erp-task-action-drawer__resources button'))
+  assert.equal(info.querySelector('h3').textContent, '任务概况')
+  assert.equal(document.querySelector('.erp-task-action-drawer__footer, .app-panel-footer'), null)
+  const row = info.querySelector('.workflow-task-info-card__attachments')
+  assert.equal(row.querySelector('dt').textContent, '任务附件')
+  assert.equal(row.querySelector('dd > span').textContent, '无')
+  const attachment = row.querySelector('[data-testid="workflow-task-attachment-action"]')
+  assert.ok(attachment.querySelector('.anticon svg'))
+  await ui.click(info.querySelector('.erp-task-action-drawer__resources button'))
   assert.equal(summaries, 1)
-  assert.equal(document.querySelector('.erp-task-action-drawer__step--active').textContent.includes('任务资料'), true)
-  await ui.update({ sourceSummary: null })
-  assert.equal(footer.querySelectorAll('.erp-task-action-drawer__resources').length, 0)
-  const attachment = footer.querySelector('[data-testid="workflow-task-attachment-action"]')
+  assert.equal(document.querySelector('.erp-task-action-drawer__step--active').textContent.includes('任务详情'), true)
+  await ui.update({ sourceSummary: null, canManageAttachments: true })
+  assert.equal(info.querySelectorAll('.erp-task-action-drawer__resources').length, 0)
+  assert.equal(attachment.textContent, '添加任务附件')
   await ui.click(ui.tabs()[1])
+  assert.ok(attachment.closest('[hidden]'))
   await ui.click(ui.tabs()[0])
-  assert.equal(footer.querySelector('[data-testid="workflow-task-attachment-action"]'), attachment)
+  assert.equal(info.querySelector('[data-testid="workflow-task-attachment-action"]') === attachment, true)
+  await ui.update({ canViewAttachments: false })
+  assert.equal(info.querySelector('.workflow-task-info-card__attachments'), null)
+})
+
+test('独立任务保留三段，来源无读权、读取失败与空资料分别展示', async (t) => {
+  const ui = await mountDrawer(t, { allowedActionModes: [], readonlyReason: '等待责任岗位办理' })
+  const detail = ui.activeStepPanel()
+  const processing = detail.querySelector('[data-testid="workflow-task-processing-section"]')
+  const data = () => detail.querySelector('[data-testid="workflow-task-business-information"]')
+  assert.deepEqual([...detail.querySelectorAll('.workflow-task-section-heading h3')].filter((node) => !node.closest('[hidden]')).map((node) => node.textContent), ['任务概况', '任务处理', '业务资料'])
+  assert.match(processing.textContent, /等待责任岗位办理/u)
+  assert.equal(data().textContent, '业务资料无')
+  await ui.update({ task: { ...ui.task, source_id: 42 }, businessAccess: { sourceAccess: { resolved: true, allowed: false } } })
+  assert.match(data().textContent, /当前账号无权查看关联单据资料/u)
+  await ui.update({ businessAccess: { failed: true } })
+  assert.match(data().textContent, /暂时无法确认单据查看权限/u)
 })
 
 test('task action drawer submits formal approvals only from the authoritative runtime form', () => {
@@ -272,6 +295,7 @@ async function mountDrawer(t, overrides = {}, businessWorkspace = null) {
   }
   const [{ default: Drawer }, { JsonRpc }] = await drawerRuntime
   const { TaskBusinessWorkspaceContext } = await import('../../hooks/useBusinessPageContext.js')
+  const { default: SidePanelLayout } = await import('../../../common/components/layout/SidePanelLayout.jsx')
   const calls = []
   const submissions = []
   let closed = 0
@@ -284,6 +308,21 @@ async function mountDrawer(t, overrides = {}, businessWorkspace = null) {
     }
     if (method === 'list_attachments') {
       return { data: { attachments: [] } }
+    }
+    if (method === 'get_task_process_context') {
+      return {
+        data: {
+          process_context: {
+            source: { type: props.task?.source_type, id: props.task?.source_id, no: props.task?.source_no },
+            process_instance: { id: props.task?.process_instance_id, status: 'active' },
+            nodes: [],
+            current_nodes: [],
+            completed_nodes: [],
+            current_responsibilities: [],
+            approval_form: null,
+          },
+        },
+      }
     }
     throw new Error(`unexpected RPC ${method}`)
   }
@@ -308,7 +347,7 @@ async function mountDrawer(t, overrides = {}, businessWorkspace = null) {
   }
   const render = () =>
     root.render(
-      createElement(TaskBusinessWorkspaceContext.Provider, { value: businessWorkspace }, createElement(Drawer, {
+      createElement(SidePanelLayout, null, createElement(TaskBusinessWorkspaceContext.Provider, { value: businessWorkspace }, createElement(Drawer, {
         ...props,
         onActionModeChange: (actionMode) => {
           props = { ...props, actionMode }
@@ -318,7 +357,7 @@ async function mountDrawer(t, overrides = {}, businessWorkspace = null) {
           props = { ...props, actionReason }
           render()
         },
-      }))
+      })))
     )
   const update = async (patch) => {
     props = { ...props, ...patch }
@@ -422,7 +461,7 @@ test('drawer step navigation and keyboard selection never submit an action', asy
   assert.equal(ui.tabs()[0].getAttribute('aria-selected'), 'true')
   assert.equal(ui.button('结果回执'), undefined)
   assert.equal(document.querySelector('.erp-task-action-drawer__navigation').hidden, false)
-  await ui.click(ui.button('任务资料'))
+  await ui.click(ui.button('同单关联'))
   assert.equal(document.querySelector('.erp-task-action-drawer__navigation').hidden, false)
   assert.equal(ui.tabs()[1].getAttribute('aria-selected'), 'true')
   await act(async () =>
@@ -434,7 +473,7 @@ test('drawer step navigation and keyboard selection never submit an action', asy
     )
   )
   assert.equal(ui.tabs()[0].getAttribute('aria-selected'), 'true')
-  await ui.click(ui.button('任务办理'))
+  await ui.click(ui.button('任务详情'))
   const complete = [...document.querySelectorAll('[role="radio"]')].find(
     (node) => node.textContent.includes('完成任务')
   )
@@ -448,22 +487,40 @@ test('drawer step navigation and keyboard selection never submit an action', asy
     /提交后会发生什么/
   )
   assert.equal(ui.submissions.length, 0)
+  for (const label of ['返回修改', '确认完成']) {
+    assert.ok(ui.button(label).closest('[data-testid="workflow-task-processing-section"]'))
+    assert.ok(ui.button(label).querySelector('.anticon svg'))
+  }
   await ui.click(ui.button('确认完成'))
   assert.deepEqual(ui.submissions, [{ processDecision: null }])
 })
 
-test('all task types keep document viewing and the processing chain in the context step', async (t) => {
+test('任务详情将操作排在参考资料上方，流程只在同单关联可见', async (t) => {
   const ui = await mountDrawer(t, { canOpenEntry: true })
-  await ui.click(ui.button('任务资料'))
+  await ui.click(ui.button('任务详情'))
   assert.ok(ui.button('进入单据办理'))
-  assert.ok(document.querySelector('[aria-label="任务处理链"]'))
-  await ui.click(ui.button('任务办理'))
-  assert.equal(ui.button('进入单据办理'), undefined)
-  assert.ok(document.querySelector('[aria-label="任务处理链"]').closest('[hidden]'))
+  assert.equal(document.querySelector('[aria-label="任务处理链"]'), null)
+  const action = document.querySelector('.erp-task-action-drawer__action-workspace')
+  const data = document.querySelector('[aria-label="业务资料"]')
+  const processing = action.closest('[data-testid="workflow-task-processing-section"]')
+  assert.ok(processing)
+  for (const label of ['进入单据办理', '核对并确认', '标记任务受阻']) {
+    assert.ok(processing.contains(ui.button(label)))
+    assert.ok(ui.button(label).querySelector('.anticon svg'))
+  }
+  assert.equal(action.compareDocumentPosition(data), window.Node.DOCUMENT_POSITION_FOLLOWING)
+  const toggle = document.querySelector('[data-testid="workflow-task-panel-maximize-toggle"]')
+  await ui.click(toggle)
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true')
+  await ui.click(toggle)
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false')
+  await ui.click(ui.button('同单关联'))
+  assert.ok(ui.button('进入单据办理').closest('[hidden]'))
+  assert.equal(document.querySelector('[aria-label="本次流程"]').closest('[hidden]'), null)
   assert.equal(document.querySelector('.erp-task-action-drawer__task-meta'), null)
-  await ui.click(ui.button('任务资料'))
+  await ui.click(ui.button('任务详情'))
   assert.ok(ui.button('进入单据办理'))
-  assert.ok(document.querySelector('[aria-label="任务处理链"]'))
+  assert.ok(document.querySelector('[aria-label="任务处理链"]').closest('[hidden]'))
   assert.equal(ui.submissions.length, 0)
 })
 
@@ -531,14 +588,16 @@ test('business decisions and task coordination stay separate and cancel preserve
   const actionLabels = () => [...document.querySelectorAll('[role="radio"]')]
     .map((node) => node.querySelector('strong').textContent)
   assert.deepEqual(actionLabels(), ['完成跟进任务', '退回协同任务'])
-  const footer = document.querySelector('.app-panel-footer')
+  const processing = document.querySelector('[data-testid="workflow-task-processing-section"]')
   assert.equal(ui.button('更多'), undefined)
-  assert.deepEqual([...footer.querySelectorAll('.erp-task-secondary-actions')].map((node) => node.textContent), ['标记任务受阻', '转交任务'])
+  assert.deepEqual([...processing.querySelectorAll('.erp-task-secondary-actions')].map((node) => node.textContent), ['标记任务受阻', '转交任务'])
   assert.equal(ui.button('催办任务'), undefined)
   await ui.click(ui.button('标记任务受阻'))
   const dialog = document.querySelector('.erp-task-collaboration-modal')
   assert.ok(dialog)
   assert.equal(ui.button('标记受阻').disabled, true, 'coordination requires its own selected reason')
+  assert.ok(dialog.querySelector('.ant-modal-footer .anticon-close svg'))
+  assert.ok(ui.button('标记受阻').querySelector('.anticon-send svg'))
   assert.equal(dialog.querySelector('.erp-task-action-drawer__action-choices').hidden, true)
   await ui.click(dialog.querySelector('input[value="等确认"]'))
   assert.equal(ui.button('标记受阻').disabled, false)
@@ -550,7 +609,7 @@ test('business decisions and task coordination stay separate and cancel preserve
   assert.equal(ui.submissions.length, 0)
   await ui.update({ allowedActionModes: ['complete'] })
   assert.deepEqual(actionLabels().slice(0, 1), ['完成跟进任务'])
-  assert.equal(footer.querySelector('.erp-task-secondary-actions'), null)
+  assert.equal(processing.querySelector('.erp-task-secondary-actions'), null)
 })
 
 test('approval and recovery keep distinct groups while urge-only access keeps follow-up', async (t) => {
@@ -558,7 +617,7 @@ test('approval and recovery keep distinct groups while urge-only access keeps fo
     task: { id: 51, required_capability_key: 'workflow.task.approve', task_status_key: 'ready' },
     allowedActionModes: ['complete', 'reject', 'urge'],
   })
-  await ui.click(ui.button('任务办理'))
+  await ui.click(ui.button('任务详情'))
   const actionLabels = () => [...document.querySelectorAll('[role="radio"]')]
     .map((node) => node.querySelector('strong').textContent)
   assert.deepEqual(actionLabels(), ['审批通过', '审批退回'])
@@ -597,7 +656,7 @@ test('a direct coordination entry opens its scoped form and returns to handling 
   const dialog = document.querySelector('.erp-task-collaboration-modal')
   assert.ok(dialog)
   assert.match(dialog.textContent, /标记任务受阻/u)
-  assert.equal(ui.button('任务办理').getAttribute('aria-selected'), 'true')
+  assert.equal(ui.button('任务详情').getAttribute('aria-selected'), 'true')
   await ui.click(dialog.querySelector('.ant-modal-close'))
   assert.ok(document.querySelector('.app-panel-body [role="radio"]'))
   assert.deepEqual(ui.submissions, [])
@@ -612,17 +671,18 @@ test('drawer keeps a confirmed receipt visible and finishes without resubmitting
       successMessage: '任务已处理完成',
     },
   })
-  assert.equal(ui.button('任务资料').getAttribute('aria-selected'), 'true')
+  assert.equal(ui.button('任务详情').getAttribute('aria-selected'), 'true')
   assert.equal(ui.button('任务办理'), undefined)
   const receipt = document.querySelector(
     '[data-testid="workflow-task-action-receipt"]'
   )
+  assert.ok(receipt.closest('[data-testid="workflow-task-processing-section"]'))
   assert.match(receipt.textContent, /任务已处理完成/)
   assert.doesNotMatch(receipt.textContent, /系统已自动过账|库存已入账/)
   assert.equal(ui.button('确认完成'), undefined)
   await ui.click(ui.button('处理记录'))
   assert.equal(document.querySelector('[data-testid="workflow-task-action-receipt"]'), receipt)
-  await ui.click(ui.button('任务资料'))
+  await ui.click(ui.button('任务详情'))
   assert.equal(ui.button('确认完成'), undefined)
   await ui.click(document.querySelector('.app-panel-header button[aria-label="返回列表"]'))
   assert.equal(ui.closed, 1)
@@ -666,10 +726,15 @@ test('drawer reads events for the selected task and cancels the previous request
 for (const status of ['done', 'rejected', 'withdrawn']) {
   test(`已结束任务 ${status} 可回看资料、处理记录和真实回执，不能再次提交`, async (t) => {
     const ui = await mountDrawer(t, { task: { id: 42, version: 3, task_name: '核对任务', task_status_key: status, owner_role_key: 'purchase' }, allowedActionModes: [] })
-    assert.deepEqual(ui.tabs().map((tab) => tab.textContent), ['任务资料', '处理记录'])
+    assert.deepEqual(ui.tabs().map((tab) => tab.textContent), ['任务详情', '同单关联', '处理记录'])
     assert.ok(document.querySelector('[data-testid="workflow-task-action-receipt"]'))
-    for (const step of [1, 0, 1]) {
+    for (const step of [1, 2, 0]) {
       await ui.click(ui.tabs()[step])
+      if (step === 1) {
+        assert.match(ui.activeStepPanel().textContent, /当前为独立事项，无关联单据流程/u)
+        assert.equal(document.querySelector('.workflow-task-progress'), null)
+      }
+      assert.equal(Boolean(document.querySelector('.workflow-task-event-trail').closest('[hidden]')), step !== 2)
       assert.equal(ui.tabs()[step].getAttribute('aria-selected'), 'true')
       assert.equal(ui.tabs().every((tab) => !tab.disabled), true)
     }
@@ -697,31 +762,44 @@ test('desktop preserves the shared form and its receipt while moving between ste
     }, [saved, registerReceiptAction])
     return controls.render({ content: createElement('div', null, '当前业务资料 PO-42'), footer: createElement('button', { onClick: () => setSaved(true) }, '保存验证') })
   }
-  const ui = await mountDrawer(t, { task: { id: 42, task_group: 'handoff_receipt_inbound', task_code: 'source-handoff-receipt-inbound-7', source_type: 'purchase_receipt', source_id: 7, source_no: 'PO-42', task_name: '采购到货点数', owner_role_key: 'warehouse', task_status_key: 'ready', payload: { source_task_contract: 'workflow.source-task/v1', source_task_producer: 'fulfillment.source', source_record_id: 7, source_task_intent_hash: 'a'.repeat(64), entry_path: '/erp/warehouse/inbound?receipt_id=7' } } }, BusinessWorkspace)
-  await ui.click(ui.button('任务办理'))
+  const profile = { id: 12 }
+  const businessAccess = { source: 'backend', sourceAccess: { allowed: true }, byAction: { complete: { actionMode: 'complete', allowed: true } } }
+  const ui = await mountDrawer(t, { profile, businessAccess, task: { id: 42, task_group: 'handoff_receipt_inbound', task_code: 'source-handoff-receipt-inbound-7', source_type: 'purchase_receipt', source_id: 7, source_no: 'PO-42', task_name: '采购到货点数', owner_role_key: 'warehouse', task_status_key: 'ready', payload: { source_task_contract: 'workflow.source-task/v1', source_task_producer: 'fulfillment.source', source_record_id: 7, source_task_intent_hash: 'a'.repeat(64), entry_path: '/erp/warehouse/inbound?receipt_id=7' } } }, BusinessWorkspace)
+  assert.equal(ui.tabs()[0].textContent, '任务详情')
+  assert.equal(ui.tabs()[0].getAttribute('aria-selected'), 'true')
   assert.match(ui.activeStepPanel().textContent, /当前业务资料 PO-42/)
   assert.equal(scope.device, 'desktop')
   assert.equal(scope.task.source_id, 7)
   assert.equal(ui.button('结果回执'), undefined)
   const workspace = document.querySelector('.workflow-task-business-workspace')
-  await ui.click(ui.button('任务资料'))
-  await ui.click(ui.button('任务办理'))
+  assert.ok(workspace.closest('.app-side-target [role="dialog"][aria-modal="false"]'))
+  assert.equal(document.querySelector('.app-side-source').hasAttribute('inert'), false)
+  assert.equal(document.querySelector('.ant-modal-mask'), null)
+  await ui.click(ui.button('处理记录'))
+  await ui.click(ui.button('任务详情'))
   assert.equal(mounts, 1, 'step navigation preserves the business form instance')
   assert.equal(document.querySelector('.workflow-task-business-workspace') === workspace, true)
   allowLeave = false
-  await ui.click(ui.button('任务资料'))
-  assert.equal(ui.button('任务资料').getAttribute('aria-selected'), 'true', 'switching panels preserves unsaved data without discarding the form')
+  await ui.click(document.querySelector('.app-panel-header button[aria-label="返回列表"]'))
+  assert.equal(ui.closed, 0)
+  await ui.click(ui.button('处理记录'))
+  assert.equal(ui.button('处理记录').getAttribute('aria-selected'), 'true', 'switching panels preserves unsaved data without discarding the form')
   assert.equal(document.querySelector('.workflow-task-business-workspace') === workspace, true)
-  await ui.click(ui.button('任务办理'))
+  await ui.click(ui.button('任务详情'))
   allowLeave = true
   await ui.click(ui.button('保存验证'))
   assert.equal(ui.button('处理记录').disabled, false, '处理记录始终可查')
   await ui.click(ui.button('处理记录'))
   const receipt = () => document.querySelector('[data-testid="workflow-task-action-receipt"]')
+  assert.ok(receipt().closest('[hidden]'))
+  await ui.click(ui.button('任务详情'))
+  assert.equal(receipt().closest('[hidden]'), null)
   assert.match(receipt().textContent, /收货草稿已保存.*RC-42/s)
   assert.equal(ui.task.task_status_key, 'ready', 'business success never fabricates task completion')
-  await ui.click(ui.button('任务办理'))
   await ui.click(ui.button('处理记录'))
+  assert.ok(receipt().closest('[hidden]'))
+  await ui.click(ui.button('任务详情'))
+  assert.equal(receipt().closest('[hidden]'), null)
   assert.match(receipt().textContent, /收货草稿已保存.*RC-42/s)
   assert.deepEqual(ui.submissions, [])
 })
@@ -731,11 +809,11 @@ test('task collaboration opens a modal without replacing, discarding or rereadin
   function Workspace({ controls }) {
     const [note, setNote] = useState('未保存的备注')
     useEffect(() => { mounts += 1 }, [])
-    return controls.render({ content: createElement('input', { 'aria-label': '本次备注', value: note, onChange: (event) => setNote(event.target.value) }), footer: null })
+    return controls.render({ content: createElement('input', { 'aria-label': '本次备注', readOnly: true, value: note, onChange: (event) => setNote(event.target.value) }), footer: null })
   }
   const task = { id: 42, version: 1, task_group: 'handoff_receipt_inbound', task_code: 'source-handoff-receipt-inbound-7', source_type: 'purchase_receipt', source_id: 7, source_no: 'RC-7', task_name: '办理材料入库', owner_role_key: 'warehouse', task_status_key: 'ready', payload: { source_task_contract: 'workflow.source-task/v1', source_task_producer: 'fulfillment.source', source_record_id: 7, source_task_intent_hash: 'a'.repeat(64), entry_path: '/erp/warehouse/inbound?receipt_id=7' } }
   const ui = await mountDrawer(t, { task, allowedActionModes: ['urge'] }, Workspace)
-  await ui.click(ui.button('任务办理'))
+  assert.ok(ui.activeStepPanel().textContent.includes('只读资料'))
   const input = document.querySelector('input[aria-label="本次备注"]')
   const requests = ui.calls.length
   assert.equal(ui.button('任务协作'), undefined)
@@ -744,31 +822,31 @@ test('task collaboration opens a modal without replacing, discarding or rereadin
   assert.ok(dialog)
   assert.match(dialog.textContent, /催办/u)
   assert.equal(dialog.querySelector('.erp-task-action-drawer__action-choices').hidden, true)
-  assert.equal(ui.button('任务办理').getAttribute('aria-selected'), 'true')
+  assert.equal(ui.button('任务详情').getAttribute('aria-selected'), 'true')
   assert.equal(input.isConnected, true)
   assert.equal(input.value, '未保存的备注')
   assert.equal(mounts, 1)
   assert.equal(ui.calls.length, requests)
   await ui.click(dialog.querySelector('.ant-modal-close'))
   assert.equal(document.querySelector('input[aria-label="本次备注"]') === input, true)
-  assert.equal(ui.button('任务办理').getAttribute('aria-selected'), 'true')
+  assert.equal(ui.button('任务详情').getAttribute('aria-selected'), 'true')
   assert.deepEqual(ui.submissions, [])
 })
 
-test('source handling keeps authorized coordination in the handling step and the header copies only', async (t) => {
+test('办理区容纳业务提交与协作，概况提供复制，页头保留调宽', async (t) => {
   const ui = await mountDrawer(t, {
     task: { id: 42, version: 1, task_name: '办理材料入库', task_status_key: 'ready' },
     allowedActionModes: ['complete', 'block', 'reject', 'urge', 'assign'],
     renderSourceAction: (render) => render({ content: createElement('input', { defaultValue: '入库草稿' }), footer: createElement('button', null, '入库过账') }),
   })
-  assert.equal(ui.button('任务办理').getAttribute('aria-selected'), 'true')
+  assert.equal(ui.button('任务详情').getAttribute('aria-selected'), 'true')
   assert.equal(document.querySelectorAll('.app-panel-header [aria-label="任务协作"]').length, 0)
-  assert.equal(document.querySelectorAll('.app-panel-footer [aria-label="任务协作"]').length, 1)
+  assert.equal(document.querySelectorAll('[data-testid="workflow-task-processing-section"] [aria-label="任务协作"]').length, 1)
   const draft = document.querySelector('.workflow-task-business-workspace input')
   assert.ok(draft)
   await ui.click(document.querySelector('button[aria-label="复制选项"]'))
   assert.deepEqual([...document.querySelectorAll('[role="menuitem"]')].map((node) => node.textContent), ['复制任务链接', '复制任务信息'])
-  await ui.click(ui.button('任务办理'))
+  await ui.click(ui.button('任务详情'))
   const labels = () => [...document.querySelectorAll('.erp-task-collaboration-actions button')].map((node) => node.textContent)
   assert.deepEqual(labels(), ['标记任务受阻', '转交任务'])
   assert.equal(ui.button('退回任务'), undefined)
@@ -782,6 +860,93 @@ test('source handling keeps authorized coordination in the handling step and the
   assert.equal(document.querySelector('.workflow-task-business-workspace input') === draft, true)
   await ui.update({ task: { ...ui.task, task_status_key: 'done' }, allowedActionModes: [] })
   assert.equal(document.querySelectorAll('[aria-label="任务协作"]').length, 0)
-  assert.equal(ui.button('任务资料').getAttribute('aria-selected'), 'true')
+  assert.equal(ui.button('任务详情').getAttribute('aria-selected'), 'true')
   assert.deepEqual(ui.submissions, [])
+})
+
+for (const [status, label] of [['unknown', '重新确认结果'], ['failed', '重试提交']]) {
+  test(`任务详情保留 ${status} 回执的原提交意图，撤权后不再提交`, async (t) => {
+    const processDecision = { reason: '已核对数量' }
+    const actionReceipt = { status, actionMode: 'complete', processDecision }
+    const ui = await mountDrawer(t, { actionMode: 'complete', actionReceipt })
+    assert.equal(ui.tabs()[0].getAttribute('aria-selected'), 'true')
+    assert.ok(ui.activeStepPanel().querySelector('[data-testid="workflow-task-action-receipt"]'))
+    await ui.click(ui.button(label))
+    assert.deepEqual(ui.submissions, [{ processDecision, retryReceipt: actionReceipt }])
+    await ui.update({ allowedActionModes: [] })
+    assert.equal(ui.button(label).disabled, true)
+    await ui.click(ui.button(label))
+    assert.equal(ui.submissions.length, 1)
+  })
+}
+
+test('工程资料首屏直出 BOM，切换关联和记录保留草稿与内联宽屏状态', async (t) => {
+  let mounts = 0
+  function HeavyWorkspace({ controls }) {
+    useEffect(() => { mounts += 1 }, [])
+    return controls.render({
+      content: createElement('div', { 'data-testid': 'heavy-bom-editor' }, createElement('input', { 'aria-label': 'BOM耗量', defaultValue: '1.25' })),
+      footer: createElement('button', { type: 'button' }, '保存草稿'),
+    })
+  }
+  const profile = { id: 12 }
+  const businessAccess = { source: 'backend', sourceAccess: { allowed: true }, byAction: { complete: { actionMode: 'complete', allowed: true } } }
+  const task = {
+    id: 88,
+    version: 1,
+    task_group: 'engineering_data',
+    task_code: 'engineering-data-10',
+    source_type: 'sales_order',
+    source_id: 10,
+    source_no: 'YS10-XD-010',
+    process_instance_id: 99,
+    task_name: '整理工程资料 YS10-XD-010',
+    owner_role_key: 'engineering',
+    task_status_key: 'ready',
+    payload: {
+      entry_path: '/erp/sales/project-orders/sales-orders?sales_order_id=10',
+    },
+  }
+  const ui = await mountDrawer(t, { profile, businessAccess, task }, HeavyWorkspace)
+  assert.deepEqual(ui.tabs().map((tab) => tab.textContent), ['任务详情', '同单关联', '处理记录'])
+  assert.equal(ui.tabs()[0].getAttribute('aria-selected'), 'true')
+  const overview = document.querySelector('.workflow-task-info-card[aria-label="任务信息"]')
+  assert.equal(overview.closest('[hidden]'), null)
+  assert.equal(overview.querySelector('h2').textContent, '整理工程资料')
+  assert.equal(document.querySelector('.workflow-task-progress'), null)
+  const host = document.querySelector('[data-testid="workflow-task-processing-section"] .erp-material-task-action__footer-host')
+  assert.equal(host.querySelector('button').textContent, '保存草稿')
+  assert.equal(document.querySelector('[aria-label="业务资料"] h3').textContent, '业务资料')
+  const editor = document.querySelector('[data-testid="heavy-bom-editor"]')
+  const input = editor.querySelector('input[aria-label="BOM耗量"]')
+  assert.equal(editor.closest('[hidden]'), null)
+  assert.equal(overview.compareDocumentPosition(editor), window.Node.DOCUMENT_POSITION_FOLLOWING)
+  input.value = '2.50'
+  const maxButton = document.querySelector('[data-testid="workflow-task-panel-maximize-toggle"]')
+  assert.ok(maxButton)
+  assert.equal(maxButton.getAttribute('aria-label'), '展开宽屏')
+  await ui.click(maxButton)
+  assert.equal(document.querySelector('.app-side-layout').getAttribute('data-panel-maximized'), 'true')
+  assert.equal(document.querySelector('.ant-modal-mask'), null)
+  assert.equal(maxButton.getAttribute('aria-label'), '恢复分栏')
+  await ui.click(ui.button('同单关联'))
+  assert.equal(ui.tabs()[1].getAttribute('aria-selected'), 'true')
+  assert.ok(overview.closest('[hidden]'))
+  assert.ok(host.closest('[hidden]'))
+  assert.ok(editor.closest('[hidden]'))
+  const progress = document.querySelector('.workflow-task-progress')
+  assert.equal(progress.closest('[hidden]'), null)
+  await ui.click(ui.button('处理记录'))
+  assert.ok(progress.closest('[hidden]'))
+  assert.ok(editor.closest('[hidden]'))
+  await ui.click(ui.button('任务详情'))
+  assert.ok(progress.closest('[hidden]'))
+  assert.equal(editor.closest('[hidden]'), null)
+  assert.equal(mounts, 1)
+  assert.equal(document.querySelector('[data-testid="heavy-bom-editor"]') === editor, true)
+  assert.equal(document.querySelector('.erp-material-task-action__footer-host') === host, true)
+  assert.equal(host.closest('[hidden]'), null)
+  assert.equal(input.value, '2.50')
+  await ui.click(maxButton)
+  assert.equal(document.querySelector('.app-side-layout').getAttribute('data-panel-maximized'), null)
 })

@@ -1,4 +1,4 @@
-import React, { useRef } from 'react'
+import React, { useRef, useState } from 'react'
 import {
   ArrowsAltOutlined,
   ColumnWidthOutlined,
@@ -14,11 +14,10 @@ import {
 import { Tooltip } from 'antd'
 import { useDiagramLegendVisibility } from './useDiagramLegend.mjs'
 import { DiagramHeading } from './DiagramNotationHelp.jsx'
-import { DEFAULT_DIAGRAM_ZOOM_MODE, DIAGRAM_READING_MODE, diagramReadingZoom, stepDiagramZoom } from './mermaidViewport.mjs'
-import { useDiagramFont } from './useDiagramReadingZoom.js'
+import { DEFAULT_DIAGRAM_ZOOM_MODE, stepDiagramZoom } from './mermaidViewport.mjs'
 import './diagramCanvas.css'
 
-function DiagramControlButton({ tooltip, buttonRef, children, ...buttonProps }) {
+function DiagramControlButton({ tooltip, buttonRef, tooltipProps, children, ...buttonProps }) {
   const button = (
     <button
       ref={buttonRef}
@@ -32,6 +31,7 @@ function DiagramControlButton({ tooltip, buttonRef, children, ...buttonProps }) 
   // Keep the popup anchored during toolbar reflow and inside the fullscreen surface.
   return (
     <Tooltip
+      {...tooltipProps}
       title={tooltip}
       trigger={['hover', 'focus']}
       placement="bottom"
@@ -50,7 +50,6 @@ export default function DiagramViewControls({
   heading,
   zoom,
   zoomMode = DEFAULT_DIAGRAM_ZOOM_MODE,
-  readingCanvas,
   readingViewport,
   drawing,
   minZoom,
@@ -63,41 +62,53 @@ export default function DiagramViewControls({
   proportionalZoom = false,
   onReset,
   exportAction,
-  fullscreen,
-  onFullscreen,
+  fullscreenControl,
   fullscreenButtonRef,
   fullscreenLabel = `全屏查看${label}`,
   exitFullscreenLabel = `退出${label}全屏`,
   disabled = false,
   fitDisabled = false,
 }) {
+  const { active: fullscreen, pane, toggle, error } = fullscreenControl
+  // 工具栏换位前收起旧提示，不让它随按钮从原位置飞到全屏位置。
+  const [hint, setHint] = useState(null)
+  const action = pane ? (fullscreen ? '收起本栏图形' : '本栏展开') : (fullscreen ? '退出全屏' : '进入全屏')
   const legend = useDiagramLegendVisibility()
-  const fitting = zoomMode === 'fit-all' || zoomMode === 'fit-width'
-  const { font } = useDiagramFont(readingCanvas, drawing, fitting && !disabled, zoom, fullscreen)
-  const readingZoom = diagramReadingZoom(font * zoom, zoom)
-  // 只有同一张图、同一方向和全屏状态下的滚动坐标可以复用。
+  // 全图没有滚动距离。记录同一张图的相对位置，让连续放大仍能看到刚才查阅的首末节点。
   const origin = useRef(null)
-  const fit = (mode) => {
-    const viewport = readingViewport.current
-    if (zoomMode === DIAGRAM_READING_MODE && viewport) {
-      origin.current = { drawing, fullscreen, nextLayoutDirection, left: viewport.scrollLeft, top: viewport.scrollTop }
+  const position = (viewport) => {
+    const saved = origin.current
+    const previous = saved?.drawing === drawing && saved?.fullscreen === fullscreen && saved?.nextLayoutDirection === nextLayoutDirection ? saved : null
+    const width = viewport.scrollWidth - viewport.clientWidth
+    const height = viewport.scrollHeight - viewport.clientHeight
+    return {
+      drawing,
+      fullscreen,
+      nextLayoutDirection,
+      left: width ? viewport.scrollLeft / width : previous?.left ?? 0,
+      top: height ? viewport.scrollTop / height : previous?.top ?? 0,
     }
+  }
+  const fit = (mode) => {
+    if (readingViewport.current) origin.current = position(readingViewport.current)
     onFit(mode)
   }
-  const read = () => {
-    onFit(DIAGRAM_READING_MODE)
+  const zoomIn = (event) => {
+    const pointer = event.detail > 0
+    const area = readingViewport.current
+    if (!area) return
+    const point = position(area)
+    changeZoom(1)
     requestAnimationFrame(() => {
       const viewport = readingViewport.current
-      if (!viewport) return
-      viewport.focus({ preventScroll: true })
+      if (viewport !== area) return
+      if (pointer) viewport.focus({ preventScroll: true })
       const selected = viewport.querySelector(
         '[data-design-node][data-selected], :is([data-graph-node], [data-map-node], [data-stage], [data-architecture-item], .node)[aria-pressed="true"]'
       )
       if (!selected) {
-        const saved = origin.current
-        if (saved && saved.drawing === drawing && saved.fullscreen === fullscreen && saved.nextLayoutDirection === nextLayoutDirection) {
-          viewport.scrollTo(saved.left, saved.top)
-        } else viewport.scrollTo(0, 0)
+        viewport.scrollTo(point.left * (viewport.scrollWidth - viewport.clientWidth),
+          point.top * (viewport.scrollHeight - viewport.clientHeight))
         return
       }
       const node = selected.getBoundingClientRect()
@@ -106,8 +117,8 @@ export default function DiagramViewControls({
         node.top + node.height / 2 - frame.top - frame.height / 2)
     })
   }
-  if (!readingCanvas || !readingViewport) {
-    throw new Error('图形工具栏需要用于测量字号的画布和放大阅读时的焦点目标。')
+  if (!readingViewport || !onZoom) {
+    throw new Error('图形工具栏需要缩放操作和画布定位目标。')
   }
   if (!exportAction?.onClick || !(fixedLayoutReason || (nextLayoutDirection && onSwitchLayout))) {
     throw new Error('图形工具栏需要导出操作，以及方向切换操作或固定方向说明。')
@@ -127,26 +138,13 @@ export default function DiagramViewControls({
       role="group"
       aria-label={`${label}视图操作`}
       data-diagram-mode={zoomMode}
+      data-diagram-zoom={zoom}
       data-fullscreen={fullscreen ? 'true' : 'false'}
+      data-diagram-scope={pane ? 'pane' : 'screen'}
     >
+      {error && <span role="alert">{error}</span>}
       {notation && (
-        <DiagramHeading {...heading} title={heading?.title || label} notation={notation}>
-          {/* 放大后保留工具位置，避免旁边的记法帮助移到指针下方挡住画布。 */}
-          {!fitting && font && (
-            <span className="erp-diagram-view-controls__read" aria-hidden="true">放大阅读</span>
-          )}
-          {fitting && !disabled && readingZoom && zoom < maxZoom && (
-            <button
-              type="button"
-              className="erp-diagram-view-controls__read"
-              data-diagram-reading-action="read"
-              aria-label={`放大阅读${label}`}
-              onClick={read}
-            >
-              放大阅读
-            </button>
-          )}
-        </DiagramHeading>
+        <DiagramHeading {...heading} title={heading?.title || label} notation={notation} />
       )}
       <div className="erp-diagram-view-controls__actions">
         <div>
@@ -198,7 +196,7 @@ export default function DiagramViewControls({
             data-diagram-zoom-action="zoom-in"
             aria-label={`放大${label}`}
             disabled={disabled || zoom >= maxZoom}
-            onClick={() => changeZoom(1)}
+            onClick={zoomIn}
           >
             <ZoomInOutlined aria-hidden="true" />
           </DiagramControlButton>
@@ -242,11 +240,19 @@ export default function DiagramViewControls({
           </DiagramControlButton>
           <DiagramControlButton
             buttonRef={fullscreenButtonRef}
-            tooltip={fullscreen ? '退出全屏' : '进入全屏'}
+            tooltip={action}
+            tooltipProps={{
+              open: hint === action,
+              onOpenChange: (open) => setHint(open ? action : null),
+              transitionName: '',
+            }}
             data-diagram-fullscreen-action={fullscreen ? 'close' : 'open'}
-            aria-label={fullscreen ? exitFullscreenLabel : fullscreenLabel}
+            aria-label={pane ? action : fullscreen ? exitFullscreenLabel : fullscreenLabel}
             aria-pressed={fullscreen}
-            onClick={onFullscreen}
+            onClick={() => {
+              setHint(null)
+              toggle()
+            }}
           >
             {fullscreen ? <FullscreenExitOutlined aria-hidden="true" /> : <ArrowsAltOutlined aria-hidden="true" />}
           </DiagramControlButton>

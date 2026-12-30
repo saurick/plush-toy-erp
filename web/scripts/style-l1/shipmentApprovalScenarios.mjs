@@ -61,9 +61,9 @@ export function createShipmentApprovalScenarios(deps) {
         })
       },
       verify: async (page) => {
-        // 出货管理只有出货单，库存预留归仓储管理的出库办理。
         await page.locator('.erp-shipments-page').waitFor()
-        assert.equal(await page.locator('.erp-business-module-tabs').getByRole('tab').count(), 0)
+        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '成品出货', selected: true, exact: true }).waitFor()
+        assert.equal(await page.locator('.erp-business-module-view-tabs').count(), 0)
         assert.equal(new URL(page.url()).pathname, '/erp/warehouse/shipments')
         if (variant === 'load-recovery') {
           await page.getByRole('alert').filter({ hasText: '出货单读取失败' }).waitFor()

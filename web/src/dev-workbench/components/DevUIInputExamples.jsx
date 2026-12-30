@@ -36,13 +36,14 @@ const DEMO_DELIVERY_MONTH = dayjs('2026-11-08')
 export function InheritedDeliveryExample({ simulating }) {
   const [form] = Form.useForm()
   const [header, setHeader] = useState('2026-11-08')
+  const first = Form.useWatch('firstLine', form)
   const second = Form.useWatch('secondLine', form)
   return (
     <Form form={form} layout="vertical" initialValues={{ secondLine: '2026-11-12' }}>
       {simulating && (
         <DevSimulationControls
           options={['沿用整单', '单行改期', '未设整单']}
-          value={!header ? '未设整单' : second ? '单行改期' : '沿用整单'}
+          value={!header ? '未设整单' : first || second ? '单行改期' : '沿用整单'}
           onChange={(next) => {
             setHeader(next === '未设整单' ? '' : '2026-11-08')
             form.setFieldsValue({ firstLine: undefined, secondLine: next === '沿用整单' ? undefined : '2026-11-12' })
@@ -215,7 +216,8 @@ export function BasicInputExample({ field, usageExample, simulating }) {
   const nameId = 'control-product-name'
   const showSearchExamples = !field && usageExample === 'input-search'
   const categoryRequired = field === 'select'
-  const categoryInvalid = categorySave === 'missing'
+  const categoryMissing = categorySave === 'missing'
+  const categoryInvalid = categoryMissing || (categoryRequired && state === 'error')
   const disabled = state === 'disabled'
   const status = state === 'error' ? 'error' : undefined
   const hasField = (key) => !field || field === key
@@ -303,7 +305,7 @@ export function BasicInputExample({ field, usageExample, simulating }) {
               />
               {categoryInvalid && (
                 <span id={categoryErrorId} className="erp-control-example-validation" role="alert">
-                  请选择产品类别
+                  {categoryMissing || !category ? '请选择产品类别' : '请核对产品类别，切换到正常状态后再保存。'}
                 </span>
               )}
               {!field && <small data-sample-part="input-key-rule">类别留空时按未分类显示。必填表单在保存时提示补齐。</small>}
@@ -333,7 +335,7 @@ export function BasicInputExample({ field, usageExample, simulating }) {
           <Input id="control-placeholder-example" aria-label="占位示例" placeholder="填写产品名称" data-sample-part="name-placeholder" />
         </div>
       )}
-      {status && (
+      {status && !categoryRequired && (
         <p role="alert" data-sample-part="input-error">请核对填写内容。切到「禁用」可核对当前值是否保留。</p>
       )}
       {showSearchExamples && (
@@ -365,7 +367,7 @@ export function BasicInputExample({ field, usageExample, simulating }) {
         {categoryRequired && (
           <Button
             type="primary"
-            disabled={disabled}
+            disabled={disabled || state === 'error'}
             onClick={() => {
               setCategorySave(category ? 'saved' : 'missing')
               if (!category) categoryRef.current?.focus()
@@ -462,6 +464,7 @@ export function DateInputExample({ field, usageExample, simulating }) {
               <output aria-label="截止时间当前值" data-sample-part={deadlineOpen ? undefined : 'deadline-result'}>
                 {values.deadline || '未设置'}
               </output>
+              {status && <p role="alert">请核对跟进截止时间。</p>}
             </div>
           )}
         </div>

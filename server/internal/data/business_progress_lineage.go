@@ -24,14 +24,14 @@ type lineageSource struct {
 	kind, id, number, parent, status, date, created, detail, quantity, unit, amount, currency, balance, unitPrice, from string
 }
 
-func (s lineageSource) query(dialect string) string {
+func (s lineageSource) query(dialect string, quality bool) string {
 	text := func(v string) string {
 		if v == "" {
 			return "''"
 		}
 		return "COALESCE(CAST(" + v + " AS TEXT),'')"
 	}
-	return "SELECT " + strings.Join([]string{"'" + s.kind + "'", s.id, text(s.number), text(s.parent), text(s.status), text(progressDateSQL(s.date, dialect)), s.created, text(s.detail), text(s.quantity), text(s.unit), text(s.amount), text(s.currency), text(s.balance), text(s.unitPrice)}, ",") + " " + s.from
+	return "SELECT " + strings.Join([]string{"'" + s.kind + "'", s.id, text(s.number), text(s.parent), text(s.status), text(progressDateSQL(s.date, dialect)), s.created, lineageEnteredSQL(s, quality), text(s.detail), text(s.quantity), text(s.unit), text(s.amount), text(s.currency), text(s.balance), text(s.unitPrice)}, ",") + " " + s.from
 }
 
 // The normalized scope contains only positive integer IDs from the authenticated
@@ -95,7 +95,7 @@ func lineageSources(key string, q biz.BusinessProgressQuery, deliveryKnown bool,
  SELECT 1 FROM purchase_receipt_items sibling WHERE sibling.receipt_id=i.receipt_id
  AND (sibling.warehouse_id IS NULL OR NOT (` + warehouse("sibling") + `)))
  ), receipts AS (
- SELECT l.receipt_id,CASE WHEN COUNT(DISTINCT l.purchase_order_no)=1 THEN MIN(l.purchase_order_no) ELSE MIN(l.purchase_order_no)||' 等' END AS parent,
+ SELECT l.receipt_id,CASE WHEN COUNT(DISTINCT l.purchase_order_no)=1 THEN MIN(l.purchase_order_no) ELSE '' END AS parent,
  CASE WHEN COUNT(DISTINCT l.unit_id)=1 THEN SUM(l.quantity) END AS qty,
  CASE WHEN COUNT(DISTINCT l.unit_id)=1 THEN MIN(u.name) END AS unit
  FROM receipt_lines l LEFT JOIN units u ON u.id=l.unit_id GROUP BY l.receipt_id
@@ -106,6 +106,20 @@ func lineageSources(key string, q biz.BusinessProgressQuery, deliveryKnown bool,
  WHERE (i.purchase_receipt_item_id IS NULL AND NOT EXISTS (
  SELECT 1 FROM purchase_receipt_items other WHERE other.receipt_id=r.id AND NOT EXISTS (SELECT 1 FROM receipt_lines own WHERE own.id=other.id)
  )) OR EXISTS (SELECT 1 FROM receipt_lines l WHERE l.id=i.purchase_receipt_item_id AND l.receipt_id=r.id)`})
+		}
+		for _, correction := range []struct {
+			allowed                              bool
+			kind, table, items, fk, number, date string
+		}{
+			{a.Returns, "purchase_return", "purchase_returns", "purchase_return_items", "return_id", "return_no", "returned_at"},
+			{a.Adjustments, "receipt_adjustment", "purchase_receipt_adjustments", "purchase_receipt_adjustment_items", "adjustment_id", "adjustment_no", "adjusted_at"},
+		} {
+			if !correction.allowed {
+				continue
+			}
+			lines := " FROM " + correction.items + " t WHERE t." + correction.fk + "=c.id"
+			add(lineageSource{kind: correction.kind, id: "c.id", number: "c." + correction.number, parent: "r.receipt_no", status: "c.status", date: "c." + correction.date, created: "c.created_at",
+				from: "FROM receipts x JOIN purchase_receipts r ON r.id=x.receipt_id JOIN " + correction.table + " c ON c.purchase_receipt_id=r.id WHERE EXISTS(SELECT 1" + lines + ") AND NOT EXISTS(SELECT 1" + lines + " AND (NOT (" + warehouse("t") + ") OR NOT EXISTS (SELECT 1 FROM receipt_lines l WHERE l.id=t.purchase_receipt_item_id AND l.receipt_id=r.id)))"})
 		}
 	case "production":
 		prefix = lineageWork
@@ -133,6 +147,14 @@ func lineageSources(key string, q biz.BusinessProgressQuery, deliveryKnown bool,
 			break
 		}
 		add(lineageSource{kind: "wip_batch", id: "b.id", number: "b.batch_no", parent: "p.order_no", status: "b.status", date: "b.started_at", created: "b.created_at", quantity: "b.quantity", unit: "w.unit_name_snapshot", from: "FROM batches b JOIN production_orders p ON p.id=b.production_order_id JOIN work w ON w.id=b.production_order_item_id"})
+		if a.Exception {
+			add(lineageSource{kind: "production_exception", id: "d.id", number: "d.decision_no", status: "d.status", detail: "d.execution_status", date: "d.requested_at", created: "d.requested_at", from: "FROM work w JOIN production_exception_decisions d ON d.production_order_item_id=w.id AND d.production_order_id=w.production_order_id"})
+		}
+		if a.ProductionFact {
+			add(lineageSource{kind: "production_rework", id: "f.id", number: "f.fact_no", parent: "r.fact_no", status: "f.status", date: "f.occurred_at", created: "f.created_at", quantity: "f.quantity", unit: "u.name",
+				from: `FROM work w JOIN production_facts r ON r.source_type='PRODUCTION_ORDER' AND r.source_id=w.production_order_id AND r.source_line_id=w.id AND r.fact_type='FINISHED_GOODS_RECEIPT'
+ JOIN production_facts f ON f.source_type='PRODUCTION_FACT' AND f.source_id=r.id AND f.source_line_id=w.id AND f.fact_type='REWORK' JOIN units u ON u.id=f.unit_id WHERE ` + warehouse("f") + " AND " + warehouse("r")})
+		}
 		if !a.Outsourcing {
 			break
 		}
@@ -140,7 +162,7 @@ func lineageSources(key string, q biz.BusinessProgressQuery, deliveryKnown bool,
  SELECT o.id order_id,b.batch_no FROM batches b JOIN outsourcing_orders o ON o.source_wip_batch_id=b.id
  UNION SELECT i.outsourcing_order_id,b.batch_no FROM batches b JOIN production_wip_outsourcing_allocations a ON a.production_wip_batch_id=b.id
  JOIN outsourcing_order_items i ON i.id=a.outsourcing_order_item_id
- ), contracts AS (SELECT order_id,CASE WHEN COUNT(*)=1 THEN MIN(batch_no) ELSE MIN(batch_no)||' 等' END parent FROM linked GROUP BY order_id),
+ ), contracts AS (SELECT order_id,CASE WHEN COUNT(*)=1 THEN MIN(batch_no) ELSE '' END parent FROM linked GROUP BY order_id),
  contract_lines AS (
  SELECT i.id,i.outsourcing_order_id
  FROM contracts x JOIN outsourcing_orders o ON o.id=x.order_id
@@ -159,6 +181,7 @@ func lineageSources(key string, q biz.BusinessProgressQuery, deliveryKnown bool,
 		}
 		add(os)
 		if a.OutsourcingFact {
+			add(lineageSource{kind: "wip_return", id: "e.id", number: "b.batch_no", parent: "b.batch_no", status: "e.to_status", quantity: "e.quantity", unit: "w.unit_name_snapshot", date: "e.created_at", created: "e.created_at", from: `FROM batches b JOIN work w ON w.id=b.production_order_item_id JOIN production_wip_events e ON e.production_wip_batch_id=b.id AND e.action='OUTSOURCE_RETURN'`})
 			add(lineageSource{kind: "outsourcing_return", id: "f.id", number: "f.fact_no", parent: "o.outsourcing_order_no", status: "f.status", date: "f.occurred_at", created: "f.created_at", quantity: "f.quantity", unit: "u.name",
 				from: `FROM contracts x JOIN outsourcing_orders o ON o.id=x.order_id JOIN outsourcing_facts f ON f.source_type='OUTSOURCING_ORDER' AND f.source_id=o.id
  JOIN contract_lines l ON l.outsourcing_order_id=o.id AND l.id=f.source_line_id
@@ -243,6 +266,7 @@ func loadOrderLineage(ctx context.Context, tx *sql.Tx, q biz.BusinessProgressQue
 	for i := range result.Stages {
 		stage := &result.Stages[i]
 		if !stage.Readable {
+			result.Restricted = true
 			continue
 		}
 		prefix, sources := lineageSources(stage.Key, q, deliveryKnown, warehouse)
@@ -251,25 +275,33 @@ func loadOrderLineage(ctx context.Context, tx *sql.Tx, q biz.BusinessProgressQue
 		}
 		parts := make([]string, len(sources))
 		for j, s := range sources {
-			parts[j] = s.query(dialect)
+			parts[j] = s.query(dialect, q.Lineage.Quality)
 		}
 		if prefix == "" {
 			prefix = "WITH "
 		} else {
 			prefix += ", "
 		}
-		query := prefix + `documents(kind,id,number,parent,status,business_date,created,detail,qty,unit,price,ccy,balance,unit_price) AS (` + strings.Join(parts, " UNION ALL ") + `)
- SELECT kind,id,number,parent,status,business_date,detail,qty,unit,price,ccy,balance,unit_price,COUNT(*) OVER()
+		query := prefix + `documents(kind,id,number,parent,status,business_date,created,entered,detail,qty,unit,price,ccy,balance,unit_price) AS (` + strings.Join(parts, " UNION ALL ") + `)
+ SELECT kind,id,number,parent,status,business_date,detail,qty,unit,price,ccy,balance,unit_price,entered,COUNT(*) OVER()
  FROM documents ORDER BY created DESC NULLS LAST,id DESC,kind LIMIT $2`
-		if err := readLineageStage(ctx, tx, query, q.ID, stage); err != nil {
+		if err := readLineageStage(ctx, tx, query, q, stage); err != nil {
 			return nil, fmt.Errorf("read lineage %s: %w", stage.Key, err)
 		}
+		if err := lineageEvidence(ctx, tx, stage, q.Lineage); err != nil {
+			return nil, err
+		}
+		result.Nodes = append(result.Nodes, stage.Documents...)
+		result.Truncated = result.Truncated || stage.Truncated
+	}
+	if err := projectLineageEdges(ctx, tx, result); err != nil {
+		return nil, err
 	}
 	return result, nil
 }
 
-func readLineageStage(ctx context.Context, tx *sql.Tx, query string, id int, stage *biz.BusinessLineageStage) (err error) {
-	rows, err := tx.QueryContext(ctx, query, id, lineageStageLimit)
+func readLineageStage(ctx context.Context, tx *sql.Tx, query string, q biz.BusinessProgressQuery, stage *biz.BusinessLineageStage) (err error) {
+	rows, err := tx.QueryContext(ctx, query, q.ID, lineageStageLimit)
 	if err != nil {
 		return err
 	}
@@ -281,8 +313,20 @@ func readLineageStage(ctx context.Context, tx *sql.Tx, query string, id int, sta
 	for rows.Next() {
 		var doc biz.BusinessLineageDocument
 		var currency string
-		if err = rows.Scan(&doc.Type, &doc.ID, &doc.Number, &doc.Upstream, &doc.Status, &doc.Date, &doc.Detail, &doc.Quantity, &doc.Unit, &doc.Amount, &currency, &doc.Balance, &doc.UnitPrice, &stage.Count); err != nil {
+		var entered any
+		if err = rows.Scan(&doc.Type, &doc.ID, &doc.Number, &doc.Upstream, &doc.Status, &doc.Date, &doc.Detail, &doc.Quantity, &doc.Unit, &doc.Amount, &currency, &doc.Balance, &doc.UnitPrice, &entered, &stage.Count); err != nil {
 			return err
+		}
+		doc.NodeKey, doc.StageKey = nodeKey(doc.Type, doc.ID), stage.Key
+		if entered != nil {
+			at, e := auditEventTime(entered)
+			if e != nil {
+				return e
+			}
+			doc.ProgressDwell = q.Schedule.Dwell(q.SnapshotAt, at)
+			if doc.Hours != nil && (stage.Hours == nil || *doc.Hours > *stage.Hours) {
+				stage.ProgressDwell = doc.ProgressDwell
+			}
 		}
 		doc.Date = progressDate(doc.Date)
 		for _, field := range []*string{&doc.Quantity, &doc.Amount, &doc.Balance, &doc.UnitPrice} {

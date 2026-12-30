@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Popover } from 'antd'
+import { useDiagramPopupContainer } from '@/common/components/diagram/useDiagramFullscreen.js'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
 import { useOverlayPopupAlign } from '@/common/components/overlay/OverlayScopeContext.mjs'
 import { businessFormulas } from '../config/devBusinessFormulas.mjs'
@@ -77,16 +78,21 @@ export default function FormulaRefBadge({ code, codes, modelTopic, extraTopics =
   const id = useId()
   const open = mode !== 'closed'
   const pinned = mode === 'pinned'
+  const getPopupContainer = useDiagramPopupContainer()
   const align = useOverlayPopupAlign({ overflow: { adjustX: true, adjustY: true, shiftX: true } })
-  const cancel = useCallback(() => clearTimeout(timer.current), [])
+  const cancel = useCallback(() => {
+    clearTimeout(timer.current)
+    timer.current = undefined
+  }, [])
   const close = useCallback(() => {
     cancel()
     setMode('closed')
   }, [cancel])
-  const enter = () => {
-    cancel()
-    if (!open) {
+  // 退出全屏后按钮可能移到静止的指针下。只在指针真的移入时开始预览。
+  const previewOnMove = () => {
+    if (!open && timer.current === undefined) {
       timer.current = setTimeout(() => {
+        timer.current = undefined
         // 对照其他分项时，悬停不遮住已钉住的口径。
         if (!document.querySelector('.erp-formula-ref[aria-pressed="true"]')) {
           setMode('preview')
@@ -133,6 +139,7 @@ export default function FormulaRefBadge({ code, codes, modelTopic, extraTopics =
   return (
     <Popover
       trigger={[]}
+      getPopupContainer={getPopupContainer}
       open={open}
       destroyOnHidden
       placement="bottom"
@@ -189,7 +196,8 @@ export default function FormulaRefBadge({ code, codes, modelTopic, extraTopics =
         aria-expanded={open}
         aria-pressed={pinned}
         aria-describedby={open ? id : undefined}
-        onMouseEnter={enter}
+        onMouseEnter={cancel}
+        onMouseMove={previewOnMove}
         onMouseLeave={leave}
         onClick={() => {
           cancel()

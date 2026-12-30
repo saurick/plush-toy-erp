@@ -1,3 +1,4 @@
+import { isBusinessActionColumn } from '../../src/erp/utils/businessMainTableColumns.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -719,8 +720,8 @@ export function createBusinessListAssertions({ outputDir }) {
       `列设置缺少可调整列样本: ${JSON.stringify(headerLabelsBefore)}`
     )
     assert(
-      !headerLabelsBefore.includes('下一步'),
-      `正式业务页列表不应展示施工型“下一步”列: ${JSON.stringify(headerLabelsBefore)}`
+      !headerLabelsBefore.some((title) => isBusinessActionColumn({ title })),
+      `正式业务页列表不应展示操作或下一步指引列: ${JSON.stringify(headerLabelsBefore)}`
     )
 
     assert.equal(

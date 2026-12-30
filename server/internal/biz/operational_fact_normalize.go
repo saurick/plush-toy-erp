@@ -639,6 +639,17 @@ func normalizeStockReservationFilter(in OperationalFactFilter) (OperationalFactF
 }
 
 func normalizeFinanceFactFilter(in OperationalFactFilter) (OperationalFactFilter, error) {
+	switch in.DueFilter {
+	case "", "all", "overdue", "dueSoon", "unknown", "unscheduled", "settled", "draft", "open", "cancelled":
+	default:
+		return OperationalFactFilter{}, ErrBadParam
+	}
+	if in.CreditEligible && (in.DueFilter != "" || in.Status != OperationalFactStatusPosted || (in.FactType != "" && in.FactType != FinanceFactReceivable && in.FactType != FinanceFactPayable)) {
+		return OperationalFactFilter{}, ErrBadParam
+	}
+	if in.ID < 0 || in.CounterpartyID < 0 || in.SourceID < 0 {
+		return OperationalFactFilter{}, ErrBadParam
+	}
 	in = normalizeOperationalFactFilter(in)
 	if err := validateOperationalFactStatusAndType(in, financeFactStatuses, financeFactTypes); err != nil {
 		return OperationalFactFilter{}, err

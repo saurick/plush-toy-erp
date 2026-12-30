@@ -49,7 +49,7 @@ export function shipmentSourceFilterOptions(sourceOrders, {
 }
 
 const DISABLED_REASON_TEXT = Object.freeze({
-  line_not_open: '来源行已关闭',
+  line_not_open: '来源行未开放',
   fully_shipped: '已全部确认出货',
   source_mismatch: '来源资料不一致，请刷新后核对',
   shipped_quantity_exceeded: '累计出货数量异常，请刷新后核对',
@@ -233,14 +233,23 @@ export function validateShipmentSourceCandidatePage(
 
 export function normalizeShipmentSourceCandidate(row = {}) {
   const salesOrderItemID = positiveInt(row.sales_order_item_id)
-  const disabledReasonCode = String(row.disabled_reason || '')
+  const disabledReasonCode = String(row.disabled_reason || '').trim()
+  const lineStatus = String(row.line_status || '').trim().toLowerCase()
+  const lineStatusLabel = {
+    [SalesOrderItemStatus.OPEN]: '开放',
+    [SalesOrderItemStatus.CANCELED]: '已取消',
+    [SalesOrderItemStatus.CLOSED]: '已关闭',
+  }[lineStatus] || '待核对'
+  const available = lineStatus === SalesOrderItemStatus.OPEN && row.selectable === true &&
+    !disabledReasonCode && compareNumeric20Scale6Units(numeric20Scale6Units(row.remaining_quantity) || '0', '0') > 0
   return {
     ...row,
     id: salesOrderItemID,
     orderedQuantity: String(row.ordered_quantity),
     shippedQuantity: String(row.shipped_quantity),
     remainingQuantity: String(row.remaining_quantity),
-    disabledReason: row.selectable
+    lineStatusLabel,
+    disabledReason: available
       ? ''
       : DISABLED_REASON_TEXT[disabledReasonCode] || '当前来源行不可导入',
   }

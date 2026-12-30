@@ -808,6 +808,7 @@ function compiledSnapshotFromPackage(
       label: item.label,
       layer: item.layer,
     })),
+    ...(Object.hasOwn(config, "deliveryMilestones") ? { deliveryMilestones: config.deliveryMilestones } : {}),
     fieldPolicies: fieldPoliciesFromCatalog(catalog, config),
     workPoolRoleOverrides: customerWorkPoolRoleOverrides(config, catalog),
     approval_settings: approvalSettingsFromSelections(runtimeProcessSelections),

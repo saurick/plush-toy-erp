@@ -10,6 +10,7 @@ import {
 } from 'antd'
 import { useLocation, useOutletContext } from 'react-router-dom'
 import { ArrowRightOutlined, CheckCircleFilled, CodeOutlined, WarningOutlined } from '@ant-design/icons'
+import TraceIdentifiers from '@/common/components/feedback/TraceIdentifiers.jsx'
 import { AppReadTable } from '@/common/components/table/AppReadTable.jsx'
 import { recordRowAction } from '@/common/components/table/recordRowAction.mjs'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
@@ -135,6 +136,8 @@ function renderStepDetails(row, data, { withPath = false, inspector = false } = 
           </React.Fragment>
         ))}
       </dl>
+      <TraceIdentifiers label="本步骤" requestID={row.request_id} traceID={row.trace_id} />
+      <TraceIdentifiers label="本批报告" requestID={data.report.request_id} traceID={data.report.trace_id} />
       {!inspector && row.evidence?.length ? <ChainAuditEvidenceLinks data={data} items={row.evidence} /> : null}
     </>
   )
@@ -210,7 +213,7 @@ function RequestLogTable({ evidence, replay, headingRef }) {
                 {!replay && evidence.fault?.browserFailureObserved && '，浏览器未收到响应'}
                 {Number.isSafeInteger(log.code) && (identifiers || log.code !== 0) && <div>业务返回码 {log.code}</div>}
               </td>
-              {identifiers && <td>请求 <code>{log.requestID}</code><br />追踪 <code>{log.traceID}</code></td>}
+              {identifiers && <td><TraceIdentifiers requestID={log.requestID} traceID={log.traceID} /></td>}
             </tr>
           ))}
         </tbody>
@@ -592,7 +595,8 @@ function ChainSteps({ controlsHost, headingRef, data, chain, scenario, status, k
   }
   const handoff = stepKey && selectedChain && rows.length === 1 ? focusedStep : null
   const showChainLabel = chain === 'all'
-  const showSearch = !graph || keyword || data.report.scope.stepCount > 10 || exceptions.length > 0
+  const hasIdentifiers = data.report.request_id || data.report.trace_id || scope.some((row) => row.request_id || row.trace_id)
+  const showSearch = !graph || keyword || data.report.scope.stepCount > 10 || exceptions.length > 0 || hasIdentifiers
   const stepLabel = (row) => `${row.number}. ${row.label}`
   const controls = (
     <>
@@ -613,7 +617,7 @@ function ChainSteps({ controlsHost, headingRef, data, chain, scenario, status, k
       ) : null}
       {(!handoff && showSearch) || keyword || status !== 'all' ? (
         <>
-          <SearchInput allowClear placeholder="搜链路、环节、岗位或读回" aria-label="搜索链路、环节、岗位或实际读回" value={keyword} onSearch={(value) => updateQuery({ q: value || null, chainQuery: null })} />
+          <SearchInput allowClear placeholder={hasIdentifiers ? '搜链路、环节、请求号或调用链 ID' : '搜链路、环节、岗位或读回'} aria-label="搜索链路、环节、岗位或实际读回" value={keyword} onSearch={(value) => updateQuery({ q: value || null, chainQuery: null })} />
           {exceptions.length || status !== 'all' ? (
             <FilterChipGroup
               allowClear

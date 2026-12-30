@@ -1,19 +1,20 @@
 import { Remarkable } from 'remarkable'
 import { connectionLegendSections, LINEAGE_LINKS } from '../../common/components/diagram/diagramConnections.mjs'
 import { devWorkspaceRedirect, resolveDevWorkspaceTool } from './devWorkspaceTools.mjs'
+import { figureKinds, readFigureEvidence, registeredFigureKind } from './devFigureUsage.mjs'
 
 export const legendTitle = (notation) => connectionLegendSections(['main'], notation)[0].label
 
 export const BUSINESS_EXAMPLE = '业务示例'
 
 export const legendTopics = [
-  { value: 'bpmn', convention: '路径配色', label: 'BPMN 流程', hint: '下一步由谁办理？在什么条件下继续、分支、汇合或回退？' },
-  { value: 'lineage', convention: '线型与配色', label: '血缘与关联', hint: '数据从哪里来、供谁使用、如何追溯与纠正？这些关联不直接派发任务。' },
-  { value: 'state', convention: '分类与配色', label: legendTitle('state'), hint: '看同一张单据经过什么操作，从哪个状态转到哪个状态。' },
-  { value: 'drd', convention: '分组与配色', label: legendTitle('drd'), hint: '箭头指向使用该输入或上游结论的决策。' },
-  { value: 'sequence', convention: '消息配色', label: legendTitle('sequence'), hint: '按时间顺序区分发出的调用和返回的消息。' },
-  { value: 'entities', convention: '关联线型', label: legendTitle('entities'), hint: '看实体如何关联，以及每一端允许关联多少条记录。' },
-  { value: 'system', convention: '连线分类', label: '架构与拓扑', hint: '按用途区分系统调用、网络路径、部署与依赖。' },
+  { value: 'bpmn', kind: figureKinds.flow, convention: '路径配色', label: 'BPMN 流程', hint: '下一步由谁办理？在什么条件下继续、分支、汇合或回退？' },
+  { value: 'lineage', kind: figureKinds.relations, convention: '线型与配色', label: '血缘与关联', hint: '数据从哪里来、供谁使用、如何追溯与纠正？这些关联不直接派发任务。' },
+  { value: 'state', kind: figureKinds.state, convention: '分类与配色', label: legendTitle('state'), hint: '看同一张单据经过什么操作，从哪个状态转到哪个状态。' },
+  { value: 'drd', kind: figureKinds.decision, convention: '分组与配色', label: legendTitle('drd'), hint: '箭头指向使用该输入或上游结论的决策。' },
+  { value: 'sequence', kind: figureKinds.time, convention: '消息配色', label: legendTitle('sequence'), hint: '按时间顺序区分发出的调用和返回的消息。' },
+  { value: 'entities', kind: figureKinds.relations, convention: '关联线型', label: legendTitle('entities'), hint: '看实体如何关联，以及每一端允许关联多少条记录。' },
+  { value: 'system', kind: figureKinds.architecture, convention: '连线分类', label: '架构与拓扑', hint: '按用途区分系统调用、网络路径、部署与依赖。' },
   { value: 'symbols', convention: '任务路线、领域与节点', label: '链路标记', hint: '用领域底色辨认分工，悬停预览任务路线和节点类型，点击锁定，再点取消。' },
 ]
 
@@ -154,6 +155,7 @@ export function readVisualizationEntries(source) {
       question,
       task,
       label,
+      kind: registeredFigureKind(label),
       links,
       interaction,
       note,
@@ -180,10 +182,16 @@ const matchesSearch = (text, terms) => {
   return terms.every((term) => normalized.includes(term))
 }
 
+function figureSourceTerms(sources = []) {
+  const { callers, scenarios } = readFigureEvidence(sources)
+  return [...sources.flatMap(({ file, site }) => [file, site]), ...scenarios, ...callers]
+}
+
 export function filterVisualizationEntries(entries, task, query) {
   const terms = searchTerms(query)
   return entries.filter((entry) => (!task || entry.task === task) && (!terms.length || matchesSearch([
-    entry.question, entry.label, entry.workbench.tool, entry.workbench.view,
+    entry.question, entry.label, entry.kind, entry.task, entry.workbench?.tool, entry.workbench?.view,
+    ...figureSourceTerms(entry.sources),
     entry.presentation?.label, entry.presentation?.variant, ...(entry.presentation?.aliases || []),
     ...entry.links.flatMap(({ name, to }) => [name, to]),
   ].join(' '), terms)))

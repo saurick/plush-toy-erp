@@ -3703,6 +3703,9 @@ export const RpcInspection = Object.freeze({
           access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
           target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
         }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision']),
+          target: 'CustomerConfigUsecase.ProgressSchedule',
+        }), Object.freeze({
           target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
         }), Object.freeze({
           access: Object.freeze(['BusinessProgressRepo.GetBusinessProgress']),
@@ -4202,6 +4205,11 @@ export const RpcInspection = Object.freeze({
           access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
           target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
         }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision']),
+          target: 'CustomerConfigUsecase.ProgressSchedule',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
           access: Object.freeze(['BusinessProgressRepo.ListBusinessProgress']),
           target: 'BusinessProgressUsecase.List',
         })]),
@@ -4236,6 +4244,11 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
           target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision']),
+          target: 'CustomerConfigUsecase.ProgressSchedule',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
         }), Object.freeze({
           access: Object.freeze(['BusinessProgressRepo.ListBusinessProgressOwners']),
           target: 'BusinessProgressUsecase.Owners',
@@ -4321,6 +4334,11 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           access: Object.freeze(['CustomerConfigRepo.ListWorkflowTaskAuthorizationRevisions']),
           target: 'CustomerConfigUsecase.WorkflowTaskRevisionRoleScopes',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision']),
+          target: 'CustomerConfigUsecase.ProgressSchedule',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
         }), Object.freeze({
           access: Object.freeze(['BusinessProgressRepo.ListBusinessProgressTasks']),
           target: 'BusinessProgressUsecase.Tasks',
@@ -14060,6 +14078,33 @@ export const RpcInspection = Object.freeze({
         result: 'object',
       }),
     }),
+    suggest_business_number: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_masterdata.go',
+        symbol: 'jsonrpcDispatcher.handleMasterData',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `BusinessNumberAccess`；调用 `biz.BusinessNumberAccess(kind)`。 拒绝条件：“!ok || permission == ""”。',
+        expression: 'biz.BusinessNumberAccess(kind)',
+        name: 'kind',
+        required: '必填',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_masterdata.go',
+          symbol: 'jsonrpcDispatcher.handleMasterData',
+        }),
+        type: 'string',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'MasterDataUsecase.SuggestBusinessNumber',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesEnabled']),
+        result: 'object',
+      }),
+    }),
     update_contact: Object.freeze({
       emptyData: false,
       emptyParameters: false,
@@ -17238,10 +17283,11 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'string',
       }), Object.freeze({
-        description: '解析器 `productionOrderRequiredString`；调用 `productionOrderRequiredString(pm, "fact_no", 64)`。 拒绝条件：“!issueOK || !quantityOK || !factOK || !reasonOK || !keyOK || !timeOK”。',
-        expression: 'productionOrderRequiredString(pm, "fact_no", 64)',
+        description: '解析器 `productionOrderOptionalString`；调用 `productionOrderOptionalString(pm, "fact_no", 64)`。',
+        expression: 'productionOrderOptionalString(pm, "fact_no", 64)',
         name: 'fact_no',
-        required: '必填',
+        nullable: true,
+        required: '可选',
         source: Object.freeze({
           path: 'server/internal/service/jsonrpc_production_material_return.go',
           symbol: 'productionMaterialReturnFromParams',
@@ -18486,7 +18532,7 @@ export const RpcInspection = Object.freeze({
       }),
       parameters: Object.freeze([Object.freeze({
         description: '当前参数白名单接受此键，但该方法未读取其值；不能据此改变业务对象或版本。',
-        expression: 'jsonRPCParamsAllowed(pm, "include_status_counts", "customer_key", "keyword", "status", "finance_fact_id", "sort_by", "sort_direction", "limit", "offset")',
+        expression: 'jsonRPCParamsAllowed(pm, "include_status_counts", "customer_key", "keyword", "status", "finance_fact_id", "reversal_of_credit_note_id", "sort_by", "sort_direction", "limit", "offset")',
         name: 'customer_key',
         required: '不参与业务赋值',
         source: Object.freeze({
@@ -18547,6 +18593,16 @@ export const RpcInspection = Object.freeze({
         expression: 'getInt(pm, "offset", 0)',
         name: 'offset',
         nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_finance_payment.go',
+          symbol: 'jsonrpcDispatcher.handleFinancePayment',
+        }),
+        type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `productionOrderOptionalNonNegativeInt`；调用 `productionOrderOptionalNonNegativeInt(pm, "reversal_of_credit_note_id", 0)`。',
+        expression: 'productionOrderOptionalNonNegativeInt(pm, "reversal_of_credit_note_id", 0)',
+        name: 'reversal_of_credit_note_id',
         required: '可选',
         source: Object.freeze({
           path: 'server/internal/service/jsonrpc_operational_fact_finance_payment.go',
@@ -18615,6 +18671,26 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'integer',
       }), Object.freeze({
+        description: '解析器 `productionOrderOptionalBool`；调用 `productionOrderOptionalBool(pm, "credit_eligible", false)`。',
+        expression: 'productionOrderOptionalBool(pm, "credit_eligible", false)',
+        name: 'credit_eligible',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_finance.go',
+          symbol: 'jsonrpcDispatcher.handleOperationalFactFinance',
+        }),
+        type: 'boolean',
+      }), Object.freeze({
+        description: '解析器 `productionOrderOptionalExactString`；调用 `productionOrderOptionalExactString(pm, "currency")`。',
+        expression: 'productionOrderOptionalExactString(pm, "currency")',
+        name: 'currency',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_finance.go',
+          symbol: 'jsonrpcDispatcher.handleOperationalFactFinance',
+        }),
+        type: 'string',
+      }), Object.freeze({
         description: '解析器 `getInt`；调用 `getInt(pm, "customer_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。',
         expression: 'getInt(pm, "customer_id", 0)',
         name: 'customer_id',
@@ -18659,6 +18735,16 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'integer | string',
       }), Object.freeze({
+        description: '解析器 `productionOrderOptionalExactString`；调用 `productionOrderOptionalExactString(pm, "due_filter")`。',
+        expression: 'productionOrderOptionalExactString(pm, "due_filter")',
+        name: 'due_filter',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_finance.go',
+          symbol: 'jsonrpcDispatcher.handleOperationalFactFinance',
+        }),
+        type: 'string',
+      }), Object.freeze({
         description: '解析器 `getString`；调用 `getString(pm, "fact_type")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
         expression: 'getString(pm, "fact_type")',
         name: 'fact_type',
@@ -18669,6 +18755,17 @@ export const RpcInspection = Object.freeze({
           symbol: 'operationalFactFilterFromParams',
         }),
         type: 'string',
+      }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCPositiveInt`；调用 `getOptionalJSONRPCPositiveInt(pm, "id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。',
+        expression: 'getOptionalJSONRPCPositiveInt(pm, "id")',
+        name: 'id',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_finance.go',
+          symbol: 'jsonrpcDispatcher.handleOperationalFactFinance',
+        }),
+        type: 'integer',
       }), Object.freeze({
         description: '解析器 `getOptionalJSONRPCBool`；调用 `getOptionalJSONRPCBool(params, "include_status_counts")`。',
         expression: 'getOptionalJSONRPCBool(params, "include_status_counts")',
@@ -19270,6 +19367,17 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'string',
       }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCPositiveInt`；调用 `getOptionalJSONRPCPositiveInt(pm, "id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。',
+        expression: 'getOptionalJSONRPCPositiveInt(pm, "id")',
+        name: 'id',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_outsourcing.go',
+          symbol: 'jsonrpcDispatcher.handleOperationalFactOutsourcing',
+        }),
+        type: 'integer',
+      }), Object.freeze({
         description: '解析器 `getString`；调用 `getString(pm, "keyword")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。',
         expression: 'getString(pm, "keyword")',
         name: 'keyword',
@@ -19701,6 +19809,17 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'string',
       }), Object.freeze({
+        description: '解析器 `getOptionalJSONRPCPositiveInt`；调用 `getOptionalJSONRPCPositiveInt(pm, "id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。',
+        expression: 'getOptionalJSONRPCPositiveInt(pm, "id")',
+        name: 'id',
+        nullable: true,
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_production.go',
+          symbol: 'jsonrpcDispatcher.handleOperationalFactProduction',
+        }),
+        type: 'integer',
+      }), Object.freeze({
         description: '解析器 `getOptionalJSONRPCBool`；调用 `getOptionalJSONRPCBool(params, "include_status_counts")`。',
         expression: 'getOptionalJSONRPCBool(params, "include_status_counts")',
         name: 'include_status_counts',
@@ -19916,6 +20035,16 @@ export const RpcInspection = Object.freeze({
           symbol: 'shipmentSourceCandidateFilterFromParams',
         }),
         type: 'integer',
+      }), Object.freeze({
+        description: '解析器 `productionOrderOptionalBool`；调用 `productionOrderOptionalBool(pm, "include_source_orders", true)`。',
+        expression: 'productionOrderOptionalBool(pm, "include_source_orders", true)',
+        name: 'include_source_orders',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_operational_fact_shipment.go',
+          symbol: 'jsonrpcDispatcher.handleOperationalFactShipment',
+        }),
+        type: 'boolean',
       }), Object.freeze({
         description: ' 拒绝条件：“!ok”。',
         expression: 'raw.(string)',
@@ -22673,6 +22802,15 @@ export const RpcInspection = Object.freeze({
       })]),
       sequence: Object.freeze({
         calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision']),
+          target: 'CustomerConfigUsecase.ProgressSchedule',
+        }), Object.freeze({
           access: Object.freeze(['OutsourcingOrderRepo.ListOutsourcingOrderItems']),
           target: 'OutsourcingOrderUsecase.ListOutsourcingOrderItems',
         })]),
@@ -22857,6 +22995,15 @@ export const RpcInspection = Object.freeze({
       })]),
       sequence: Object.freeze({
         calls: Object.freeze([Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlementsRequiringActiveRevision',
+        }), Object.freeze({
+          target: 'CustomerConfigUsecase.GetEffectiveActionEntitlements',
+        }), Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['CustomerConfigRepo.GetActiveCustomerConfigRevision']),
+          target: 'CustomerConfigUsecase.ProgressSchedule',
+        }), Object.freeze({
           target: 'OutsourcingOrderUsecase.ListOutsourcingOrderSummary',
         })]),
         checks: Object.freeze(['requireAdmin', 'RequireAdminPermission']),
@@ -24737,6 +24884,16 @@ export const RpcInspection = Object.freeze({
         }),
         type: 'integer',
       }), Object.freeze({
+        description: '解析器 `productionOrderOptionalBool`；调用 `productionOrderOptionalBool(pm, "process_only", false)`。',
+        expression: 'productionOrderOptionalBool(pm, "process_only", false)',
+        name: 'process_only',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_order.go',
+          symbol: 'productionOrderFilterFromParams',
+        }),
+        type: 'boolean',
+      }), Object.freeze({
         description: '解析器 `productionOrderOptionalExactString`；调用 `productionOrderOptionalExactString(pm, "sort_by")`。',
         expression: 'productionOrderOptionalExactString(pm, "sort_by")',
         name: 'sort_by',
@@ -25400,7 +25557,7 @@ export const RpcInspection = Object.freeze({
         symbol: 'jsonrpcDispatcher.handleProductionWIP',
       }),
       parameters: Object.freeze([Object.freeze({
-        description: '解析器 `productionOrderRequiredPositiveInt`；调用 `productionOrderRequiredPositiveInt(pm, "production_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。',
+        description: '解析器 `productionOrderRequiredPositiveInt`；调用 `productionOrderRequiredPositiveInt(pm, "production_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok || !jsonRPCParamsAllowed(pm, "production_order_id")”。',
         expression: 'productionOrderRequiredPositiveInt(pm, "production_order_id")',
         name: 'production_order_id',
         required: '必填',
@@ -25417,6 +25574,36 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           access: Object.freeze(['ProductionWIPRepo.GetProductionWIP']),
           target: 'ProductionWIPUsecase.GetProductionWIP',
+        })]),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesReadable']),
+        result: 'object',
+      }),
+    }),
+    list_production_wip: Object.freeze({
+      emptyData: false,
+      emptyParameters: false,
+      entry: Object.freeze({
+        path: 'server/internal/service/jsonrpc_production_wip.go',
+        symbol: 'jsonrpcDispatcher.handleProductionWIP',
+      }),
+      parameters: Object.freeze([Object.freeze({
+        description: '解析器 `productionOrderOptionalNonNegativeInt`；调用 `productionOrderOptionalNonNegativeInt(pm, "before_id", 0)`。',
+        expression: 'productionOrderOptionalNonNegativeInt(pm, "before_id", 0)',
+        name: 'before_id',
+        required: '可选',
+        source: Object.freeze({
+          path: 'server/internal/service/jsonrpc_production_wip.go',
+          symbol: 'jsonrpcDispatcher.listProductionWIP',
+        }),
+        type: 'integer',
+      })]),
+      response: Object.freeze([]),
+      sequence: Object.freeze({
+        calls: Object.freeze([Object.freeze({
+          target: 'AdminManageUsecase.EffectiveWarehouseDataScope',
+        }), Object.freeze({
+          access: Object.freeze(['ProductionWIPRepo.ListProductionWIP']),
+          target: 'ProductionWIPUsecase.ListProductionWIP',
         })]),
         checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'requireCustomerConfigModulesReadable']),
         result: 'object',
@@ -28365,7 +28552,7 @@ export const RpcInspection = Object.freeze({
         }), Object.freeze({
           target: 'PurchaseOrderUsecase.ListPurchaseFollowups',
         })]),
-        checks: Object.freeze(['requireAdmin', 'RequireAdminPermission', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesReadable']),
+        checks: Object.freeze(['requireAdmin', 'RequireAdminAnyPermission', 'requireCustomerConfigModulesReadable', 'RequireAdminPermission']),
         result: 'object',
       }),
     }),

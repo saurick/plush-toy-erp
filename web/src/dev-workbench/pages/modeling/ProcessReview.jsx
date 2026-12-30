@@ -140,7 +140,7 @@ export function ProcessReview({ library, catalog, composition, scenes, chain }) 
   const detail = archive?.model
   const binding = useMemo(() => detail
     ? detail.binding
-    : stageErpBinding(sceneActionMapping(scene, composition, catalog).get(selected.row), catalog),
+    : stageErpBinding(sceneActionMapping(scene, composition, catalog).get(selected.row), catalog, selected.row),
   [detail, catalog, scene, composition, selected])
   const stageEvidence = useMemo(() => {
     if (entry || !selected.row) return null
@@ -251,7 +251,12 @@ export function ProcessReview({ library, catalog, composition, scenes, chain }) 
                   detail.overview}
               </TextRow>
             )}
-            <ErpBindingTable binding={binding} members={archive?.members} />
+            <ErpBindingTable
+              binding={binding}
+              members={archive?.members}
+              node={entry?.node || { id: binding.id, label: selected.label }}
+              contract={entry?.contract}
+            />
             <TextRow title="输出端口">{detail?.ports[1] || selected.row?.result}</TextRow>
             {entry && (
               <>

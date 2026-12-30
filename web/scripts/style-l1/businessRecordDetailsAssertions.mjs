@@ -55,7 +55,7 @@ export async function assertCompactShipmentFacts(page, { assert, path, outputDir
   const facts = information.getByRole('region', { name: '本次业务资料', exact: true })
   await facts.waitFor()
   const labels = await facts.locator('.mobile-task-facts__grid dt').allTextContents()
-  assert.deepEqual(labels.slice(0, 5), ['来源单据', '客户', '总净重（克）', '财务审批', '备注'])
+  assert.deepEqual(labels.slice(0, 5), ['销售订单', '客户', '总净重（克）', '财务审批', '备注'])
   assert.equal(labels.includes('明细行'), false)
   await assertTaskFactsSourceNumber(page, facts, assert, sourceNo)
   assert.equal((await facts.locator('.mobile-task-facts__state dd').innerText()).trim(), '草稿')
@@ -67,7 +67,7 @@ export async function assertCompactShipmentFacts(page, { assert, path, outputDir
     assert.equal(titleMargin, 12, '相邻出货明细沿用原有标题间距')
   }
   const geometry = await assertInlineTaskFactsLayout(facts, assert)
-  await assertTaskCopy(page, facts.getByRole('button', { name: '复制来源单据', exact: true }), 'SO-STYLE-L1', { keyboard: true })
+  await assertTaskCopy(page, facts.getByRole('button', { name: '复制销售订单', exact: true }), 'SO-STYLE-L1', { keyboard: true })
   const gallery = facts.locator('.erp-product-gallery__trigger')
   assert.match(await gallery.innerText(), /共 18 款产品/u)
   await gallery.click()

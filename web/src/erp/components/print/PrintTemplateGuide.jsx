@@ -181,7 +181,7 @@ export default function PrintTemplateGuide({ template, action, children }) {
       className="erp-template-guide"
       aria-label={`${template.title}模板说明`}
     >
-      <div className="erp-template-guide__toolbar" data-page-area="operations">
+      <div data-toolbar-surface="" className="erp-template-guide__toolbar" data-page-area="operations">
         <div className="erp-template-guide__heading">
           <h3 className="erp-template-guide__title">{template.title}</h3>
           <span>A4 纵向</span>

@@ -89,7 +89,7 @@ const returnQualityModal = readFileSync(
 
 test('outsourcing records reopen exact DRAFT facts in the shared source modal', () => {
   assert.match(source, /openOutsourcingFactDraftEditor/u)
-  assert.match(sourceFactActions, /keyword: String\(fact\.id\)/u)
+  assert.match(sourceFactActions, /await readOutsourcingFact\(fact\.id\)/u)
   assert.match(sourceFactActions, /fresh\.status !== 'DRAFT'/u)
   assert.match(sourceFactActions, /mode: 'edit'/u)
   assert.match(sourceFactActions, /buildOperationalFactDraftSavePayload/u)
@@ -104,7 +104,7 @@ test('outsourcing page has no retired sales-order foreign-key field', () => {
 })
 
 test('outsourcing contract keeps editable party B snapshot and checks it before lifecycle or print', () => {
-  assert.match(editor, /supplier_types: \['outsourcing', 'mixed'\]/u)
+  assert.match(formSource, /supplier_types: \['outsourcing', 'mixed'\]/u)
   assert.match(editor, /buildOutsourcingSupplierSnapshot/u)
   assert.match(editor, /loadSupplierContacts/u)
   assert.match(formSource, /aria-label="加工方信息"/u)
@@ -189,7 +189,7 @@ test('outsourcing order source modal uses retry-safe attempts and clears closed 
     /setSourceFactContext\(EMPTY_SOURCE_FACT_CONTEXT\)/u
   )
   assert.match(source, /<OutsourcingOrderSourceFactModal/u)
-  assert.match(editor, /listAllProductSKUs/u)
+  assert.match(formSource, /referenceType="product_skus"/u)
   assert.doesNotMatch(editor, /listProductSKUs\(\{ limit: 500 \}\)/u)
   assert.match(sourceFactActions, /listAllOutsourcingFacts\(\{/u)
   assert.doesNotMatch(
@@ -201,15 +201,16 @@ test('outsourcing order source modal uses retry-safe attempts and clears closed 
   assert.match(editor, /sku_code_snapshot/u)
 })
 
-test('outsourcing page delegates complete paginated datasets to listAll contracts', () => {
+test('委外候选远程分页，完整匹配仅限导入和单据明细', () => {
+  const importer = readFileSync(new URL('../components/business-list/SupplierDraftImport.jsx', import.meta.url), 'utf8')
+  for (const name of ['Suppliers', 'Products', 'ProductSKUs', 'Materials', 'Processes']) {
+    assert.doesNotMatch(editor, new RegExp(`listAll${name}`, 'u'))
+    assert.match(importer, new RegExp(`listAll${name}`, 'u'))
+  }
+  assert.doesNotMatch(editor, /listAllWarehouses/u)
+  assert.match(sourceFactActions, /if \(!canReadInventory\)/u)
   for (const functionName of [
-    'listAllSuppliers',
-    'listAllProducts',
-    'listAllProductSKUs',
-    'listAllMaterials',
-    'listAllProcesses',
     'listAllUnits',
-    'listAllWarehouses',
     'listAllContactsByOwner',
   ]) {
     assert.match(editor, new RegExp(`\\b${functionName}\\s*\\(`, 'u'))

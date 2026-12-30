@@ -96,5 +96,12 @@ func (r *outsourcingOrderRepo) ListOutsourcingOrderSummary(ctx context.Context, 
 		}
 		result = append(result, &biz.OutsourcingOrderSummaryRow{Order: entOutsourcingOrderToBiz(order), Item: item})
 	}
+	items := make([]*biz.OutsourcingOrderItem, 0, len(result))
+	for _, row := range result {
+		items = append(items, row.Item)
+	}
+	if err := attachOutsourcingFlows(ctx, r.data.postgres, items, filter.FlowAccess); err != nil {
+		return nil, 0, err
+	}
 	return result, total, nil
 }

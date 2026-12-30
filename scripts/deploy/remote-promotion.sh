@@ -196,6 +196,7 @@ restore_database_created=0
 restore_database_cleanup_attempted=0
 stage=initial
 migration_apply_started=0
+migration_decided=0
 migration_required=unknown
 migration_readback=unknown
 env_changed=0
@@ -513,7 +514,7 @@ recover_before_migration() {
   elif [[ "$env_changed" -eq 1 ]]; then
     return 1
   fi
-  [[ "$migration_apply_started" -eq 0 && -d "$current" && ! -L "$current" ]] ||
+  [[ "$migration_decided" -eq 0 && -d "$current" && ! -L "$current" ]] ||
     return 1
   env -i \
     "HOME=$HOME" "USER=$(id -un)" "LOGNAME=$(id -un)" \
@@ -581,7 +582,7 @@ on_error() {
   fi
   cleanup_transient_materialization
   restore_database_cleanup || restore_cleanup_proven=0
-  if [[ "$migration_apply_started" -eq 0 &&
+  if [[ "$migration_decided" -eq 0 &&
     ("$env_changed" -eq 1 || "$runtime_stop_started" -eq 1) ]]; then
     recovery_required=1
     recover_before_migration || recovery_proven=0
@@ -590,7 +591,7 @@ on_error() {
     write_receipt not_proven promotion_restore_database_cleanup_not_proven
   elif [[ "$credential_cleanup_proven" != true ]]; then
     write_receipt not_proven promotion_credential_cleanup_not_proven
-  elif [[ "$migration_apply_started" -ne 0 ]]; then
+  elif [[ "$migration_decided" -ne 0 ]]; then
     write_receipt not_proven promotion_outcome_unknown_after_migration_start
   elif [[ "$recovery_proven" -ne 1 ]]; then
     write_receipt not_proven promotion_previous_release_recovery_not_proven
@@ -608,7 +609,7 @@ on_signal() {
   trap - ERR HUP INT TERM
   cleanup_transient_materialization
   restore_database_cleanup || restore_cleanup_proven=0
-  if [[ "$migration_apply_started" -eq 0 &&
+  if [[ "$migration_decided" -eq 0 &&
     ("$env_changed" -eq 1 || "$runtime_stop_started" -eq 1) ]]; then
     recover_before_migration || true
   fi
@@ -1254,36 +1255,37 @@ while true; do
 done
 
 enter_stage migration_plan
-"${clean_env[@]}" \
-  "COMPOSE_OVERRIDE_FILE=$compose_override" \
-  "COMPOSE_ENV_FILE=$runtime_env" \
-  "DEPLOYMENT_TARGET_KEY=$target" \
-  "MIGRATION_MAINTENANCE_CONFIRMED=1" \
-  "EXPECTED_MIGRATION_SEQUENCE_SHA256=$migration_sequence_sha256" \
-  "RELEASE_SHA=$release_sha" \
-  "APPLICATION_IMAGE_DIGEST=$server_content_id" \
-  sh "$migrate_script" --reconcile-permissions >>"$log_file" 2>&1
+migration_env=(
+  "${clean_env[@]}"
+  "COMPOSE_OVERRIDE_FILE=$compose_override"
+  "COMPOSE_ENV_FILE=$runtime_env"
+  "DEPLOYMENT_TARGET_KEY=$target"
+  "EXPECTED_MIGRATION_SEQUENCE_SHA256=$migration_sequence_sha256"
+  "RELEASE_SHA=$release_sha"
+  "APPLICATION_IMAGE_DIGEST=$server_content_id"
+)
+"${migration_env[@]}" "MIGRATION_MAINTENANCE_CONFIRMED=1" \
+  "PROMOTION_MIGRATION_REQUIRED=$migration_required" \
+  sh "$migrate_script" --reconcile-permissions 3>"$operation_dir/migration-plan" >>"$log_file" 2>&1
 
+# Older immutable releases emit no decision and retain all three invocations.
+migration_plan="$(cat "$operation_dir/migration-plan")"
 enter_stage migration_apply_started
-migration_apply_started=1
-"${clean_env[@]}" \
-  "COMPOSE_OVERRIDE_FILE=$compose_override" \
-  "COMPOSE_ENV_FILE=$runtime_env" \
-  "DEPLOYMENT_TARGET_KEY=$target" \
-  "MIGRATION_MAINTENANCE_CONFIRMED=1" \
-  "EXPECTED_MIGRATION_SEQUENCE_SHA256=$migration_sequence_sha256" \
-  "RELEASE_SHA=$release_sha" \
-  "APPLICATION_IMAGE_DIGEST=$server_content_id" \
-  sh "$migrate_script" --apply >>"$log_file" 2>&1
+migration_decided=1
+case "$migration_plan" in
+"current:$migration_required")
+  [[ "$previous_migration" == "$migration_required" ]] || fail "migration version changed during preflight"
+  ;;
+pending | "")
+  migration_apply_started=1
+  "${migration_env[@]}" "MIGRATION_MAINTENANCE_CONFIRMED=1" \
+    sh "$migrate_script" --apply >>"$log_file" 2>&1
+  ;;
+*) fail "invalid migration decision" ;;
+esac
 
 enter_stage migration_applied
-"${clean_env[@]}" \
-  "COMPOSE_OVERRIDE_FILE=$compose_override" \
-  "COMPOSE_ENV_FILE=$runtime_env" \
-  "DEPLOYMENT_TARGET_KEY=$target" \
-  "EXPECTED_MIGRATION_SEQUENCE_SHA256=$migration_sequence_sha256" \
-  "RELEASE_SHA=$release_sha" \
-  "APPLICATION_IMAGE_DIGEST=$server_content_id" \
+"${migration_env[@]}" "PROMOTION_MIGRATION_REQUIRED=$migration_required" \
   sh "$migrate_script" --status-only >>"$log_file" 2>&1
 
 read_migration_version() {

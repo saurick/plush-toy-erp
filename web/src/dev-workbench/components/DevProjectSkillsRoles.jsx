@@ -250,10 +250,10 @@ export default function DevProjectSkillsRoles({ roles, params, updateQuery, onRe
             </>
           )}
         </WorkbenchToolbar>
-        {import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)
-          ? <DevProjectSkillsSubagents refreshing={loading} /> : null}
       </WorkbenchSurface>
       <WorkbenchSurface className="erp-workbench-stack erp-dev-skills-roles">
+        {import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)
+          ? <DevProjectSkillsSubagents refreshing={loading} /> : null}
         {reading === 'rules' && <EntryRoutes roles={roles} />}
         {reading === 'flow' && <DevProjectSkillsRoleFlow />}
         {showTasks && (

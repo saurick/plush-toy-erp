@@ -4,13 +4,14 @@
 .erp-dev-chain__wires [data-chain-wire] { fill: none; stroke-width: 1.4px; stroke-linejoin: round; }
 .erp-dev-chain__wires [data-active] { stroke-width: 3px; }
 .erp-dev-chain__phase {
-  --phase-color: var(--erp-primary);
+  --phase-color: var(--erp-visual-info-text);
   display: grid;
   grid-template-columns: 94px repeat(var(--main-count), minmax(0, 1fr));
   gap: 22px 18px;
-  padding: 14px 10px;
+  padding: 13px 9px;
+  border: 1px solid color-mix(in srgb, var(--phase-color) 32%, var(--erp-surface-bg));
   border-radius: 8px;
-  background: color-mix(in srgb, var(--phase-color) 5%, var(--erp-surface-bg));
+  background: color-mix(in srgb, var(--phase-color) 10%, var(--erp-surface-bg));
 }
 .erp-dev-chain__phase[data-chain-phase="production"] { --phase-color: var(--erp-warning-text); }
 .erp-dev-chain__phase[data-chain-phase="delivery"] { --phase-color: var(--erp-visual-success-text); }
@@ -24,7 +25,18 @@
   gap: 4px;
   color: var(--phase-color);
 }
-.erp-dev-chain__map[data-orientation="horizontal"] :where([data-chain-phase="preparation"]) .erp-dev-chain__phase-heading { grid-row: 1 / 3; }
+.erp-dev-chain__map[data-orientation="horizontal"]:where(:not([data-single-row])) :where([data-chain-phase="preparation"]) .erp-dev-chain__phase-heading { grid-row: 1 / 3; }
+/* 三段共享行高，首付分支增高时主线仍然共轴。 */
+.erp-dev-chain__map[data-single-row] {
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 5fr);
+  grid-template-rows: auto auto auto;
+}
+.erp-dev-chain__map[data-single-row] .erp-dev-chain__phase {
+  grid-row: 1 / -1;
+  grid-template-columns: repeat(var(--main-count), minmax(0, 1fr));
+  grid-template-rows: subgrid;
+}
+.erp-dev-chain__map[data-single-row] .erp-dev-chain__phase-heading { grid-column: 1 / -1; flex-direction: row; }
 .erp-dev-chain__phase-heading > span:where(:last-child) { color: var(--erp-text-muted); font-size: var(--erp-font-small); }
 .erp-dev-chain__phase-heading .anticon { font-size: 18px; }
 .erp-dev-chain__phase-heading h3 { margin: 0; white-space: nowrap; font-size: var(--erp-font-body); font-weight: 600; color: inherit; }
@@ -33,6 +45,7 @@
   grid-column: calc(var(--stage-position) + 1);
   grid-row: var(--branch-track);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr auto;
   min-width: 0;
   border: 1px solid color-mix(in srgb, var(--phase-color) 15%, var(--erp-border));
@@ -44,6 +57,10 @@
 .erp-dev-chain__stage[data-role-match="true"] { border-color: var(--erp-primary); background: var(--erp-primary-soft); }
 .erp-dev-chain__stage:is([data-connected], :hover, :focus-within) { border-color: var(--erp-primary); }
 .erp-dev-chain__stage[data-selected] { outline: 1px solid var(--erp-primary); background: var(--erp-primary-softer); }
+.erp-dev-chain__map[data-single-row] .erp-dev-chain__stage {
+  grid-column: var(--stage-position);
+  grid-row: calc(var(--branch-track) + 1);
+}
 .erp-dev-chain__stage-main {
   display: grid;
   grid-template-columns: 23px minmax(0, 1fr);
@@ -63,11 +80,24 @@
 }
 .erp-dev-chain__stage-main > span { color: var(--phase-color); background: color-mix(in srgb, var(--phase-color) 10%, var(--erp-surface-bg)); font-variant-numeric: tabular-nums; border-radius: 50%; text-align: center; line-height: 23px; font-size: var(--erp-font-small); font-weight: 600; }
 .erp-dev-chain__stage-main[data-selected] > span { color: var(--erp-on-accent); background: var(--erp-primary); }
-.erp-dev-chain__stage-main > strong { overflow-wrap: anywhere; font-weight: 600; line-height: 23px; font-size: var(--erp-font-body); }
+.erp-dev-chain__stage-main > strong {
+  grid-column: 2;
+  min-width: 0;
+  text-align: start;
+  text-indent: 0;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  line-height: 23px;
+  font-size: var(--erp-font-body);
+}
 .erp-dev-chain__stage-main > small { grid-column: 1 / -1; font-size: var(--erp-font-small); color: var(--erp-text-muted); line-height: 19px; overflow-wrap: anywhere; }
 .erp-dev-chain__stage-main small b { color: var(--erp-warning-text); font-weight: 500; }
 .erp-dev-chain__exception-trigger {
   justify-self: end;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -88,24 +118,32 @@
 .erp-dev-chain__map[data-orientation="vertical"] { grid-template-columns: 2fr 1fr 1fr; gap: 18px; }
 .erp-dev-chain__map[data-orientation="vertical"] .erp-dev-chain__phase {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 32px;
+  grid-template-rows: minmax(32px, auto);
   align-content: start;
   gap: 16px;
-  padding: 10px;
+  padding: 9px;
 }
 .erp-dev-chain__map[data-orientation="vertical"] [data-chain-phase="preparation"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.erp-dev-chain__map[data-orientation="vertical"] .erp-dev-chain__phase-heading { grid-column: 1 / -1; flex-direction: row; gap: 6px; }
+.erp-dev-chain__map[data-orientation="vertical"] .erp-dev-chain__phase-heading {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-items: center;
+  gap: 2px 6px;
+  white-space: nowrap;
+}
+.erp-dev-chain__map[data-orientation="vertical"] .erp-dev-chain__phase-heading > span:last-child { grid-column: 1 / -1; }
 .erp-dev-chain__map[data-orientation="vertical"] .erp-dev-chain__stage { grid-column: var(--branch-track); grid-row: calc(var(--stage-position) + 1); }
 @container (max-width: 1060px) {
-  .erp-dev-chain__phase { grid-template-columns: 72px repeat(var(--main-count), minmax(0, 1fr)); column-gap: 15px; padding-inline: 7px; }
+  .erp-dev-chain__phase { grid-template-columns: 72px repeat(var(--main-count), minmax(0, 1fr)); column-gap: 15px; padding-inline: 6px; }
   .erp-dev-chain__stage-main { gap: 4px; padding-inline: 6px; }
   .erp-dev-chain__stage-main > strong { font-size: var(--erp-font-small); }
   .erp-dev-chain__phase-heading h3 { font-size: var(--erp-font-small); }
 }
 @container (max-width: 637px) {
   .erp-dev-chain__map[data-orientation="vertical"] { grid-template-columns: minmax(0, 1fr); }
-  .erp-dev-chain__map[data-orientation="vertical"] .erp-dev-chain__phase { padding-inline: 9px 18px; }
-  .erp-dev-chain__map[data-orientation="vertical"] .erp-dev-chain__phase-heading { justify-content: start; }
+  .erp-dev-chain__map[data-orientation="vertical"] .erp-dev-chain__phase { padding-inline: 8px 17px; }
+  .erp-dev-chain__map[data-orientation="vertical"] .erp-dev-chain__phase-heading { justify-content: start; justify-items: start; }
   .erp-dev-chain__stage-main { padding-top: 5px; }
   .erp-dev-chain__exception-trigger { min-height: 34px; }
 }

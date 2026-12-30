@@ -54,7 +54,6 @@ export function createFinanceWorkspaceScenarios({
         'finance-payments',
         'receivables',
         'payables',
-        'reconciliation',
         'invoices',
       ]),
     ],
@@ -65,11 +64,13 @@ export function createFinanceWorkspaceScenarios({
         'finance.receivable.read',
         'finance.payable.read',
         'finance.reconciliation.read',
+        'customer.read',
+        'supplier.read',
         'finance.credit_note.create',
         'finance.credit_note.reverse',
-        'purchase_receipt.read',
-        'purchase_return.read',
-        'purchase_receipt_adjustment.read',
+        'purchase.receipt.read',
+        'purchase.return.read',
+        'purchase.receipt.adjustment.read',
       ]),
     ],
   }
@@ -177,6 +178,8 @@ export function createFinanceWorkspaceScenarios({
                 {
                   id: 901,
                   credit_note_no: 'CR-NAV-901',
+                  can_reverse: true,
+                  has_reversal: false,
                   finance_fact_id: 71,
                   finance_fact_no: 'AR-NAV-71',
                   finance_fact_type: 'RECEIVABLE',
@@ -266,7 +269,7 @@ export function createFinanceWorkspaceScenarios({
         await page.screenshot({
           path: `${outputDir}/finance-payments-${width}.png`,
         })
-        await header.getByRole('tab', { name: '应收', exact: true }).click()
+        await header.getByRole('tab', { name: '应收与对账', exact: true }).click()
         const nav = page.locator('.erp-finance-workspace .erp-sliding-tab-list')
         await nav
           .getByRole('tab', { name: '账款列表', exact: true, selected: true })
@@ -311,7 +314,7 @@ export function createFinanceWorkspaceScenarios({
             page,
             assert,
             '.erp-finance-workspace .erp-sliding-tab-list',
-            2
+            4
           )
           await page.getByText('CR-NAV-901', { exact: true }).waitFor()
           await page.getByRole('row').filter({ hasText: 'CR-NAV-901' }).click()
@@ -343,7 +346,7 @@ export function createFinanceWorkspaceScenarios({
             true
           )
         }
-        await header.getByRole('tab', { name: '应付', exact: true }).click()
+        await header.getByRole('tab', { name: '应付与对账', exact: true }).click()
         await nav.getByRole('tab', { name: '采购待调整', exact: true }).click()
         await page.getByText('RET-NAV-81', { exact: true }).waitFor()
         assert.equal(await page.getByRole('button', { name: /^刷新/u }).count(), 1)
@@ -369,7 +372,8 @@ export function createFinanceWorkspaceScenarios({
         await page.screenshot({
           path: `${outputDir}/finance-payables-${width}.png`,
         })
-        await header.getByRole('tab', { name: '对账', exact: true }).click()
+        await header.getByRole('tab', { name: '应收与对账', exact: true }).click()
+        await nav.getByRole('tab', { name: '单笔核对', exact: true }).click()
         await nav
           .getByRole('tab', { name: '单笔核对', exact: true, selected: true })
           .waitFor()
@@ -380,13 +384,13 @@ export function createFinanceWorkspaceScenarios({
           if (method === 'get_finance_statement') queries.push(params)
         }
         page.on('request', trackStatement)
-        await nav.getByRole('tab', { name: '期间对账', exact: true }).click()
+        await nav.getByRole('tab', { name: '客户期间对账', exact: true }).click()
         await nav
-          .getByRole('tab', { name: '期间对账', exact: true, selected: true })
+          .getByRole('tab', { name: '客户期间对账', exact: true, selected: true })
           .waitFor()
         if (width === 1920) {
           const quick = page.getByRole('group', { name: '快捷筛选', exact: true })
-          const type = quick.getByRole('combobox', { name: '对账往来类型' })
+          await expect(quick.getByRole('combobox', { name: '对账往来类型' })).toHaveCount(0)
           const party = quick.getByRole('combobox', { name: '对账往来方' })
           const currency = quick.getByRole('combobox', { name: '对账币种' })
           const period = quick.getByRole('button', { name: /^记账日期/u })
@@ -397,18 +401,19 @@ export function createFinanceWorkspaceScenarios({
           for (const viewport of [1440, 1024, width]) {
             await page.setViewportSize({ width: viewport, height: 1080 })
             await waitForFiniteAnimations(page)
-            for (const control of [type, party, period, currency, run]) await expect(control).toBeInViewport()
+            for (const control of [party, period, currency, run]) await expect(control).toBeInViewport()
             const metrics = await quick.evaluate((node) => ({
               overflow: node.scrollWidth - node.clientWidth,
               heights: [...node.querySelectorAll('.ant-select, .erp-filter-date-trigger')].map((el) => el.getBoundingClientRect().height),
             }))
             console.log('[finance-statement]', JSON.stringify({ viewport, ...metrics }))
             expect(metrics.overflow).toBeLessThanOrEqual(1)
-            expect(metrics.heights).toHaveLength(4)
+            expect(metrics.heights).toHaveLength(3)
             expect(Math.max(...metrics.heights) - Math.min(...metrics.heights)).toBeLessThanOrEqual(1)
             await assertNoHorizontalOverflow(page)
           }
-          await chooseSelectOption(type, { label: '供应商' })
+          await header.getByRole('tab', { name: '应付与对账', exact: true }).click()
+          await nav.getByRole('tab', { name: '供应期间对账', exact: true }).click()
           await expect.poll(() => queries.at(-1).counterparty_type).toBe('SUPPLIER')
           expect(queries.at(-1).counterparty_id).toBe(1)
           await chooseSelectOption(currency, { label: '美元（USD）' })
@@ -446,24 +451,19 @@ export function createFinanceWorkspaceScenarios({
         await page
           .locator('.erp-business-operation-panel__search input')
           .waitFor()
-        // 再次进入时模拟客户为空。窄屏同时覆盖两类均为空的情况。
+        // 当前往来类型为空时不能漂移到另一类往来方。
         const previousCount = queries.length
+        const list = width === 390 ? 'list_customers' : 'list_suppliers'
         await page.route('**/rpc/masterdata', async (route) => {
           const { id, method, params } = route.request().postDataJSON()
-          if (method !== 'list_customers' && !(width === 390 && method === 'list_suppliers')) return route.fallback()
+          if (method !== list) return route.fallback()
           const data = stylePaginatedRpcData([], method === 'list_customers' ? 'customers' : 'suppliers', params)
           return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult(data) } })
         })
-        await nav.getByRole('tab', { name: '期间对账', exact: true }).click()
-        if (width === 390) {
-          await expect(page.getByText('当前类型暂无可用往来方')).toBeVisible()
-          await expect(page.getByRole('button', { name: '查询对账', exact: true })).toBeDisabled()
-          expect(queries).toHaveLength(previousCount)
-        } else {
-          await expect(page.getByText('期末 210.00 CNY', { exact: true })).toBeVisible()
-          expect(queries).toHaveLength(previousCount + 1)
-          expect(queries.at(-1)).toMatchObject({ counterparty_type: 'SUPPLIER', counterparty_id: 1 })
-        }
+        await nav.getByRole('tab', { name: width === 390 ? '客户期间对账' : '供应期间对账', exact: true }).click()
+        await expect(page.getByText('当前类型暂无可用往来方')).toBeVisible()
+        await expect(page.getByRole('button', { name: '查询对账', exact: true })).toBeDisabled()
+        expect(queries).toHaveLength(previousCount)
         page.off('request', trackStatement)
         await page.goBack()
         await nav

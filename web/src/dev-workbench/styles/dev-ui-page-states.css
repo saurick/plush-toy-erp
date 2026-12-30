@@ -22,6 +22,29 @@
   margin-inline: auto;
 }
 
+.erp-card-example-photo {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  object-fit: cover;
+}
+
+.erp-control-card-examples hr {
+  margin-block: 4px;
+  border: 0;
+  border-top: 1px solid var(--erp-border);
+}
+
+.erp-control-card-examples table {
+  min-width: 420px;
+  white-space: nowrap;
+}
+
+.erp-control-card-examples :is(th, td) {
+  padding: 6px 10px;
+  text-align: start;
+}
+
 .erp-page-state-examples {
   grid-template-columns: minmax(0, 1fr);
 }

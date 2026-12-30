@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Alert, Form } from 'antd'
+import useSuggestedNumber from '../hooks/useSuggestedNumber.js'
 import { purchaseExports } from '../components/business-list/orderWorkbookActions.mjs'
 import SupplierDraftImport from '../components/business-list/SupplierDraftImport.jsx'
 import { getBusinessDocumentTitle, ORDER_TITLES } from '../config/businessModules.mjs'
@@ -77,11 +78,10 @@ import {
   BusinessViewSwitch,
 } from '../components/business-visualizations/BusinessVisualizationFrame.jsx'
 import usePurchaseFollowups from '../hooks/usePurchaseFollowups.js'
-import { canReadPurchaseFollowups, purchaseFollowupParams } from '../utils/purchaseFollowup.mjs'
+import { canReadPurchaseReceiptProgress, purchaseDetailState, purchaseFollowupParams } from '../utils/purchaseFollowup.mjs'
 import { withoutBlankPurchaseOrderDraftLines } from '../utils/businessLineItems.mjs'
 import {
   BUSINESS_ROUTE_PATHS,
-  buildSequentialDraftCode,
   canRunPurchaseOrderLifecycleAction,
   formatUnixDate,
   hasActionPermission,
@@ -176,8 +176,8 @@ export default function PurchaseOrdersPage() {
   const canRead = hasActionPermission(adminProfile, PermissionCode.PURCHASE_ORDER_READ)
   const canCreate = hasActionPermission(adminProfile, PermissionCode.PURCHASE_ORDER_CREATE)
   const canUpdate = hasActionPermission(adminProfile, PermissionCode.PURCHASE_ORDER_UPDATE)
-  const canReadFollowups = canReadPurchaseFollowups(adminProfile)
-  const canReadReceiptProgress = canReadFollowups && !outletContext?.taskBusiness
+  const canReadFollowups = canRead && !outletContext?.taskBusiness
+  const canReadReceiptProgress = canReadPurchaseReceiptProgress(adminProfile) && !outletContext?.taskBusiness
   const [receiptProgressOrder, setReceiptProgressOrder] = useState(null)
   const scopedFollowup = searchParams.get('view') === 'followup' && searchParams.has('sales_order_id')
   const followupSalesID = searchParamPositiveInt(searchParams, 'sales_order_id')
@@ -247,7 +247,15 @@ export default function PurchaseOrdersPage() {
     'purchaseView',
     'list'
   )
-  const contentView = scopedFollowup ? 'followup' : savedView
+  const routePurchaseOrderID = searchParamPositiveInt(
+    searchParams,
+    'purchase_order_id'
+  )
+  const followupRoute = searchParams.get('view') === 'followup'
+  // 来源链接只临时定位订单，不能让上一次的明细筛选遮住原单或改写返回时的视图。
+  const contentView = !canReadFollowups || (routePurchaseOrderID && !followupRoute)
+    ? 'list'
+    : followupRoute ? 'followup' : savedView
   const purchaseViewTransition = useResponsiveSwitch(contentView, searchParams.toString())
   const [savedFollowup, setSavedFollowup] = useBusinessPageState(
     'followupViewState',
@@ -257,7 +265,7 @@ export default function PurchaseOrdersPage() {
   const scopeKey = `${adminProfile.id}:${followupSalesID}`
   const localFilters = scopedFilters?.key === scopeKey ? scopedFilters : {}
   const updateScopedFilters = (changes) => setScopedFilters((current) => ({ ...(current?.key === scopeKey ? current : {}), ...changes, key: scopeKey }))
-  const followupViewState = scopedFollowup ? localFilters.view || {} : savedFollowup
+  const followupViewState = purchaseDetailState(scopedFollowup ? localFilters.view || {} : savedFollowup, hasActionPermission(adminProfile, PermissionCode.FIELD_PROCUREMENT_COMMERCIAL_READ))
   const setFollowupViewState = scopedFollowup ? (view) => updateScopedFilters({ view }) : setSavedFollowup
   const [pagination, setPagination] = useBusinessPageState('pagination', {
     current: 1,
@@ -267,10 +275,6 @@ export default function PurchaseOrdersPage() {
   const [detailOrder, setDetailOrder] = useState(null)
   const [modalOpen, setModalOpen] = useState(false)
   const orderAttachmentRef = useRef(null)
-  const routePurchaseOrderID = searchParamPositiveInt(
-    searchParams,
-    'purchase_order_id'
-  )
   const linkedKeyword = linkedDocumentContext(searchParams).keyword
   const resolvedRouteKeyword =
     routePurchaseOrderID &&
@@ -310,7 +314,7 @@ export default function PurchaseOrdersPage() {
         value: item?.material_name_snapshot,
         strong: true,
       },
-      { label: '下单材料编码', value: item?.material_code_snapshot },
+      { label: '下单材料编码', copyable: true, value: item?.material_code_snapshot },
       { label: '下单颜色', value: item?.color_snapshot },
       {
         label: '行状态',
@@ -333,8 +337,8 @@ export default function PurchaseOrdersPage() {
       },
       { label: '单价', value: item?.unit_price },
       { label: '金额', value: item?.amount },
-      { label: '产品订单编号', value: item?.product_order_no_snapshot },
-      { label: '产品编号', value: item?.product_no_snapshot },
+      { label: '产品订单编号', copyable: true, value: item?.product_order_no_snapshot },
+      { label: '产品编号', copyable: true, value: item?.product_no_snapshot },
       { label: '产品名称', value: item?.product_name_snapshot, strong: true },
       { label: '备注', value: item?.note, fullWidth: true },
     ],
@@ -440,6 +444,7 @@ export default function PurchaseOrdersPage() {
   const followupData = usePurchaseFollowups({
     enabled: canReadFollowups && contentView === 'followup' && (!scopedFollowup || canReadScopedFollowup),
     params: followupParams,
+    profile: adminProfile,
   })
   const reloadFollowupData = followupData.reload
   useEffect(() => {
@@ -592,8 +597,8 @@ export default function PurchaseOrdersPage() {
   }, [loadInboundReferenceData])
 
   useEffect(() => {
-    loadOrders()
-  }, [loadOrders])
+    if (contentView === 'list') loadOrders()
+  }, [contentView, loadOrders])
 
   const refreshPageData = useCallback(async () => {
     return refreshPageReads(
@@ -614,6 +619,7 @@ export default function PurchaseOrdersPage() {
     return outletContext?.registerPageRefresh?.(refreshPageData)
   }, [outletContext, refreshPageData])
 
+  useSuggestedNumber(form, modalOpen && !editingOrder, 'purchase_orders', 'purchase_order_no')
   const openCreateModal = (draft) => {
     if (referenceDataState !== 'ready') {
       message.warning(
@@ -629,10 +635,6 @@ export default function PurchaseOrdersPage() {
     setMaterialImportUndo(null)
     form.resetFields()
     form.setFieldsValue({
-      purchase_order_no: buildSequentialDraftCode(orders, {
-        prefix: 'PO',
-        field: 'purchase_order_no',
-      }),
       supplier_id: undefined,
       currency: 'CNY',
       payment_method: '',
@@ -1106,7 +1108,7 @@ export default function PurchaseOrdersPage() {
     [resolveSupplierName]
   )
   const orderListColumns = useMemo(() => canReadReceiptProgress
-    ? [...dataColumns, buildPurchaseOrderReceiptProgressColumn(setReceiptProgressOrder)]
+    ? [...dataColumns, buildPurchaseOrderReceiptProgressColumn()]
     : dataColumns, [canReadReceiptProgress, dataColumns])
   const receiptProgressVisible = canReadReceiptProgress && contentView === 'list'
   useEffect(() => {
@@ -1437,9 +1439,7 @@ export default function PurchaseOrdersPage() {
   )
 
   const showOrders = () => {
-    applySelectedRowKeys([])
-    setSelectedOrder(null)
-    if (scopedFollowup) setSearchParams({})
+    if (followupRoute) setSearchParams({})
     setContentView('list')
   }
   const clearFollowup = () => {
@@ -1463,14 +1463,13 @@ export default function PurchaseOrdersPage() {
       options={[
         { value: 'list', label: '订单列表' },
         ...(canReadFollowups ? [
-          { value: 'followup', label: '采购跟进' },
+          { value: 'followup', label: '采购明细' },
         ] : []),
       ]}
       onChange={(view) => {
         purchaseViewTransition.request(view, () => {
-          if (selectedRowKeysRef.current.length) applySelectedRowKeys([])
-          setSelectedOrder(null)
-          if (scopedFollowup && view === 'list') setSearchParams({})
+          if (followupRoute && view === 'list') setSearchParams({})
+          if (routePurchaseOrderID && view === 'followup') clearRouteContext()
           setContentView(view)
         }, { before: () => !recordActionBusy })
       }}
@@ -1484,20 +1483,17 @@ export default function PurchaseOrdersPage() {
   return (
     <ReferenceRecordsProvider component={BusinessPageLayout} adminProfile={adminProfile} handlers={{ suppliers: mergeSuppliers, materials: mergeMaterials }} className="erp-purchase-orders-page">
       <PageHeaderCard
-        helpKey="accessories-purchase"
-        helpViewKey={contentView}
-        onHelpParent={showOrders}
         title={ORDER_TITLES.purchase_order}
         compact
       />
 
       <SourceActionAccessNotice access={receiptSourceAccess} />
       {arrivalNotice}
-      {scopedFollowup && <span>采购跟进 · 当前销售订单</span>}
+      {scopedFollowup && <span>采购明细 · 当前销售订单</span>}
       <BusinessToolbarWorkspace
         contentSwitch={purchaseViewSwitch}
         switching={purchaseViewTransition.pending}
-        label={contentView === 'followup' ? '采购跟进' : undefined}
+        label={contentView === 'followup' ? '采购明细' : undefined}
         separated={contentView === 'followup'}
       >
         {contentView === 'list' && <PurchaseOrderOperationPanel
@@ -1505,6 +1501,7 @@ export default function PurchaseOrdersPage() {
           adminProfile={adminProfile}
           statusCounts={statusCounts}
           statusLoading={loading}
+          queryFailure={queryFailure}
           exactStatusContext={Boolean(routePurchaseOrderID)}
           applySelectedRowKeys={applySelectedRowKeys}
           canCreate={canCreate}
@@ -1567,6 +1564,7 @@ export default function PurchaseOrdersPage() {
           )}
           openEditModal={openEditModal}
           openDetails={openPurchaseOrderDetails}
+          openReceiptProgress={canReadReceiptProgress ? setReceiptProgressOrder : undefined}
           openInboundDraftModal={openInboundDraftModal}
           openRelatedTable={openRelatedTable}
           relatedMenuItems={relatedMenuItems}
@@ -1614,9 +1612,14 @@ export default function PurchaseOrdersPage() {
           preserveViews={outletContext?.taskBusiness ? undefined : ['list', 'followup']}
           loading={contentView === 'list' ? loading : followupData.loading}
         >
-          {scopedFollowup && !canReadScopedFollowup ? <Alert type="error" showIcon message="无法查看本单采购跟进，请核对销售单和采购查看权限。" /> : contentView !== 'list' ? (
+          {scopedFollowup && !canReadScopedFollowup ? <Alert type="error" showIcon message="无法查看本单采购明细，请核对销售单和采购查看权限。" /> : contentView !== 'list' ? (
             <PurchaseFollowupPanel
               queryParams={followupParams}
+              canUpdate={canUpdate}
+              busy={recordActionBusy}
+              onDetails={setDetailOrder}
+              onDelivery={setDeliveryOrder}
+              onTerms={setTermsOrder}
               onShowOrders={showOrders}
               onClear={clearFollowup}
               viewState={followupViewState}

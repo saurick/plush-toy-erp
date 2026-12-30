@@ -9,7 +9,7 @@ import WorkbenchRecordList from './WorkbenchRecordList.jsx'
 import Table from '@/common/components/table/AppTable'
 
 import { EvidenceBreakdown } from './DevEvidenceRing.jsx'
-import { WorkbenchFacts, WorkbenchSection, WorkbenchToolbar, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchSection, WorkbenchSurface, WorkbenchToolbar, useWorkbenchPanelFocus } from './WorkbenchPattern.jsx'
 import {
   getRPCExecutionPresentation,
   parseRPCReviewSearch,
@@ -159,6 +159,7 @@ export default function DevRPCContractReview({ params, contracts, onFilter, onOp
   const [reload, setReload] = useState(0)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_BUSINESS_PAGE_SIZE)
+  const [filterHost, setFilterHost] = useState(null)
   const execution = useDevTestingOperations()
   const lastCompletion = useRef(null)
   const executionReady = Boolean(execution.testingSummary)
@@ -229,38 +230,43 @@ export default function DevRPCContractReview({ params, contracts, onFilter, onOp
     },
   ]
   return (
-    <section className="erp-dev-rpc-review" aria-label="本轮接口变更">
-      <WorkbenchToolbar surface className="erp-dev-rpc-review__toolbar" view={<h2>本轮接口变更</h2>}>
-        <SearchInput
-          className="erp-dev-rpc-review__search"
-          aria-label="搜索接口合同变更"
-          placeholder="搜接口、字段或差异"
-          value={keyword}
-          allowClear
-          onSearch={(contractQuery) => { setPage(1); onFilter({ contractQuery }) }}
-        />
-        <FixedFilterPicker
-          label="比较范围"
-          value={query.range}
-          options={[
-            { value: 'worktree', label: 'HEAD → 工作区' },
-            { value: 'staged', label: 'HEAD → 暂存快照' },
-          ]}
-          onChange={(range) => { setPage(1); onFilter({ contractRange: range === 'worktree' ? '' : range, change: '' }) }}
-        />
-        <DevPageRefresh label="重新读取接口变更" loading={state.loading} onClick={reloadReview} />
-      </WorkbenchToolbar>
-      <WorkbenchSection className="erp-dev-integration__surface" title="合同变更与兼容性">
+    <section className="erp-dev-rpc-review" aria-label="本轮接口变更" data-table-scroll-scope>
+      <WorkbenchSurface kind="operations">
+        <WorkbenchToolbar view={<h2>合同变更与兼容性</h2>}>
+          <SearchInput
+            className="erp-dev-rpc-review__search"
+            aria-label="搜索接口合同变更"
+            placeholder="搜接口、字段或差异"
+            value={keyword}
+            allowClear
+            onSearch={(contractQuery) => { setPage(1); onFilter({ contractQuery }) }}
+          />
+          <FixedFilterPicker
+            label="比较范围"
+            value={query.range}
+            options={[
+              { value: 'worktree', label: 'HEAD → 工作区' },
+              { value: 'staged', label: 'HEAD → 暂存快照' },
+            ]}
+            onChange={(range) => { setPage(1); onFilter({ contractRange: range === 'worktree' ? '' : range, change: '' }) }}
+          />
+          <span data-table-scroll-toolbar />
+          <DevPageRefresh label="重新读取接口变更" loading={state.loading} onClick={reloadReview} />
+        </WorkbenchToolbar>
+        <div ref={setFilterHost} hidden={!rows.length} />
+        {report && (!report.current || failed.length) ? (
+          <Alert type={!report.current ? 'warning' : 'error'} showIcon message={!report.current ? '读取期间工作区版本已变化，请重新读取' : `${failed.length} 项合同检查需要修正`} />
+        ) : null}
+      </WorkbenchSurface>
+      <WorkbenchSection flat aria-label="合同变更与兼容性">
         {state.loading ? <p className="erp-dev-integration__surface-body" role="status">正在核对接口合同与执行回执…</p> : null}
         {state.error ? (
           <Alert type="error" showIcon message="接口合同检查读取失败" description="未取得当前范围的合同比较结果。" action={<Button onClick={reloadReview}>重试</Button>} />
         ) : null}
         {report ? (
           <>
-            {!report.current || failed.length ? (
-              <Alert type={!report.current ? 'warning' : 'error'} showIcon message={!report.current ? '读取期间工作区版本已变化，请重新读取' : `${failed.length} 项合同检查需要修正`} />
-            ) : null}
             <EvidenceBreakdown
+              controlsHost={filterHost}
               key={query.range + search}
               label="按合同变化筛选"
               onFilterChange={() => setPage(1)}

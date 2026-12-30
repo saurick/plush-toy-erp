@@ -89,7 +89,7 @@ export async function runFinanceCancellationBrowserE2E({
       page.locator("button[type=submit]").click(),
     ]);
     await page.goto(
-      new URL("/erp/finance/reconciliation", frontend).toString(),
+      new URL("/erp/finance/receivables?workspace=records", frontend).toString(),
       { waitUntil: "domcontentloaded" },
     );
     let currentRow = page

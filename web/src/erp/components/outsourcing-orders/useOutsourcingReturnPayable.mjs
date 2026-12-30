@@ -122,7 +122,7 @@ export function useOutsourcingReturnPayable({
         await (stagePayable ? createPayableFromOutsourcingOrder : createPayableFromOutsourcingReturn)(attempt.params)
         financeSourceAttemptsRef.current.settle(scope, attempt, null)
         setFinanceSourceFact(null)
-        message.success('应付草稿已生成，请到应付管理核对并确认')
+        message.success('应付草稿已生成，请到应付与对账核对并确认')
       } catch (error) {
         const retained = financeSourceAttemptsRef.current.settle(
           scope,

@@ -74,9 +74,7 @@ func (uc *OutsourcingFactUsecase) ListOutsourcingReturnDispositions(ctx context.
 	if filter.Status != "" && filter.Status != OutsourcingDispositionDraft && filter.Status != OutsourcingDispositionPosted && filter.Status != OutsourcingDispositionCancelled {
 		return nil, 0, ErrBadParam
 	}
-	if filter.Limit <= 0 || filter.Limit > 200 {
-		filter.Limit = 50
-	}
+	filter.Limit = NormalizeBusinessListLimit(filter.Limit)
 	return repo.ListOutsourcingReturnDispositions(ctx, filter)
 }
 

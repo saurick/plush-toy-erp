@@ -200,6 +200,8 @@ export function requireStatisticsSources(data, report) {
       !isCount(row.id) ||
       row.id === 0 ||
       keys.has(row.id) ||
+      (report === 'receivables' && (typeof row.source_type !== 'string' || !isCount(row.source_id) ||
+        Boolean(row.source_id) !== Boolean(row.source_type))) ||
       !isCount(row.product_count) ||
       !statuses.includes(row.status) ||
       [

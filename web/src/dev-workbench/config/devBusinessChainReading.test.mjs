@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { inspectDrawing } from '../../../scripts/style-l1/diagramGeometryChecks.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from './devFlowStateCatalog.mjs'
 import { buildBusinessChainDesignLibrary, emptyBusinessChainDraft, parseBusinessChainDraft } from './devBusinessChainDesign.mjs'
 import { arrangeBusinessChainMap, showBusinessChainWhole, projectBusinessChainMap } from './devBusinessChainMap.mjs'
 import { businessChainDrawing, singleChainDrawing, projectBusinessChainDrawing } from './devBusinessChainNotation.mjs'
-import { CHAIN_DESIGN_NODE_SIZE, businessChainEdgeLabel, orientBusinessChainPoint, placeBusinessChainLabel, routeBusinessChainEdges } from './devBusinessChainDesignView.mjs'
+import { CHAIN_ARROW_SIZE, CHAIN_DESIGN_NODE_SIZE, businessChainEdgeLabel, orientBusinessChainPoint, placeBusinessChainLabel, routeBusinessChainEdges } from './devBusinessChainDesignView.mjs'
 import {
   CHAIN_READING_LAYERS,
   businessChainBaseLayer,
@@ -106,6 +107,279 @@ function assertSeparateRoutes(routes, context) {
   }
 }
 
+// 独立于布局配置列出办理顺序。只核对位置，不从同行推导顺序流。
+const readingAxes = {
+  sales_to_production: [
+    ['submit_sales_order', 'order_approval', 'activate_sales_order', 'order_review', 'end',
+      'sales_acceptance:requires:effective_bom'],
+    ['effective_bom:creates_source:production_order:create', 'effective_bom:creates_source:production_order:release'],
+    ['action:effective_bom:calls_domain_command:material_request:prepare',
+      'action:effective_bom:calls_domain_command:material_request:SUBMITTED->BOSS_APPROVED',
+      'action:effective_bom:calls_domain_command:material_request:BOSS_APPROVED->APPROVED',
+      'material_request:creates_source:generated_purchase_order'],
+  ],
+  purchase_to_inventory: [
+    ['submit_purchase_order', 'purchase_order_approval', 'approve_purchase_order', 'end',
+      'purchase_approval:creates_fact_draft:purchase_receipt', 'purchase_receipt:creates_fact_draft:purchase_quality',
+      'purchase_quality:posts_fact:purchase_accepted', 'purchase_accepted:posts_fact:purchase_lot',
+      'purchase_lot:creates_fact_draft:purchase_payable_draft', 'purchase_payable_draft:posts_fact:purchase_payable'],
+    ['purchase_quality:creates_fact_draft:purchase_quality_correction',
+      'purchase_quality_correction:posts_fact:purchase_accepted'],
+  ],
+  production_to_inventory: [
+    ['released_production_order:derives:production_preparation',
+      'production_preparation:creates_fact_draft:production_material_issue',
+      'production_material_issue:posts_fact:issued_material', 'released_production_order:posts_fact:wip_batch',
+      'wip_batch:requires:finished_quality', 'wip_batch:posts_fact:production_completion:create',
+      'wip_batch:posts_fact:production_completion:post', 'packaging_confirmation:posts_fact:packaging_execution:start',
+      'packaging_confirmation:posts_fact:packaging_execution:complete'],
+    ['wip_batch:creates_fact_draft:production_material_return',
+      'production_material_return:posts_fact:returned_material_stock'],
+  ],
+  outsourcing_to_inventory: [
+    ['outsourcing_order:posts_fact:outsourcing_issue:submit', 'outsourcing_order:posts_fact:outsourcing_issue:confirm',
+      'outsourcing_order:posts_fact:outsourcing_issue:create', 'outsourcing_order:posts_fact:outsourcing_issue:post',
+      'outsourcing_issue:returns:outsourcing_return:create', 'outsourcing_issue:returns:outsourcing_return:post',
+      'outsourcing_return:creates_fact_draft:outsourcing_quality',
+      'outsourcing_quality:posts_fact:outsourcing_lot:submit', 'outsourcing_quality:posts_fact:outsourcing_lot:pass',
+      'outsourcing_lot:creates_fact_draft:outsourcing_payable_draft',
+      'outsourcing_payable_draft:posts_fact:outsourcing_payable'],
+    ['outsourcing_order:posts_fact:outsourcing_stage:receive', 'outsourcing_order:posts_fact:outsourcing_stage:quality',
+      'outsourcing_stage:creates_fact_draft:outsourcing_payable_draft'],
+  ],
+  delivery_to_settlement: [
+    ['shipment_draft:starts_process:shipment_release_process', 'shipment_finance_approval', 'shipment_finance_release',
+      'end', 'shipment_release:posts_fact:shipped'],
+    ['shipped:creates_fact_draft:receivable_draft:receivable', 'receivable_draft:posts_fact:receivable:receivable'],
+    ['shipped:creates_fact_draft:receivable_draft:invoice', 'receivable_draft:posts_fact:receivable:invoice'],
+  ],
+  finance_payment_and_reversal: [
+    ['payment_order:starts_process:finance_payment_process:create',
+      'payment_order:starts_process:finance_payment_process:submit', 'finance_payment_approval',
+      'approve_finance_payment', 'finance_payment_execution', 'post_finance_payment', 'end'],
+  ],
+  inventory_adjustment: [
+    ['submit_inventory_adjustment', 'inventory_adjustment_approval', 'approve_inventory_adjustment',
+      'inventory_adjustment_execution', 'post_inventory_adjustment', 'end'],
+  ],
+  production_exception: [
+    ['production_exception_decision:starts_process:production_exception_process',
+      'production_exception_decision_approval', 'approve_production_exception', 'production_exception_execution',
+      'execute_production_exception', 'end'],
+    ['warehouse_exception_execution', 'execute_warehouse_production_exception', 'warehouse_exception_end'],
+  ],
+  purchase_quality_disposition: [
+    ['rejected_purchase_quality:creates_fact_draft:purchase_disposition',
+      'purchase_disposition:returns:vendor_return_result',
+      'purchase_disposition:creates_fact_draft:replacement_receipt',
+      'replacement_receipt:creates_fact_draft:replacement_quality'],
+  ],
+  outsourcing_quality_disposition: [
+    ['rejected_outsourcing_quality:creates_fact_draft:outsourcing_disposition',
+      'outsourcing_disposition:returns:outsourcing_correction'],
+  ],
+  purchase_posting_corrections: [
+    ['posted_purchase_receipt:returns:purchase_return_correction',
+      'purchase_return_correction:posts_fact:corrected_purchase_inventory',
+      'corrected_purchase_inventory:creates_fact_draft:corrected_purchase_finance'],
+    ['posted_purchase_receipt:creates_fact_draft:purchase_adjustment_correction',
+      'purchase_adjustment_correction:posts_fact:corrected_purchase_inventory',
+      'corrected_purchase_inventory:posts_fact:purchase_finance_adjustment'],
+  ],
+}
+
+// 折叠后按原始片段认定回接。退货、回货、驳回等仍要正向排布。
+const feedbackTargets = new Map([
+  ['production_plan_adjustment:returns:production_preparation', 'production_preparation'],
+  ['verified_production_rework:reworks:wip_batch', 'wip_batch'],
+  ['returned_material_stock:reverses:production_material_return', 'production_material_return'],
+  ['finance_allocation', 'open_finance_fact'],
+  ['finance_credit_note', 'open_finance_fact'],
+  ['finance_allocation:reverses:finance_payment', 'finance_payment'],
+  ['finance_payment:reverses:open_finance_fact', 'open_finance_fact'],
+  ['finance_credit_note:reverses:open_finance_fact', 'open_finance_fact'],
+  ['finance_payment:starts_process:finance_payment_process:create', 'payment_order:starts_process:finance_payment_process:submit'],
+  ['adjusted_inventory_lot:reverses:inventory_operation', 'inventory_operation'],
+  ['reject_inventory_adjustment', 'inventory_operation'],
+  ['purchase_return_correction:reverses:posted_purchase_receipt', 'posted_purchase_receipt'],
+  ['purchase_adjustment_correction:reverses:posted_purchase_receipt', 'posted_purchase_receipt'],
+])
+
+function assertReadingOrder(graph, key, layout, full, context, detail) {
+  const nodes = new Map(graph.nodes.map((node) => [node.id, node]))
+  const item = (id) => library.byId.get(id)
+  const source = (id) => item(id).source.key
+  for (const { from, to, paths } of graph.edges) {
+    if (nodes.get(to).x >= nodes.get(from).x) continue
+    assert(paths.length && paths.every((path) => path.some((part) =>
+      feedbackTargets.get(source(part.from)) === source(part.to))), `${context} BACK_X ${from} → ${to}`)
+  }
+  const byKey = new Map(nodes)
+  for (const [id, node] of nodes) {
+    // 同名的执行任务与结果按任务核对主轴，结果仍可通过完整 ID 查阅。
+    if (item(id).processNode || !byKey.has(source(id))) byKey.set(source(id), node)
+  }
+  const axes = readingAxes[key].map((axis) => axis.map((id) => byKey.get(id)))
+  for (const axis of axes) {
+    if (full) assert(axis.every(Boolean), `${context} 主轴缺少登记节点`)
+    // 分层隐藏中间节点时仍按原序核对，跨岗只在阶段排布要求同高。
+    for (const [i, node] of axis.entries()) {
+      if (!node) continue
+      const previous = axis.slice(0, i).findLast(Boolean)
+      if (!previous || (layout === 'lanes' && item(previous.id).domain !== item(node.id).domain)) continue
+      assert.equal(node.y, previous.y, `${context} 拆行 ${previous.id} → ${node.id}`)
+      assert(node.x > previous.x, `${context} 办理次序 ${previous.id} → ${node.id}`)
+    }
+  }
+  if (layout === 'lanes') {
+    // 跨轨进入同一部门的后续步骤，不能被主轴分段掩盖。
+    const handoffs = [
+      ['sales_acceptance:requires:effective_bom', 'action:effective_bom:calls_domain_command:material_request:prepare'],
+      ['shipment_release', 'shipment_release:posts_fact:shipped'],
+      ['released_production_order:requires:packaging_confirmation', 'packaging_confirmation:posts_fact:packaging_execution:start'],
+      ['wip_batch:requires:finished_quality', 'finished_quality:requires:packaging_execution'],
+      ['wip_batch:posts_fact:production_completion:post', 'finished_goods_lot:requires:packaging_execution'],
+    ]
+    for (const [a, b] of handoffs) {
+      if (byKey.has(a) && byKey.has(b)) assert.equal(byKey.get(a).y, byKey.get(b).y, `${context} ${a} → ${b}`)
+    }
+    return
+  }
+  const [main, upper, lower] = axes
+  const middle = main.find(Boolean)
+  const symmetric = (a, b) => {
+    if (!a || !b || !middle) return
+    assert.equal(a.x, b.x, context)
+    assert(a.y < middle.y && b.y > middle.y, context)
+    assert.equal(middle.y - a.y, b.y - middle.y, context)
+  }
+  if (key === 'sales_to_production' || key === 'delivery_to_settlement') {
+    upper.forEach((node, i) => symmetric(node, lower[i]))
+  }
+  if (key === 'production_to_inventory') {
+    symmetric(byKey.get('released_production_order:requires:packaging_confirmation'),
+      byKey.get('finished_quality:requires:packaging_execution'))
+  }
+  if (key === 'purchase_posting_corrections') {
+    main.forEach((node, i) => {
+      if (!node || !upper[i]) return
+      assert.equal(node.x, upper[i].x, context)
+      assert(node.y < upper[i].y, context)
+    })
+  }
+  const transfer = byKey.get('inventory_operation:posts_fact:adjusted_inventory_lot')
+  if (transfer && middle) assert(transfer.y > middle.y, context)
+  if (key === 'production_exception' && full) {
+    assert(middle.y < upper[0].y, context)
+    assert(byKey.get('over_issue_end').y < middle.y && byKey.get('reject_production_exception').y < middle.y, context)
+  }
+  if (!full) return
+  // 同一办理列的产出下挂，不能靠把所有单据串在右侧满足横向单调。
+  const companions = {
+    outsourcing_to_inventory: ['outsourcing_order', null, null, 'outsourcing_issue', null, 'outsourcing_return',
+      'outsourcing_quality', null, 'outsourcing_lot', 'outsourcing_payable_draft', 'outsourcing_payable'],
+    production_to_inventory: ['production_preparation', 'production_material_issue', 'issued_material', 'wip_batch',
+      'finished_quality', null, 'production_completion', null, 'packaging_execution'],
+    purchase_to_inventory: ['purchase_order', null, null, null, 'purchase_receipt', 'purchase_quality',
+      'purchase_accepted', 'purchase_lot', 'purchase_payable_draft', 'purchase_payable'],
+    delivery_to_settlement: ['shipment_draft', null, 'shipment_release', null, 'shipped'],
+    inventory_adjustment: ['inventory_operation', null, null, null, 'adjusted_inventory_lot'],
+    sales_to_production: ['sales_order', null, null, null, null, 'effective_bom'],
+    finance_payment_and_reversal: ['payment_order', null, null, null, null, 'finance_payment'],
+    production_exception: ['production_exception_decision'],
+    outsourcing_quality_disposition: ['outsourcing_disposition', 'outsourcing_correction'],
+    purchase_quality_disposition: ['purchase_disposition', 'vendor_return_result', 'replacement_receipt', 'replacement_quality'],
+    purchase_posting_corrections: ['purchase_return_correction', 'corrected_purchase_inventory', 'corrected_purchase_finance'],
+  }
+  for (const [i, record] of (detail ? companions[key] : []).entries()) {
+    if (!record) continue
+    const node = byKey.get(record)
+    assert(node, `${context} 缺少 ${record}`)
+    assert.equal(node.x, main[i].x, `${context} ${record}`)
+    assert(node.y > main[i].y, `${context} ${record}`)
+  }
+  if (detail) {
+    for (const [action, record] of [
+      ['released_production_order:requires:packaging_confirmation', 'packaging_confirmation'],
+      ['wip_batch:creates_fact_draft:production_material_return', 'production_material_return'],
+      ['production_material_return:posts_fact:returned_material_stock', 'returned_material_stock'],
+      ['posted_purchase_receipt:creates_fact_draft:purchase_adjustment_correction', 'purchase_adjustment_correction'],
+      ['corrected_purchase_inventory:posts_fact:purchase_finance_adjustment', 'purchase_finance_adjustment'],
+      ['shipped:creates_fact_draft:receivable_draft:receivable', 'document:receivable:draft'],
+      ['receivable_draft:posts_fact:receivable:receivable', 'document:receivable:posted'],
+      ['shipped:creates_fact_draft:receivable_draft:invoice', 'document:invoice:draft'],
+      ['receivable_draft:posts_fact:receivable:invoice', 'document:invoice:posted'],
+    ]) {
+      if (!byKey.has(action)) continue
+      assert.equal(byKey.get(record).x, byKey.get(action).x, `${context} ${record}`)
+      assert(byKey.get(record).y > byKey.get(action).y, `${context} ${record}`)
+    }
+  }
+  const columns = new Set(graph.nodes.map(({ x }) => x))
+  assert(columns.size <= 11, `${context} 单据挤占办理列`)
+  const bounds = graph.nodes.map((node) => ({ ...node, ...CHAIN_DESIGN_NODE_SIZE }))
+  assert(fitBusinessChainBounds(bounds, { width: 1280, height: 680 }, 'fit-all').scale > 0.4, context)
+}
+
+function assertDrawingGeometry(graph, routes, direction, context) {
+  const { width, height } = CHAIN_DESIGN_NODE_SIZE
+  const boxes = new Map()
+  for (const node of graph.nodes) {
+    const { x, y } = orientBusinessChainPoint(node, direction)
+    for (const [id, [left, top]] of boxes) {
+      assert(Math.abs(x - left) >= width || Math.abs(y - top) >= height, `${context} 节点重叠 ${id} / ${node.id}`)
+    }
+    boxes.set(node.id, [x, y, x + width, y + height])
+  }
+  const attached = (id, { x, y }) => {
+    const [l, t, r, b] = boxes.get(id)
+    assert(((x === l || x === r) && y >= t && y <= b) ||
+      ((y === t || y === b) && x >= l && x <= r), `${context} 端点脱离 ${id}`)
+  }
+  assert.deepEqual(routes.map((edge) => edge.key), graph.edges.map((edge) => edge.key), context)
+  const edges = routes.map(({ key: id, d, from, to, continuation, segments, flowOrigin }) => {
+    attached(from, segments[0].start)
+    attached(to, segments.at(-1).end)
+    return { id, d, continuation, marker: [flowOrigin ? 14 : 0, CHAIN_ARROW_SIZE] }
+  })
+  assert.deepEqual(inspectDrawing({ nodes: [...boxes.values()], edges, labels: 0 }), [], context)
+}
+
+function verifyReadingMatrix() {
+  const layers = CHAIN_READING_LAYERS.map(({ value }) => value)
+  let views = 0
+  let relationships = 0
+  for (const { value: key } of library.chains) {
+    const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, key)
+    const base = businessChainBaseLayer(library.chainDefinitions.get(key))
+    for (const layout of ['flow', 'lanes']) {
+      for (const mode of ['mainline', 'all']) {
+        const raw = projectBusinessChainMap({ ...draft, presentation: { layout } }, library, mode, { automaticLayout: true })
+        // 专项链自身以异常或纠正为基础层，不能把空画布算成通过。
+        for (const visible of [[base], [base, 'exception'], layers]) {
+          for (const direction of ['LR', 'TB']) {
+            const context = [key, mode, visible.join('+'), layout, direction].join('/')
+            const graph = projectBusinessChainDrawing(raw, library, {
+              scope: 'whole', mode, layout, direction, layers: visible, viewportSize: { width: 1280, height: 680 },
+            })
+            assert(graph.nodes.length && graph.edges.length, context)
+            const routes = routeBusinessChainEdges(graph, direction)
+            assertSeparateRoutes(routes, context)
+            assertDrawingGeometry(graph, routes, direction, context)
+            if (direction === 'LR') assertReadingOrder(graph, key, layout, visible === layers, context, mode === 'all')
+            views++
+            relationships += routes.length
+          }
+        }
+      }
+    }
+  }
+  assert.equal(views, 264)
+  console.log(`[chain-geometry] views=${views} relationships=${relationships}`)
+}
+
+test('11 条单链两种粒度、三层范围、两种布局与方向的主轴和走线', verifyReadingMatrix)
+
 test('全 11 链与全图的两粒度、两布局和两方向保留登记路径与标签语义', () => {
   const layers = CHAIN_READING_LAYERS.map(({ value }) => value)
   let views = 0
@@ -180,7 +454,7 @@ test('单领域库存审批切回泳道横排，多岗位长链仍可纵向同�
   const choose = (key, layout, width, height) => {
     const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, key)
     draft.presentation = { mode: 'all', layout }
-    const graph = singleChainDrawing(draft, library, 'all', 'all')
+    const graph = singleChainDrawing(draft, library, 'all')
     const allLayers = CHAIN_READING_LAYERS.map(({ value }) => value)
     const direction = businessChainReadingDirection(graph, library, {
       layout, viewportSize: { width, height }, allLayers,
@@ -199,7 +473,7 @@ test('单领域库存审批切回泳道横排，多岗位长链仍可纵向同�
   assert.equal(choose('inventory_adjustment', 'lanes', 820, 520).direction, 'LR')
   assert.equal(choose('inventory_adjustment', 'lanes', 680, 820).direction, 'TB')
   assert.equal(choose('outsourcing_to_inventory', 'lanes', 1390, 680).direction, 'TB')
-  assert.equal(choose('finance_payment_and_reversal', 'flow', 1696, 700).direction, 'TB')
+  assert.equal(choose('finance_payment_and_reversal', 'flow', 1696, 700).direction, 'LR')
   assert.equal(choose('finance_payment_and_reversal', 'flow', 1046, 700).direction, 'LR')
 })
 
@@ -681,6 +955,18 @@ for (const layout of ['lanes', 'flow']) {
   })
 }
 
+test('标签页旧图层归并到单一粒度，保留方向与布局，跨概览不带回旧图层', () => {
+  const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'purchase_to_inventory')
+  for (const [mode, relationLayer, expected] of [
+    ['mainline', 'exception', 'exception'], ['all', 'mainline', 'mainline'],
+    ['overview', 'all', 'overview'], ['exception', undefined, 'exception'],
+  ]) {
+    const presentation = { mode, relationLayer, layout: 'flow', direction: 'TB' }
+    const restored = parseBusinessChainDraft(JSON.stringify({ ...draft, presentation }), library)
+    assert.deepEqual(restored.presentation, { mode: expected, layout: 'flow', direction: 'TB' })
+  }
+})
+
 test('历史显隐选择不再隐藏当前范围的异常、回接或跨链交接', () => {
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'production_to_inventory')
   const presentation = {
@@ -701,69 +987,85 @@ test('历史显隐选择不再隐藏当前范围的异常、回接或跨链交�
   assert.deepEqual(handoffs.listedHandoffs, handoffs.scopeHandoffs)
 })
 
-test('单链三档使用登记路径，11 链两种布局和方向的端点、完整范围及分轨可复核', () => {
+test('四档使用登记路径，11 链和全图两种布局和方向的端点、完整范围及分轨可复核', () => {
   const layers = CHAIN_READING_LAYERS.map(({ value }) => value)
   let views = 0
-  for (const { key } of catalog.businessChains) {
+  for (const key of [...library.chains.map(({ value }) => value), 'all']) {
     const original = showBusinessChainWhole(emptyBusinessChainDraft(), library, key)
-    for (const mode of ['mainline', 'all']) {
-      for (const layout of ['flow', 'lanes']) {
-        const draft = { ...original, presentation: { mode, layout } }
-        const source = projectBusinessChainMap(draft, library, mode, { automaticLayout: true })
-        const full = businessChainDrawing(source, library, mode)
-        assert.equal(arrangeReadingGroups(source, library, mode, layout)?.length, source.nodes.length, key)
-        let previous = []
-        for (const layer of ['mainline', 'exception', 'all']) {
-          const projected = singleChainDrawing(draft, library, mode, layer)
-          const ids = new Set(projected.nodes.map(({ id }) => id))
-          const context = [key, mode, layout, layer].join('/')
-          assert(ids.size && previous.every((id) => ids.has(id)), context)
-          previous = [...ids]
-          assert.equal(projected.totalNodes, full.nodes.length)
-          if (layer === 'all') {
-            assert.deepEqual(projected.nodes, full.nodes)
-            assert.deepEqual(projected.edges, full.edges)
-          } else {
-            for (const id of ids) assert(!['document', 'record', 'master'].includes(library.byId.get(id).type), context)
-            const steps = businessChainDrawing(projectBusinessChainMap(draft, library, 'mainline'), library, 'mainline')
-            for (const edge of steps.edges) {
-              if (edge.pathKind !== 'reference' || !ids.has(edge.from) || !ids.has(edge.to)) continue
-              assert(connectedSteps(projected.edges, edge.from).has(edge.to), context)
-            }
-            for (const edge of projected.edges) {
-              assert.notEqual(edge.wireKind, 'dataAssociation', context)
-              if (edge.wireKind === 'directedAssociation' && edge.pathKind === 'reference') {
-                assert(!connectedSteps(projected.edges.filter((other) => other.key !== edge.key), edge.from).has(edge.to), context)
-                assert(edge.paths.every((path) => path.every(({ from, to }) => library.byPair.has(JSON.stringify([from, to])))), context)
-              } else {
-                assert(edge.wireKind === 'main' || ['handoff', 'return', 'exception', 'correction'].includes(edge.pathKind), context)
-              }
+    for (const layout of ['flow', 'lanes']) {
+      const draft = { ...original, presentation: { layout } }
+      const source = projectBusinessChainMap(draft, library, 'all', { automaticLayout: true })
+      const full = businessChainDrawing(source, library, 'all')
+      const overview = projectBusinessChainMap(draft, library, 'overview')
+      for (const direction of ['LR', 'TB']) {
+        const graph = arrangeBusinessChainOverview(overview, library.overview, { direction })
+        assert.equal(graph.nodes.length, key === 'all' ? 11 : 1)
+        assertSeparateRoutes(routeBusinessChainEdges(graph, direction), `${key}/overview/${layout}/${direction}`)
+        views++
+      }
+      let previous = []
+      for (const mode of ['mainline', 'exception', 'all']) {
+        const projected = singleChainDrawing(draft, library, mode)
+        if (key !== 'all') {
+          const grain = mode === 'all' ? 'all' : 'mainline'
+          const raw = projectBusinessChainMap(draft, library, grain, { automaticLayout: true })
+          assert.equal(arrangeReadingGroups(raw, library, grain, layout)?.length, raw.nodes.length, key)
+        }
+        const ids = new Set(projected.nodes.map(({ id }) => id))
+        const context = [key, mode, layout].join('/')
+        assert(ids.size && previous.every((id) => ids.has(id)), context)
+        previous = [...ids]
+        assert.equal(projected.totalNodes, full.nodes.length)
+        if (mode === 'all') {
+          assert.deepEqual(projected.nodes, full.nodes)
+          assert.deepEqual(projected.edges, full.edges)
+        } else {
+          for (const id of ids) assert(!['document', 'record', 'master'].includes(library.byId.get(id).type), context)
+          const steps = businessChainDrawing(projectBusinessChainMap(draft, library, 'mainline'), library, 'mainline')
+          for (const edge of steps.edges) {
+            if (edge.pathKind !== 'reference' || !ids.has(edge.from) || !ids.has(edge.to)) continue
+            assert(connectedSteps(projected.edges, edge.from).has(edge.to), context)
+          }
+          for (const edge of projected.edges) {
+            assert.notEqual(edge.wireKind, 'dataAssociation', context)
+            if (edge.wireKind === 'directedAssociation' && edge.pathKind === 'reference') {
+              assert(!connectedSteps(projected.edges.filter((other) => other.key !== edge.key), edge.from).has(edge.to), context)
+              assert(edge.paths.every((path) => path.every(({ from, to }) => library.byPair.has(JSON.stringify([from, to])))), context)
+            } else {
+              assert(edge.wireKind === 'main' || ['handoff', 'return', 'exception', 'correction'].includes(edge.pathKind), context)
             }
           }
-          for (const direction of ['LR', 'TB']) {
-            const graph = projectBusinessChainDrawing(projected, library, { scope: 'whole', mode, layout, direction, layers })
-            if (layout === 'lanes') assertLaneContainment(graph, direction, context)
-            const routes = routeBusinessChainEdges(graph, direction)
-            assert.deepEqual(routes.map((edge) => edge.key), projected.edges.map((edge) => edge.key), context)
-            assertSeparateRoutes(routes, `${context}/${direction}`)
-            for (const route of routes) {
-              assert(ids.has(route.from) && ids.has(route.to), context)
-              assert(route.segments.every(({ start, end }) => start.x === end.x || start.y === end.y), context)
-            }
-            views++
+        }
+        for (const direction of ['LR', 'TB']) {
+          const graph = projectBusinessChainDrawing(projected, library, { scope: 'whole', mode, layout, direction, layers })
+          if (key === 'all') assert.equal(graph.sections.length, 11)
+          if (layout === 'lanes') {
+            for (const region of graph.sections || [graph]) assertLaneContainment(region, direction, context)
           }
+          const routes = routeBusinessChainEdges(graph, direction)
+          assert.deepEqual(routes.map((edge) => edge.key), projected.edges.map((edge) => edge.key), context)
+          assertSeparateRoutes(routes, `${context}/${direction}`)
+          if (key !== 'all') {
+            assertDrawingGeometry(graph, routes, direction, context)
+            if (direction === 'LR') assertReadingOrder(graph, key, layout, mode !== 'mainline', context, mode === 'all')
+          }
+          for (const route of routes) {
+            assert(ids.has(route.from) && ids.has(route.to), context)
+            assert(route.segments.every(({ start, end }) => start.x === end.x || start.y === end.y), context)
+          }
+          views++
         }
       }
     }
   }
-  assert.equal(views, 264)
+  assert.equal(views, 192)
 })
 
 test('采购阶段明细按办理定列，单据纵挂，审批驳回与来料纠正在主干下方', () => {
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'purchase_to_inventory')
   draft.presentation = { mode: 'all', layout: 'flow' }
-  const read = (layer) => projectBusinessChainDrawing(singleChainDrawing(draft, library, 'all', layer), library, {
-    scope: 'whole', mode: 'all', layout: 'flow', layers: CHAIN_READING_LAYERS.map(({ value }) => value),
+  const read = (mode) => projectBusinessChainDrawing(singleChainDrawing(draft, library, mode), library, {
+    scope: 'whole', mode, layout: 'flow', layers: CHAIN_READING_LAYERS.map(({ value }) => value),
   })
   const complete = read('all')
   const find = (key) => complete.nodes.find(({ id }) => library.byId.get(id).source.key === key)
@@ -779,7 +1081,7 @@ test('采购阶段明细按办理定列，单据纵挂，审批驳回与来料�
     ['purchase_payable_draft:posts_fact:purchase_payable', 'purchase_payable'],
   ]) {
     assert.equal(find(action).x, find(record).x, record)
-    assert.notEqual(find(action).y, find(record).y, record)
+    assert(find(record).y > find(action).y, record)
   }
   const approval = find('purchase_order_approval')
   const reject = find('reject_purchase_order')
@@ -828,9 +1130,7 @@ test('收货记录随仓库办理，两档折叠图保留采购批准到登记�
   const draft = showBusinessChainWhole(emptyBusinessChainDraft(), library, 'purchase_to_inventory')
   assert.equal(library.byId.get('node:purchase_receipt').domain, 'inventory')
   for (const layer of ['mainline', 'exception']) {
-    const steps = singleChainDrawing(draft, library, 'mainline', layer)
-    const details = singleChainDrawing(draft, library, 'all', layer)
-    assert.deepEqual(details.edges, steps.edges)
+    const details = singleChainDrawing(draft, library, layer)
     const bridge = details.edges.find((edge) => edge.from.endsWith(':approve_purchase_order') &&
       edge.to === 'step:purchase_approval:creates_fact_draft:purchase_receipt')
     assert.equal(bridge?.wireKind, 'directedAssociation')
@@ -839,17 +1139,15 @@ test('收货记录随仓库办理，两档折叠图保留采购批准到登记�
   }
 })
 
-test('放大阅读为矩阵取整留出余量，适应全图不改变取景', () => {
+test('适应全图和适配宽度保留原始边界及居中基准', () => {
   const bounds = [{ x: 0, y: 0, width: 2000, height: 800 }]
   const viewport = { width: 1056, height: 700 }
-  for (const font of [11.9990221642764, 11.996791443850267, 12, 12.001, 16]) {
-    assert.equal(fitBusinessChainBounds(bounds, viewport, 'fit-all', 28, font).scale, 0.5)
-    const { scale } = fitBusinessChainBounds(bounds, viewport, 'fit-reading', 28, font)
-    assert(scale * font >= 12.02)
-    for (const side of [CHAIN_DESIGN_NODE_SIZE.width, CHAIN_DESIGN_NODE_SIZE.height]) {
-      const start = Math.fround(2048 * scale)
-      const end = Math.fround((2048 + side) * scale)
-      assert.equal(end - start, side * scale, '远端卡片不能因两侧各自取整而缩短')
-    }
-  }
+  const fit = fitBusinessChainBounds(bounds, viewport, 'fit-all')
+  assert.equal(fit.scale, 0.5)
+  assert.deepEqual(fit.bounds, { left: 0, top: 0, right: 2000, bottom: 800 })
+  assert.equal(fit.x, 28)
+  assert.equal(fit.y, 150)
+  const wide = fitBusinessChainBounds(bounds, viewport, 'fit-width')
+  assert.equal(wide.scale, fit.scale)
+  assert.equal(wide.y, 28)
 })

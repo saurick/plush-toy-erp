@@ -5,6 +5,7 @@ import BusinessForm from '../business-list/BusinessForm.jsx'
 import BusinessFormModal from '../business-list/BusinessFormModal.jsx'
 import { PRODUCTION_ORDER_STATUS_META } from '../../utils/productionOrderModel.mjs'
 import { unixToDateInputValue } from '../../utils/masterDataOrderView.mjs'
+import { costTrialReviewState } from '../../utils/productionCost.mjs'
 import { calculateMonthlyCost, formatTrialAmount, MONTHLY_COST_FIELDS, MONTHLY_COST_PROGRESS } from '../../utils/monthlyCostTrial.mjs'
 
 export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, onApply, onClose }) {
@@ -15,6 +16,10 @@ export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, o
   const status = result.ready
     ? `${amount(result.total)} = 在制 ${amount(result.ending)} + 完工 ${amount(result.finished)}`
     : `待核 · ${Object.values(result.errors)[0]}`
+  const { hint } = costTrialReviewState(trial)
+  const alertDescription = hint
+    ? `此处修改仅用于本地试算。${hint}`
+    : '按所选月录入已核对金额和来源。无发生额请填 0，试算数据仅保留在本次登录期间打开的页面。'
 
   function updateField(group, key, value) {
     setInput((current) => ({ ...current, [group]: { ...current[group], [key]: value } }))
@@ -44,10 +49,10 @@ export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, o
           )}
         </Space>
         <Alert
-          type={result.ready ? 'success' : 'warning'}
+          type={result.ready && !hint ? 'success' : 'warning'}
           showIcon
           message={<span aria-live="polite">{status}</span>}
-          description="按所选月录入已核对金额和来源。无发生额请填 0，试算数据仅保留在本次登录期间打开的页面。"
+          description={alertDescription}
         />
         <BusinessForm layout="vertical" component={false}>
           <Form.Item label="期末完工进度" htmlFor={`${controlId}-progress`}>
@@ -55,9 +60,9 @@ export default function MonthlyCostDetailsModal({ month, trial, sourceVisible, o
               id={`${controlId}-progress`}
               aria-label="期末完工进度"
               placeholder="请选择"
-              value={input.progress}
+              value={input.progress || undefined}
               options={MONTHLY_COST_PROGRESS}
-              onChange={(progress) => setInput((current) => ({ ...current, progress }))}
+              onChange={(progress) => setInput((current) => ({ ...current, progress: progress ?? '' }))}
             />
           </Form.Item>
           {MONTHLY_COST_FIELDS.map(({ key, label, source }) => (

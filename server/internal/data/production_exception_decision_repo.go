@@ -860,7 +860,7 @@ func hydrateProductionExceptions(ctx context.Context, client *ent.Client, rows [
 	if len(itemIDs) > 0 {
 		items, err := client.ProductionOrderItem.Query().Where(productionorderitem.IDIn(itemIDs...)).
 			Select(productionorderitem.FieldID, productionorderitem.FieldProductionOrderID, productionorderitem.FieldProductID,
-				productionorderitem.FieldProductNameSnapshot, productionorderitem.FieldProductCodeSnapshot, productionorderitem.FieldSkuCodeSnapshot).All(ctx)
+				productionorderitem.FieldProductNameSnapshot, productionorderitem.FieldProductCodeSnapshot, productionorderitem.FieldSkuCodeSnapshot, productionorderitem.FieldUnitNameSnapshot).All(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -896,7 +896,7 @@ func hydrateProductionExceptions(ctx context.Context, client *ent.Client, rows [
 				productionordermaterialrequirement.FieldProductionOrderItemID, productionordermaterialrequirement.FieldMaterialID,
 				productionordermaterialrequirement.FieldMaterialNameSnapshot, productionordermaterialrequirement.FieldMaterialCodeSnapshot,
 				productionordermaterialrequirement.FieldReplacementMaterialID, productionordermaterialrequirement.FieldReplacementMaterialName,
-				productionordermaterialrequirement.FieldReplacementMaterialCode).All(ctx)
+				productionordermaterialrequirement.FieldReplacementMaterialCode, productionordermaterialrequirement.FieldUnitNameSnapshot).All(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -915,13 +915,13 @@ func hydrateProductionExceptions(ctx context.Context, client *ent.Client, rows [
 			if row.ProductionMaterialRequirementID != nil {
 				requirement := requirements[*row.ProductionMaterialRequirementID]
 				if requirement != nil && requirement.ProductionOrderID == row.ProductionOrderID && requirement.ProductionOrderItemID == row.ProductionOrderItemID {
-					item.SourceIdentity = &biz.ProductionExceptionSourceIdentity{SubjectType: biz.InventorySubjectMaterial, SubjectID: requirement.MaterialID, Name: requirement.MaterialNameSnapshot, Code: requirement.MaterialCodeSnapshot}
+					item.SourceIdentity = &biz.ProductionExceptionSourceIdentity{SubjectType: biz.InventorySubjectMaterial, SubjectID: requirement.MaterialID, Name: requirement.MaterialNameSnapshot, Code: requirement.MaterialCodeSnapshot, UnitName: requirement.UnitNameSnapshot}
 				}
 			}
 		} else if row.ProductionWipBatchID != nil {
 			line, batch := orderItems[row.ProductionOrderItemID], batches[*row.ProductionWipBatchID]
 			if line != nil && batch != nil && line.ProductionOrderID == row.ProductionOrderID && batch.ProductionOrderID == row.ProductionOrderID && batch.ProductionOrderItemID == line.ID {
-				item.SourceIdentity = &biz.ProductionExceptionSourceIdentity{SubjectType: biz.InventorySubjectProduct, SubjectID: line.ProductID, Name: displayString(line.ProductNameSnapshot), Code: displayString(line.ProductCodeSnapshot), SKUCode: displayString(line.SkuCodeSnapshot), BatchNo: batch.BatchNo}
+				item.SourceIdentity = &biz.ProductionExceptionSourceIdentity{SubjectType: biz.InventorySubjectProduct, SubjectID: line.ProductID, Name: displayString(line.ProductNameSnapshot), Code: displayString(line.ProductCodeSnapshot), SKUCode: displayString(line.SkuCodeSnapshot), BatchNo: batch.BatchNo, UnitName: displayString(line.UnitNameSnapshot)}
 			}
 		}
 		out = append(out, item)

@@ -97,17 +97,17 @@ export default function WorkflowSourceProgressButton({
         closeLabel={closeLabel}
         onClose={() => changeOpen(false)}
         onAfterClose={() => trigger.current?.focus({ preventScroll: true })}
-        navigation={selected && data?.total > 1 ? <Button type="link" onClick={() => setSelection(null)}>选择其他流程（{data.total}）</Button> : null}
+        navigation={selected && data?.total > 1 ? <Button className="erp-icon-action" icon={recordActionIcons.collaborate} type="link" onClick={() => setSelection(null)}>选择其他流程（{data.total}）</Button> : null}
         overviewFooter={
           <div className="erp-workflow-tracking-footer-actions">
-            <Button onClick={() => changeOpen(false)}>{closeLabel}</Button>
+            <Button className="erp-icon-action" icon={recordActionIcons.close} onClick={() => changeOpen(false)}>{closeLabel}</Button>
           </div>
         }
         overview={
           <div className="erp-workflow-source-tracking">
             {sourceNo ? <div className="erp-workflow-source-tracking__source"><span className="erp-workflow-source-tracking__label">{getWorkflowTaskSourceTypeLabel(sourceType)}</span><strong>{sourceNo}</strong></div> : null}
             {!current ? <Spin tip="正在读取关联流程"><div className="erp-workflow-tracking-loading" /></Spin> : current.error ? (
-              <Alert type="error" showIcon message="关联流程读取失败" action={<Button onClick={() => setReload((value) => value + 1)}>重试</Button>} />
+              <Alert type="error" showIcon message="关联流程读取失败" action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setReload((value) => value + 1)}>重试</Button>} />
             ) : data.total ? (
               <>
                 <p>选择要查看的流程</p>
@@ -115,7 +115,7 @@ export default function WorkflowSourceProgressButton({
                   {data.items.map((item) => (
                     <li key={`${item.kind}:${item.id}`}>
                       <button type="button" onClick={() => setSelection({ key, item })}>
-                        <span><strong>{trackingTitle(item)}</strong><Tag color={trackingStatusColor(item)}>{trackingStatus(item)}</Tag></span>
+                        <span><strong>{trackingTitle(item)}</strong>{recordActionIcons.view}<Tag color={trackingStatusColor(item)}>{trackingStatus(item)}</Tag></span>
                         <span>{formatWorkflowTaskEventTime(item.started_at)} · {item.initiator_name || '发起人未提供'}</span>
                       </button>
                     </li>

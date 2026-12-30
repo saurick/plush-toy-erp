@@ -181,19 +181,20 @@
   padding: 10px 16px 14px;
 }
 
-.erp-dev-customer-review-tools > .erp-workbench-toolbar__controls {
-  flex-basis: min(100%, 780px);
+/* 范围与页签按自身宽度排布，切换时仅右侧查询组重新换行。 */
+.erp-dev-customer-review-tools > .erp-workbench-toolbar__view {
+  flex: none;
+  max-width: 100%;
+  align-self: flex-start;
 }
 
-.erp-dev-customer-review-tools .erp-horizontal-scroll {
-  flex: 0 1 min(100%, 560px);
+.erp-dev-customer-review-tools > .erp-workbench-toolbar__view > :is(.erp-dev-customer-context, .erp-horizontal-scroll) {
+  flex: none;
+  max-width: 100%;
 }
 
-@media (max-width: 1720px) {
-  .erp-dev-customer-review-tools .erp-horizontal-scroll {
-    flex: 1 1 min(100%, 220px);
-    max-width: 560px;
-  }
+.erp-dev-customer-review-tools > .erp-workbench-toolbar__view > .erp-horizontal-scroll {
+  width: 560px;
 }
 
 .erp-dev-customer-review-tools .erp-workbench-toolbar {
@@ -201,7 +202,12 @@
   max-width: 100%;
 }
 
-.erp-dev-customer-review-tools .erp-dev-customer-field-search {
+.erp-dev-customer-table-query {
+  min-width: 0;
+  width: 100%;
+}
+
+.erp-dev-customer-table-query .erp-dev-customer-field-search {
   flex: 0 1 148px;
   max-width: min(100%, 20rem);
 }
@@ -361,12 +367,13 @@
 }
 
 .erp-dev-customer-declaration-search {
-  flex: 0 1 152px;
+  flex: 0 1 var(--erp-search-min-width);
   max-width: 100%;
 }
 
 .erp-dev-customer-declaration-source {
-  width: min(100%, 156px);
+  flex: none;
+  width: max-content;
 }
 
 .erp-dev-customer-declaration-table.erp-dev-tool-table {

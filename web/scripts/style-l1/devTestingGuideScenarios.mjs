@@ -1,3 +1,4 @@
+import { domainTools } from './devWorkspaceNavigation.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { verifyReadingDivider } from './splitDividerAssertions.mjs'
 
@@ -109,7 +110,7 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       assert.equal(await body.getByRole('tablist').count(), 1)
       assert.equal(await header.getByRole('heading', { level: 1 }).innerText(), '用例与覆盖')
       assert.equal(await header.getByRole('tab', { selected: true }).innerText(), '测试指引')
-      assert.equal(await page.locator('.erp-dev-workspace-nav').getByRole('link', { name: '改动核对', exact: true }).getAttribute('href'), '/__dev/quality')
+      assert.equal((await domainTools(page)).find((item) => item.label === '改动核对').href, '/__dev/quality')
       await search.waitFor()
       await toolbar.locator('#testing-process').waitFor({ state: 'attached' })
       assert.equal(await flow.locator('[data-workbench-area="content"] #testing-process').count(), 0)
@@ -174,6 +175,18 @@ export function createDevTestingGuideScenarios({ assert, assertNoHorizontalOverf
       await phone.getByRole('button', { name: '恢复会话' }).click()
       await phone.getByRole('button', { name: '模拟显式重试' }).click()
       await phone.getByText('核对是否重复').waitFor()
+      const redundant = body.getByRole('button', { name: /^(上一步|下一步|重新演示)$/u })
+      assert.equal(await redundant.count(), 0)
+      await body.locator('.erp-dev-test-scene').filter({ hasText: '响应中断' }).click()
+      await phone.getByText('提交结果未知').waitFor()
+      await directory.getByRole('tab', { name: '增长验证' }).click()
+      await body.getByRole('button', { name: /锁与约束裁决/u }).click()
+      await body.getByText(/核对冲突处理/u).waitFor()
+      assert.equal(await redundant.count(), 0)
+      await body.getByText('失败回滚', { exact: true }).click()
+      await body.getByRole('button', { name: /回滚事务/u }).click()
+      await body.getByText(/确认没有部分提交/u).waitFor()
+      await directory.getByRole('tab', { name: '真机回归' }).click()
       await body.getByRole('button', { name: '系统输入与布局', exact: true }).click()
       await phone.getByRole('button', { name: '输入中文' }).click()
       await phone.getByLabel('中文键盘示意').waitFor()

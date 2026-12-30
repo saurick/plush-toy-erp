@@ -1,6 +1,10 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDownOutlined, ArrowUpOutlined, ClockCircleOutlined, ExclamationCircleOutlined, ForkOutlined, HistoryOutlined, LeftOutlined, ProfileOutlined, ReloadOutlined, TeamOutlined } from '@ant-design/icons'
 import { Alert, Button, Space, Spin, Timeline } from 'antd'
+import WorkSectionHeading from '../WorkSectionHeading.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import WorkflowDuration from './WorkflowDuration.jsx'
+import { timedTrackingStages } from './workflowDurations.mjs'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Select from '@/common/components/select/AppSelect'
@@ -12,7 +16,7 @@ import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { getWorkflowTask, getWorkflowTracking } from '../../api/workflowApi.mjs'
 import { getProcessNodeLabel, getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
 import { formatWorkflowTaskEventTime, presentWorkflowTaskEvent } from '../../utils/workflowTaskEventPresentation.mjs'
-import { buildTrackingCurrentProgress, buildTrackingStageModel, isFlowTracking, MATERIAL_REVIEW_TRACKING_KIND, trackingHandoff, trackingResponsibilityParts, trackingStatus, trackingStatusColor, trackingTitle } from '../../utils/workflowTracking.mjs'
+import { buildTrackingCurrentProgress, isFlowTracking, MATERIAL_REVIEW_TRACKING_KIND, trackingHandoff, trackingResponsibilityParts, trackingStatus, trackingStatusColor, trackingTitle } from '../../utils/workflowTracking.mjs'
 import { BusinessEventMark, BusinessStateText, BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import TrackingWorkspace from './TrackingWorkspace.jsx'
 import WorkflowTaskIcon from './WorkflowTaskIcon.jsx'
@@ -32,42 +36,31 @@ import './workflowTaskInfoCard.css'
 import './workflowTaskInformation.css'
 import './workflowTracking.css'
 
-function TrackingHeading({ icon: Icon, children, extra, headingRef, workspace }) {
-  if (!workspace) {
-    return (
-      <h3 ref={headingRef} tabIndex={headingRef ? -1 : undefined} className={headingRef ? 'erp-workflow-tracking-history-heading' : undefined}>
-        {children}{extra}
-      </h3>
-    )
-  }
+function TrackingHeading({ icon, children, extra, headingRef }) {
   return (
-    <div className="tracking-reading__section">
-      <h3 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
-        <Icon aria-hidden="true" />
-        {children}
-      </h3>
+    <WorkSectionHeading flat icon={icon} title={children} headingRef={headingRef}>
       {extra}
-    </div>
+    </WorkSectionHeading>
   )
 }
 
 function TrackingExceptions({ workspace, profile, trackingRef, onOpenTask, refreshKey, mobile, scrollRef, active }) {
   return (
     <section className="erp-workflow-tracking-exceptions">
-      <TrackingHeading workspace={workspace} icon={ExclamationCircleOutlined}>
+      <TrackingHeading icon={ExclamationCircleOutlined}>
         {trackingRef.kind === 'task' ? '本任务异常跟踪' : '本流程异常跟踪'}
       </TrackingHeading>
-      <WorkflowExceptionPanel inlineTasks={workspace} profile={profile} trackingRef={trackingRef} onOpenTask={onOpenTask} compact continuous={mobile} active={active} scrollContainerRef={scrollRef} refreshKey={refreshKey} />
+      <WorkflowExceptionPanel inlineTasks={workspace} profile={profile} trackingRef={trackingRef} onOpenTask={onOpenTask} compact mobile={mobile} active={active} scrollContainerRef={scrollRef} refreshKey={refreshKey} />
     </section>
   )
 }
 
-function TrackingAssociation({ summary, workspace }) {
+function TrackingAssociation({ summary }) {
   const { items } = getWorkflowTaskIdentity(summary)
   if (!items.length) return null
   return (
     <section className="erp-workflow-tracking-identity">
-      <TrackingHeading workspace={workspace} icon={ProfileOutlined} extra={<span className="erp-workflow-tracking-identity-count">{items.length} 项</span>}>
+      <TrackingHeading icon={ProfileOutlined} extra={<span className="erp-workflow-tracking-identity-count">{items.length} 项</span>}>
         关联产品与物料
       </TrackingHeading>
       <div className="erp-workflow-tracking-identity-body">
@@ -78,12 +71,30 @@ function TrackingAssociation({ summary, workspace }) {
   )
 }
 
-function InlineJourney({ model, progress, summary, showResponsibilities }) {
+function StepRecords({ step, truncated }) {
+  return (
+    <div className="workflow-step-records" aria-label="审批意见与交接记录" role="group">
+      {step.records.map((entry) => (
+        <p key={entry.key}>
+          {entry.timeLabel} · {entry.actorLabel} · {entry.label}
+          {entry.transitionLabel && (entry.taskTransition || entry.sourceTransition) && ` · ${entry.transitionLabel}`}
+          {entry.reason && ` · ${entry.reason}`}
+        </p>
+      ))}
+      {!step.records.length && <p>暂无可见的审批或交接记录</p>}
+      {truncated && <p>仅列出已加载的记录，可在处理记录中加载更早记录。</p>}
+    </div>
+  )
+}
+
+function InlineJourney({ model, progress, summary, showResponsibilities, truncated }) {
+  const [picked, setPicked] = useState(null)
   const steps = model?.items || []
   const parallel = steps.filter((step) => step.current).length > 1
   const pending = progress.filter((step) => !steps.some((item) => item.current && step.nodeID != null && step.nodeID === item.id))
   return (
     <div className="workflow-inline-journey">
+      {model?.loopLabel && <strong className="workflow-process-stage__return">↩ {model.loopLabel}</strong>}
       {steps.length ? (
         <ol aria-label="本次流程步骤" data-parallel={parallel || undefined}>
           {steps.map((item) => {
@@ -91,9 +102,12 @@ function InlineJourney({ model, progress, summary, showResponsibilities }) {
             return (
               <li key={item.key} data-tone={item.tone} aria-current={item.current ? 'step' : undefined}>
                 <div className="workflow-inline-journey__row">
-                  <strong>{item.label}{item.attemptLabel && ` · ${item.attemptLabel}`}</strong>
+                  <button type="button" className="erp-task-title-entry" aria-pressed={picked === item.key} onClick={() => setPicked(picked === item.key ? null : item.key)}>
+                    <strong>{item.label}{item.attemptLabel && ` · ${item.attemptLabel}`}</strong>{recordActionIcons.view}
+                  </button>
                   <span className="workflow-inline-journey__status">{item.statusLabel}</span>
-                  {item.actor ? <span>{item.actor}</span> : item.roleLabel && !assigned.length ? <span>{item.roleLabel}</span> : null}
+                  {!assigned.length && <span>{item.roleLabel}</span>}
+                  {item.actor && <span>{item.actor}</span>}
                 </div>
                 {(item.startedAtLabel || item.completedAtLabel) && (
                   <div className="workflow-inline-journey__row workflow-inline-journey__times">
@@ -107,7 +121,9 @@ function InlineJourney({ model, progress, summary, showResponsibilities }) {
                     )}
                   </div>
                 )}
+                <WorkflowDuration seconds={item.seconds} longest={model.longest} label={item.current ? '已停留' : '历时'} />
                 {item.reason && <p>{item.reason}</p>}
+                {picked === item.key && <StepRecords step={item} truncated={truncated} />}
                 {assigned.map((step) => (
                   <div className="workflow-inline-journey__row" key={step.key}>
                     {showResponsibilities && <WorkflowResponsibilities items={[step.responsibility]} />}
@@ -140,8 +156,8 @@ function TrackingJourney({ data, workspace, stepID, onStepChange, showResponsibi
   const { summary } = data
   const flow = isFlowTracking(summary)
   const progress = buildTrackingCurrentProgress(data)
-  const model = flow ? buildTrackingStageModel(data) : null
-  if (taskInline) return <InlineJourney model={model} progress={progress} summary={summary} showResponsibilities={showResponsibilities} />
+  const model = flow ? timedTrackingStages(data) : null
+  if (taskInline) return <InlineJourney truncated={data.events_truncated} model={model} progress={progress} summary={summary} showResponsibilities={showResponsibilities} />
   const inspected = model?.items.find((step) => (step.id ?? step.key) === stepID)
   const historical = inspected && !inspected.current ? inspected : null
   const waiting = flow && summary.status !== ProcessStatus.COMPLETED && !progress.length
@@ -154,8 +170,7 @@ function TrackingJourney({ data, workspace, stepID, onStepChange, showResponsibi
     const next = id === stepID ? null : id
     onStepChange(next)
     requestAnimationFrame(() => {
-      const target = model?.items.some((item) => (item.id ?? item.key) === next && !item.current)
-        ? detailRef.current : currentRef.current
+      const target = next != null ? detailRef.current : currentRef.current
       target?.scrollIntoView({ block: 'nearest' })
     })
   }
@@ -169,7 +184,6 @@ function TrackingJourney({ data, workspace, stepID, onStepChange, showResponsibi
     <div className="erp-workflow-tracking-journey">
       <div className="erp-workflow-tracking-current" ref={currentRef} role="group" aria-label="当前进度" tabIndex={-1}>
         <TrackingHeading
-          workspace={workspace}
           icon={TeamOutlined}
           extra={progress.length > 1 ? <span className="erp-workflow-tracking-meta">{progress.length} 项并行</span> : null}
         >
@@ -204,13 +218,13 @@ function TrackingJourney({ data, workspace, stepID, onStepChange, showResponsibi
       </div>
       {model?.items.length ? (
         <section className="erp-workflow-tracking-stages" aria-label="已发生的流程节点">
-          <TrackingHeading workspace={workspace} icon={ForkOutlined}>流转步骤</TrackingHeading>
+          <TrackingHeading icon={ForkOutlined}>流转步骤</TrackingHeading>
           <WorkflowProcessStageTrack model={model} selectedStepID={selectedID} stepDetailID={detailID} onSelectStep={selectStep} />
         </section>
       ) : !flow && !workspace ? (
         <p className="erp-workflow-tracking-meta">这条跟进按本任务记录追踪。</p>
       ) : null}
-      <div id={detailID} ref={detailRef} aria-live="polite" hidden={!historical}>
+      <div id={detailID} ref={detailRef} aria-live="polite" hidden={!inspected}>
         {historical ? (
           <div className="erp-workflow-tracking-current" role="group" aria-label="所选环节">
             <div className="erp-workflow-tracking-current-task">
@@ -218,7 +232,7 @@ function TrackingJourney({ data, workspace, stepID, onStepChange, showResponsibi
               <BusinessStatusTag color={businessTagColor(historical.tone === 'completed' ? 'success' : historical.tone === 'rejected' ? 'warning' : 'neutral')}>
                 {historical.statusLabel}{historical.attemptLabel ? ` · ${historical.attemptLabel}` : ''}
               </BusinessStatusTag>
-              {!workspace && <Button type="link" size="small" onClick={returnToCurrent}>{progress.length ? '回到当前环节' : '回到流程概况'}</Button>}
+              {!workspace && <Button className="erp-icon-action" icon={recordActionIcons.route} type="link" size="small" onClick={returnToCurrent}>{progress.length ? '回到当前环节' : '回到流程概况'}</Button>}
             </div>
             <dl className="erp-workflow-tracking-step-guidance">
               {historical.actor ? <div><dt>办理人</dt><dd>{historical.actor}</dd></div> : null}
@@ -228,6 +242,7 @@ function TrackingJourney({ data, workspace, stepID, onStepChange, showResponsibi
             </dl>
           </div>
         ) : null}
+        {inspected && <StepRecords step={inspected} truncated={data.events_truncated} />}
       </div>
     </div>
   )
@@ -241,10 +256,10 @@ export function WorkflowTrackingDetailPane(props) {
   return <WorkflowTrackingView {...props} pane />
 }
 
-function TaskFlowDetailGroup({ label, stack = false, children }) {
+function TaskFlowDetailGroup({ label, icon, children }) {
   return (
-    <section className="erp-task-flow-detail__group" data-stack={stack || undefined} aria-label={label}>
-      <h4>{label}</h4>
+    <section className="erp-task-flow-detail__group" aria-label={label}>
+      <WorkSectionHeading as="h4" title={label} icon={icon} />
       <div>{children}</div>
     </section>
   )
@@ -256,10 +271,10 @@ function TaskFlowDetail({ data, source, exceptions, history }) {
   return (
     <div className="erp-task-flow-detail">
       {source && <WorkflowTaskSource task={{ source_type: source.type, source_id: source.id, source_no: source.no }} />}
-      <TaskFlowDetailGroup label="流转步骤" stack>
+      <TaskFlowDetailGroup label="流转步骤" icon={ForkOutlined}>
         <TrackingJourney data={data} showResponsibilities={!source} taskInline />
       </TaskFlowDetailGroup>
-      <TaskFlowDetailGroup label="发起信息">
+      <TaskFlowDetailGroup label="发起信息" icon={TeamOutlined}>
         {hasInitiator ? (
           <div className="erp-task-flow-detail__origin">
             <WorkflowInitiator summary={summary} compact />
@@ -267,10 +282,10 @@ function TaskFlowDetail({ data, source, exceptions, history }) {
           </div>
         ) : source ? '来源资料未提供发起信息' : '未记录发起信息'}
       </TaskFlowDetailGroup>
-      <TaskFlowDetailGroup label="异常跟踪">
+      <TaskFlowDetailGroup label="异常跟踪" icon={ExclamationCircleOutlined}>
         {exceptions || (source ? '来源资料未提供异常跟踪' : '此类流程未提供异常跟踪')}
       </TaskFlowDetailGroup>
-      {history || <TaskFlowDetailGroup label="全部节点处理记录">来源资料未提供节点记录</TaskFlowDetailGroup>}
+      {history || <TaskFlowDetailGroup label="全部节点处理记录" icon={HistoryOutlined}>来源资料未提供节点记录</TaskFlowDetailGroup>}
     </div>
   )
 }
@@ -348,6 +363,8 @@ function WorkflowTrackingView({ inWorkspace = false, profile, trackingRef, expec
   }, [kind, id, key, suspended, expectedSourceType, expectedSourceID, mobile])
   const current = result?.key === key ? result : null
   const data = current?.data
+  // 嵌入订单时滚动发生在进度正文，等流程详情撑开后再恢复。
+  const scrollHost = embedded && mobile && mobileScrollRef ? mobileScrollRef : paneBody
   useLayoutEffect(() => {
     if (!open || suspended || !data) return undefined
     const local = returnPosition.current?.identity === identity ? returnPosition.current : null
@@ -355,7 +372,7 @@ function WorkflowTrackingView({ inWorkspace = false, profile, trackingRef, expec
     const token = `${identity}:${top}`
     if (!Number.isFinite(top) || (!local && restoredPosition.current === token)) return undefined
     const frame = requestAnimationFrame(() => {
-      const scroller = paneBody.current || detailBody.current?.closest('.app-panel-body')
+      const scroller = scrollHost?.current || detailBody.current?.closest('.app-panel-body')
       if (!scroller) return
       scroller.scrollTop = top
       taskButton.current?.focus({ preventScroll: true })
@@ -363,7 +380,7 @@ function WorkflowTrackingView({ inWorkspace = false, profile, trackingRef, expec
       restoredPosition.current = token
     })
     return () => cancelAnimationFrame(frame)
-  }, [data, detailReturnScroll, identity, open, suspended])
+  }, [data, detailReturnScroll, identity, open, suspended, scrollHost])
   const readableTasks = (data?.summary.current_tasks || []).flatMap((task) => {
     const access = data.current_task_access.find((item) => item.task_id === task.task_id)
     return access?.can_read ? [{ ...task, canHandle: access.can_handle }] : []
@@ -421,7 +438,7 @@ function WorkflowTrackingView({ inWorkspace = false, profile, trackingRef, expec
       // before handing it to the existing permission checks and action drawer.
       const task = await getWorkflowTask(taskID, { signal: controller.signal })
       if (!controller.signal.aborted) {
-        const top = (paneBody.current || detailBody.current?.closest('.app-panel-body'))?.scrollTop || 0
+        const top = (scrollHost?.current || detailBody.current?.closest('.app-panel-body'))?.scrollTop || 0
         returnPosition.current = { identity, top }
         onOpenTask(task, top)
       }
@@ -438,9 +455,10 @@ function WorkflowTrackingView({ inWorkspace = false, profile, trackingRef, expec
     const taskID = task.task_id
     return (
       <Button
+        icon={recordActionIcons.openSource}
         key={taskID}
         type="primary"
-        className="erp-workflow-tracking-open-task"
+        className="erp-icon-action erp-workflow-tracking-open-task"
         aria-label={`${label} · ${getWorkflowTaskDisplayName(task)}`}
         disabled={Boolean(openingTask)}
         loading={openingTask === taskID}
@@ -505,7 +523,7 @@ function WorkflowTrackingView({ inWorkspace = false, profile, trackingRef, expec
           刷新进度
         </Button>
         {summary ? sourceAction : null}
-        {availableTasks.length ? <Button ref={taskButton} type={selectedTask?.canHandle ? 'primary' : 'default'} className="erp-workflow-tracking-open-task" aria-label={taskActionLabel} aria-haspopup="dialog" disabled={!selectedTask} loading={Boolean(openingTask)} onClick={() => openTask(selectedTask.task_id)}>{taskActionLabel}</Button> : null}
+        {availableTasks.length ? <Button icon={recordActionIcons.openSource} ref={taskButton} type={selectedTask?.canHandle ? 'primary' : 'default'} className="erp-icon-action erp-workflow-tracking-open-task" aria-label={taskActionLabel} aria-haspopup="dialog" disabled={!selectedTask} loading={Boolean(openingTask)} onClick={() => openTask(selectedTask.task_id)}>{taskActionLabel}</Button> : null}
       </div>
     </div>
   ) : overviewFooter
@@ -526,24 +544,27 @@ function WorkflowTrackingView({ inWorkspace = false, profile, trackingRef, expec
       ) : (
         <>
           {moreError ? <p role="alert">更早记录读取失败，已加载记录仍保留。</p> : null}
-          {data?.events_truncated ? <Space><Button onClick={loadMore} loading={loadingMore} aria-label={moreError ? '重新读取更早记录' : '加载更早记录'}>{moreError ? '重新读取更早记录' : '加载更早记录'}</Button></Space> : null}
+          {data?.events_truncated ? <Space><Button className="erp-icon-action" icon={moreError ? recordActionIcons.reload : recordActionIcons.more} onClick={loadMore} loading={loadingMore} aria-label={moreError ? '重新读取更早记录' : '加载更早记录'}>{moreError ? '重新读取更早记录' : '加载更早记录'}</Button></Space> : null}
         </>
       )}
     </>
   )
   const inlineHistory = eventItems.length || data?.events_truncated ? (
     <section data-reading-group className="erp-workflow-tracking-history" aria-label="整条流程处理记录">
-      <h3 tabIndex={-1} ref={historyHeading} className="erp-workflow-tracking-history-heading">
-        <strong>全部节点处理记录</strong>
+      <WorkSectionHeading
+        icon={HistoryOutlined}
+        headingRef={historyHeading}
+        className="erp-workflow-tracking-history-heading"
+        title={<strong>全部节点处理记录</strong>}
+      >
         <span>{data.events_truncated ? '当前账号可见 · 已加载 ' : '当前账号可见 '}{eventItems.length} 条</span>
-      </h3>
+      </WorkSectionHeading>
       {historyContent}
     </section>
-  ) : <TaskFlowDetailGroup label="全部节点处理记录">暂无可见节点记录</TaskFlowDetailGroup>
+  ) : <TaskFlowDetailGroup label="全部节点处理记录" icon={HistoryOutlined}>暂无可见节点记录</TaskFlowDetailGroup>
   const history = data && (
     <section className="erp-workflow-tracking-history" aria-label={isFlowTracking(summary) ? '整条流程处理记录' : '本任务处理记录'}>
       <TrackingHeading
-        workspace={inWorkspace}
         icon={HistoryOutlined}
         headingRef={historyHeading}
         extra={inWorkspace && eventItems.length > 1 ? (
@@ -565,13 +586,13 @@ function WorkflowTrackingView({ inWorkspace = false, profile, trackingRef, expec
   const body = !trackingRef ? overview : !current ? <Spin tip="正在读取任务进度"><div className="erp-workflow-tracking-loading" /></Spin> : current.denied ? (
     <Empty variant="inline" state="denied" description={kind === 'task' ? '当前账号无权查看任务详情。' : '当前账号无权查看流程详情。'} />
   ) : changed ? (
-    <Alert type="warning" showIcon message="流程进度已变化，请重新读取。" action={<Button onClick={refresh}>重新读取</Button>} />
+    <Alert type="warning" showIcon message="流程进度已变化，请重新读取。" action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={refresh}>重新读取</Button>} />
   ) : current.error ? (
     <Alert
       type="error"
       showIcon
       message="暂时无法读取任务进度"
-      action={<Button onClick={refresh}>重新读取</Button>}
+      action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={refresh}>重新读取</Button>}
     />
       ) : inWorkspace ? (
         <TrackingWorkspace
@@ -581,7 +602,7 @@ function WorkflowTrackingView({ inWorkspace = false, profile, trackingRef, expec
           history={history}
           journey={journey}
           exceptions={exceptions}
-          association={<TrackingAssociation summary={summary} workspace />}
+          association={<TrackingAssociation summary={summary} />}
           error={taskError}
           readable={readableTasks}
           action={showActions && onOpenTask ? showTask : null}
@@ -592,7 +613,7 @@ function WorkflowTrackingView({ inWorkspace = false, profile, trackingRef, expec
         <TaskFlowDetail
           data={data}
           exceptions={kind !== MATERIAL_REVIEW_TRACKING_KIND
-            ? <WorkflowExceptionPanel trackingRef={{ kind, id }} compact continuous={mobile} active={open && !suspended} scrollContainerRef={mobileScrollRef} refreshKey={reload} />
+            ? <WorkflowExceptionPanel trackingRef={{ kind, id }} compact mobile={mobile} active={open && !suspended} scrollContainerRef={mobileScrollRef} refreshKey={reload} />
             : null}
           history={inlineHistory}
         />

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect } from 'playwright/test'
 import { buildDevDocsLocation } from '../../src/dev-workbench/pages/devDocsNavigation.mjs'
-import { chooseDiagramOverview, expectDiagramControlTooltip } from './diagramViewControlsAssertions.mjs'
+import { chooseDiagramOverview, expectDiagramControlTooltip, zoomToReadable } from './diagramViewControlsAssertions.mjs'
 import { openERPAppearance } from './themeAssertions.mjs'
 
 function diagramContent(svg) {
@@ -60,7 +60,10 @@ export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverf
       const fullscreen = controls.locator('[data-diagram-fullscreen-action="open"]')
       const viewport = graph.locator('.erp-markdown-mermaid__viewport')
       await expect(exportButton).toBeEnabled()
-      await expect(graph).toHaveAttribute('data-mermaid-direction', 'LR')
+      // 分栏宽度决定初始方向，窗口宽度不能代替图形容器宽度。
+      await expect.poll(() => graph.evaluate((element) =>
+        element.dataset.mermaidDirection === (element.clientWidth < 560 ? 'TB' : 'LR')
+      )).toBe(true)
       const selected = graph.getByRole('button', { name: '采购入库', exact: true })
       await selected.press('Enter')
       await expect(selected).toHaveAttribute('aria-pressed', 'true')
@@ -90,6 +93,11 @@ export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverf
       const desktop = page.viewportSize()
       const mobile = { width: 390, height: 660 }
       await page.setViewportSize(mobile)
+      await expect(graph).toHaveAttribute('data-mermaid-direction', 'TB')
+      await expect(exportButton).toBeEnabled()
+      await controls.locator('[data-diagram-layout-action="toggle"]').press('Enter')
+      await expect(graph).toHaveAttribute('data-mermaid-direction', 'LR')
+      await expect(exportButton).toBeEnabled()
       await assertNoHorizontalOverflow(page, 'SVG 导出工具栏 390')
       await chooseDiagramOverview(controls.locator('[data-diagram-zoom-action="fit-all"]'))
       await expect.poll(() => viewport.evaluate((area) => area.scrollWidth <= area.clientWidth + 1)).toBe(true)
@@ -190,7 +198,7 @@ export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverf
         await page.keyboard.press('Escape')
         await expect(fullscreen).toBeFocused()
 
-        const product = buildDevDocsLocation({ path: 'docs/architecture/产品款号物料清单边界评审.md' })
+        const product = buildDevDocsLocation({ path: 'docs/architecture/主数据源单据事实边界评审.md' })
         await page.goto(new URL(product.pathname + product.search, page.url()).href)
         const productChart = page.locator('.erp-dev-docs-markdown [data-mermaid-status="rendered"]').filter({ hasText: '显式规格' })
         const checkLabels = async (container) => {
@@ -215,7 +223,7 @@ export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverf
         await expect(exportedProduct.locator('[data-connection-focus], .erp-connections__hit, [data-graph-wire]')).toHaveCount(0)
         await checkLabels(exportedProduct)
 
-        const { pathname, search } = buildDevDocsLocation({ path: 'docs/design/打印模板实现原理.md' })
+        const { pathname, search } = buildDevDocsLocation({ path: 'docs/design/打印模板字段与编辑行为清单.md' })
         await page.goto(new URL(pathname + search, page.url()).href)
         await page.getByRole('link', { name: '窗口传参和初始草稿', exact: true }).click()
         const sequenceTitle = '独立窗口读取打印草稿'
@@ -230,18 +238,18 @@ export function createMermaidSvgExportScenario({ assert, assertNoHorizontalOverf
         await chooseDiagramOverview(sequenceGraph.locator('[data-diagram-zoom-action="fit-all"]'))
         await expect(sequenceGraph.getByRole('button', { name: '查看图形规范', exact: true })).toBeVisible()
         await expect(sequenceGraph.locator('.erp-diagram-view-controls__actions button')).toHaveCount(9)
-        const reading = sequenceGraph.getByRole('button', { name: /^放大阅读/u })
-        await expect(reading).toBeVisible()
-        await expect(sequenceGraph.locator('.erp-diagram-view-controls button')).toHaveCount(11)
+        const zoomIn = sequenceGraph.locator('[data-diagram-zoom-action="zoom-in"]')
+        await expect(zoomIn).toBeVisible()
+        await expect(sequenceGraph.locator('.erp-diagram-view-controls button')).toHaveCount(10)
         const smallest = () => sequenceGraph.locator('.erp-markdown-mermaid__canvas svg text').evaluateAll((items) =>
           Math.min(...items.filter((item) => item.textContent.trim()).map((item) =>
             parseFloat(getComputedStyle(item).fontSize) * item.getScreenCTM().d)))
         await expect.poll(smallest).toBeLessThan(12)
-        await reading.click()
+        await zoomToReadable(zoomIn, smallest)
         await expect.poll(smallest).toBeGreaterThanOrEqual(12)
         await expect(sequenceGraph.locator('.erp-diagram-view-controls button')).toHaveCount(10)
         await sequenceGraph.locator('[data-diagram-zoom-action="fit-all"]').click()
-        await expect(reading).toBeVisible()
+        await expect(zoomIn).toBeVisible()
         const sequenceExport = sequenceGraph.getByRole('button', { name: '导出 SVG', exact: true })
         await expect(sequenceExport).toBeEnabled()
         const sequence = await openDownload(`${sequenceTitle}.svg`, () => sequenceExport.press('Enter'))

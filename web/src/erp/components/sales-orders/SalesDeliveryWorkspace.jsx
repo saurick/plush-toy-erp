@@ -1,6 +1,7 @@
 import React, { useCallback, useRef } from 'react'
 import { Alert, Button, Space, Spin, Tag } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import AppPanel from '@/common/components/layout/AppPanel'
 import MobileListContinuation from '@/common/components/navigation/MobileListContinuation.jsx'
@@ -130,7 +131,7 @@ function DeliveryProgress({ data, workspace, mobile }) {
 export function SalesDeliveryContent({ workspace, mobile = false }) {
   const content = workspace.detailState
   return content?.error
-    ? <Alert type="error" showIcon message={content.error} action={<Button onClick={workspace.loadProgress}>重试</Button>} />
+    ? <Alert type="error" showIcon message={content.error} action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={workspace.loadProgress}>重试</Button>} />
     : !content?.data ? <div className="erp-sales-delivery-loading"><Spin /> 正在读取</div>
       : <DeliveryProgress data={content.data} workspace={workspace} mobile={mobile} />
 }
@@ -147,7 +148,7 @@ export default function SalesDeliveryWorkspace({ workspace, onMobileClose, mobil
         closable={false}
         title={<MobileDetailHeader title="交付进度" backLabel="返回进度" onBack={onMobileClose || workspace.close} />}
         classNames={{ body: 'mobile-detail-content' }}
-        footer={<Button block onClick={workspace.loadProgress}>刷新交付进度</Button>}
+        footer={<Button className="erp-icon-action" icon={recordActionIcons.reload} block onClick={workspace.loadProgress}>刷新交付进度</Button>}
       >
         {body}
       </AppPanel>
@@ -163,7 +164,7 @@ export default function SalesDeliveryWorkspace({ workspace, onMobileClose, mobil
       footer={
         <Space wrap>
           <Button icon={<ReloadOutlined aria-hidden="true" />} onClick={workspace.loadProgress}>刷新</Button>
-          <Button onClick={workspace.close}>关闭</Button>
+          <Button className="erp-icon-action" icon={recordActionIcons.close} onClick={workspace.close}>关闭</Button>
         </Space>
       }
     >

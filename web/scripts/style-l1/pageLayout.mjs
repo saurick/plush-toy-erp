@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises'
-import { DIAGNOSTIC_ROUTE, LAYOUT_SAMPLES, LAYOUT_SCENARIO, LAYOUT_WIDTHS, validDensityEvidence } from '../../../scripts/qa/lib/page-layout-plan.mjs'
+import { DARK_WORKBENCH_SCENARIO, layoutScenarios, DIAGNOSTIC_ROUTE, LAYOUT_SAMPLES, LAYOUT_SCENARIO, LAYOUT_WIDTHS, validDensityEvidence } from '../../../scripts/qa/lib/page-layout-plan.mjs'
 import { PRODUCT_CHANGE_API } from '../../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
 import { installMissingCoverage } from './devTestingOverviewAssertions.mjs'
 import { installDiagnosticPlan } from './devQualityGateLayoutScenarios.mjs'
@@ -9,14 +9,17 @@ import { auditWorkbenchLayouts } from './pageLayoutWorkbench.mjs'
 import { verifyAreaGuards } from './pageLayoutAreaGuards.mjs'
 import { verifyTableSpacingGuards } from './pageLayoutTables.mjs'
 import { verifyButtonSpacingGuards } from './buttonSpacingAssertions.mjs'
+import { checkToolbarInsets, verifyToolbarInsetGuards } from './businessTableAssertions.mjs'
 import { readPageMetrics } from './pageLayoutMetrics.mjs'
 import { checkDensitySample } from './pageLayoutDensity.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
+export const businessContentSelector = '.erp-business-data-table-card, .erp-progress-list-panel, .erp-business-visual-frame, .erp-statistics-content, [data-page-area="content"]'
+
 const business = [
   '.erp-business-page-header-card',
-  '.erp-business-operation-panel, .erp-progress-controls, [data-page-area="operations"]',
-  '.erp-business-data-table-card, .erp-progress-list-panel, [data-page-area="content"]',
+  '.erp-business-operation-panel, .erp-statistics-toolbar, [data-page-area="operations"]',
+  businessContentSelector,
 ]
 
 function layoutSelectors(route) {
@@ -27,13 +30,13 @@ function layoutSelectors(route) {
     return ['.erp-workbench-layout-example', ...['title', 'operations', 'content'].map((kind) => `[data-demo-workbench-area="${kind}"]`)]
   }
   if (route === '/__dev/flow-explorer') {
-    return ['.erp-model-page', '.erp-dev-page-header', '[data-workbench-area="operations"]', '.erp-process-review']
+    return ['.erp-model-page', '.erp-dev-page-header', '[data-workbench-area="operations"]', '[data-workbench-area="content"]']
   }
   if (route.startsWith('/__dev/flow-explorer?library=')) {
-    return ['.erp-dev-workspace-page', '.erp-dev-page-header', '.erp-dev-flow-node-catalog [data-workbench-area="operations"]', '.erp-model-detail']
+    return ['.erp-dev-workspace-page', '.erp-dev-page-header', '.erp-dev-flow-node-catalog [data-workbench-area="operations"]', '.erp-dev-flow-node-catalog [data-workbench-area="content"]']
   }
   if (route.startsWith('/__dev/flow-explorer')) {
-    return ['.erp-dev-workspace-page', '.erp-dev-page-header', '.erp-scene__tools', '.erp-scene__workspace']
+    return ['.erp-dev-flow-explorer-page', '.erp-dev-page-header', '[data-workbench-area="operations"]', '[data-workbench-area="content"]']
   }
   if (route === '/__dev/product-core') {
     return ['.erp-dev-workspace-page', '.erp-dev-page-header', ...business.slice(1)]
@@ -99,8 +102,12 @@ export async function checkPageLayout(page, route, assert) {
     }
   }, selectors)
   const label = `${route} ${page.viewportSize().width}px`
-  const expectedPath = route.startsWith('/') ? route.split('?')[0] : `/erp/${route}`
-  assert.equal(new URL(page.url()).pathname, expectedPath, `${label} 未到达目标页`)
+  const actual = new URL(page.url())
+  const target = new URL(route.startsWith('/') ? route : '/erp/' + route, actual)
+  assert.equal(actual.pathname, target.pathname, `${label} 未到达目标页`)
+  for (const [key, value] of target.searchParams) {
+    assert.equal(actual.searchParams.get(key), value, `${label} 未到达指定视图 ${key}`)
+  }
   assert(result && result.expected > 0, `${label} 缺少独立页头、操作区或内容区`)
   assert.equal(result.sharedSurface, false, `${label} 不能共用外层内容底色`)
   assert(result.gaps.every((gap) => Math.abs(gap - result.expected) <= 1),
@@ -112,19 +119,28 @@ export async function checkPageLayout(page, route, assert) {
   if (scope === '.erp-admin-outlet') {
     result.metrics = await readPageMetrics(root, selectors, route)
     assert.deepEqual(result.metrics.errors, [], label)
+  } else {
+    await checkToolbarInsets(root, label)
   }
   return result
 }
 
-export function pageLayoutScenario({ assert, customerRuntimeEffectiveSession, outputDir, path }) {
+export function pageLayoutScenarios({ assert, customerRuntimeEffectiveSession, outputDir, path }, parallel) {
   const routes = process.env.STYLE_L1_LAYOUT_ROUTES
     ? JSON.parse(process.env.STYLE_L1_LAYOUT_ROUTES)
     : LAYOUT_SAMPLES
   assert(Array.isArray(routes) && routes.length && routes.every((route) => /^\/(?:erp|__dev)\/[a-z0-9/?=&_-]+$/iu.test(route)))
   const runDensity = process.env.STYLE_L1_LAYOUT_DENSITY === '1' ||
     (process.env.STYLE_L1_LAYOUT_DENSITY == null && !process.env.STYLE_L1_LAYOUT_ROUTES)
-  const workbench = routes.some((route) => route.startsWith('/__dev/'))
-  return {
+  const workbench = layoutScenarios(routes).includes(DARK_WORKBENCH_SCENARIO)
+  const split = parallel && workbench
+  async function auditTheme(page, density, theme) {
+    const catalogue = await auditWorkbenchLayouts(page, density, theme)
+    const file = theme ? 'workbench-layouts-' + theme + '.json' : 'workbench-layouts.json'
+    await writeFile(path.join(outputDir, file), JSON.stringify(catalogue, null, 2))
+    assert.deepEqual(catalogue.filter(({ errors }) => errors.length), [], '控制台页头、操作区与内容区须顺序一致且各自独立')
+  }
+  const layout = {
     name: LAYOUT_SCENARIO,
     expectedConsoleErrorPatterns: workbench ? erpPreviewExpectedConsoleErrors : [],
     path: routes[0],
@@ -146,6 +162,7 @@ export function pageLayoutScenario({ assert, customerRuntimeEffectiveSession, ou
       const areas = await verifyAreaGuards(page, assert)
       await writeFile(path.join(outputDir, 'layout-area-guards.json'), JSON.stringify(areas, null, 2))
       const guards = await verifyTableSpacingGuards(page, assert)
+      guards.toolbars = await verifyToolbarInsetGuards(page)
       await writeFile(path.join(outputDir, 'table-spacing-guards.json'), JSON.stringify(guards, null, 2))
       const buttons = await verifyButtonSpacingGuards(page)
       await writeFile(path.join(outputDir, 'button-spacing-guards.json'), JSON.stringify(buttons, null, 2))
@@ -165,9 +182,7 @@ export function pageLayoutScenario({ assert, customerRuntimeEffectiveSession, ou
         }
       }
       if (workbench) {
-        const catalogue = await auditWorkbenchLayouts(page, density)
-        await writeFile(path.join(outputDir, 'workbench-layouts.json'), JSON.stringify(catalogue, null, 2))
-        assert.deepEqual(catalogue.filter(({ errors }) => errors.length), [], '控制台页头、操作区与内容区须顺序一致且各自独立')
+        await auditTheme(page, density, split ? 'light' : undefined)
       }
       if (density) {
         await writeFile(path.join(outputDir, 'layout-density.json'), JSON.stringify(density, null, 2))
@@ -177,4 +192,11 @@ export function pageLayoutScenario({ assert, customerRuntimeEffectiveSession, ou
       await writeFile(path.join(outputDir, `${LAYOUT_SCENARIO}.json`), JSON.stringify(report, null, 2))
     },
   }
+  if (!split) return [layout]
+  // 独立上下文保留相同登录、请求夹具、控制台异常与清理检查。
+  return [layout, {
+    ...layout,
+    name: DARK_WORKBENCH_SCENARIO,
+    verify: (page) => auditTheme(page, runDensity ? { durationMs: 0 } : null, 'dark'),
+  }]
 }

@@ -106,6 +106,7 @@ export function PrintToolIcon({ name }) {
 export function PrintToolButton({
   icon,
   wide = false,
+  disabledReason,
   className = '',
   children,
   ...props
@@ -115,6 +116,7 @@ export function PrintToolButton({
       type="button"
       className={`erp-print-shell__button erp-print-tool-button ${className}`.trim()}
       data-print-tool-wide={wide || undefined}
+      title={props.disabled ? disabledReason : undefined}
       aria-pressed={
         ['select', 'cells'].includes(icon)
           ? className.includes('erp-print-shell__button--active')

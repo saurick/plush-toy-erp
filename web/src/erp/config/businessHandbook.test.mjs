@@ -137,11 +137,13 @@ test('办理手册逐页保留真实操作来源，Markdown 和离线 HTML 保�
     ['finance-payments', '订单预收 / 预付'],
     ['material-bom', '已有订单引用不自动切换'],
     ['outbound', '使用“确认领料出库”或“确认委外发料”后再核对库存扣减'],
-    ['outbound', '预留和释放都不产生库存出库记录'],
+    ['inventory', '预留和释放都不产生库存出库记录'],
+    ['production-progress', '按外发在制批次填写仓库实点数量'],
+    ['payables', '应付与对账 → 采购三单核对'],
   ]) {
     assert(markdown.includes(`<a id="${key}"></a>`), key)
     assert(html.includes(`id="${key}"`), key)
-    assert(markdown.includes(text), text)
+    assert(markdown.split(`<a id="${key}"></a>`)[1].split('<a id=')[0].includes(text), text)
     assert(html.includes(text), text)
   }
 })

@@ -1,16 +1,19 @@
 import fs from 'node:fs/promises'
+import { chooseWorkspaceTool } from './devWorkspaceNavigation.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
+import { readButtonGroupSpacing } from './buttonSpacingAssertions.mjs'
+import { checkToolbarGroups } from './businessTableAssertions.mjs'
 import { assertContentTabAffordance } from './controlAffordanceAssertions.mjs'
 import {
   DEV_PAGE_TITLE_BY_ROUTE,
   DEV_SECONDARY_NAV_ITEMS,
   DEV_UI_DESIGN_ROUTE,
   DEV_VERSION_GUIDE_ROUTE,
-  DEV_WORKBENCH_AREA_KEYS,
+
   DEV_WORKSPACE_NAV_ITEMS,
 } from '../../src/dev-workbench/config/devRoutes.mjs'
 import { PRODUCT_CHANGE_API } from '../../src/dev-workbench/config/devProductCoreChangeRecords.mjs'
-import { getDevWorkspaceAreaTools, resolveDevWorkspaceTool } from '../../src/dev-workbench/config/devWorkspaceTools.mjs'
+import { resolveDevWorkspaceTool } from '../../src/dev-workbench/config/devWorkspaceTools.mjs'
 import { installPermissionRelationshipMock } from './permissionRelationshipScenarios.mjs'
 import { erpPreviewExpectedConsoleErrors } from './devERPDesignPreviewScenarios.mjs'
 import { installDatabaseMigrationFixture } from './devDeliveryWorkspaceScenarios.mjs'
@@ -21,7 +24,7 @@ import { createDevDisclosureScenarios } from './devDisclosureScenarios.mjs'
 import { assertPlainDirectory, createDevWorkbenchDirectoryScenarios } from './devWorkbenchDirectoryScenarios.mjs'
 
 // 用实页区分组内、组间和换行。分隔不能占用点击区域或碰到下一行。
-async function verifyOperationGroups(page, assert) {
+async function verifyOperationGroups(page, assert, outputDir) {
   for (const [path, count] of [
     ['/__dev/docs', 1],
     ['/__dev/permission-relationships', 2],
@@ -30,18 +33,28 @@ async function verifyOperationGroups(page, assert) {
     ['/__dev/flow-explorer', 2],
     ['/__dev/flow-explorer?library=all', 2],
     ['/__dev/flow-explorer?scene=production_to_inventory', 2],
-    ['/__dev/flow-explorer?chain=purchase_to_inventory', 1],
+    ['/__dev/flow-explorer?chain=purchase_to_inventory', 2],
     ['/__dev/ui-design?page=controls&control=workbench-layout', 1],
     ['/__dev/database-migration', 0],
   ]) {
     await page.goto(new URL(path, page.url()).href)
     const area = page.locator('[data-workbench-area="operations"]:visible, [data-workbench-list]:visible').first()
     await area.waitFor()
-    for (const width of [1920, 390, 1440]) {
+    if (path === '/__dev/flow-explorer' || path === '/__dev/flow-explorer?chain=purchase_to_inventory') {
+      await page.locator('.erp-diagram-view-controls .erp-map-summary').waitFor()
+      await area.getByRole('tablist', { name: '建模内容' }).waitFor()
+      await area.locator('.erp-formula-ref').waitFor()
+    }
+    const atlas = path === '/__dev/flow-explorer'
+    const query = atlas ? area.getByRole('searchbox', { name: '查找工位、权限或表名' })
+      : path === '/__dev/product-core' ? area.getByRole('textbox', { name: '搜索需求变更' }) : null
+    const input = await query?.elementHandle()
+    if (query) await query.fill('采购')
+    for (const width of atlas ? [1920, 1280, 390, 1440] : [1920, 390, 1440]) {
       await page.setViewportSize({ width, height: 1080 })
       await waitForFiniteAnimations(page, { selector: '[data-workbench-area="operations"], [data-workbench-list]' })
       const result = await area.evaluate((panel) => {
-        const lines = [...panel.querySelectorAll('[data-workbench-divider]')].filter((item) => item.offsetWidth)
+        const lines = [...panel.querySelectorAll('[data-toolbar-divider]')].filter((item) => item.offsetWidth)
         const invalid = lines.filter((item) => {
           const style = getComputedStyle(item, '::before')
           const box = item.getBoundingClientRect()
@@ -65,11 +78,32 @@ async function verifyOperationGroups(page, assert) {
         }
       })
       const label = `${path} ${width}`
+      await checkToolbarGroups(page, label)
+      if (query) {
+        assert.equal(await query.evaluate((node, original) => node === original, input), true, `${label} 保持输入框挂载`)
+        assert.equal(await query.inputValue(), '采购', `${label} 缩放不丢查询`)
+      }
+      if (atlas && width >= 768) {
+        const rows = await area.locator('[data-toolbar-groups]').first().evaluate((bar) =>
+          [...bar.children].filter((group) => group.offsetWidth)
+            .map((group) => [group.dataset.toolbarGroup, Math.round(group.getBoundingClientRect().top)]))
+        assert.deepEqual(rows.map(([kind]) => kind), ['view', 'controls', 'tools'], `${label} 视图、查询和公式依据分组`)
+        const [, controls, tools] = rows
+        assert.equal(controls[1], tools[1], `${label} 公式依据跟随查询组`)
+        assert.equal(new Set(rows.map(([, top]) => top)).size, width === 1280 ? 2 : 1, `${label} 按画布净宽换行并恢复`)
+        await area.screenshot({ path: `${outputDir}/model-toolbar-${width}.png` })
+      }
+      const groups = await readButtonGroupSpacing(page)
+      assert.deepEqual(groups.errors, [], `${label} 同组按钮间距`)
+      if (path.includes('control=workbench-layout')) {
+        const sample = await readButtonGroupSpacing(page.locator('[data-demo-workbench-area="operations"]'))
+        assert.deepEqual(sample.gaps, [8], '各步输入和结果整组靠右，组内间距保持 8px')
+      }
       assert.deepEqual(result.invalid, [], `${label} 同排组间居中短线`)
       assert(result.overflow <= 1, `${label} 操作区不溢出`)
       if (width === 1920) assert.equal(result.count, count, `${label} 按操作组分隔`)
       if (path === '/__dev/docs' || path === '/__dev/permission-relationships') {
-        if (path === '/__dev/docs') assert.equal(result.heights.length, 2, `${label} 搜索与筛选各一个`)
+        if (path === '/__dev/docs') assert.equal(result.heights.length, 5, `${label} 搜索、范围快切、高频快筛与筛选入口`)
         else assert(result.heights.length >= 4, `${label} 保留权限查询和视图控件`)
         if (width === 390) {
           assert.equal(result.count, 0, `${label} 换行不留线`)
@@ -81,6 +115,7 @@ async function verifyOperationGroups(page, assert) {
         }
       }
     }
+    await input?.dispose()
   }
   await page.setViewportSize({ width: 1920, height: 1080 })
 }
@@ -144,11 +179,15 @@ async function assertSidebarScrollRestoration(page, nav, assert) {
   const link = (name) => nav.getByRole('link', { name, exact: true })
   const current = (name) => link(name).and(nav.locator('a[aria-current="page"]'))
   const heading = (name) => page.getByRole('heading', { level: 1, exact: true, name })
-  const version = '交付核对'
+  const version = '执行与证据'
   const coverage = '改动核对'
-  const execution = '交付核对'
-  await page.setViewportSize({ width: 1280, height: 460 })
-  await page.goto(new URL('/__dev/delivery', page.url()).href)
+  const execution = '质量门禁'
+  await page.setViewportSize({ width: 1280, height: 640 })
+  const navHeight = (await routes.boundingBox()).height
+  const row = await sidebarItemGeometry(link(version))
+  const height = Math.round(640 - navHeight + row.height * 3)
+  await page.setViewportSize({ width: 1280, height })
+  await page.goto(new URL('/__dev/business-chain-audit', page.url()).href)
   await heading(version).waitFor()
   const initial = await sidebarItemGeometry(current(version))
   assert(initial.scrollTop > 0 && initial.topGap >= 0 && initial.bottomGap >= 0, '首次直达显示当前目录项')
@@ -183,7 +222,7 @@ async function assertSidebarScrollRestoration(page, nav, assert) {
     scroller.scrollTop += item.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom - 12
   })
   const clipped = await sidebarItemGeometry(link(execution))
-  assert(clipped.topGap > 0 && clipped.bottomGap < 0 && clipped.bottomGap > -clipped.height, '交付核对入口被底边部分裁剪')
+  assert(clipped.topGap > 0 && clipped.bottomGap < 0 && clipped.bottomGap > -clipped.height, '质量门禁入口被底边部分裁剪')
   await page.mouse.click(clipped.x, clipped.y)
   await heading(execution).waitFor()
   const revealed = await sidebarItemGeometry(current(execution))
@@ -238,6 +277,9 @@ export function createDevWorkbenchDensityScenarios({
           const root = page.locator(guide ? '.erp-dev-version-guide-page' : '.erp-dev-workspace-page').first()
           if (guide) await root.getByRole('heading', { name: '发布指引', exact: true }).waitFor()
           await root.locator('.erp-dev-page-header h1').waitFor()
+          if (route === '/__dev/flow-explorer' || route === '/__dev') {
+            await root.locator('.erp-model-page [data-fulfillment-chain]').waitFor()
+          }
           for (const width of [1024, 1280, 1440, 1920]) {
             await page.setViewportSize({ width, height: 1080 })
             const geometry = await root.evaluate((element) => {
@@ -247,12 +289,11 @@ export function createDevWorkbenchDensityScenarios({
               const titleBox = header.querySelector('.erp-dev-page-header__title').getBoundingClientRect()
               const pageGap = parseFloat(getComputedStyle(element).getPropertyValue('--erp-page-gap'))
               const headerFill = getComputedStyle(header).backgroundColor
-              const unpainted = [...element.querySelectorAll('[data-workbench-area="operations"]')]
-                .filter(visible).filter((area) => getComputedStyle(area).backgroundColor !== headerFill)
-              const scene = element.querySelector('.erp-scene')
-              const directory = element.querySelector('.erp-dev-flow-node-catalog, .erp-model-page:has([data-fulfillment-chain])')
-              const commands = directory ? directory.querySelector('[data-workbench-area="operations"]') : scene?.querySelector('.erp-scene__tools')
-              const drawing = directory ? directory.querySelector('.erp-model-detail, .erp-dev-fulfillment-guide [data-workbench-area="content"]') : scene?.querySelector('.erp-scene__drawing')
+              const operations = [...element.querySelectorAll('[data-workbench-area="operations"]')].filter(visible)
+              const unpainted = operations.filter((area) => getComputedStyle(area).backgroundColor !== headerFill)
+              const [commands] = operations
+              // 背景和区块间距属于内容外框，内部的图形绘图区可以透明。
+              const drawing = [...element.querySelectorAll('[data-workbench-area="content"]')].find(visible)
               const sceneGaps = commands && drawing ? [
                 commands.getBoundingClientRect().top - headerBox.bottom,
                 drawing.getBoundingClientRect().top - commands.getBoundingClientRect().bottom,
@@ -282,6 +323,8 @@ export function createDevWorkbenchDensityScenarios({
                   '[data-workbench-area="operations"] :is(.erp-navigation-tabs--boxed > [role="tab"], .erp-formula-ref, .erp-business-toolbar-button:not(.ant-btn-sm))'
                 )].filter(visible).map((node) => node.getBoundingClientRect().height),
                 decorations: header.querySelectorAll('[class$="header__icon"]').length,
+                compactCanvas: header.hasAttribute('data-compact-canvas'),
+                operationHeight: commands?.getBoundingClientRect().height,
                 headerHeight: headerBox.height,
                 headerRightGap: element.getBoundingClientRect().right - headerBox.right,
                 pagePaddingRight: parseFloat(getComputedStyle(element).paddingRight),
@@ -318,14 +361,18 @@ export function createDevWorkbenchDensityScenarios({
             assert.equal(geometry.separateNavigation, 0, `${route}一级页签合并到页头`)
             assert.equal(geometry.navigation.length, withNavigation.has(route) ? 1 : 0, `${route}保留原有一级导航`)
             if (width === 1920) {
-              assert.equal(geometry.headerHeight, 48, `${route}宽屏统一页头高度`)
+              if (['/__dev', '/__dev/flow-explorer'].includes(route)) {
+                assert.equal(geometry.compactCanvas, true)
+                assert.equal(geometry.operationHeight, 50)
+              }
+              assert.equal(geometry.headerHeight, geometry.compactCanvas ? 44 : 48, `${route}宽屏统一页头高度`)
             }
             if (['/__dev/quality-gates', '/__dev/drill-recovery', '/__dev/version-center', '/__dev/database-migration', '/__dev/project-skills', '/__dev/permission-relationships'].includes(route)) {
               assert.equal(geometry.tools.length, 1, `${route}保留可见的辅助工具区`)
             }
             for (const nav of geometry.navigation) {
               const inset = 1
-              assert(nav.height >= 45, `${route}一级页签铺满页头内侧`)
+              assert(nav.height >= (geometry.compactCanvas ? 42 : 45), `${route}一级页签铺满页头内侧`)
               assert(nav.top >= inset && nav.bottom >= inset, `${route}导航完整位于页头内：${JSON.stringify(nav)}`)
               if (nav.sameRow) assert(nav.gap >= 8 && nav.gap <= 20, `${route}导航紧接标题：${JSON.stringify(nav)}`)
               else assert(nav.left >= 12 && nav.left <= 14, `${route}换行后从页头左侧开始：${JSON.stringify(nav)}`)
@@ -343,30 +390,41 @@ export function createDevWorkbenchDensityScenarios({
             await assertContentTabAffordance(nav)
             const other = nav.locator('[role="tab"]:not([aria-selected="true"]):not([disabled])').first()
             const strip = await nav.elementHandle()
-            const position = () => nav.evaluate((node) => {
-              const { x, y, width, height } = node.getBoundingClientRect()
-              return { x: x + window.scrollX, y: y + window.scrollY, width, height }
-            })
+            const position = async () => {
+              await waitForFiniteAnimations(page, { selector: '.erp-dev-page-header' })
+              return nav.evaluate((node) => {
+                const { x, y, width, height } = node.getBoundingClientRect()
+                return { x: x + window.scrollX, y: y + window.scrollY, width, height }
+              })
+            }
             const before = await position()
-            const sourcePathname = new URL(page.url()).pathname
+            const source = new URL(page.url())
+            const sourceView = resolveDevWorkspaceTool(source.pathname, source.search, source.hash)
             const href = await other.getAttribute('href')
             const destination = href && new URL(href, page.url())
             const otherLabel = await other.innerText()
             await other.click()
-            if (destination && destination.pathname !== sourcePathname) {
+            if (destination && destination.pathname !== source.pathname) {
               await page.waitForURL((url) => url.pathname === destination.pathname)
               await page.getByRole('tab', { name: otherLabel, exact: true, selected: true }).first().waitFor()
               await page.goBack()
-              await page.waitForURL((url) => url.pathname === sourcePathname)
+              await page.waitForURL((url) => url.pathname === source.pathname)
             } else {
+              await nav.getByRole('tab', { name: otherLabel, exact: true, selected: true }).waitFor()
               assert(await strip.evaluate((node) => node.isConnected), `${route}切换保留原页签条`)
-              await nav.getByRole('tab', { name: current, exact: true }).click()
+              // 子视图和主视图共用页签。点击主签会回到默认画布，须按原地址核对同一视图。
+              if (sourceView?.view.primaryLabel) {
+                await page.goBack()
+                await page.waitForURL(source.href)
+              } else {
+                await nav.getByRole('tab', { name: current, exact: true }).click()
+              }
             }
             await strip.dispose()
             await nav.getByRole('tab', { name: current, exact: true, selected: true }).waitFor()
             await assertContentTabAffordance(nav)
             const after = await position()
-            for (const key of ['x', 'y', 'width', 'height']) assert(Math.abs(before[key] - after[key]) <= 1, `${route}往返恢复导航${key}`)
+            for (const key of ['x', 'y', 'width', 'height']) assert(Math.abs(before[key] - after[key]) <= 1, `${route}往返恢复导航${key}，切换前 ${before[key]}，返回后 ${after[key]}`)
             await assertNoHorizontalOverflow(page, `${route}页签往返`)
           }
           if (route === DEV_UI_DESIGN_ROUTE) {
@@ -391,7 +449,7 @@ export function createDevWorkbenchDensityScenarios({
             await page.setViewportSize({ width: 1920, height: 1080 })
           }
         }
-        await verifyOperationGroups(page, assert)
+        await verifyOperationGroups(page, assert, outputDir)
         await fs.writeFile(path.join(outputDir, 'workbench-action-placement.json'), JSON.stringify(measurements, null, 2))
         const inconsistent = measurements.flatMap(({ route, width, actions }) => actions
           .filter((action) => !action.standard || action.height !== 36)
@@ -417,128 +475,105 @@ export function createDevWorkbenchDensityScenarios({
       },
       verify: async (page) => {
         const nav = page.locator('.erp-dev-workspace-nav')
-        const groups = nav.getByRole('group', { name: /工作入口$/u })
-        const testingPrimary = nav.getByRole('link', { name: '改动核对', exact: true })
-        const testingViews = page.getByRole('tablist', { name: '改动核对视图', exact: true })
-        const testingOverview = testingViews.getByRole('tab', { name: '本次验证', exact: true, selected: true })
-        const testingReports = nav.getByRole('link', { name: '用例与覆盖', exact: true })
-        const coverageHeading = page.getByRole('heading', { name: '用例与覆盖', exact: true, level: 1 })
-        await page.getByRole('heading', { name: '建模工作台', exact: true }).waitFor()
-        assert.equal(new URL(page.url()).pathname, '/__dev/flow-explorer')
-        assert.deepEqual(await nav.getByRole('group', { name: '质量验证工作入口' }).getByRole('link').allTextContents(), getDevWorkspaceAreaTools(DEV_WORKBENCH_AREA_KEYS.quality).map(({ label }) => label), '首次打开控制台时可直接进入测试区工具')
-        assert.equal((await assertSidebarSelection(page, assert)).label, '建模工作台')
-        const groupContents = (menuGroups = groups) => menuGroups.evaluateAll((elements) => elements.map((group) => ({
-          name: group.getAttribute('aria-label'),
-          links: [...group.querySelectorAll('a')].map((link) => link.textContent.trim()),
-        })))
-        assert.deepEqual(await nav.locator('div.erp-dev-workspace-nav__area').allTextContents(), ['业务梳理', '研发资源', '质量验证', '交付实施'])
-        assert.equal(await nav.locator('.erp-dev-workspace-nav__group > :is(a,button,[tabindex])').count(), 0)
-        const expandedMenu = await groupContents()
-        assert.deepEqual(expandedMenu.map(({ name }) => name), [
-          '业务梳理工作入口', '研发资源工作入口', '质量验证工作入口', '交付实施工作入口',
-        ])
-        const assertExpandedMenu = async (message) => {
-          assert.deepEqual(await groupContents(), expandedMenu, message)
+        const domains = {
+          业务地图: ['建模工作台', '需求变更', '岗位与任务'],
+          规则与契约: ['规则与事实', '接口与数据', '设计与组件'],
+          质量与回执: ['用例与覆盖', '改动核对', '执行与证据', '质量门禁'],
+          配置与版本: ['客户配置', '版本与发布', '交付核对', '安全与恢复'],
+          知识与协作: ['文档与规范', 'Agent 规范与约束', '网络与存储'],
         }
-        const testingBox = await testingPrimary.boundingBox()
-        const routesBox = await nav.locator('.erp-dev-workspace-nav__routes').boundingBox()
-        assert(testingBox.y >= routesBox.y && testingBox.y + testingBox.height <= routesBox.y + routesBox.height, '测试工具在桌面首屏可点击')
-        await testingPrimary.click()
-        await testingOverview.waitFor()
-        assert.equal((await assertSidebarSelection(page, assert)).label, '改动核对')
-        await assertExpandedMenu('进入测试验证后各组的二级菜单与顺序保持一致')
-        await testingReports.click()
-        await coverageHeading.waitFor()
-        assert.equal(new URL(page.url()).searchParams.get('view'), 'matrix')
-        assert.equal((await assertSidebarSelection(page, assert)).label, '用例与覆盖')
-        await assertExpandedMenu('打开测试报告后各组二级入口继续可用')
-        await page.goBack()
-        await testingOverview.waitFor()
-        await assertExpandedMenu('返回验证概览后保留完整二级菜单')
-        await page.goBack()
-        await page.getByRole('heading', { name: '建模工作台', exact: true }).waitFor()
-        await assertExpandedMenu('回到业务梳理后保留完整二级菜单')
-        assert.equal((await assertSidebarSelection(page, assert)).label, '建模工作台')
-        await page.goForward()
-        await testingOverview.waitFor()
-        await page.goForward()
-        await coverageHeading.waitFor()
-        await page.reload()
-        await coverageHeading.waitFor()
-        assert.equal((await assertSidebarSelection(page, assert)).label, '用例与覆盖')
-        await assertExpandedMenu('刷新测试报告后保留完整二级菜单')
-
+        const checkDomains = async () => {
+          const groups = nav.locator('.erp-dev-workspace-nav__group')
+          assert.deepEqual(await groups.locator('.erp-dev-workspace-nav__area').allTextContents(), Object.keys(domains))
+          assert.deepEqual(await nav.locator('.erp-dev-workspace-nav__routes a').allTextContents(), Object.values(domains).flat())
+          assert.equal(await nav.locator('.erp-dev-workspace-nav__routes button').count(), 0)
+          for (const [name, labels] of Object.entries(domains)) {
+            const group = nav.getByRole('group', { name: `${name}工作入口`, exact: true })
+            assert.deepEqual(await group.getByRole('link').allTextContents(), labels)
+          }
+          await page.locator('.erp-dev-workspace-nav:not([aria-busy="true"])').waitFor()
+          const selected = await assertSidebarSelection(page, assert)
+          const title = page.locator('.erp-dev-page-header h1:visible')
+          await title.waitFor()
+          assert.equal(selected.label, await title.innerText())
+          assert.equal(await page.locator('.erp-dev-page-header__title [aria-haspopup="menu"]').count(), 0)
+          return selected
+        }
+        const heading = (name) => page.getByRole('heading', { name, exact: true, level: 1 }).waitFor()
+        await heading('建模工作台')
+        assert.equal(new URL(page.url()).pathname, '/__dev/flow-explorer')
+        const initial = await checkDomains()
+        assert.equal(initial.label, '建模工作台')
+        assert.equal(new Set(Object.values(domains).flat()).size, 17)
+        await nav.getByRole('button', { name: '外观与密度', exact: true }).waitFor()
+        assert.equal(await nav.getByRole('button', { name: '收起控制台菜单' }).count(), 0)
+        assert.equal(await page.getByRole('group', { name: '页面工具', exact: true }).count(), 0)
         const primary = nav.getByRole('link', { name: '建模工作台', exact: true })
         const secondary = nav.getByRole('link', { name: '需求变更', exact: true })
-        await primary.click()
-        await page.getByRole('heading', { name: '建模工作台', exact: true }).waitFor()
-        const initial = await assertSidebarSelection(page, assert)
-        assert.equal(initial.label, '建模工作台')
-        await assertExpandedMenu('切换责任区后保留完整二级菜单')
-        assert.equal(await nav.getByRole('group', { name: '业务梳理工作入口' }).count(), 1)
-        assert.equal(await nav.getByRole('button', { name: '页面工具', exact: true }).count(), 0)
-        assert.equal(await page.getByRole('group', { name: '页面工具', exact: true }).count(), 0)
-        await nav.getByRole('button', { name: '外观与密度', exact: true }).waitFor()
-        const originalBox = await secondary.boundingBox()
-        await secondary.click()
-        await page.getByRole('heading', { name: '需求变更', exact: true }).waitFor()
-        const selected = await assertSidebarSelection(page, assert)
+        const originalBox = await primary.boundingBox()
+        await secondary.press('Enter')
+        await heading('需求变更')
+        const selected = await checkDomains()
         assert.equal(selected.label, '需求变更')
-        assert.deepEqual(selected.appearance, initial.appearance, '同级工具共用选中外观')
-        assert.deepEqual(await secondary.boundingBox(), originalBox, '切换不改变菜单位置或尺寸')
-        const workspaceHeader = page.locator('.erp-dev-page-header')
-        const originalWidth = (await workspaceHeader.boundingBox()).width
-        assert.equal(await nav.getByRole('button', { name: '收起控制台菜单' }).count(), 0)
-        assert.equal((await workspaceHeader.boundingBox()).width, originalWidth)
-        await secondary.waitFor()
-        assert.deepEqual(await secondary.boundingBox(), originalBox, '常驻菜单的选中项保持原位')
-        await secondary.press('Tab')
-        const business = nav.getByRole('link', { name: '建模工作台', exact: true })
-        const hasFocusRing = (element) => element.matches(':focus-visible') && getComputedStyle(element).outlineWidth === '2px'
-        assert(await business.evaluate(hasFocusRing), '建模工作台入口有清晰键盘焦点')
+        assert.deepEqual(selected.appearance, initial.appearance, '域内切换保留侧栏选中外观')
+        assert.deepEqual(await primary.boundingBox(), originalBox, '切换不改变菜单位置或尺寸')
+        await primary.press('Tab')
+        await secondary.press('Shift+Tab')
+        assert(await primary.evaluate((el) => el.matches(':focus-visible') && getComputedStyle(el).outlineWidth === '2px'))
         await primary.press('Enter')
-        await page.getByRole('heading', { name: '建模工作台', exact: true }).waitFor()
-        assert.equal((await assertSidebarSelection(page, assert)).label, '建模工作台')
+        await heading('建模工作台')
         await page.goBack()
-        await page.getByRole('heading', { name: '需求变更', exact: true }).waitFor()
-        assert.equal((await assertSidebarSelection(page, assert)).label, '需求变更')
+        await heading('需求变更')
         await page.reload()
-        await page.getByRole('heading', { name: '需求变更', exact: true }).waitFor()
-        await assertSidebarSelection(page, assert)
-        await assertExpandedMenu('刷新其他责任区后保留完整二级菜单')
-        for (const [label, heading] of [
-          ['接口与数据', '接口与数据'], ['交付核对', '交付核对'], ['建模工作台', '建模工作台'], ['需求变更', '需求变更'],
-        ]) {
-          await nav.getByRole('link', { name: label, exact: true }).click()
-          await page.getByRole('heading', { name: heading, exact: true }).waitFor()
-          await assertExpandedMenu(`切换到${label}后保留完整二级菜单`)
-          assert.equal((await assertSidebarSelection(page, assert)).label, label)
+        await heading('需求变更')
+        await checkDomains()
+        for (const [name] of Object.values(domains)) {
+          const link = nav.getByRole('link', { name, exact: true })
+          const box = await link.boundingBox()
+          const routes = await nav.locator('.erp-dev-workspace-nav__routes').boundingBox()
+          assert(box.y >= routes.y && box.y + box.height <= routes.y + routes.height, '工作域在桌面首屏可点击')
+          await link.click()
+          await heading(name)
+          assert.equal((await checkDomains()).label, name)
         }
         await assertNoHorizontalOverflow(page, '研发控制台侧栏选中样式')
         await page.setViewportSize({ width: 1024, height: 640 })
-        await testingPrimary.click()
-        await testingOverview.waitFor()
-        await testingReports.click()
-        await coverageHeading.waitFor()
-        assert.equal((await assertSidebarSelection(page, assert)).label, '用例与覆盖')
-        await assertExpandedMenu('桌面窄窗口的测试专题保留各组二级入口')
+        await chooseWorkspaceTool(page, '用例与覆盖')
+        await heading('用例与覆盖')
+        assert.equal(new URL(page.url()).searchParams.get('view'), 'matrix')
+        await chooseWorkspaceTool(page, '改动核对')
+        await heading('改动核对')
+        await checkDomains()
+        await page.goBack()
+        await heading('用例与覆盖')
+        await page.goForward()
+        await heading('改动核对')
+        await page.reload()
+        await heading('改动核对')
+        assert.equal((await checkDomains()).label, '改动核对')
         await assertNoHorizontalOverflow(page, '窄窗口测试报告')
         await assertSidebarScrollRestoration(page, nav, assert)
+        await page.setViewportSize({ width: 1024, height: 640 })
         await page.goForward()
-        await testingOverview.waitFor()
-        await testingReports.click()
-        await coverageHeading.waitFor()
+        await heading('改动核对')
+        await chooseWorkspaceTool(page, '用例与覆盖')
+        await heading('用例与覆盖')
         await page.setViewportSize({ width: 412, height: 820 })
         await page.getByRole('button', { name: '打开控制台导航', exact: true }).click()
         const drawer = page.getByRole('dialog', { name: '开发页面导航', exact: true })
         const drawerGroups = drawer.getByRole('group', { name: /工作入口$/u })
         await drawerGroups.first().waitFor()
-        assert.deepEqual(await groupContents(drawerGroups), expandedMenu, '窄屏抽屉与桌面使用完整二级菜单')
+        assert.equal(await drawerGroups.count(), 5)
+        for (const [name, labels] of Object.entries(domains)) {
+          const group = drawer.getByRole('group', { name: `${name}工作入口`, exact: true })
+          assert.deepEqual(await group.getByRole('link').allTextContents(), labels)
+        }
         await drawer.getByRole('link', { name: '文档与规范', exact: true }).click()
         await page.waitForURL('**/__dev/docs')
         await drawer.waitFor({ state: 'hidden' })
+        await heading('文档与规范')
         await page.setViewportSize({ width: 1024, height: 720 })
-        await assertExpandedMenu('从窄屏测试报告直接切到项目文档后仍有完整目录')
+        await checkDomains()
       },
     },
     {
@@ -803,6 +838,9 @@ export function createDevWorkbenchDensityScenarios({
         assert(canvasBox.x + canvasBox.width <= detailBox.x && detailBox.y < page.viewportSize().height / 2, '分栏与总图并排且首屏可见')
         await assertNoHorizontalOverflow(page, '分栏后的业务链')
 
+        const waitForWorkspaceTitle = (route) => page.locator(route === '/__dev'
+          ? '.erp-dev-workspace-page > main > .erp-model-page > .erp-dev-page-header h1'
+          : '.erp-dev-workspace-page > .erp-dev-page-header h1').waitFor()
         for (const route of [
           '/__dev',
           '/__dev/product-core',
@@ -812,7 +850,7 @@ export function createDevWorkbenchDensityScenarios({
         ]) {
           await page.setViewportSize({ width: 1024, height: 800 })
           await page.goto(new URL(route, page.url()).href)
-          await page.locator('.erp-dev-workspace-page > .erp-dev-page-header h1').waitFor()
+          await waitForWorkspaceTitle(route)
           await assertNoHorizontalOverflow(page, `${route} 窄窗口换行`)
         }
         await fs.writeFile(
@@ -828,7 +866,7 @@ export function createDevWorkbenchDensityScenarios({
           ['/__dev/project-skills', 'skills'],
         ]) {
           await page.goto(new URL(route, page.url()).href)
-          await page.locator('.erp-dev-workspace-page > .erp-dev-page-header h1').waitFor()
+          await waitForWorkspaceTitle(route)
           if (name === 'skills') {
             await page.getByRole('region', { name: '当前 Skill 详情' }).waitFor()
           }

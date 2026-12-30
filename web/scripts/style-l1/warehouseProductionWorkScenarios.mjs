@@ -74,13 +74,20 @@ async function closeRoute(page) {
     .click()
 }
 
+async function selectWorkRow(scope, number) {
+  // 单号会打开来源单据，办理操作必须选中仓储作业本身。
+  const row = scope.getByRole('row').filter({ has: scope.page().getByText(number, { exact: true }) })
+  await row.getByRole('radio').check()
+  await expect(row).toHaveClass(/\bant-table-row-selected\b/u)
+}
+
 async function verifyWorkProgressClose(page, table, title) {
   const trigger = table.getByRole('button', { name: '查看处理进度', exact: true })
   const dialog = page.getByRole('dialog', { name: title, exact: true })
   for (const close of ['button', 'escape', 'icon']) {
     await trigger.focus()
     await trigger.press('Enter')
-    await expect(dialog.getByRole('heading', { name: '办理信息' })).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: '办理信息', exact: true })).toBeVisible()
     await expect(dialog.getByRole('navigation', { name: '详情目录' })).toHaveCount(0)
     await expect(dialog).toContainText('MO-WAREHOUSE-TEST')
     if (close === 'button') await dialog.locator('.ant-modal-footer button').click()
@@ -232,7 +239,7 @@ export function createWarehouseProductionWorkScenarios(deps) {
           await expect(page.locator('.erp-business-image-preview__stage img')).toBeVisible()
           await page.getByRole('button', { name: '关闭图片预览', exact: true }).click()
           await expect(table.locator('.ant-table-row-selected')).toHaveCount(0)
-          await table.getByText('FG-WAREHOUSE-TEST', { exact: true }).click()
+          await selectWorkRow(table, 'FG-WAREHOUSE-TEST')
           const denyThenReload = async (factID, quantity) => {
             const denyPost = async (route) => {
               const { id, method, params } = route.request().postDataJSON()
@@ -254,7 +261,7 @@ export function createWarehouseProductionWorkScenarios(deps) {
             await expect(table.locator('.ant-table-row-selected')).toHaveCount(0)
             await page.unroute('**/rpc/*', denyPost)
             await page.getByRole('button', { name: '重新读取', exact: true }).click()
-            await table.getByText('FG-WAREHOUSE-TEST', { exact: true }).click()
+            await selectWorkRow(table, 'FG-WAREHOUSE-TEST')
           }
           if (width === 1920) await denyThenReload(901, '30')
           await verifyWorkProgressClose(page, table, '成品入库处理进度')
@@ -302,7 +309,7 @@ export function createWarehouseProductionWorkScenarios(deps) {
             await expect(submit).toBeDisabled()
             await dialog.getByRole('button', { name: /^取\s*消$/u }).click()
             await expect(dialog).not.toBeVisible()
-            await table.getByText('FG-WAREHOUSE-B', { exact: true }).click()
+            await selectWorkRow(table, 'FG-WAREHOUSE-B')
             await denyThenReload(902, '48')
             await table.getByRole('button', { name: '确认成品入库', exact: true }).click()
             await expect(dialog).toContainText('重新实点并手填实收数量')
@@ -351,7 +358,7 @@ export function createWarehouseProductionWorkScenarios(deps) {
     }),
     {
       name: 'warehouse-production-return-and-packing-desktop',
-      path: '/erp/warehouse/inbound?warehouse_view=process-return',
+      path: '/erp/production/progress?display=process-return',
       auth: 'admin',
       effectiveSession: deps.customerRuntimeEffectiveSession,
       productionOrderReleased: true,
@@ -470,7 +477,7 @@ export function createWarehouseProductionWorkScenarios(deps) {
       verify: async (page) => {
         const scope = page.locator('.erp-business-toolbar-workspace')
         await expect(scope.getByRole('button', { name: '查看模拟抱抱熊大图', exact: true }).first().locator('img')).toBeVisible()
-        await scope.getByText('MO-WAREHOUSE-TEST', { exact: true }).click()
+        await selectWorkRow(scope, 'MO-WAREHOUSE-TEST')
         await verifyWorkProgressClose(page, scope, '工序回货处理进度')
         const response = page.waitForResponse(
           (res) => res.request().postDataJSON()?.method === 'get_production_wip'
@@ -571,6 +578,8 @@ export function createWarehouseProductionWorkScenarios(deps) {
           page.getByText('外发回仓已登记', { exact: true })
         ).toBeVisible()
         await closeRoute(page)
+        await page.getByRole('menuitem', { name: '仓储与发运', exact: true }).click()
+        await page.getByRole('tab', { name: '收货入库', exact: true }).click()
         await page.getByRole('tab', { name: '成品入库', exact: true }).click()
         for (const action of [
           'TRANSFER_TO_NEXT_OPERATION',
@@ -578,10 +587,7 @@ export function createWarehouseProductionWorkScenarios(deps) {
           'START_OPERATION',
           'COMPLETE_OPERATION',
         ]) {
-          await scope
-            .getByRole('cell')
-            .getByText('FG-PACK-EXACT', { exact: true })
-            .click()
+          await selectWorkRow(scope, 'FG-PACK-EXACT')
           await scope
             .getByRole('button', { name: '办理查货包装', exact: true })
             .click()

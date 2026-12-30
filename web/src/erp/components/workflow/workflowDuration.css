@@ -1,0 +1,37 @@
+.workflow-duration {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  color: var(--erp-text-muted);
+  font-size: var(--erp-font-caption);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.workflow-duration[data-risk='warning'] {
+  color: var(--erp-warning-text);
+}
+
+.workflow-duration[data-risk='danger'] {
+  color: var(--erp-visual-danger-text);
+  font-weight: 600;
+}
+
+.workflow-duration__scale {
+  width: 100%;
+  max-width: 200px;
+  height: 5px;
+  border-radius: 4px;
+  background: var(--erp-surface-bg-muted);
+}
+
+.workflow-duration__scale i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+}
+
+.workflow-duration:not([data-risk]) .workflow-duration__scale {
+  color: var(--erp-primary);
+}

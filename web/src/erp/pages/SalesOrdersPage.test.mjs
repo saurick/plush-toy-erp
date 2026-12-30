@@ -176,7 +176,8 @@ test('reservation submit owns its number and safe retry identity', () => {
     reservationFlow,
     /暂时无法确认是否处理成功，请保持内容不变后重试，避免重复记录/u
   )
-  assert.match(page, /BUSINESS_ROUTE_PATHS\.outbound/u)
+  assert.match(page, /BUSINESS_ROUTE_PATHS\.inventory\) && hasActionPermission\(adminProfile, 'warehouse\.outbound\.read'\)/u)
+  assert.match(page, /view: 'reservations', sales_order_id: salesOrderID/u)
   assert.doesNotMatch(page, /consumeStockReservation|shipShipment/u)
 })
 
@@ -264,4 +265,9 @@ test('sales selection actions keep one authorized catalog across record states',
     page,
     /canCreateReservation\s*&&[\s\S]{0,120}selectedOrderLifecycleStatus/u
   )
+})
+
+test('工程资料任务展示 BOM 后，可写和只读均不再铺开销售订单头表', () => {
+  assert.match(page, /!\(engineeringEntry && engineeringOrderID\) && \(\s*<BusinessDataTable/u)
+  assert.match(page, /<SalesOrderEngineeringModal\s+key=\{engineeringOrderID\}/u)
 })

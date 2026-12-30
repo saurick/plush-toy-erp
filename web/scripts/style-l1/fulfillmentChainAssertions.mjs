@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { expect } from 'playwright/test'
+import { fulfillmentSingleRowWidth } from '../../src/dev-workbench/config/devFulfillmentChain.mjs'
+import { measureDiagramFit } from './diagramFitMeasurements.mjs'
 
 export async function openFulfillmentExceptionDirectory(guide) {
   const panel = guide.page().getByRole('region', { name: '流程详情', exact: true })
@@ -11,6 +13,12 @@ export async function openFulfillmentExceptionDirectory(guide) {
 
 export async function assertFulfillmentDetailGeometry(detail) {
   for (const viewer of await detail.locator('.erp-markdown-mermaid').all()) await expect(viewer).toHaveAttribute('data-mermaid-status', 'rendered')
+  await expect.poll(() => detail.evaluate(async (root) => {
+    const size = () => [root.clientWidth, root.clientHeight, root.scrollWidth, root.scrollHeight].join('/')
+    const before = size()
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return before === size() && root.scrollWidth <= root.clientWidth + 1 ? 'stable' : size()
+  }), { message: '环节图及所选节点的详情应完成排布且无横向溢出' }).toBe('stable')
   const geometry = await detail.evaluate((root) => {
     const rect = (node) => node.getBoundingClientRect()
     const overlaps = (a, b) => Math.min(a.right, b.right) > Math.max(a.left, b.left) + 1 && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 1
@@ -110,13 +118,45 @@ export async function assertFulfillmentViewer(page, canvas) {
   const zoom = canvas.locator('[data-diagram-zoom-label]')
   await close.click()
   await expect(stage(11)).toBeFocused()
-  await page.setViewportSize({ width: 1440, height: 810 })
+  const map = canvas.locator('.erp-dev-chain__map')
+  const checkOrientation = async (orientation) => {
+    await expect(map).toHaveAttribute('data-orientation', orientation)
+    await assertFulfillmentChainGeometry(canvas)
+  }
+  const checkFit = async () => {
+    await expect.poll(async () => {
+      const fit = await canvas.evaluate(measureDiagramFit)
+      return fit.some((item) => item.layer.endsWith('/content')) && fit.every((item) => !item.error)
+    }, { message: '适应全图后图纸和全部环节居中可见，小字可以放大' }).toBe(true)
+  }
+  await page.setViewportSize({ width: 3840, height: 2160 })
+  await expect(map).toHaveAttribute('data-single-row', 'true')
+  await checkOrientation('horizontal')
+  await checkFit()
+  await stage(11).click()
+  await expect(detail).toBeVisible()
+  await expect(map).not.toHaveAttribute('data-single-row', 'true')
+  await checkOrientation('horizontal')
+  await close.click()
+  await expect(map).toHaveAttribute('data-single-row', 'true')
+  await expect(stage(11)).toBeFocused()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await checkOrientation('vertical')
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 810 })
+    await checkOrientation('horizontal')
+    await checkFit()
+  }
   await control('切换订单履约总图为纵向布局').click()
   await expect(canvas.locator('[data-direction="TB"]')).toHaveCount(1)
-  await assertFulfillmentChainGeometry(canvas)
+  await checkOrientation('vertical')
   await control('切换订单履约总图为横向布局').click()
   await expect(canvas.locator('[data-direction="LR"]')).toHaveCount(1)
+  await checkOrientation('horizontal')
+  await checkFit()
+  const fitted = parseFloat(await zoom.innerText())
   await control('放大订单履约总图').click()
+  await expect.poll(async () => parseFloat(await zoom.innerText())).toBeGreaterThan(fitted)
   await expect(zoom).not.toHaveText('100%')
   const level = await zoom.innerText()
   await stage(17).click()
@@ -128,12 +168,17 @@ export async function assertFulfillmentViewer(page, canvas) {
   await handle.press('ArrowLeft')
   await expect(handle).not.toHaveAttribute('aria-valuenow', width)
   await expect(zoom).toHaveText(level)
+  await checkOrientation('horizontal')
+  await expect(stage(17)).toBeInViewport({ ratio: 0.95 })
   await handle.press('ArrowRight')
   await expect(handle).toHaveAttribute('aria-valuenow', width)
   await close.click()
   await expect(stage(17)).toBeFocused()
   await expect(zoom).toHaveText(level)
+  await control('缩小订单履约总图').click()
+  await expect.poll(async () => parseFloat(await zoom.innerText())).toBeLessThan(parseFloat(level))
   await control('适应订单履约总图全图').click()
+  await checkFit()
   await control('全屏查看订单履约总图').click()
   await expect(canvas.locator(':fullscreen')).toHaveCount(1)
   await stage(3).click()
@@ -141,13 +186,20 @@ export async function assertFulfillmentViewer(page, canvas) {
   await expect(detail.locator('[data-stage-normal="purchasing"]')).toBeVisible()
   await close.click()
   await page.setViewportSize({ width: 390, height: 844 })
+  await expect(canvas.locator('[data-direction="LR"]')).toHaveCount(1)
+  await checkOrientation('horizontal')
+  await control('切换订单履约总图为纵向布局').click()
+  await checkOrientation('vertical')
   await stage(6).click()
   await expect(page.locator('.app-side-layout[data-split-layout="stack"] [data-stage-normal="incoming_quality"]')).toBeVisible()
   await close.click()
   await expect(stage(6)).toBeFocused()
   await expect(stage(6)).toBeInViewport()
   await page.setViewportSize({ width: 1920, height: 1080 })
-  await assertFulfillmentChainGeometry(canvas)
+  await checkOrientation('vertical')
+  await control('切换订单履约总图为横向布局').click()
+  await checkOrientation('horizontal')
+  await checkFit()
 }
 
 export function fulfillmentWireCollisions({ boxes, paths, source, target }) {
@@ -180,6 +232,52 @@ export function fulfillmentWireCollisions({ boxes, paths, source, target }) {
   return [...collisions]
 }
 
+export function assertHorizontalFulfillment(main, stages, paths, width) {
+  assert.equal(main.length, 15)
+  const wires = paths.filter(({ kind }) => kind === 'main')
+  assert.equal(wires.length, 14)
+  const center = (box) => box.y + box.height / 2
+  const rows = []
+  for (const key of main) {
+    const y = center(stages[key])
+    const row = rows.at(-1)
+    if (!row || Math.abs(y - row.y) > 2) {
+      if (row) assert(y > row.y, `${key} 所在阶段须排在上一阶段下方`)
+      rows.push({ y, first: key, count: 1 })
+    } else {
+      row.count += 1
+    }
+  }
+  const single = width >= fulfillmentSingleRowWidth
+  assert.deepEqual(
+    rows.map(({ count }) => count),
+    single ? [15] : [4, 6, 5],
+    single ? '宽图的十五个主线环节须共轴' : '履约主线须按三个阶段分行')
+  for (const [index, to] of main.entries()) {
+    if (!index) continue
+    const from = main[index - 1]
+    const a = stages[from]
+    const b = stages[to]
+    const wire = wires.find((edge) => edge.from === from && edge.to === to)
+    assert(wire, `缺少 ${from} 到 ${to} 的阅读连线`)
+    if (rows.some(({ first }) => first === to)) {
+      assert.match(wire.d, /^M -?\d+(?:\.\d+)? -?\d+(?:\.\d+)?(?: [HV] -?\d+(?:\.\d+)?)+$/u, `${wire.key} 应为正交换行线`)
+      const tokens = wire.d.split(' ')
+      const lastVertical = tokens.lastIndexOf('V')
+      assert(lastVertical > 0 && Number(tokens[lastVertical + 1]) > Number(tokens[2]),
+        `${wire.key} 应从上一阶段向下接入下一阶段`)
+      continue
+    }
+    assert(Math.abs(center(a) - center(b)) <= 1, `${from} 和 ${to} 应在同一阶段主轴上`)
+    assert(a.x + a.width < b.x, `${from} 到 ${to} 须从左到右留出连线通道`)
+    const line = /^M ([\d.]+) ([\d.]+) H ([\d.]+)$/u.exec(wire.d)
+    assert(line, `${wire.key} 应为单段水平线`)
+    const [x, y, end] = line.slice(1).map(Number)
+    assert(Math.abs(y - center(a)) <= 1 && Math.abs(y - center(b)) <= 1 && Math.abs(x - a.x - a.width) <= 1 &&
+      x < end && Math.abs(end - (b.x - 3)) <= 1, `${wire.key} 应从主轴直达下一张卡片`)
+  }
+}
+
 export async function assertFulfillmentChainGeometry(canvas) {
   // 从窄栏返回桌面时，分栏、查看器与节点各自在 ResizeObserver 中更新。
   await expect.poll(() => canvas.evaluate(async (root) => {
@@ -197,8 +295,13 @@ export async function assertFulfillmentChainGeometry(canvas) {
     const stageNodes = [...root.querySelectorAll('[data-chain-stage]')]
     return {
       count: stageNodes.length,
-      mapWidth: map.clientWidth,
+      main: stageNodes.filter((node) => !node.hasAttribute('data-conditional')).map((node) => node.dataset.chainStage),
+      stages: Object.fromEntries(stageNodes.map((node) => {
+        const box = node.getBoundingClientRect()
+        return [node.dataset.chainStage, { x: box.x - base.x, y: box.y - base.y, width: box.width, height: box.height, naturalWidth: parseFloat(getComputedStyle(node).width) }]
+      })),
       horizontal: map.dataset.orientation === 'horizontal',
+      sheetWidth: map.clientWidth,
       scale: base.width / parseFloat(getComputedStyle(map).width),
       height: base.height,
       graphViewers: root.querySelectorAll('[aria-label="订单履约总图画布"]').length,
@@ -214,7 +317,7 @@ export async function assertFulfillmentChainGeometry(canvas) {
         const box = node.getBoundingClientRect()
         return { key: `${node.dataset.stageException}:exception`, x: box.x - base.x, y: box.y - base.y, width: box.width, height: box.height }
       })],
-      paths: [...root.querySelectorAll('path[data-chain-wire]')].map((node) => ({ key: node.getAttribute('data-chain-wire'), d: node.getAttribute('d'), from: node.getAttribute('data-wire-from'), to: node.getAttribute('data-wire-to') })),
+      paths: [...root.querySelectorAll('path[data-chain-wire]')].map((node) => ({ key: node.getAttribute('data-chain-wire'), kind: node.dataset.connectionKind, d: node.getAttribute('d'), from: node.getAttribute('data-wire-from'), to: node.getAttribute('data-wire-to') })),
       clippedLabels: [...root.querySelectorAll('[data-cable-label]')].filter((node) => {
         const box = node.getBoundingClientRect()
         return box.left < base.left - 1 || box.right > base.right + 1 || node.scrollHeight > node.parentElement.getBoundingClientRect().height + 1
@@ -228,13 +331,25 @@ export async function assertFulfillmentChainGeometry(canvas) {
   for (const [from, to] of [['incoming_quality', 'cutting_issue'], ['handwork_execute', 'finished_quality'], ['finished_quality', 'finished_inbound'], ['finished_inbound', 'packaging']]) {
     assert(geometry.paths.some((path) => path.from === from && path.to === to), `${from} 到 ${to} 的跨阶段连线不能丢失`)
   }
-  if (geometry.mapWidth >= 1100 && geometry.horizontal) assert(geometry.height <= 660, '桌面总览应紧凑展示三个阶段，不把后续阶段推到长页底部')
+  if (geometry.horizontal) assert(geometry.height <= 660, '桌面总览应紧凑展示三个阶段，不把后续阶段推到长页底部')
   assert(geometry.scrollWidth <= geometry.width + 1, '总链不横向挤出页面')
   assert.deepEqual(geometry.clippedLabels, [], '异常条件标签应完整显示')
-  for (const box of geometry.boxes) {
+  for (const box of [...geometry.boxes, ...Object.values(geometry.stages)]) {
     for (const field of ['x', 'y', 'width', 'height']) box[field] /= geometry.scale
   }
+  if (geometry.horizontal) {
+    assertHorizontalFulfillment(geometry.main, geometry.stages, geometry.paths, geometry.sheetWidth)
+    // 直接取缩放前的布局值，避免在 120% 下用变换后的两个浮点数反算边界。
+    const minWidth = Math.min(...geometry.main.map((key) => geometry.stages[key].naturalWidth))
+    assert(minWidth >= 130, `主线卡片应保留可读的原始宽度，图纸 ${geometry.sheetWidth}px，最小卡宽 ${minWidth}px`)
+  }
   for (const path of geometry.paths.filter((item) => item.key.startsWith('conditional:'))) {
+    const segment = /^M ([\d.]+) ([\d.]+) ([VH]) ([\d.]+)$/u.exec(path.d)
+    assert(segment, `${path.key} 应为一条直线`)
+    const [, x, y, axis, endCoordinate] = segment
+    assert(geometry.horizontal
+      ? axis === 'V' && Number(y) < Number(endCoordinate)
+      : axis === 'H' && Number(x) < Number(endCoordinate), `${path.key} 应从来源指向条件分支`)
     const start = geometry.boxes.find((box) => box.key === path.from)
     const end = geometry.boxes.find((box) => box.key === path.to)
     assert(geometry.horizontal

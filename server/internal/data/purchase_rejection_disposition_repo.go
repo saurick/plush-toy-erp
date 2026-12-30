@@ -328,6 +328,26 @@ func (r *inventoryRepo) ListPurchaseRejectionDispositions(ctx context.Context, f
 	if filter.Status != "" {
 		query = query.Where(purchaserejectiondisposition.Status(filter.Status))
 	}
+	if filter.Summary != nil {
+		var groups []struct {
+			Status   string          `json:"status"`
+			Count    int             `json:"count"`
+			Quantity decimal.Decimal `json:"sum"`
+		}
+		if err := query.Clone().GroupBy(purchaserejectiondisposition.FieldStatus).Aggregate(ent.Count(), ent.Sum(purchaserejectiondisposition.FieldQuantity)).Scan(ctx, &groups); err != nil {
+			return nil, 0, err
+		}
+		summary := biz.PurchaseDispositionSummary{}
+		for _, g := range groups {
+			if g.Status == biz.PurchaseRejectionStatusCancelled {
+				summary.CancelledCount += g.Count
+				continue
+			}
+			summary.ActiveCount += g.Count
+			summary.ActiveQuantity = summary.ActiveQuantity.Add(g.Quantity)
+		}
+		*filter.Summary = summary
+	}
 	total, err := query.Clone().Count(ctx)
 	if err != nil {
 		return nil, 0, err

@@ -161,11 +161,14 @@ const BusinessFormBody = forwardRef(({
 
   useLayoutEffect(() => {
     if (!open || !presented || !bodyRef.current) return
-    const scroller = formSectionScroller(bodyRef.current)
+    const body = bodyRef.current
+    const scroller = formSectionScroller(body)
     positionKeyRef.current = positionKey
-    const top = sectionPositions.current.get(positionKey) ?? 0
-    scroller.scrollTop = top
-    rememberedScroll.current = top
+    // 内嵌表单可能在用户已滚到任务中段时才挂载。首次显示沿用外层位置。
+    if (scroller === body || sectionPositions.current.size > 0) {
+      scroller.scrollTop = sectionPositions.current.get(positionKey) ?? 0
+    }
+    rememberedScroll.current = scroller.scrollTop
     navigationAnchor.current = { id: activeRef.current, top: scroller.scrollTop }
   }, [open, positionKey, presented])
 
@@ -237,6 +240,7 @@ const BusinessFormBody = forwardRef(({
       if (!frame) frame = window.requestAnimationFrame(update)
     }
     const onScroll = () => {
+      if (scroller !== body && body.closest('[hidden]')) return
       rememberedScroll.current = scroller.scrollTop
       rememberPosition()
       schedule()
@@ -256,8 +260,8 @@ const BusinessFormBody = forwardRef(({
     if (sectionNavigation) resize.observe(sectionNavigation)
     if (body.firstElementChild) resize.observe(body.firstElementChild)
     scroller.addEventListener('scroll', onScroll, { passive: true })
-    navigationAnchor.current = { id: activeRef.current, top: rememberedScroll.current }
-    scroller.scrollTop = rememberedScroll.current
+    if (scroller === body) scroller.scrollTop = rememberedScroll.current
+    navigationAnchor.current = { id: activeRef.current, top: scroller.scrollTop }
     update()
     return () => {
       mutation.disconnect()

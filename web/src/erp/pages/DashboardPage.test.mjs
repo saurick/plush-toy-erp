@@ -16,6 +16,22 @@ const desktopTaskActionSource = readFileSync(
   ),
   'utf8'
 )
+test('任务管理共用固定分栏，主表聚焦待审批、风险与终态', async (t) => {
+  await createReactTestHarness(t)
+  const { taskBoardStatusTags } = await import('../utils/workflowTaskStatusTags.mjs')
+  const { taskInfoPanel } = await import('../config/sidePanelSizes.mjs')
+  assert.deepEqual(taskInfoPanel, { purpose: 'task-panel', initialRatio: 0.48, min: 320, minOther: 480 })
+  const labels = (patch, risk = false) => taskBoardStatusTags({ task_status_key: 'ready', ...patch }, 1800000000000, risk).map((tag) => tag.label)
+  assert.deepEqual(labels({ task_group: 'business_followup' }), ['待处理'])
+  assert.deepEqual(labels({ required_capability_key: 'finance.payment.approve' }), ['待审批'])
+  assert.deepEqual(labels({ due_at: 1800000010 }), ['即将到期'])
+  assert.deepEqual(labels({ critical_path: true }, true), ['关键路径'])
+  assert.deepEqual(labels({ task_status_key: 'blocked', due_at: 1799999999, critical_path: true }), ['已阻塞', '逾期', '关键路径'])
+  for (const [status, label] of [['done', '已完成'], ['rejected', '已退回'], ['withdrawn', '已撤回']]) {
+    assert.deepEqual(labels({ task_status_key: status, due_at: 1799999999 }), [label])
+  }
+})
+
 test('task board exposes server sorting for every list', () => {
   assert.match(source, /TASK_BOARD_SORT_OPTIONS/u)
   assert.match(
@@ -174,4 +190,9 @@ test('task lanes expose visible business names and keep technical evidence outsi
   assert.ok(entry)
   await view.act(async () => entry.click())
   assert.deepEqual(opened, [task])
+})
+
+test('task management header avoids crowding the six scope tabs with inline helper text', () => {
+  assert.doesNotMatch(source, /erp-task-count-scope/u)
+  assert.match(source, /aria-description="角标统计个人全部待办"/u)
 })

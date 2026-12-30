@@ -29,6 +29,14 @@ const ruleDocuments = new Map([
   ['components/quality-gates/QualityGateRulesView.jsx', ['flow.document', 'scripts/README.md']],
 ])
 const contextualTargets = new Map([
+  ['pages/modeling/NodeReader.jsx', [
+    'devFlowExplorerChainURL(target.chainKey, target.id, mode)', 'directoryUseURL(use)',
+    'approvalDefinitionURL(flow, step.key)', 'stateRuleURL(flow.key)',
+  ]],
+  ['pages/modeling/NodeArchivePanes.jsx', [
+    'decisionRuleURL(selected.key)', 'stateRuleURL(flow.key, { transition: active.value.key })',
+    'stateRuleURL(machineKey, { state: stateKey })',
+  ]],
   ['pages/modeling/ModelGuide.jsx', ['destination']],
   ['components/DevTestingProcessMap.jsx', ['link.to']],
   ['components/DevTestingBusinessChains.jsx', ["chainStepAuditURL(chain, '', batch)"]],
@@ -43,7 +51,7 @@ const contextualTargets = new Map([
   ]],
   ['components/DevUIPaginationExample.jsx', ['/__dev/ui-design?page=controls&control=mobile-list-continuation']],
   ['pages/DevDocsPage.jsx', ['buildDevDocsLocation({ path: DEV_DOCS_HOME_PATH })']],
-  ['components/DevDocsContractBanner.jsx', ['ssotHost.to']],
+  ['components/DevDocsContractBanner.jsx', ['ssotHost.to', 'item.to']],
   ['components/DevDocsAtlas.jsx', [/^buildSourceLocation\(/u]],
   ['components/DevWorkspaceSearchResults.jsx', [
     'to', 'DEV_VISUALIZATION_ROUTE',
@@ -64,6 +72,7 @@ const contextualTargets = new Map([
   ['pages/DevQualityGatesPage.jsx', [/^`\$\{DEV_TESTING_ROUTE\}\?view=guide`$/u]],
   ['pages/DevTestingPage.jsx', ['to']],
   ['pages/DevDatabaseMigrationPage.jsx', ['DEV_DELIVERY_ROUTE']],
+  ['pages/delivery/ReleaseDocumentNotice.jsx', [/^`\$\{DEV_DOCS_ROUTE\}\?sync=review`$/u, /^`\$\{DEV_DOCS_ROUTE\}\?sync=blocked`$/u]],
   ['pages/delivery/recovery/SecurityPanel.jsx', ['to']],
   ['pages/delivery/version/ManualGuidePage.jsx', [/^`\$\{DEV_DELIVERY_ROUTE\}\$\{search\}`$/u]],
   ['pages/delivery/version/shared.jsx', [
@@ -81,10 +90,6 @@ const contextualTargets = new Map([
     /^`\$\{DEV_INTEGRATION_ROUTE\}\?view=architecture&architecture=entities&chain=purchase_to_inventory`$/u,
   ]],
   ['components/flow-state/DecisionRulesView.jsx', ['link.to', 'receiptFlowURL', /^`\$\{guideURL\}&topic=dmn`$/u]],
-  ['components/flow-state/ModelingGuide.jsx', [
-    'current.destination',
-    /^`\$\{DEV_VISUALIZATION_ROUTE\}\?view=semantics&legend=symbols`$/u,
-  ]],
   ['components/flow-state/TaskFulfillmentGuide.jsx', ['sceneURL(current.business_chain)']],
   ['components/flow-state/TaskFlowView.jsx', ['approvalDefinitionURL(definition, node)', 'stateRuleURL(flow.key)', 'receiptDecisionURL']],
   ['pages/customer-config/CustomerStrategyReview.jsx', ['approvalDefinitionURL(current.selection.canonicalProcessDefinition)']],
@@ -112,6 +117,7 @@ const readingTargets = new Map([
   ['components/DevProjectGraphView.jsx', ['to']],
   ['components/DevIntegrationDiagram.jsx', ['documentHref', 'methodHref']],
   ['components/DevIntegrationOperationLinks.jsx', ['to']],
+  ['components/DevFigureLibrary.jsx', ['primary.to', 'to']],
   ['components/DevVisualizationDirectory.jsx', ['entry.links[0].to']],
 ])
 
@@ -158,6 +164,7 @@ function destinationOwner(node, source) {
 
 // 原生地址只用于真实出处、同页锚点、下载或独立站点。动态表达式也要校验。
 const rawTargets = new Map([
+  ['components/DevFigureLibrary.jsx', ['erpHref']],
   ['components/DevPageHeader.jsx', ['gitlabProject + path', 'gitlabProject']],
   ['components/DevReadingNavigation.jsx', ['href', 'to']],
   ['components/DevRuntimeRecoveryBoundary.jsx', ['DEV_DATABASE_MIGRATION_RECOVERY_ROUTE']],
@@ -361,6 +368,22 @@ function navigationViolations(files) {
 test('控制台内容区只保留受控对象关联、岗位配置和规则出处，不重复提供通用跨页入口', () => {
   const files = sourceFiles(root).map((file) => ({ relative: path.relative(root, file), source: readFileSync(file, 'utf8') }))
   assert.deepEqual(navigationViolations(files), [])
+})
+
+test('图形目录只能查阅当前图形的使用位置，独立站点缺少本地端口时不提供 ERP 链接', () => {
+  const { resolveErpPageHref } = routes
+  for (const path of ['/__dev/docs', 'https://example.com/erp/a', '/erp/../__dev']) {
+    assert.equal(resolveErpPageHref(path, {}), null)
+  }
+  for (const source of ['<a href={row.url}>打开</a>', '<DevReadingLink to={other}>查阅</DevReadingLink>']) {
+    assert.ok(navigationViolations([{ relative: 'components/DevFigureLibrary.jsx', source }]).length)
+  }
+  assert.equal(resolveErpPageHref('/erp/warehouse/inbound', {}), '/erp/warehouse/inbound')
+  assert.equal(resolveErpPageHref('/erp/warehouse/inbound', { PLUSH_STANDALONE_WORKBENCH: '1' }, 'http://127.0.0.1:15202'), null)
+  assert.equal(
+    resolveErpPageHref('/erp/warehouse/inbound', { PLUSH_STANDALONE_WORKBENCH: '1', PLUSH_LOCAL_ERP_WEB_PORT: '15173' }, 'http://127.0.0.1:15202'),
+    'http://127.0.0.1:15173/erp/warehouse/inbound'
+  )
 })
 
 test('封装链接、别名和直接改写地址都要检查，保留本地展开和当前筛选', () => {

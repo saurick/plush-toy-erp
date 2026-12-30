@@ -16,28 +16,39 @@ type PurchaseFollowupQuery struct {
 	Kind, Keyword, Confirmation, StartDate, SelectedDate string
 	SupplierID, OrderID, SalesOrderID, Limit, Offset     int
 	WarehouseScope                                       WarehouseDataScope
+	HideOrder, SearchSales                               bool
 	SnapshotAt                                           time.Time
 	Access                                               PurchaseFollowupAccess
 }
 
+func (q PurchaseFollowupQuery) ReceiptScope() bool {
+	switch q.Kind {
+	case "pr_stage", "pending_inspection", "rejected", "ready_inbound", "unsettled":
+		return true
+	}
+	return false
+}
+
 type PurchaseFollowupRow struct {
-	Key          string `json:"key"`
-	Kind         string `json:"kind"`
-	SourceType   string `json:"source_type"`
-	SourceID     int    `json:"source_id"`
-	SourceNo     string `json:"source_no"`
-	OrderID      int    `json:"order_id"`
-	OrderNo      string `json:"order_no"`
-	LineID       int    `json:"line_id"`
-	LineNo       string `json:"line_no"`
-	SupplierID   int    `json:"supplier_id"`
-	SupplierName string `json:"supplier_name"`
-	MaterialCode string `json:"material_code"`
-	MaterialName string `json:"material_name"`
-	UnitName     string `json:"unit_name"`
-	Quantity     string `json:"quantity"`
-	DueDate      string `json:"due_date"`
-	DateSource   string `json:"date_source"`
+	PurchasedQuantity string `json:"purchased_quantity"`
+	PriceStatus       string `json:"price_status"`
+	Key               string `json:"key"`
+	Kind              string `json:"kind"`
+	SourceType        string `json:"source_type"`
+	SourceID          int    `json:"source_id"`
+	SourceNo          string `json:"source_no"`
+	OrderID           int    `json:"order_id"`
+	OrderNo           string `json:"order_no"`
+	LineID            int    `json:"line_id"`
+	LineNo            string `json:"line_no"`
+	SupplierID        int    `json:"supplier_id"`
+	SupplierName      string `json:"supplier_name"`
+	MaterialCode      string `json:"material_code"`
+	MaterialName      string `json:"material_name"`
+	UnitName          string `json:"unit_name"`
+	Quantity          string `json:"quantity"`
+	DueDate           string `json:"due_date"`
+	DateSource        string `json:"date_source"`
 }
 
 type PurchaseFollowupBoard struct {
@@ -79,10 +90,7 @@ func (uc *PurchaseOrderUsecase) ListPurchaseFollowups(ctx context.Context, q Pur
 	default:
 		return nil, ErrBadParam
 	}
-	if q.Kind == "pr_stage" && !q.Access.Quality && !q.Access.Finance {
-		return nil, ErrForbidden
-	}
-	if (q.Kind == "pending_inspection" || q.Kind == "rejected" || q.Kind == "ready_inbound") && !q.Access.Quality {
+	if q.ReceiptScope() && !q.Access.Quality {
 		return nil, ErrForbidden
 	}
 	if q.Kind == "missing_price" && !q.Access.Commercial || q.Kind == "unsettled" && !q.Access.Finance {

@@ -3,7 +3,8 @@ import { relatedDocumentRoute } from './relatedDocumentNavigation.mjs'
 
 const DIRECT_SOURCE_ROUTES = Object.freeze({
   INVENTORY_OPERATION: Object.freeze({ path: BUSINESS_ROUTE_PATHS.inventory, queryKey: 'inventory_operation_id', params: { workspace: 'operations' } }),
-  PRODUCTION_EXCEPTION: Object.freeze({ path: '/erp/production/exceptions', queryKey: 'production_exception_id' }),
+  PRODUCTION_EXCEPTION: Object.freeze({ path: BUSINESS_ROUTE_PATHS.productionProgress, queryKey: 'production_exception_id', params: { display: 'exceptions' } }),
+  FINANCE_PAYMENT: Object.freeze({ path: BUSINESS_ROUTE_PATHS.financePayments, queryKey: 'finance_payment_id' }),
   SALES_ORDER: Object.freeze({
     path: BUSINESS_ROUTE_PATHS.salesOrders,
     queryKey: 'sales_order_id',
@@ -42,14 +43,15 @@ const DIRECT_SOURCE_ROUTES = Object.freeze({
   }),
 })
 
-function normalizedSourceType(sourceType) {
+export function normalizedSourceType(sourceType) {
   return String(sourceType || '')
     .trim()
     .toUpperCase()
 }
 
 function positiveSourceID(sourceID) {
-  const parsed = Number(sourceID || 0)
+  if (typeof sourceID !== 'number' && !(typeof sourceID === 'string' && /^\d+$/u.test(sourceID))) return 0
+  const parsed = Number(sourceID)
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0
 }
 

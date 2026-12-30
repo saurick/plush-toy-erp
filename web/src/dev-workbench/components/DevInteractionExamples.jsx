@@ -58,7 +58,7 @@ function describeSelection(paths, node, path) {
   ].filter(Boolean).join(' → ')
 }
 
-function RuleExample({ rule, onOpen, current }) {
+export function RuleExample({ rule, onOpen, current }) {
   const related = rule.key === current ||
     (current === 'parallel' && rule.key === 'join') ||
     (current === 'exclusive' && ['branch', 'loop', 'exception-return'].includes(rule.key)) ||
@@ -84,14 +84,14 @@ function RuleExample({ rule, onOpen, current }) {
     <div className="erp-interaction-example" role="region" aria-label={rule.label} data-related={related || undefined}>
       <dt data-connection-rule={rule.key}>
         <RuleSource anchor={rule.anchor}>{rule.label}</RuleSource>
-        <Button
+        {onOpen && <Button
           size="small"
           type="text"
           icon={<ArrowsAltOutlined />}
           aria-label={`在查看器中打开${rule.label}`}
           aria-haspopup="dialog"
           onClick={() => onOpen({ rule, interaction: { node, path } })}
-        />
+        />}
       </dt>
       <dd className="erp-interaction-example__stage">
         <BusinessConnectionDiagram

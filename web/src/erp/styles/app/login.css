@@ -91,7 +91,6 @@
 .erp-login-methods.erp-sliding-tab-list {
   display: flex;
   align-items: stretch;
-  gap: 16px;
   margin-top: 10px;
 }
 

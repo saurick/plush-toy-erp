@@ -12,8 +12,3 @@ export function loginCountSummary({ sessions, error, loading }) {
   if (error || !sessions?.length) return '暂未获取'
   return sessions.length === 1 ? '仅本次登录' : `${sessions.length} 个登录`
 }
-
-export function accountFeedbackText(description, supportText) {
-  const text = description.trim()
-  return text ? `问题描述\n${text}\n\n${supportText}` : supportText
-}

@@ -31,7 +31,7 @@ import ProductIdentity, {
 
 import { DateInput } from '../business-list/BusinessDateInputs.jsx'
 import BusinessAttachmentPanel from '../business-list/BusinessAttachmentPanel.jsx'
-import BusinessCopyButton from '../business-list/BusinessCopyButton.jsx'
+import BusinessCopyButton, { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
 import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 import {
   shipmentApprovalState,
@@ -1188,12 +1188,16 @@ function ShipmentItemsTable({
           render: (_, record) => (
             <BusinessCellStack
               primary={referenceLabel(warehouseOptions, record.warehouse_id, '仓库', { emptyText: '' })}
-              secondary={referenceLabel(inventoryLotOptions, record.lot_id, '批次', { emptyText: '' })}
+              secondary={record.lot_id ? (
+                <BusinessCopyField label="批次号" value={inventoryLotOptions.find((option) => option.value === Number(record.lot_id))?.identity?.name}>
+                  {referenceLabel(inventoryLotOptions, record.lot_id, '批次', { emptyText: '' })}
+                </BusinessCopyField>
+              ) : ''}
             />
           ),
         },
         { align: 'right', title: '数量', dataIndex: 'quantity', width: 120 },
-        { title: '单位', dataIndex: 'unit_id', width: 80, render: (value) => referenceLabel(unitOptions, value, '单位') },
+        { align: 'center', title: '单位', dataIndex: 'unit_id', width: 80, render: (value) => referenceLabel(unitOptions, value, '单位') },
         {
           align: 'left',
           title: '包装说明',
@@ -1202,6 +1206,7 @@ function ShipmentItemsTable({
           render: (value) => value || '-',
         },
         {
+          align: 'center',
           title: '箱号',
           dataIndex: 'case_no',
           width: 130,
@@ -1301,6 +1306,7 @@ export default function ShipmentEditor({
   }
   const isWritableModal = isCreateModal || isEditModal
   const canSave = isCreateModal ? canCreate : isEditModal ? canUpdate : false
+  const boundSalesOrderID = Form.useWatch('sales_order_id', { form, preserve: true })
   const sourceImportButtonRef = useRef(null)
   const baselineKey = `${modalSelectedShipment?.id || ''}:${modalSelectedShipment?.version || ''}`
 
@@ -1409,7 +1415,7 @@ export default function ShipmentEditor({
                   <Form.List name="items">
                     {(fields, { add, remove }) => (
                       <section className="erp-sales-order-lines-form erp-shipment-modal-items">
-                        <SourceImportPickerModal
+                        {canImportSalesOrderSource && <SourceImportPickerModal
                           open={salesOrderImportOpen}
                           title={<BusinessHelpLabel label="从销售订单导入出货明细" description="产品、产品规格（SKU）、单位和订单行沿用销售订单。" />}
                           description="请选择同一张销售订单的明细，导入后回到编辑页核对仓库和批次。"
@@ -1488,7 +1494,7 @@ export default function ShipmentEditor({
                           loadError={salesOrderSourceLoadError}
                           onCancel={() => setSalesOrderImportOpen(false)}
                           onImport={importSalesOrderToShipment}
-                        />
+                        />}
                         <ShipmentEditableLines
                           headerActions={!taskFocused ? (
                             <>
@@ -1497,22 +1503,24 @@ export default function ShipmentEditor({
                                 ) : null}
                               <BusinessImportActions
                                 undoState={sourceImportUndoState}
-                                disabled={saving || sourceLoading || !canSave || !canImportSalesOrderSource}
+                                disabled={saving || sourceLoading || !canSave}
                                 onUndo={() => {
                                     if (onUndoSourceImport?.()) sourceImportButtonRef.current?.focus()
                                   }}
                               >
-                                <Button
-                                  ref={sourceImportButtonRef}
-                                  icon={<FolderOpenOutlined aria-hidden="true" />}
-                                  className="erp-line-items-form__import-button erp-action-button"
-                                  disabled={!canImportSalesOrderSource}
-                                  onClick={onOpenSalesOrderImport}
-                                >
-                                  从销售订单导入
-                                </Button>
+                                {canImportSalesOrderSource && (
+                                  <Button
+                                    ref={sourceImportButtonRef}
+                                    icon={<FolderOpenOutlined aria-hidden="true" />}
+                                    className="erp-line-items-form__import-button erp-action-button"
+                                    disabled={saving || sourceLoading || !canSave}
+                                    onClick={onOpenSalesOrderImport}
+                                  >
+                                    从销售订单导入
+                                  </Button>
+                                )}
                               </BusinessImportActions>
-                              <BusinessLineItemsAddButton addDisabled={Boolean(selectedSalesOrder)} addLabel="添加出货明细" onAdd={() => appendShipmentItem(add, fields.length)} />
+                              <BusinessLineItemsAddButton addDisabled={Boolean(boundSalesOrderID || selectedSalesOrder)} disabledReason="已绑定销售订单，请通过销售订单导入补充明细" addLabel="添加出货明细" onAdd={() => appendShipmentItem(add, fields.length)} />
                             </>
                             ) : null}
                           fields={fields}

@@ -45,7 +45,7 @@ export const PRODUCTION_WIP_STATUS_META = Object.freeze({
   [ProductionWIPStatus.OUTSOURCED]: Object.freeze({ label: '外发加工中', color: 'gold' }),
   [ProductionWIPStatus.WAITING_QUALITY]: Object.freeze({ label: '待品质检验', color: 'gold' }),
   [ProductionWIPStatus.ACCEPTED]: Object.freeze({ label: '检验合格', color: 'green' }),
-  [ProductionWIPStatus.REJECTED]: Object.freeze({ label: '检验不合格', color: 'red' }),
+  [ProductionWIPStatus.REJECTED]: Object.freeze({ label: '不合格', color: 'red' }),
   [ProductionWIPStatus.SPLIT]: Object.freeze({ label: '已拆分', color: 'default' }),
   [ProductionWIPStatus.CANCELLED]: Object.freeze({ label: '已取消', color: businessTagColor('danger') }),
 })
@@ -1094,9 +1094,13 @@ export function productionWipOrderItemLabel(item = {}) {
   return [line, product || '订单产品已关联'].filter(Boolean).join(' · ')
 }
 
+export function productionWipBatchNumber(batch) {
+  return String(batch?.batch_no || '').trim()
+}
+
 export function productionWipBatchLabel(batch = {}, item = null) {
   return [
-    String(batch.batch_no || '').trim() || '在制批次待核对',
+    productionWipBatchNumber(batch) || '在制批次待核对',
     productionWipOrderItemLabel(item || {}),
   ]
     .filter(Boolean)

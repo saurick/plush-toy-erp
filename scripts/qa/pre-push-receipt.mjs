@@ -37,6 +37,7 @@ import {
   buildAffectedPlan,
   selectPrePushProfile,
 } from "./affected.mjs";
+import { rangeSecretsInputDigest } from "./secrets.mjs";
 import { collectGitChangedFiles } from "./lib/git-range.mjs";
 import { isGitlabDeliveryPushLocation } from "../lib/gitlab-project.mjs";
 import { stableStringify } from "../lib/stable-json.mjs";
@@ -871,7 +872,7 @@ export function environmentFingerprint(root, env = process.env) {
   const environment = Object.fromEntries(
     [
       ...ENVIRONMENT_KEYS,
-      ...Object.keys(env).filter((key) => /^npm_config_/iu.test(key)),
+      ...Object.keys(env).filter((key) => /^(?:npm_config_|gitleaks_)/iu.test(key)),
     ]
       .filter((key, index, keys) => keys.indexOf(key) === index)
       .sort()
@@ -1314,6 +1315,7 @@ function makeReceipt({
   snapshot,
   pushPlan,
   issuedAtMs = Date.now(),
+  livePushChecks,
   environment = process.env,
   gateDecision,
   gateSha256 = "",
@@ -1333,6 +1335,7 @@ function makeReceipt({
       planSha256: gateDecision.planSha256,
       databaseGuard: gateDecision.databaseGuard,
       liveChecks: gateDecision.liveChecks,
+      ...(livePushChecks && { livePushChecks }),
       serverCiRequired: gateDecision.serverCiRequired,
       localNodeChecks: gateDecision.localNodeChecks,
       deliveryEligible: true,
@@ -1486,6 +1489,10 @@ export function preparePush(root, options, { env = process.env } = {}) {
           gateSha256: initialGateContract,
           environmentSha256: initialEnvironment,
         });
+        if (initialGateDecision.profile === "server-ci" &&
+            !matchesLivePushChecks(existingReceipt, livePushInputs(root, initialGateDecision))) {
+          throw new ReceiptError("live_push_checks_stale");
+        }
         console.log(
           `[${label}] status=reused profile=${initialGateDecision.profile} head=${before.head} aggregate_range=${initialPlan.aggregateRange} expires_at_ms=${existingReceipt.expiresAtMs}`,
         );
@@ -1503,11 +1510,14 @@ export function preparePush(root, options, { env = process.env } = {}) {
     console.log(
       `[${label}] 运行 ${initialGateDecision.profile}（HEAD=${before.head.slice(0, 12)} aggregate_range=${initialPlan.aggregateRange} db_guard_range=${initialGateDecision.databaseGuard.range} files=${initialGateDecision.changedFileCount} recommended_delivery_profile=${initialGateDecision.recommendedProfile}）`,
     );
+    let livePushChecks;
     if (initialGateDecision.profile === "server-ci") {
+      const inputs = livePushInputs(root, initialGateDecision);
       runLivePushChecks(root, initialPlan, env, {
         label,
         gateDecision: initialGateDecision,
       });
+      livePushChecks = { inputs, gitLog: "passed", secrets: "passed" };
       // The remote tip is the publication boundary, even when its pipeline
       // failed or was canceled. A later cumulative diff can lose this distinction.
       if (initialGateDecision.checksDatabaseChanges) {
@@ -1575,7 +1585,11 @@ export function preparePush(root, options, { env = process.env } = {}) {
     ) {
       throw new ReceiptError("gate_decision_changed_during_gate");
     }
+    if (livePushChecks && livePushChecks.inputs !== livePushInputs(root, finalGateDecision)) {
+      throw new ReceiptError("secrets_inputs_changed_during_gate");
+    }
     const receipt = makeReceipt({
+      livePushChecks,
       root,
       state,
       snapshot: after,
@@ -1660,6 +1674,19 @@ function runLocalNodeChecks(root, checks, env) {
   }
 }
 
+function livePushInputs(root, { liveChecks }) {
+  return sha256(stableStringify({
+    liveChecks,
+    scans: liveChecks.refs.map(({ secretsRange }) => rangeSecretsInputDigest(root, secretsRange)),
+  }));
+}
+
+export function matchesLivePushChecks(receipt, inputs) {
+  const proof = receipt.gate.livePushChecks;
+  return receipt.gate.profile === "server-ci" && proof?.gitLog === "passed" &&
+    proof.secrets === "passed" && /^[a-f0-9]{64}$/u.test(inputs) && proof.inputs === inputs;
+}
+
 function runLivePushChecks(
   root,
   pushPlan,
@@ -1687,6 +1714,7 @@ function runLivePushChecks(
     );
     runCommand("git", ["log", "--check", "--format=", check.gitLogRange], {
       cwd: root,
+      env: { ...env, GIT_OPTIONAL_LOCKS: "0" },
       inherit: true,
       reason: "git_log_check_failed",
     });
@@ -1694,6 +1722,7 @@ function runLivePushChecks(
       cwd: root,
       env: {
         ...env,
+        GIT_OPTIONAL_LOCKS: "0",
         QA_BASE_RANGE: check.secretsRange,
         SECRETS_STRICT: "1",
       },
@@ -1766,7 +1795,10 @@ export function verifyPushHook(
       environmentSha256,
     });
 
-    runLivePushChecks(root, pushPlan, env, { gateDecision });
+    // Only the canonical preparation actually runs both checks before signing.
+    const inputs = gateDecision.profile === "server-ci" ? livePushInputs(root, gateDecision) : null;
+    const reused = matchesLivePushChecks(receipt, inputs);
+    if (!reused) runLivePushChecks(root, pushPlan, env, { gateDecision });
 
     const after = readRepositorySnapshot(root);
     assertSnapshotUnchanged(before, after);
@@ -1782,8 +1814,12 @@ export function verifyPushHook(
       gateSha256,
       environmentSha256: environmentFingerprint(root, env),
     });
+    if (inputs && inputs !== livePushInputs(root, gateDecision)) {
+      throw new ReceiptError("secrets_inputs_changed_during_gate");
+    }
+    const coverage = reused ? "receipt+signed-range-secrets" : "receipt+live-range-secrets";
     console.log(
-      `[pre-push] status=complete coverage=receipt+live-range-secrets ranges=${pushPlan.refs.length} aggregate_range=${pushPlan.aggregateRange}`,
+      `[pre-push] status=complete coverage=${coverage} ranges=${pushPlan.refs.length} aggregate_range=${pushPlan.aggregateRange}`,
     );
     return { status: "complete", pushPlan, receipt };
   } finally {

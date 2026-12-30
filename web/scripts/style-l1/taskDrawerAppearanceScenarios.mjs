@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
-import { waitForMermaidFit } from './mermaidViewerAssertions.mjs'
+import { assertMermaidFits, waitForMermaidFit } from './mermaidViewerAssertions.mjs'
+import { assertReadingView } from './diagramViewControlsAssertions.mjs'
 import { expectSourceReflow } from './splitDividerAssertions.mjs'
 import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { openERPAppearance } from './themeAssertions.mjs'
@@ -10,7 +11,7 @@ import { verifyMobileNavigationMotion } from './slidingMotionAssertions.mjs'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { ERP_ACCENTS } from '../../src/common/theme/erpAppearance.mjs'
 
-async function verifyRuleGraphReflow(page, outputDir, path) {
+async function verifyRuleGraphReflow(page, outputDir, path, assert) {
   await page.goto(new URL('/__dev/business-rules?view=states&flow=source.engineering_material_request', page.url()).href)
   const open = page.getByRole('button', { name: '打开全局搜索', exact: true })
   const graph = page.locator('[data-selected-flow="source.engineering_material_request"] [data-business-flow]')
@@ -26,7 +27,11 @@ async function verifyRuleGraphReflow(page, outputDir, path) {
   await input.fill('工程用料')
   const check = async () => {
     await expectSourceReflow(panel)
-    await waitForMermaidFit(page, diagram)
+    // 调宽时点击「适应全图」会移动并释放正在拖动的鼠标。
+    if (await grip.getAttribute('data-resizing')) {
+      await assertReadingView(diagram.locator('[data-diagram-zoom-action="fit-all"]'))
+      await assertMermaidFits(diagram, assert)
+    } else await waitForMermaidFit(page, diagram)
     await expect.poll(() => graph.evaluate((node) => {
       const source = node.closest('.app-side-source')
       const edge = source.getBoundingClientRect().right
@@ -55,6 +60,7 @@ async function verifyRuleGraphReflow(page, outputDir, path) {
     await page.mouse.move(bar.x + bar.width / 2 - 80, bar.y + 60, { steps: 5 })
     await expect.poll(width).toBeCloseTo(initial - 80, 0)
     await check()
+    await expect(grip).toHaveAttribute('data-resizing', 'true')
     await page.keyboard.press('Escape')
   } finally {
     await page.mouse.up()
@@ -186,7 +192,7 @@ export function createTaskDrawerAppearanceScenarios({
           .click()
         await appearance.waitFor({ state: 'hidden' })
         await openDrawer()
-        await drawer.getByRole('region', { name: '处理记录' }).waitFor()
+        await drawer.getByRole('tab', { name: '任务详情', selected: true }).waitFor()
         await waitForDrawer()
         const geometry = await drawer.evaluate((root) => {
           const rect = (selector) =>
@@ -200,8 +206,7 @@ export function createTaskDrawerAppearanceScenarios({
               '.workflow-task-info-facts > div:first-child dd > *'
             ),
           ]
-          const marker = '.erp-task-action-drawer__step--active > span'
-          const primary = '.app-panel-footer .ant-btn-primary'
+          const marker = '.erp-task-action-drawer__step--active'
           const body = root.querySelector('.app-panel-body')
           return {
             drawerLeft: root.getBoundingClientRect().left,
@@ -218,9 +223,9 @@ export function createTaskDrawerAppearanceScenarios({
             titleLeft: rect('.app-panel-header .erp-task-action-drawer__navigation').left,
             responsibility: meta.map((field) => field.textContent),
             responsibilityGap: meta[1].getBoundingClientRect().left - meta[0].getBoundingClientRect().right,
-            markerBackground: style(marker).backgroundColor,
+            markerBackground: getComputedStyle(root.querySelector('.erp-task-action-drawer__guide-steps'), '::before').backgroundColor,
             markerForeground: style(marker).color,
-            primaryBackground: style(primary).backgroundColor,
+            listInteractive: !root.closest('.app-side-layout').querySelector(':scope > .app-side-source').inert,
             chainNodes: root.querySelectorAll('.workflow-process-stage__marker').length,
             progress: [...progressGroups].map((group) => [group.getAttribute('aria-label'), group.textContent.trim()]),
             pageBackground: getComputedStyle(body).backgroundColor,
@@ -242,33 +247,28 @@ export function createTaskDrawerAppearanceScenarios({
         assert(geometry.closeRight < geometry.titleLeft && geometry.closeWidth >= 44, context)
         assert.equal(geometry.responsibility.length, 2, context)
         assert(geometry.responsibilityGap >= 0 && geometry.responsibilityGap <= 12, context)
-        assert.equal(
-          geometry.markerBackground,
-          geometry.primaryBackground,
-          context
-        )
+        assert.equal(geometry.listInteractive, true, context)
         assert.equal(geometry.chainNodes, 0, context)
-        assert.deepEqual(geometry.progress.map(([title]) => title), ['本次流程'], context)
-        assert.match(geometry.progress[0][1], /独立任务，无跨岗位流程/u, context)
-        const reading = drawer.getByRole('tablist', { name: '任务查阅', exact: true })
+        assert.deepEqual(geometry.progress, [], context)
+        const reading = drawer.getByRole('tablist', { name: '任务处理步骤', exact: true })
         const readingBox = await reading.boundingBox()
         const widthOfPane = () => drawer.evaluate((node) => node.closest('.app-side-target').offsetWidth)
         const readWidth = await widthOfPane()
         const headerReturn = drawer.locator('.app-panel-close')
         const destination = await headerReturn.getAttribute('aria-label')
-        assert.deepEqual(await reading.getByRole('tab').allTextContents(), ['任务追溯', '任务资料'], '无关联能力时没有空入口')
+        assert.deepEqual(await reading.getByRole('tab').allTextContents(), ['任务详情', '同单关联', '处理记录'], '独立任务保留同单关联入口')
         await openTaskData(page)
         assert.equal(await headerReturn.getAttribute('aria-label'), destination, '切换资料保留原关闭目标')
         assert.equal(await drawer.getByRole('button', { name: '返回任务信息', exact: true }).count(), 0)
-        assert.deepEqual(await reading.getByRole('tab').allTextContents(), ['任务追溯', '任务资料'])
+        assert.deepEqual(await reading.getByRole('tab').allTextContents(), ['任务详情', '同单关联', '处理记录'])
         const dataBox = await reading.boundingBox()
         assert.ok(Math.abs(dataBox.y - readingBox.y) <= 1 && Math.abs(dataBox.height - readingBox.height) <= 1, JSON.stringify({ readingBox, dataBox }))
-        const noteColor = await drawer.getByText('独立任务，无跨岗位流程', { exact: true }).filter({ visible: true }).evaluate((el) => getComputedStyle(el).color)
+        await reading.getByRole('tab', { name: '同单关联', exact: true }).click()
+        const noteColor = await drawer.getByText('当前为独立事项，无关联单据流程', { exact: true }).filter({ visible: true }).evaluate((el) => getComputedStyle(el).color)
         assert(getContrastRatio(parseRgb(noteColor), parseRgb(geometry.pageBackground)) >= 4.5, context)
         await returnFromTaskData(page)
-        const readTabs = '.erp-task-action-drawer [aria-label="任务查阅"]'
-        await verifyMobileNavigationMotion(page, assert, readTabs, 1)
-        await verifyMobileNavigationMotion(page, assert, readTabs, 0, true)
+        await verifyMobileNavigationMotion(page, assert, tabs, 0)
+        await verifyMobileNavigationMotion(page, assert, tabs, 2, true)
         assert.equal(await widthOfPane(), readWidth)
         assert.deepEqual(
           parseRgb(geometry.pageBackground),
@@ -285,7 +285,7 @@ export function createTaskDrawerAppearanceScenarios({
         assert(geometry.bodyOverflow <= 1, context)
         if (key === 'pink' || key === 'yellow') await shot(`${key}-context`)
 
-        await drawer.getByRole('button', { name: '任务办理', exact: true }).click()
+        await drawer.getByRole('tab', { name: '任务详情', exact: true }).click()
         const options = drawer.getByRole('radio')
         await options.first().click()
         await waitForFiniteAnimations(page)
@@ -329,28 +329,27 @@ export function createTaskDrawerAppearanceScenarios({
             true
           )
           await reject.click()
-          assert.equal(await drawer.getByRole('tab', { name: /结果回执/ }).isDisabled(), true)
+          assert.equal(await drawer.getByTestId('workflow-task-action-receipt').count(), 0)
           await drawer.getByRole('radio', { name: /完成任务/ }).click()
         }
-        // 两种分栏用途分别记宽。核对桌面实际占比和往返恢复，单栏下逐帧检查步骤条。
+        // 常规任务各页签共享同一分栏宽度，窄屏往返后恢复该宽度。
         const layout = page.locator('.app-side-layout[data-split-layout="right"]').filter({ has: drawer })
         const grip = layout.getByRole('slider', { name: '调整右侧面板宽度' })
         const available = (await layout.boundingBox()).width - (await grip.boundingBox()).width
-        assert.equal(readWidth, Math.round(available * 0.45))
-        const editWidth = Math.round(available * 0.6)
-        assert.equal(await widthOfPane(), editWidth)
+        assert.equal(readWidth, Math.min(Math.round(available * 0.48), available - 480))
+        assert.equal(await widthOfPane(), readWidth)
         const viewport = page.viewportSize()
         await page.setViewportSize({ width: 740, height: 820 })
         await waitForDrawer()
-        await verifyMobileNavigationMotion(page, assert, tabs, 0)
-        await verifyMobileNavigationMotion(page, assert, tabs, 1, true)
+        await verifyMobileNavigationMotion(page, assert, tabs, 1)
+        await verifyMobileNavigationMotion(page, assert, tabs, 0, true)
         await page.setViewportSize(viewport)
         await waitForDrawer()
-        assert.equal(await widthOfPane(), editWidth)
-        await drawer.getByRole('tab', { name: /任务信息/ }).click()
+        assert.equal(await widthOfPane(), readWidth)
+        await drawer.getByRole('tab', { name: /处理记录/ }).click()
         await expect.poll(widthOfPane).toBe(readWidth)
-        await drawer.getByRole('tab', { name: /任务办理/ }).click()
-        await expect.poll(widthOfPane).toBe(editWidth)
+        await drawer.getByRole('tab', { name: /任务详情/ }).click()
+        await expect.poll(widthOfPane).toBe(readWidth)
         await drawer.locator('.app-panel-close').click()
         await drawer.waitFor({ state: 'hidden' })
         await page.waitForFunction(
@@ -371,7 +370,7 @@ export function createTaskDrawerAppearanceScenarios({
         expectedTaskText: taskName,
         expectReasonInput: false,
       })
-      await drawer.getByRole('button', { name: '任务办理', exact: true }).click()
+      await drawer.getByRole('tab', { name: '任务详情', exact: true }).click()
       const blockAction = drawer.getByRole('button', { name: '标记任务受阻', exact: true })
       await blockAction.click()
       const collaboration = page.getByRole('dialog', { name: '标记任务受阻', exact: true })
@@ -393,7 +392,7 @@ export function createTaskDrawerAppearanceScenarios({
         .click()
       await drawer.getByRole('button', { name: /提交退回$/u }).waitFor()
       await shot('confirmation')
-      await drawer.getByRole('button', { name: '上一步', exact: true }).click()
+      await drawer.getByRole('button', { name: '返回修改', exact: true }).click()
       assert.equal(
         await drawer.locator('textarea').inputValue(),
         '等待核对材料齐套和交期。'
@@ -431,6 +430,10 @@ export function createTaskDrawerAppearanceScenarios({
     {
       ...desktopScenarios[0],
       name: 'task-side-panel',
+      effectiveSession: {
+        ...effectiveSession,
+        actions: [...effectiveSession.actions, 'erp.workbench.read', 'workflow.task.approve'],
+      },
       workflowTaskFixtures: Array.from({ length: 50 }, (_, i) => ({
         ...fixture,
         id: fixture.id + i,
@@ -449,14 +452,48 @@ export function createTaskDrawerAppearanceScenarios({
         await expect(panel).toHaveAttribute('aria-modal', 'false')
         await expect(page.locator('.ant-drawer-mask')).toHaveCount(0)
         await expect(main).not.toHaveAttribute('inert', '')
+        const originalSize = page.viewportSize()
+        for (const width of [1440, 1280, 1024]) {
+          await page.setViewportSize({ width, height: 900 })
+          await waitForFiniteAnimations(page)
+          const split = await panel.evaluate((node) => node.closest('.app-side-layout').dataset.splitLayout)
+          if (width > 1024) assert.equal(split, 'right')
+          if (split === 'right') {
+            const scopes = main.getByRole('tablist', { name: '任务范围', exact: true })
+            assert.deepEqual(await scopes.getByRole('tab').allTextContents(), ['待我处理', '待我审批', '风险任务', '任务查询', '流程追溯', '异常跟踪'])
+            const complete = await scopes.evaluate((node) => {
+              const bounds = node.getBoundingClientRect()
+              return node.scrollWidth <= node.clientWidth + 1 && [...node.querySelectorAll('[role="tab"]')].every((tab) => {
+                const rect = tab.getBoundingClientRect()
+                return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 && tab.scrollWidth <= tab.clientWidth + 1
+              })
+            })
+            assert.ok(complete, '任务范围六个页签在分栏内完整可读')
+          }
+          assert.ok(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth + 1))
+        }
+        await page.setViewportSize(originalSize)
+        await waitForFiniteAnimations(page)
         const original = await panel.elementHandle()
         const start = await panel.boundingBox()
         const handle = await grip.boundingBox()
         const available = (await host.boundingBox()).width - handle.width
         const panelWidth = () => host.locator(':scope > .app-side-target').evaluate((node) => node.offsetWidth)
-        assert.equal(await panelWidth(), Math.round(available * 0.45), '任务信息不沿用旧的共用宽度')
-        assert.equal(await grip.getAttribute('aria-valuemin'), '480')
+        assert.equal(await panelWidth(), Math.min(Math.round(available * 0.48), available - 480), '任务信息不沿用旧的共用宽度')
+        assert.equal(await grip.getAttribute('aria-valuemin'), '320')
         await page.screenshot({ path: path.join(outputDir, 'task-default.png') })
+        const edges = () => main.evaluate((source) => {
+          const box = source.getBoundingClientRect()
+          return [...source.querySelectorAll('.app-scroll-edges')].filter((frame) => frame.getClientRects().length).map((frame) => {
+            const rect = frame.getBoundingClientRect()
+            return { position: getComputedStyle(frame).position, overflow: Math.max(box.left - rect.left, rect.right - box.right) }
+          })
+        })
+        const expectListEdges = () => expect.poll(async () => {
+          const visible = await edges()
+          return visible.length > 0 && visible.every((edge) => edge.overflow <= 1)
+        }, { message: '列表滚动提示应显示在当前栏内' }).toBe(true)
+        await expectListEdges()
         await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
         await page.mouse.down()
         await panel.evaluate((element) => {
@@ -491,8 +528,12 @@ export function createTaskDrawerAppearanceScenarios({
           delete window.taskPanelSample
           return { changes, delays }
         })
+        await page.screenshot({ path: path.join(outputDir, 'task-side-drag.png') })
+        const duringDrag = await edges()
+        assert(duringDrag.every((edge) => edge.overflow <= 1), `拖动时列表滚动提示越过分栏边界（px）${JSON.stringify(duringDrag)}`)
         await page.mouse.up()
-        await writeFile(path.join(outputDir, 'panel-drag.json'), JSON.stringify({ paced, burst: report }))
+        await expectListEdges()
+        await writeFile(path.join(outputDir, 'panel-drag.json'), JSON.stringify({ paced, burst: report, duringDrag, afterDrag: await edges() }))
         assert(paced.changes.length >= 55, '按帧拖动时持续调宽')
         assert(paced.changes.every((width, i) => !i || width < paced.changes[i - 1]), '同向拖动不回跳')
         assert(report.changes.length > 1)
@@ -500,21 +541,36 @@ export function createTaskDrawerAppearanceScenarios({
         const left = await main.boundingBox()
         assert(left.x + left.width <= (await panel.boundingBox()).x)
         await page.screenshot({ path: path.join(outputDir, 'task-side-wide.png') })
+        const wideGrip = await grip.boundingBox()
+        await page.mouse.move(wideGrip.x + wideGrip.width / 2, wideGrip.y + wideGrip.height / 2)
+        await page.mouse.down()
+        await page.mouse.move(wideGrip.x + wideGrip.width / 2 + 80, wideGrip.y + wideGrip.height / 2)
+        await expect.poll(async () => (await panel.boundingBox()).width).toBeCloseTo(start.width + 100, 0)
+        await page.keyboard.press('Escape')
+        await page.mouse.up()
+        await expect.poll(async () => (await panel.boundingBox()).width).toBeCloseTo(start.width + 180, 0)
+        await expectListEdges()
         await grip.dblclick()
         await expect.poll(async () => (await panel.boundingBox()).width).toBeCloseTo(start.width, 0)
         await grip.press('Home')
-        await expect.poll(panelWidth).toBe(480)
-        await panel.getByRole('button', { name: '任务办理', exact: true }).click()
-        await expect.poll(panelWidth).toBe(Math.round(available * 0.6))
-        await expect(main).toHaveAttribute('inert', '')
+        await expect.poll(panelWidth).toBe(320)
+        await panel.getByRole('tab', { name: '处理记录' }).click()
+        await expect.poll(panelWidth).toBe(320)
+        await expect(main).not.toHaveAttribute('inert', '')
         await grip.press('ArrowLeft')
-        await expect.poll(panelWidth).toBe(Math.round(available * 0.6) + 20)
-        await panel.getByRole('tab', { name: /任务信息/ }).click()
-        await expect.poll(panelWidth).toBe(480)
+        await expect.poll(panelWidth).toBe(340)
+        await panel.getByRole('tab', { name: '任务详情' }).click()
+        await expect.poll(panelWidth).toBe(340)
         await grip.dblclick()
-        await expect.poll(panelWidth).toBe(Math.round(available * 0.45))
-        await panel.getByRole('tab', { name: /任务办理/ }).click()
-        await expect.poll(panelWidth).toBe(Math.round(available * 0.6) + 20)
+        await expect.poll(panelWidth).toBe(Math.min(Math.round(available * 0.48), available - 480))
+        const neighbor = main.getByRole('button', { name: `查看${taskName} 49详情`, exact: true })
+        const beforeSwitch = await panelWidth()
+        await neighbor.click()
+        await panel.getByRole('heading', { name: `${taskName} 49`, exact: true }).waitFor()
+        assert.equal(await panelWidth(), beforeSwitch, '切换任务分割线不偏移')
+        await trigger.click()
+        await panel.getByRole('heading', { name: `${taskName} 50`, exact: true }).waitFor()
+        await expect(page.locator('.ant-modal-mask:visible')).toHaveCount(0)
         await page.screenshot({ path: path.join(outputDir, 'task-action.png') })
         await panel.getByRole('radio', { name: /退回协同任务/ }).click()
         const reason = panel.locator('textarea')
@@ -522,8 +578,11 @@ export function createTaskDrawerAppearanceScenarios({
         const selected = panel.locator('[role=radio][aria-checked=true]').first()
         await expect(selected).toBeVisible()
         await page.setViewportSize({ width: 740, height: 820 })
-        await expect(grip).toHaveCount(0)
         await expect(selected).toBeVisible()
+        const stackedSource = page.locator('.app-side-layout[data-split-layout=stack] > .app-side-source')
+        await expect(stackedSource).toHaveCount(1)
+        await expect(stackedSource).toBeHidden()
+        await expect(stackedSource).not.toHaveAttribute('inert', '')
         await page.setViewportSize({ width: 1920, height: 1080 })
         await expect(grip).toBeVisible()
         await expect(selected).toBeVisible()
@@ -539,7 +598,7 @@ export function createTaskDrawerAppearanceScenarios({
     },
     {
       name: 'dev-side-panel',
-      path: '/__dev/docs?path=docs%2Fproduct%2FREADME.md',
+      path: `/__dev/docs?path=${encodeURIComponent('docs/README.md')}`,
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       verify: async (page) => {
@@ -567,7 +626,7 @@ export function createTaskDrawerAppearanceScenarios({
         await expectSourceReflow(panel)
         await input.press('Escape')
         await expect(open).toBeFocused()
-        await verifyRuleGraphReflow(page, outputDir, path)
+        await verifyRuleGraphReflow(page, outputDir, path, assert)
       },
     },
     ...desktopScenarios,
@@ -593,14 +652,15 @@ export function createTaskDrawerAppearanceScenarios({
         )
         const detail = page.getByTestId('mobile-task-detail-screen')
         const history = page.getByTestId('workflow-task-event-trail')
-        await history.waitFor()
+        await history.waitFor({ state: 'attached' })
         await waitForFiniteAnimations(page)
         assert.equal(await detail.getByRole('region', { name: /本次流程|相关工作/u }).count(), 0)
         await openTaskData(page)
         for (const width of [390, 320]) {
           await page.setViewportSize({ width, height: 844 })
-          for (const status of ['未关联业务单据', '当前仅有本任务记录，尚无可核对的跨岗处理链。']) {
-            const owner = status === '未关联业务单据' ? detail.getByRole('region', { name: '业务资料' }) : detail.getByTestId('mobile-task-process-context')
+          for (const [tab, status] of [['任务详情', '无'], ['同单关联', '当前为独立事项，无关联单据流程']]) {
+            await page.getByRole('tab', { name: tab, exact: true }).click()
+            const owner = tab === '任务详情' ? detail.getByRole('region', { name: '业务资料' }) : detail
             const note = owner.getByText(status, { exact: true })
             await note.waitFor()
             const geometry = await note.evaluate((node) => ({
@@ -649,7 +709,7 @@ export function createTaskDrawerAppearanceScenarios({
           path: path.join(outputDir, 'task-detail-shared-mobile-dark.png'),
         })
         const steps = page.getByRole('tablist', { name: '任务处理步骤' })
-        await steps.getByRole('tab', { name: /任务办理/u }).click()
+        await steps.getByRole('tab', { name: /任务详情/u }).click()
         const action = page.getByTestId('mobile-task-action-screen')
         await action.waitFor()
         assert.deepEqual(
@@ -661,10 +721,10 @@ export function createTaskDrawerAppearanceScenarios({
         assert.equal(await action.locator('details').count(), 0)
         await action.locator('input[value="rejected"]').check()
         assert.equal(await action.locator('input[value="rejected"]').isChecked(), true)
-        await action.locator('button[type="submit"]').click()
+        await detail.locator('.workflow-task-processing__actions button[type="submit"]').click()
         assert.match(await action.innerText(), /退回原因为必填项/)
         await action.screenshot({ path: path.join(outputDir, 'mobile-task-actions-dark.png') })
-        await steps.getByRole('tab', { name: /任务信息/u }).click()
+        await steps.getByRole('tab', { name: /处理记录/u }).click()
         await page.getByLabel('返回任务列表').click()
         await row.waitFor()
       },

@@ -363,7 +363,7 @@ export function createTableLinesScenarios(deps) {
       ...scenario,
       verify: async (page) => {
         const narrow = scenario.viewport.width < 720
-        for (const [view, label] of [['orders', '订单交付'], ['production', '生产执行']]) {
+        for (const [view, label] of [['orders', '订单交付'], ['production', '生产进度']]) {
           await page.getByRole('tab', { name: label, exact: true }).click()
           const table = page.getByRole('table', { name: `${label}紧凑总览`, exact: true })
           await table.locator('tbody tr').first().waitFor()

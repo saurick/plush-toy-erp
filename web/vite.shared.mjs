@@ -196,7 +196,6 @@ export function createERPViteConfig(appId) {
     const devWorkbenchServePlugins =
       devWorkbenchModule
         ? devWorkbenchModule.createDevWorkbenchServePlugins({
-            allowCustomerDraftCreation: true,
             apiOrigin,
             command,
             devCustomerKey: serverPort === devPorts.web

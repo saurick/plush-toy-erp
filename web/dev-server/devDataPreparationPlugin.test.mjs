@@ -1,57 +1,19 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import {
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import test from 'node:test'
-import { CUSTOMER_TRIAL_133_CONFIG_REVISION, CUSTOMER_TRIAL_133_CONFIG_PRODUCT_VERSION } from '../../scripts/qa/manual-acceptance-target-policy.mjs'
 
-import {
-  acquireDataPreparationExecutionLock,
-  createOrReuseDataPreparationOperation,
-  hashDataPreparationPlan,
-  readDataPreparationOperation,
-  transitionDataPreparationOperation,
-} from '../../scripts/qa/dev-data-preparation-operation-store.mjs'
+import { assertRetiredEndpoints } from './evidenceRead.test-support.mjs'
+import { createOrReuseDataPreparationOperation, hashDataPreparationPlan, readDataPreparationOperation, transitionDataPreparationOperation } from '../../scripts/qa/dev-data-preparation-operation-store.mjs'
 import { validateDevDataPreparationSummary } from '../src/dev-workbench/config/devDataPreparation.mjs'
 import { MANUAL_ACCEPTANCE_CORE_CONTRACT } from '../../scripts/qa/manual-acceptance-core-contract.mjs'
-import { buildManualAcceptanceBusinessChainReviewPlan } from '../../scripts/qa/manual-acceptance-business-chain-contract.mjs'
-import { buildManualAcceptancePageDataContract } from '../../scripts/qa/manual-acceptance-page-data-contract.mjs'
-import {
-  MANUAL_ACCEPTANCE_DATASET_STAGE_KEYS,
-  buildManualAcceptanceSemanticPlan,
-  digestManualAcceptanceSemanticPlan,
-} from '../../scripts/qa/manual-acceptance-dataset.mjs'
-import {
-  buildScenarioDemoPlan,
-  buildScenarioDemoReadback,
-} from '../../scripts/qa/scenario-demo-data.mjs'
-import {
-  developmentDatabaseTargetCommand,
-  createDevDataPreparationMiddleware,
-  createDevDataPreparationPlugin,
-  createDevDataPreparationService,
-  DEV_DATA_PREPARATION_ACTION_API_PATH,
-  DEV_DATA_PREPARATION_PROFILES,
-  DEV_DATA_PREPARATION_SESSION_API_PATH,
-  DEV_DATA_PREPARATION_SUMMARY_API_PATH,
-  fullAcceptanceExecutionCommand,
-  fullAcceptancePlanCommand,
-  MAX_DEV_DATA_PREPARATION_REQUEST_BYTES,
-  scenarioDemoExecutionCommand,
-  scenarioDemoPlanCommand,
-  unresolvedDataPreparationOutcomeBlocksExecution,
-  validateAcceptanceReceipt,
-  validateDevDataPreparationAction,
-} from './devDataPreparationPlugin.mjs'
+import { buildManualAcceptanceSemanticPlan, digestManualAcceptanceSemanticPlan } from '../../scripts/qa/manual-acceptance-dataset.mjs'
+import { buildScenarioDemoPlan } from '../../scripts/qa/scenario-demo-data.mjs'
+import { createDevDataPreparationMiddleware, createDevDataPreparationPlugin, createDevDataPreparationService, DEV_DATA_PREPARATION_PROFILES, DEV_DATA_PREPARATION_SUMMARY_API_PATH, unresolvedDataPreparationOutcomeBlocksExecution, validateAcceptanceReceipt } from './devDataPreparationPlugin.mjs'
 
 const REPOSITORY = Object.freeze({
   commit: 'a'.repeat(40),
@@ -72,11 +34,6 @@ const IDEMPOTENCY_KEY =
   'data-preparation:prepare:core-demo:local-development:123e4567-e89b-42d3-a456-426614174000'
 const SCENARIO_IDEMPOTENCY_KEY =
   'data-preparation:prepare:scenario-demo:local-development:223e4567-e89b-42d3-a456-426614174000'
-const SCENARIO_REMOTE_IDEMPOTENCY_KEY =
-  'data-preparation:prepare:scenario-demo:customer-trial-133:423e4567-e89b-42d3-a456-426614174000'
-const FULL_IDEMPOTENCY_KEY =
-  'data-preparation:prepare:full-acceptance:isolated-local:323e4567-e89b-42d3-a456-426614174000'
-
 function createFixture(t) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'dev-data-preparation-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
@@ -84,44 +41,6 @@ function createFixture(t) {
     root,
     store: path.join(root, 'operation-store'),
   }
-}
-
-function generationReader(store) {
-  return (_root, id) => {
-    const operation = readDataPreparationOperation(store, id)
-    if (!['running', 'passed', 'not_proven'].includes(operation.status)) return null
-    return {
-      schemaVersion: 'plush.scenario-generation/v1',
-      id,
-      batchId: `20260729T020304000Z_${'6'.repeat(12)}`,
-      startedAt: '2026-07-29T02:03:04.000Z',
-      completedAt: '2026-07-29T02:04:04.000Z',
-      status: 'passed',
-      targetKey: operation.targetSummary.targetKey,
-      sourceFingerprint: '6'.repeat(64),
-      parametersFingerprint: '7'.repeat(64),
-      archiveSha256: '8'.repeat(64),
-      fileCount: 10,
-      repositoryFingerprint: operation.repository.fingerprint,
-      planDigest: operation.targetSummary.preflightFingerprint,
-    }
-  }
-}
-
-function fixedRandom() {
-  return Buffer.from('01020304', 'hex')
-}
-
-async function waitForOperation(service, operationId, expected) {
-  let latest
-  for (let attempt = 0; attempt < 30; attempt += 1) {
-    latest = service.readOperation(operationId)
-    if (latest.status === expected) return latest
-    await new Promise((resolve) => setImmediate(resolve))
-  }
-  throw new Error(
-    `operation did not reach ${expected}: ${latest?.status || 'missing'} ${JSON.stringify(latest?.issues || [])}`
-  )
 }
 
 function successfulRunner(calls) {
@@ -132,31 +51,6 @@ function successfulRunner(calls) {
       args.join(' ') === 'run ./cmd/dburl -conf ./configs/dev/config.yaml'
     ) {
       return { stdout: `${CORE_DSN}\n`, stderr: '' }
-    }
-    if (args[0]?.endsWith('local-acceptance-lifecycle.mjs')) {
-      const commit = args[args.indexOf('--commit') + 1]
-      const runID = args[args.indexOf('--run-id') + 1]
-      const acceptanceDatabase = `plush_erp_acceptance_${runID}_dev`
-      const browserActionsDatabase = `plush_erp_acceptance_${runID}_browser_actions_dev`
-      return {
-        stdout: JSON.stringify({
-          mode: 'plan',
-          writesDatabase: false,
-          startsServices: false,
-          commit,
-          runID,
-          acceptanceDatabase,
-          browserActionsDatabase,
-          confirmation: `RUN_LOCAL_ACCEPTANCE_LIFECYCLE:${acceptanceDatabase}:${browserActionsDatabase}:${commit}`,
-          boundary: {
-            registeredDevelopmentPostgresOnly: true,
-            isolatedPorts: true,
-            automaticCleanup: true,
-            customerUAT: false,
-          },
-        }),
-        stderr: '',
-      }
     }
     if (args[0]?.endsWith('scenario-demo-data.mjs') && !args.includes('--apply')) {
       return { stdout: JSON.stringify(buildScenarioDemoPlan({
@@ -179,672 +73,11 @@ function successfulRunner(calls) {
 
 test('data preparation plugin is a Vite serve-only plugin', () => {
   const plugin = createDevDataPreparationPlugin({
-    service: { summary() {}, act() {}, readOperation() {} },
+    service: {},
   })
   assert.equal(plugin.name, 'plush-dev-data-preparation')
   assert.equal(plugin.apply, 'serve')
   assert.equal(typeof plugin.configureServer, 'function')
-})
-
-test('action contract rejects unknown profiles, shell/path/DSN fields, and loose execute payloads', () => {
-  assert.throws(() => validateDevDataPreparationAction({
-    action: 'prepare',
-    payload: { profileKey: 'core-demo', targetKey: 'local-development', idempotencyKey: IDEMPOTENCY_KEY },
-  }), /invalid/u)
-  assert.deepEqual(
-    validateDevDataPreparationAction({
-      action: 'prepare',
-      payload: {
-        profileKey: 'scenario-demo',
-        targetKey: 'local-development',
-        idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-      },
-    }).payload.profileKey,
-    'scenario-demo'
-  )
-  for (const payload of [
-    {
-      profileKey: 'scenario-demo',
-      targetKey: 'local-development',
-      idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-      command: 'rm',
-    },
-    {
-      profileKey: 'scenario-demo',
-      targetKey: 'local-development',
-      idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-      path: '/tmp/output',
-    },
-    {
-      profileKey: 'scenario-demo',
-      targetKey: 'local-development',
-      idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-      databaseURL: FULL_DSN,
-    },
-    {
-      profileKey: 'other',
-      targetKey: 'local-development',
-      idempotencyKey: IDEMPOTENCY_KEY,
-    },
-  ]) {
-    assert.throws(
-      () =>
-        validateDevDataPreparationAction({
-          action: 'prepare',
-          payload,
-        }),
-      /fields|invalid/u
-    )
-  }
-  assert.throws(
-    () =>
-      validateDevDataPreparationAction({
-        action: 'execute',
-        payload: {
-          operationId: '123e4567-e89b-42d3-a456-426614174000',
-          confirmation: 'short',
-        },
-      }),
-    /invalid/u
-  )
-})
-
-test('fixed profile commands cannot receive browser shell, path, DSN, or API origin input', async () => {
-  const root = '/repo'
-  assert.deepEqual(developmentDatabaseTargetCommand(root), {
-    command: 'go',
-    args: ['run', './cmd/dburl', '-conf', './configs/dev/config.yaml'],
-    options: { cwd: '/repo/server' },
-  })
-  assert.deepEqual(scenarioDemoPlanCommand(root), {
-    command: process.execPath,
-    args: ['/repo/scripts/qa/scenario-demo-data.mjs', '--source-scale-profile', 'volume'],
-    options: { cwd: '/repo' },
-  })
-  assert.deepEqual(
-    scenarioDemoExecutionCommand(root, {
-      id: '11111111-1111-4111-8111-111111111111',
-      targetSummary: {
-        targetKey: 'local-development',
-        preflightFingerprint: 'c'.repeat(64),
-      },
-    }),
-    {
-      command: process.execPath,
-      args: [
-        '/repo/scripts/qa/scenario-demo-data.mjs',
-        '--source-scale-profile',
-        'volume',
-        '--apply',
-        '--expected-plan-digest',
-        'c'.repeat(64),
-        '--execution-id',
-        '11111111-1111-4111-8111-111111111111',
-      ],
-      options: { cwd: '/repo' },
-    }
-  )
-  const operation = {
-    repository: REPOSITORY,
-    runId: '20260729z_01020304',
-  }
-  const full = await fullAcceptanceExecutionCommand(root, operation)
-  assert.deepEqual(
-    fullAcceptancePlanCommand(root, REPOSITORY, operation.runId),
-    {
-      command: process.execPath,
-      args: [
-        '/repo/scripts/qa/local-acceptance-lifecycle.mjs',
-        '--commit',
-        REPOSITORY.commit,
-        '--run-id',
-        operation.runId,
-      ],
-      options: { cwd: '/repo' },
-    }
-  )
-  assert.deepEqual(full.args, [
-    '/repo/scripts/qa/local-acceptance-lifecycle.mjs',
-    '--execute',
-    '--commit',
-    REPOSITORY.commit,
-    '--run-id',
-    operation.runId,
-    '--confirm',
-    `RUN_LOCAL_ACCEPTANCE_LIFECYCLE:plush_erp_acceptance_${operation.runId}_dev:plush_erp_acceptance_${operation.runId}_browser_actions_dev:${REPOSITORY.commit}`,
-  ])
-  assert.equal(
-    full.args.some((value) => String(value).includes('postgres://')),
-    false
-  )
-})
-
-async function scenarioDemoWithSnapshotFailure(t, snapshotFailure) {
-  const fixture = createFixture(t)
-  const calls = []
-  let generationAvailable = true
-  const planDigest = 'd'.repeat(64)
-  const commandRunner = async (command, args, options) => {
-    calls.push({ command, args: [...args], options })
-    if (command === 'go' && args.includes('./cmd/dburl')) {
-      return { stdout: `${CORE_DSN}\n`, stderr: '' }
-    }
-    if (
-      command === process.execPath &&
-      args[0]?.endsWith('scenario-demo-data.mjs') &&
-      !args.includes('--apply')
-    ) {
-      return {
-        stdout: JSON.stringify({
-          schemaVersion: 'plush.scenario-demo-plan/v2',
-          sourceFingerprint: '6'.repeat(64),
-          profileKey: 'scenario-demo',
-          targetAlias: 'scenario-demo',
-          datasetKey: 'yoyoosun-manual-acceptance',
-          dataVersion: MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion,
-          runId: MANUAL_ACCEPTANCE_CORE_CONTRACT.runId,
-          semanticDigest: SCENARIO_SEMANTIC_DIGEST,
-          backendURL: 'http://127.0.0.1:8300',
-          databaseName: 'plush_erp',
-          migrationVersion: '20260916090000',
-          repository: REPOSITORY,
-          target: {
-            targetFingerprint: SCENARIO_TARGET_FINGERPRINT,
-            disposable: false,
-            registeredTargetOnly: true,
-            registeredEndpointOnly: true,
-          },
-          canonicalRunner: {
-            stageCount: 9,
-            semanticDigest: SCENARIO_SEMANTIC_DIGEST,
-            persistentBaseline: true,
-          },
-          execution: {
-            replayMode: 'exact-create-or-readback',
-            dataRetention: 'long-lived',
-            cleanupSupported: false,
-            cleanupMode: 'forward-only',
-            directBusinessSQL: false,
-            manualAcceptanceCompleted: false,
-          },
-          runtime: {
-            configRevision:
-              'yoyoosun-customer-package-v7.local-bfd51004a4c35b47.runtime-v1',
-            configProductVersion: 'local-customer-package-test-apply',
-          },
-          planDigest,
-        }),
-        stderr: '',
-      }
-    }
-    if (
-      command === process.execPath &&
-      args[0]?.endsWith('scenario-demo-data.mjs') &&
-      args.includes('--apply')
-    ) {
-      assert.deepEqual(args, [
-        path.join(fixture.root, 'scripts', 'qa', 'scenario-demo-data.mjs'),
-        '--source-scale-profile',
-        'volume',
-        '--apply',
-        '--expected-plan-digest',
-        planDigest,
-        '--execution-id',
-        args[args.indexOf('--execution-id') + 1],
-      ])
-      assert.equal(
-        args.some((value) =>
-          /role-pass|admin-pass|postgres:|password|token/iu.test(String(value))
-        ),
-        false
-      )
-      assert.equal(options.env.MANUAL_ACCEPTANCE_PASSWORD, undefined)
-      assert.equal(options.env.MANUAL_ACCEPTANCE_ADMIN_PASSWORD, undefined)
-      assert.equal(
-        options.env.SCENARIO_DEMO_CONFIRM,
-        `APPLY_SCENARIO_DEMO:scenario-demo:plush_erp:${MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion}:${MANUAL_ACCEPTANCE_CORE_CONTRACT.runId}:${planDigest}`
-      )
-      return {
-        stdout: JSON.stringify({
-          schemaVersion: 'plush.dev-data-preparation-readback/v1',
-          profileKey: 'scenario-demo',
-          targetKey: 'local-development',
-          targetEnvironment: 'local-development',
-          targetFingerprint: SCENARIO_TARGET_FINGERPRINT,
-          databaseName: 'plush_erp',
-          release: REPOSITORY.commit,
-          migrationVersion: '20260916090000',
-          customerConfigRevision:
-            'yoyoosun-customer-package-v7.local-bfd51004a4c35b47.runtime-v1',
-          datasetKey: 'yoyoosun-manual-acceptance',
-          dataVersion: MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion,
-          runId: MANUAL_ACCEPTANCE_CORE_CONTRACT.runId,
-          semanticDigest: SCENARIO_SEMANTIC_DIGEST,
-          stageCount: 9,
-          sourceDocumentCount: 135,
-          processRuntimeCount: 5,
-          factCount: 500,
-          catalogReadyCount: 40,
-          catalogTargetCount: 50,
-          browserChecksPending: 10,
-          manualAcceptanceCompleted: false,
-          cleanupSupported: false,
-          replayMode: 'exact-create-or-readback',
-        }),
-        stderr: '',
-      }
-    }
-    throw new Error(`unexpected command ${command} ${args.join(' ')}`)
-  }
-  const service = createDevDataPreparationService({
-    projectRoot: fixture.root,
-    operationStore: fixture.store,
-    readGeneration: (root, id) => {
-      if (generationAvailable) return generationReader(fixture.store)(root, id)
-      if (snapshotFailure === 'corrupt') throw new Error('snapshot archive is corrupt')
-      return null
-    },
-    commandRunner,
-    readRepositoryState: async () => REPOSITORY,
-    environment: {},
-    now: () => new Date('2026-07-29T02:03:04.000Z'),
-    random: fixedRandom,
-  })
-  const prepared = await service.act({
-    action: 'prepare',
-    payload: {
-      profileKey: 'scenario-demo',
-      targetKey: 'local-development',
-      idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-    },
-  })
-  assert.equal(
-    prepared.operation.targetSummary.preflightFingerprint,
-    planDigest
-  )
-  const accepted = await service.act({
-    action: 'execute',
-    payload: {
-      operationId: prepared.operation.id,
-      confirmation: prepared.operation.confirmationRequired,
-    },
-  })
-  assert.equal(accepted.operation.status, 'launching')
-  const passed = await waitForOperation(
-    service,
-    prepared.operation.id,
-    'passed'
-  )
-  assert.equal(passed.readback.runId, MANUAL_ACCEPTANCE_CORE_CONTRACT.runId)
-  assert.equal(passed.readback.catalogReadyCount, 40)
-  assert.equal(passed.readback.browserChecksPending, 10)
-  assert.equal(passed.readback.cleanupSupported, false)
-  assert.equal(passed.readback.manualAcceptanceCompleted, false)
-  assert.equal(
-    calls.filter(
-      ({ args }) =>
-        args[0]?.endsWith('scenario-demo-data.mjs') && args.includes('--apply')
-    ).length,
-    1
-  )
-  generationAvailable = false
-  const invalidSnapshot = await service.act({
-    action: 'prepare',
-    payload: {
-      profileKey: 'scenario-demo',
-      targetKey: 'local-development',
-      idempotencyKey: SCENARIO_IDEMPOTENCY_KEY.replace('223e4567', '923e4567'),
-    },
-  })
-  await service.act({
-    action: 'execute',
-    payload: {
-      operationId: invalidSnapshot.operation.id,
-      confirmation: invalidSnapshot.operation.confirmationRequired,
-    },
-  })
-  const unproven = await waitForOperation(service, invalidSnapshot.operation.id, 'not_proven')
-  assert.equal(unproven.generation, null)
-  assert.equal(unproven.issues[0].code, 'profile_execution_outcome_not_proven')
-  assert.equal(unproven.issues.some(({ code }) => code === 'generation_snapshot_unverified'), snapshotFailure === 'corrupt')
-}
-
-for (const snapshotFailure of ['missing', 'corrupt']) {
-  test(`scenario demo stores exact readback and leaves ${snapshotFailure} snapshots unproven`,
-    (t) => scenarioDemoWithSnapshotFailure(t, snapshotFailure))
-}
-
-test('real volume plans and readbacks pass the workbench while full acceptance retains its own identity', async (t) => {
-  const fixture = createFixture(t)
-  const planOptions = {
-    sourceFingerprint: '6'.repeat(64),
-    repository: REPOSITORY,
-    databaseTarget: {
-      databaseName: 'plush_erp',
-      host: '192.168.0.133',
-      port: 5432,
-      safeTarget: 'registered-development:plush_erp',
-      targetFingerprint: SCENARIO_TARGET_FINGERPRINT,
-    },
-    migrationFingerprint: 'e'.repeat(64),
-    migrationVersion: '20260916090000',
-  }
-  const plan = buildScenarioDemoPlan(planOptions)
-  let currentPlan = plan
-  const readback = buildScenarioDemoReadback({
-    plan,
-    datasetReport: {
-      ok: true,
-      dataVersion: plan.dataVersion,
-      runId: plan.runId,
-      semanticDigest: plan.semanticDigest,
-      target: { alias: plan.targetAlias, databaseName: plan.databaseName },
-      stages: plan.canonicalRunner.stageOrder.map((key) => ({
-        key,
-        status: 'completed',
-        summary: {
-          source: { 'sales_order.create': 450, 'purchase_order.create': 450, 'outsourcing_order.create': 450 },
-          task: { processRuntimeCount: 5 },
-          facts: { productionFacts: 45 },
-          readiness: { passedTargetData: 40, totalTargets: 50, notProvenTargetData: 10, queryChecksPassed: true, manualAcceptanceCompleted: false },
-        }[key] || {},
-      })),
-    },
-  })
-  const fallback = successfulRunner([])
-  const service = createDevDataPreparationService({
-    projectRoot: fixture.root,
-    operationStore: fixture.store,
-    readGeneration: generationReader(fixture.store),
-    commandRunner: async (command, args, options) => {
-      if (!args[0]?.endsWith('scenario-demo-data.mjs')) return fallback(command, args, options)
-      assert.equal(args[args.indexOf('--source-scale-profile') + 1], 'volume')
-      return { stdout: JSON.stringify(args.includes('--apply') ? readback : currentPlan), stderr: '' }
-    },
-    readRepositoryState: async () => REPOSITORY,
-    environment: { LOCAL_ACCEPTANCE_DATABASE_BASE_URL: FULL_DSN },
-    now: () => new Date('2026-07-29T02:03:04.000Z'),
-    random: fixedRandom,
-  })
-  const prepared = await service.act({
-    action: 'prepare',
-    payload: { profileKey: 'scenario-demo', targetKey: 'local-development', idempotencyKey: SCENARIO_IDEMPOTENCY_KEY },
-  })
-  assert.equal(plan.sourceScaleProfile, 'volume')
-  assert.equal(prepared.operation.targetSummary.preflightFingerprint, plan.planDigest)
-  assert.equal(prepared.operation.targetSummary.semanticDigest, plan.semanticDigest)
-  await service.act({
-    action: 'execute',
-    payload: { operationId: prepared.operation.id, confirmation: prepared.operation.confirmationRequired },
-  })
-  const passed = await waitForOperation(service, prepared.operation.id, 'passed')
-  assert.equal(passed.contract.classification, 'current')
-  assert.equal(passed.readback.semanticDigest, plan.semanticDigest)
-  const full = await service.act({
-    action: 'prepare',
-    payload: { profileKey: 'full-acceptance', targetKey: 'isolated-local', idempotencyKey: FULL_IDEMPOTENCY_KEY },
-  })
-  const acceptanceDigest = digestManualAcceptanceSemanticPlan(buildManualAcceptanceSemanticPlan({ sourceScaleProfile: 'acceptance' }))
-  assert.equal(full.operation.targetSummary.semanticDigest, acceptanceDigest)
-  assert.notEqual(plan.semanticDigest, acceptanceDigest)
-  const summary = validateDevDataPreparationSummary(await service.summary())
-  assert.equal(summary.datasetContract.semanticDigest, acceptanceDigest)
-  assert.equal(summary.datasetContract.profileSemanticDigests['scenario-demo'], plan.semanticDigest)
-  assert.equal(summary.currentOperations.some((operation) => operation.id === passed.id), true)
-  assert.equal(summary.currentOperations.some((operation) => operation.id === full.operation.id), true)
-  currentPlan = buildScenarioDemoPlan({ ...planOptions, sourceScaleProfile: 'acceptance' })
-  await assert.rejects(service.act({
-    action: 'prepare',
-    payload: {
-      profileKey: 'scenario-demo',
-      targetKey: 'local-development',
-      idempotencyKey: SCENARIO_IDEMPOTENCY_KEY.replace('223e4567', '523e4567'),
-    },
-  }), /scenario demo plan identity is invalid/u)
-})
-
-test('133 scenario creates and verifies a fresh target-bound backup before canonical apply', async (t) => {
-  const fixture = createFixture(t)
-  const repository = { ...REPOSITORY, dirty: true }
-  const serverRelease = 'c'.repeat(40)
-  const order = []
-  const planDigest = '8'.repeat(64)
-  const migrationVersion =
-    MANUAL_ACCEPTANCE_CORE_CONTRACT.customerTrial133.minimumMigration
-  const databaseName = 'plush_erp_demo_v1'
-  const configRevision = CUSTOMER_TRIAL_133_CONFIG_REVISION
-  const configProductVersion = CUSTOMER_TRIAL_133_CONFIG_PRODUCT_VERSION
-  const targetFingerprint = hashDataPreparationPlan({
-    targetAlias: 'customer-trial-133',
-    databaseName,
-    release: serverRelease,
-    migration: migrationVersion,
-  })
-  const preflight = {
-    status: 'passed',
-    target: 'demo-133',
-    trialTarget: 'customer-trial-133',
-    customer: 'yoyoosun',
-    remote: {
-      runtime: {
-        resourceIdentity: 'passed',
-        serverSha: serverRelease,
-        webSha: serverRelease,
-        databaseName,
-        migrationVersion,
-        activeCustomerConfig: {
-          revision: configRevision,
-          productVersion: configProductVersion,
-          datasetVersion: MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion,
-        },
-        debug: {
-          environment: 'prod',
-          seedEnabled: false,
-          seedAllowed: false,
-          cleanupEnabled: false,
-          cleanupAllowed: false,
-          businessDataClearEnabled: false,
-          businessDataClearAllowed: false,
-        },
-        serverHealth: 'passed',
-        serverReady: 'passed',
-        webHealth: 'passed',
-      },
-      publicEntry: { status: 'passed', gitSha: serverRelease },
-      backup: { tooling: 'passed' },
-    },
-  }
-  const commandRunner = async (command, args, options) => {
-    assert.equal(command, process.execPath)
-    assert.match(args[0], /scenario-demo-data[.]mjs$/u)
-    const apply = args.includes('--apply')
-    order.push(apply ? 'apply' : 'plan')
-    assert.equal(args.includes('--target'), true)
-    assert.equal(args[args.indexOf('--target') + 1], 'customer-trial-133')
-    assert.equal(
-      args.some((value) => /trial-role|trial-admin/iu.test(String(value))),
-      false
-    )
-    if (!apply) {
-      return {
-        stdout: JSON.stringify({
-          schemaVersion: 'plush.scenario-demo-plan/v2',
-          sourceFingerprint: '6'.repeat(64),
-          profileKey: 'scenario-demo',
-          targetAlias: 'customer-trial-133',
-          datasetKey: 'yoyoosun-manual-acceptance',
-          dataVersion: MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion,
-          runId: MANUAL_ACCEPTANCE_CORE_CONTRACT.runId,
-          semanticDigest: SCENARIO_SEMANTIC_DIGEST,
-          backendURL: 'https://demo.yoyoosun.net',
-          databaseName,
-          migrationVersion,
-          repository,
-          target: {
-            targetFingerprint,
-            disposable: false,
-            registeredTargetOnly: true,
-            registeredEndpointOnly: true,
-          },
-          canonicalRunner: {
-            stageCount: 9,
-            semanticDigest: SCENARIO_SEMANTIC_DIGEST,
-            persistentBaseline: true,
-          },
-          execution: {
-            replayMode: 'exact-create-or-readback',
-            dataRetention: 'long-lived',
-            cleanupSupported: false,
-            cleanupMode: 'forward-only',
-            directBusinessSQL: false,
-            manualAcceptanceCompleted: false,
-          },
-          runtime: {
-            configRevision,
-            configProductVersion,
-          },
-          planDigest,
-        }),
-        stderr: '',
-      }
-    }
-    assert.equal(options.env.MANUAL_ACCEPTANCE_PASSWORD, 'trial-role')
-    assert.equal(options.env.MANUAL_ACCEPTANCE_ADMIN_PASSWORD, 'trial-admin')
-    return {
-      stdout: JSON.stringify({
-        schemaVersion: 'plush.dev-data-preparation-readback/v1',
-        profileKey: 'scenario-demo',
-        targetKey: 'customer-trial-133',
-        targetEnvironment: 'customer-trial-133',
-        targetFingerprint,
-        databaseName,
-        release: serverRelease,
-        migrationVersion,
-        customerConfigRevision: configRevision,
-        datasetKey: 'yoyoosun-manual-acceptance',
-        dataVersion: MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion,
-        runId: MANUAL_ACCEPTANCE_CORE_CONTRACT.runId,
-        semanticDigest: SCENARIO_SEMANTIC_DIGEST,
-        stageCount: 9,
-        sourceDocumentCount: 135,
-        processRuntimeCount: 5,
-        factCount: 500,
-        catalogReadyCount: 40,
-        catalogTargetCount: 50,
-        browserChecksPending: 10,
-        manualAcceptanceCompleted: false,
-        cleanupSupported: false,
-        replayMode: 'exact-create-or-readback',
-      }),
-      stderr: '',
-    }
-  }
-  const service = createDevDataPreparationService({
-    projectRoot: fixture.root,
-    operationStore: fixture.store,
-    readGeneration: generationReader(fixture.store),
-    commandRunner,
-    readRepositoryState: async () => repository,
-    readCustomerTrialPreflight: async () => preflight,
-    createCustomerTrialBackup: async (identity) => {
-      order.push('backup')
-      return {
-        schemaVersion: 'plush.customer-trial-133-data-backup/v1',
-        status: 'passed',
-        backupAlias: identity.backupAlias,
-        releaseSha: identity.releaseSha,
-        databaseName,
-        migrationVersion: identity.migrationVersion,
-        sha256: '7'.repeat(64),
-        sizeBytes: 4096,
-        createdAt: '2026-07-29T02:03:04.000Z',
-        containsSecrets: false,
-        containsCredentials: false,
-        containsPaths: false,
-      }
-    },
-    environment: {
-      CUSTOMER_TRIAL_133_ADMIN_PASSWORD: 'trial-admin',
-      CUSTOMER_TRIAL_133_ROLE_PASSWORD: 'trial-role',
-    },
-    now: () => new Date('2026-07-29T02:03:04.000Z'),
-    random: fixedRandom,
-  })
-  const prepared = await service.act({
-    action: 'prepare',
-    payload: {
-      profileKey: 'scenario-demo',
-      targetKey: 'customer-trial-133',
-      idempotencyKey: SCENARIO_REMOTE_IDEMPOTENCY_KEY,
-    },
-  })
-  assert.equal(prepared.operation.targetSummary.releaseSha, serverRelease)
-  assert.equal(prepared.operation.targetSummary.databaseName, databaseName)
-  assert.match(prepared.operation.targetSummary.rollbackPoint, /^pre-data-/u)
-
-  await service.act({
-    action: 'execute',
-    payload: {
-      operationId: prepared.operation.id,
-      confirmation: prepared.operation.confirmationRequired,
-    },
-  })
-  const passed = await waitForOperation(
-    service,
-    prepared.operation.id,
-    'passed'
-  )
-  assert.deepEqual(order.slice(-2), ['backup', 'apply'])
-  assert.equal(
-    passed.readback.backupReceipt.backupAlias,
-    prepared.operation.targetSummary.rollbackPoint
-  )
-  assert.equal(passed.readback.backupReceipt.sizeBytes, 4096)
-  assert.equal(passed.repository.dirty, true)
-  assert.equal(passed.readback.release, serverRelease)
-  assert.equal(passed.generation.id, passed.id)
-  assert.notEqual(passed.targetSummary.releaseSha, passed.repository.commit)
-})
-
-test('concurrent services atomically claim one idempotency key and return one operation', async (t) => {
-  const fixture = createFixture(t)
-  const calls = []
-  const baseRunner = successfulRunner(calls)
-  const commandRunner = async (command, args, options) => {
-    if (args[0]?.endsWith('scenario-demo-data.mjs')) {
-      await new Promise((resolve) => setTimeout(resolve, 25))
-    }
-    return baseRunner(command, args, options)
-  }
-  const options = {
-    projectRoot: fixture.root,
-    operationStore: fixture.store,
-    commandRunner,
-    readRepositoryState: async () => REPOSITORY,
-    environment: {},
-    now: () => new Date('2026-07-29T02:03:04.000Z'),
-    random: fixedRandom,
-  }
-  const left = createDevDataPreparationService(options)
-  const right = createDevDataPreparationService(options)
-  const request = {
-    action: 'prepare',
-    payload: {
-      profileKey: 'scenario-demo',
-      targetKey: 'local-development',
-      idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-    },
-  }
-  const [first, second] = await Promise.all([
-    left.act(request),
-    right.act(request),
-  ])
-  assert.equal(first.operation.id, second.operation.id)
-  assert.deepEqual([first.reused, second.reused].sort(), [false, true])
-  assert.equal(readdirSync(path.join(fixture.store, 'operations')).length, 1)
-  assert.equal(readdirSync(path.join(fixture.store, 'idempotency')).length, 1)
-  assert.equal(readdirSync(path.join(fixture.store, 'prepare-locks')).length, 0)
-  assert.equal(calls.filter(({ args }) => args[0]?.endsWith('scenario-demo-data.mjs')).length, 1)
 })
 
 test('scenario target is fixed to the registered 133 development database and rejects other 133 instances', async (t) => {
@@ -859,19 +92,7 @@ test('scenario target is fixed to the registered 133 development database and re
     readRepositoryState: async () => REPOSITORY,
     environment: {},
     now: () => new Date('2026-07-29T02:03:04.000Z'),
-    random: fixedRandom,
   })
-  await assert.rejects(
-    service.act({
-      action: 'prepare',
-      payload: {
-        profileKey: 'scenario-demo',
-        targetKey: 'local-development',
-        idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-      },
-    }),
-    /registered (?:non-disposable )?development/u
-  )
   const summary = await service.summary()
   assert.equal(summary.target.scenarioDemo.status, 'blocked')
   assert.equal(JSON.stringify(summary).includes('credential@'), false)
@@ -889,7 +110,6 @@ test('summary fails local scenario closed when the migration preflight is not re
     readRepositoryState: async () => REPOSITORY,
     environment: {},
     now: () => new Date('2026-07-29T02:03:04.000Z'),
-    random: fixedRandom,
   })
 
   const summary = await service.summary()
@@ -995,8 +215,8 @@ test('summary keeps legacy scenario receipts on disk but omits them from the cur
       sourceDocumentCount: 16,
       processRuntimeCount: 20,
       factCount: 14,
-      catalogReadyCount: 40,
-      catalogTargetCount: 50,
+      catalogReadyCount: 41,
+      catalogTargetCount: 51,
       browserChecksPending: 10,
       manualAcceptanceCompleted: false,
       cleanupSupported: false,
@@ -1116,23 +336,7 @@ test('summary isolates an unregistered operation contract and rejects its execut
     ),
     false
   )
-  await assert.rejects(
-    service.act({
-      action: 'execute',
-      payload: {
-        operationId: created.operation.id,
-        confirmation: [
-          'DATA_PREPARATION',
-          'scenario-demo',
-          'local-development',
-          runId,
-          planHash,
-          created.operation.id,
-        ].join(':'),
-      },
-    }),
-    /contract is not current/u
-  )
+  assert.equal(service.act, undefined)
 })
 
 test('scenario target rejects other development database names', async (t) => {
@@ -1147,140 +351,8 @@ test('scenario target rejects other development database names', async (t) => {
     readRepositoryState: async () => REPOSITORY,
     environment: {},
     now: () => new Date('2026-07-29T02:03:04.000Z'),
-    random: fixedRandom,
   })
-  await assert.rejects(
-    service.act({
-      action: 'prepare',
-      payload: {
-        profileKey: 'scenario-demo',
-        targetKey: 'local-development',
-        idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-      },
-    }),
-    /registered (?:non-disposable )?development/u
-  )
-})
-
-test('full acceptance requires server-only database environment and exact clean commit', async (t) => {
-  const fixture = createFixture(t)
-  const missingEnvironment = createDevDataPreparationService({
-    projectRoot: fixture.root,
-    operationStore: fixture.store,
-    commandRunner: successfulRunner([]),
-    readRepositoryState: async () => REPOSITORY,
-    environment: {},
-  })
-  await assert.rejects(
-    missingEnvironment.act({
-      action: 'prepare',
-      payload: {
-        profileKey: 'full-acceptance',
-        targetKey: 'isolated-local',
-        idempotencyKey: FULL_IDEMPOTENCY_KEY,
-      },
-    }),
-    /environment/u
-  )
-  const summary = await missingEnvironment.summary()
-  assert.equal(summary.target.scenarioDemo.status, 'available')
-  assert.equal(summary.target.fullAcceptance.status, 'blocked')
-  const scenarioPrepared = await missingEnvironment.act({
-    action: 'prepare',
-    payload: {
-      profileKey: 'scenario-demo',
-      targetKey: 'local-development',
-      idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-    },
-  })
-  assert.equal(scenarioPrepared.operation.status, 'ready')
-  const dirty = createDevDataPreparationService({
-    projectRoot: fixture.root,
-    operationStore: fixture.store,
-    commandRunner: successfulRunner([]),
-    readRepositoryState: async () => ({ ...REPOSITORY, dirty: true }),
-    environment: { LOCAL_ACCEPTANCE_DATABASE_BASE_URL: FULL_DSN },
-  })
-  await assert.rejects(
-    dirty.act({
-      action: 'prepare',
-      payload: {
-        profileKey: 'full-acceptance',
-        targetKey: 'isolated-local',
-        idempotencyKey: FULL_IDEMPOTENCY_KEY,
-      },
-    }),
-    /exact clean/u
-  )
-})
-
-test('full acceptance prepare freezes the fixed lifecycle plan without executing it', async (t) => {
-  const fixture = createFixture(t)
-  const calls = []
-  const service = createDevDataPreparationService({
-    projectRoot: fixture.root,
-    operationStore: fixture.store,
-    commandRunner: successfulRunner(calls),
-    readRepositoryState: async () => REPOSITORY,
-    environment: { LOCAL_ACCEPTANCE_DATABASE_BASE_URL: FULL_DSN },
-    now: () => new Date('2026-07-29T02:03:04.000Z'),
-    random: fixedRandom,
-  })
-  const prepared = await service.act({
-    action: 'prepare',
-    payload: {
-      profileKey: 'full-acceptance',
-      targetKey: 'isolated-local',
-      idempotencyKey: FULL_IDEMPOTENCY_KEY,
-    },
-  })
-  assert.equal(prepared.operation.status, 'ready')
-  assert.notEqual(
-    prepared.operation.targetSummary.preflightFingerprint,
-    '0'.repeat(64)
-  )
-  const lifecycleCalls = calls.filter(({ args }) =>
-    args[0]?.endsWith('local-acceptance-lifecycle.mjs')
-  )
-  assert.equal(lifecycleCalls.length, 1)
-  assert.equal(lifecycleCalls[0].args.includes('--execute'), false)
-  const summary = await service.summary()
-  const reviewPlan = buildManualAcceptanceBusinessChainReviewPlan({
-    catalogTargetCount: buildManualAcceptancePageDataContract().targetCount,
-    datasetStageKeys: MANUAL_ACCEPTANCE_DATASET_STAGE_KEYS,
-  })
-  const publicReviewPlan = { ...reviewPlan }
-  delete publicReviewPlan.definitionSnapshot
-  assert.deepEqual(summary.acceptancePlan, publicReviewPlan)
-  assert.doesNotThrow(() => validateDevDataPreparationSummary(summary))
-  assert.equal(Object.hasOwn(summary.acceptancePlan, 'definitionSnapshot'), false)
-  assert.equal(summary.acceptancePlan.selectorAffectsExecution, false)
-  assert.equal(summary.acceptancePlan.freshBatchPerRun, true)
-  assert.deepEqual(
-    {
-      dataVersion: summary.datasetContract.dataVersion,
-      runId: summary.datasetContract.runId,
-      unitCount: summary.datasetContract.unitCount,
-      warehouseCount: summary.datasetContract.warehouseCount,
-      simulatedOnly: summary.datasetContract.simulatedOnly,
-      realCustomerImport: summary.datasetContract.realCustomerImport,
-      trialDatabase: summary.datasetContract.customerTrial133.databaseName,
-      trialDatabaseLifecycle:
-        summary.datasetContract.customerTrial133.databaseLifecycle,
-    },
-    {
-      dataVersion: MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion,
-      runId: MANUAL_ACCEPTANCE_CORE_CONTRACT.runId,
-      unitCount: MANUAL_ACCEPTANCE_CORE_CONTRACT.units.length,
-      warehouseCount: 4,
-      simulatedOnly: true,
-      realCustomerImport: false,
-      trialDatabase: 'plush_erp_demo_v1',
-      trialDatabaseLifecycle: 'long-lived-registered-target',
-    }
-  )
-  assert.equal(summary.target.scenarioDemo.databaseName, 'plush_erp')
-  assert.equal(summary.target.scenarioDemo.migrationVersion, '20260916090000')
+  assert.equal((await service.summary()).target.scenarioDemo.status, 'blocked')
 })
 
 test('full acceptance receipt binds the latest chain contract and nine stage timings', async (t) => {
@@ -1329,7 +401,7 @@ test('full acceptance receipt binds the latest chain contract and nine stage tim
   )
   assert.equal(readback.datasetDurationMs, 60_000)
   assert.equal(readback.stageTimings.length, 9)
-  assert.equal(readback.catalogTargetCount, 50)
+  assert.equal(readback.catalogTargetCount, 51)
   assert.throws(
     () =>
       validateAcceptanceReceipt(
@@ -1359,97 +431,7 @@ test('full acceptance receipt binds the latest chain contract and nine stage tim
   )
 })
 
-test('execution lock is atomic across dev server processes', (t) => {
-  const fixture = createFixture(t)
-  acquireDataPreparationExecutionLock(
-    fixture.store,
-    '123e4567-e89b-42d3-a456-426614174000',
-    {
-      pid: 101,
-      now: '2026-07-29T02:03:04.000Z',
-    }
-  )
-  assert.throws(
-    () =>
-      acquireDataPreparationExecutionLock(
-        fixture.store,
-        '223e4567-e89b-42d3-a456-426614174000',
-        {
-          pid: 202,
-          now: '2026-07-29T02:03:05.000Z',
-        }
-      ),
-    /execution lock/u
-  )
-})
-
-test('operation persistence recovers interrupted execution as not_proven and blocks replay', async (t) => {
-  const fixture = createFixture(t)
-  const targetSummary = {
-    safeTarget: 'host=192.168.0.133 port=5432 database=plush_erp',
-    targetFingerprint: 'c'.repeat(64),
-    preflightFingerprint: 'd'.repeat(64),
-    disposable: false,
-    automaticCleanup: false,
-  }
-  const runId = '20260729z_01020304'
-  const planHash = hashDataPreparationPlan({
-    profileKey: 'core-demo',
-    repository: REPOSITORY,
-    runId,
-    targetSummary,
-  })
-  const created = createOrReuseDataPreparationOperation(fixture.store, {
-    idempotencyKey: IDEMPOTENCY_KEY,
-    profileKey: 'core-demo',
-    repository: REPOSITORY,
-    runId,
-    targetSummary,
-    planHash,
-    operationId: '123e4567-e89b-42d3-a456-426614174000',
-    now: '2026-07-29T02:03:04.000Z',
-  })
-  transitionDataPreparationOperation(fixture.store, created.operation.id, {
-    status: 'launching',
-    message: 'fixed profile executor is launching',
-    now: '2026-07-29T02:04:04.000Z',
-  })
-  const service = createDevDataPreparationService({
-    projectRoot: fixture.root,
-    operationStore: fixture.store,
-    commandRunner: successfulRunner([]),
-    readRepositoryState: async () => REPOSITORY,
-    environment: {},
-    now: () => new Date('2026-07-29T02:05:04.000Z'),
-  })
-  assert.equal(
-    readDataPreparationOperation(fixture.store, created.operation.id).status,
-    'not_proven'
-  )
-  const summary = await service.summary()
-  assert.equal(summary.status, 'blocked')
-  assert.equal(
-    summary.issues.some(
-      (issue) =>
-        issue.code === 'unresolved_operation_contract_preserved' &&
-        issue.severity === 'blocked'
-    ),
-    true
-  )
-  await assert.rejects(
-    service.act({
-      action: 'execute',
-      payload: {
-        operationId: created.operation.id,
-        confirmation:
-          'DATA_PREPARATION:core-demo:placeholder:placeholder:placeholder',
-      },
-    }),
-    /contract is not current/u
-  )
-})
-
-test('fresh Vite config reload keeps an in-flight operation inside the recovery grace window', (t) => {
+test('opening the reader does not rewrite an interrupted operation', (t) => {
   const fixture = createFixture(t)
   const targetSummary = {
     safeTarget: 'host=192.168.0.133 port=5432 database=plush_erp',
@@ -1620,8 +602,8 @@ test('a later authoritative scenario readback releases the resolved unknown outc
       sourceDocumentCount: 135,
       processRuntimeCount: 5,
       factCount: 500,
-      catalogReadyCount: 40,
-      catalogTargetCount: 50,
+      catalogReadyCount: 41,
+      catalogTargetCount: 51,
       browserChecksPending: 10,
       manualAcceptanceCompleted: false,
       cleanupSupported: false,
@@ -1722,12 +704,33 @@ test('ready-plan projection uses the execution guard and never rewrites unresolv
       readRepositoryState: async () => REPOSITORY,
       environment: {},
       now: () => new Date('2026-07-29T02:07:04.000Z'),
-      random: fixedRandom,
     })
-    const prepared = await service.act({ action: 'prepare',
-      payload: {
-      profileKey: 'scenario-demo', targetKey: 'local-development', idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-    } })
+    const plan = {
+      profileKey: 'scenario-demo',
+      repository: REPOSITORY,
+      runId: 'd260729020704_01020304',
+      targetSummary: {
+        ...targetSummary,
+        targetKey: 'local-development',
+        targetFingerprint: SCENARIO_TARGET_FINGERPRINT,
+        databaseName: 'plush_erp',
+        releaseSha: REPOSITORY.commit,
+        migrationVersion: '20260916090000',
+        customerConfigRevision: 'yoyoosun-local-test.runtime-v1',
+        datasetVersion: MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion,
+        datasetRunId: MANUAL_ACCEPTANCE_CORE_CONTRACT.runId,
+        semanticDigest: SCENARIO_SEMANTIC_DIGEST,
+        rollbackPoint: 'manual',
+      },
+    }
+    const created = createOrReuseDataPreparationOperation(fixture.store, {
+      ...plan,
+      planHash: hashDataPreparationPlan(plan),
+      idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
+      operationId: '723e4567-e89b-42d3-a456-426614174000',
+      now: '2026-07-29T02:07:04.000Z',
+    })
+    const prepared = { operation: service.readOperation(created.operation.id) }
     assert.equal(prepared.operation.status, 'ready')
     const blocker = prepared.operation.issues.find(({ code }) => code === 'unresolved_operation_outcome')
     assert.equal(blocker?.severity, 'blocked')
@@ -1736,68 +739,10 @@ test('ready-plan projection uses the execution guard and never rewrites unresolv
     const summary = await service.summary({ force: true })
     validateDevDataPreparationSummary(summary)
     assert.equal(summary.unresolvedOperations.find(({ id }) => id === operation.id).targetKey, targetKey)
-    await assert.rejects(service.act({ action: 'execute',
-      payload: {
-      operationId: prepared.operation.id, confirmation: prepared.operation.confirmationRequired,
-    } }), /unresolved|not proven/iu)
-    assert.deepEqual(readFileSync(recordPath), original, 'reads and rejected execution preserve the original receipt byte for byte')
+    assert.deepEqual(readFileSync(recordPath), original, 'reads preserve the original receipt byte for byte')
     const persisted = readDataPreparationOperation(fixture.store, prepared.operation.id)
     assert(!persisted.issues.some(({ code }) => code === 'unresolved_operation_outcome'), 'blocking is a live projection, not an edit to the frozen plan')
   }
-})
-
-test('failed command receipts redact credentials and full DSNs', async (t) => {
-  const fixture = createFixture(t)
-  const run = successfulRunner([])
-  let planChecks = 0
-  const service = createDevDataPreparationService({
-    projectRoot: fixture.root,
-    operationStore: fixture.store,
-    commandRunner: async (command, args, options) => {
-      if (args[0]?.endsWith('scenario-demo-data.mjs') && ++planChecks > 1) {
-        throw new Error('Command failed: password=hunter2 dsn=postgres://admin:secret@192.168.0.133:5432/plush_erp /tmp/seed.log /home/dev/config /private/tmp/a /var/run/service')
-      }
-      return run(command, args, options)
-    },
-    readRepositoryState: async () => REPOSITORY,
-    environment: {},
-    now: () => new Date('2026-07-29T02:03:04.000Z'),
-    random: fixedRandom,
-  })
-  const prepared = await service.act({
-    action: 'prepare',
-    payload: {
-      profileKey: 'scenario-demo',
-      targetKey: 'local-development',
-      idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-    },
-  })
-  await service.act({
-    action: 'execute',
-    payload: {
-      operationId: prepared.operation.id,
-      confirmation: prepared.operation.confirmationRequired,
-    },
-  })
-  const failed = await waitForOperation(
-    service,
-    prepared.operation.id,
-    'failed'
-  )
-  const serialized = JSON.stringify(failed)
-  assert.doesNotMatch(
-    serialized,
-    /hunter2|admin:secret|password|postgres:\/\/admin|dsn=|\/(?:home|private|tmp|var)\//iu
-  )
-  assert.doesNotMatch(failed.issues[0].message, /\p{Cc}/u)
-  const persisted = readFileSync(
-    path.join(fixture.store, 'operations', `${prepared.operation.id}.json`),
-    'utf8'
-  )
-  assert.doesNotMatch(
-    persisted,
-    /hunter2|admin:secret|password|postgres:\/\/admin|dsn=|\/(?:home|private|tmp|var)\//iu
-  )
 })
 
 test('repository identity requires an exact 40-character commit', async (t) => {
@@ -1814,17 +759,6 @@ test('repository identity requires an exact 40-character commit', async (t) => {
   })
   const summary = await service.summary()
   assert.equal(summary.repository, null)
-  await assert.rejects(
-    service.act({
-      action: 'prepare',
-      payload: {
-        profileKey: 'scenario-demo',
-        targetKey: 'local-development',
-        idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-      },
-    }),
-    /repository identity/u
-  )
 })
 
 async function invokeMiddleware(
@@ -1865,116 +799,22 @@ async function invokeMiddleware(
   return { ...(await result), nextCalled }
 }
 
-test('middleware enforces loopback, same-origin CSRF, strict JSON, and request size', async () => {
-  let actions = 0
-  const summaryOptions = []
-  const service = {
-    async summary(options) {
-      summaryOptions.push(options)
-      return { kind: 'plush.dev-data-preparation-summary' }
-    },
-    readOperation() {
-      return {}
-    },
-    async act() {
-      actions += 1
-      return {
-        kind: 'plush.dev-data-preparation-action-result',
-        action: 'prepare',
-        operation: {},
-      }
-    },
-  }
-  const csrfToken = 'c'.repeat(43)
+test('history and authoritative refresh use separate read contracts', async () => {
+  const calls = []
   const middleware = createDevDataPreparationMiddleware({
-    service,
-    csrfToken,
-  })
-  const remote = await invokeMiddleware(middleware, {
-    url: DEV_DATA_PREPARATION_SESSION_API_PATH,
-    headers: { host: '127.0.0.1:5175' },
-    remoteAddress: '192.168.0.20',
-  })
-  assert.equal(remote.statusCode, 403)
-
-  const session = await invokeMiddleware(middleware, {
-    url: DEV_DATA_PREPARATION_SESSION_API_PATH,
-    headers: { host: '127.0.0.1:5175' },
-  })
-  assert.equal(session.statusCode, 200)
-  assert.equal(JSON.parse(session.body).csrfToken, csrfToken)
-
-  const summary = await invokeMiddleware(middleware, {
-    url: DEV_DATA_PREPARATION_SUMMARY_API_PATH,
-    headers: { host: '127.0.0.1:5175' },
-  })
-  const refreshedSummary = await invokeMiddleware(middleware, {
-    url: `${DEV_DATA_PREPARATION_SUMMARY_API_PATH}?refresh=authoritative`,
-    headers: { host: '127.0.0.1:5175' },
-  })
-  assert.equal(summary.statusCode, 200)
-  assert.equal(refreshedSummary.statusCode, 200)
-  assert.deepEqual(summaryOptions, [{ force: false }, { force: true }])
-
-  const request = JSON.stringify({
-    action: 'prepare',
-    payload: {
-      profileKey: 'scenario-demo',
-      targetKey: 'local-development',
-      idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-    },
-  })
-  const missingOrigin = await invokeMiddleware(middleware, {
-    url: DEV_DATA_PREPARATION_ACTION_API_PATH,
-    method: 'POST',
-    headers: {
-      host: '127.0.0.1:5175',
-      'content-type': 'application/json',
-      'x-csrf-token': csrfToken,
-    },
-    body: request,
-  })
-  assert.equal(missingOrigin.statusCode, 403)
-
-  const commonHeaders = {
-    host: '127.0.0.1:5175',
-    origin: 'http://127.0.0.1:5175',
-    'sec-fetch-site': 'same-origin',
-    'content-type': 'application/json; charset=utf-8',
-    'x-csrf-token': csrfToken,
-  }
-  const extraField = await invokeMiddleware(middleware, {
-    url: DEV_DATA_PREPARATION_ACTION_API_PATH,
-    method: 'POST',
-    headers: commonHeaders,
-    body: JSON.stringify({
-      action: 'prepare',
-      payload: {
-        profileKey: 'scenario-demo',
-        targetKey: 'local-development',
-        idempotencyKey: SCENARIO_IDEMPOTENCY_KEY,
-        shell: 'bash',
+    service: {
+      summary(options) {
+        calls.push(options)
+        return { status: 'success' }
       },
-    }),
+    },
   })
-  assert.equal(extraField.statusCode, 400)
-  const oversized = await invokeMiddleware(middleware, {
-    url: DEV_DATA_PREPARATION_ACTION_API_PATH,
-    method: 'POST',
-    headers: commonHeaders,
-    body: JSON.stringify({
-      padding: 'x'.repeat(MAX_DEV_DATA_PREPARATION_REQUEST_BYTES),
-    }),
-  })
-  assert.equal(oversized.statusCode, 400)
-  const accepted = await invokeMiddleware(middleware, {
-    url: DEV_DATA_PREPARATION_ACTION_API_PATH,
-    method: 'POST',
-    headers: commonHeaders,
-    body: request,
-  })
-  assert.equal(accepted.statusCode, 200)
-  assert.equal(actions, 1)
+  const read = (url) => invokeMiddleware(middleware, { url, headers: { host: 'localhost:5175' } })
+  for (const query of ['scope=records', 'refresh=authoritative', 'scope=records&scope=records']) {
+    const result = await read(`${DEV_DATA_PREPARATION_SUMMARY_API_PATH}?${query}`)
+    assert.equal(result.statusCode, query.includes('&') ? 400 : 200)
+  }
+  assert.deepEqual(calls, [{ recordsOnly: true }, { force: true }])
 })
 
 test('profile metadata states retention, cleanup, and browser-safe requirements without claiming customer UAT', () => {
@@ -2015,4 +855,11 @@ test('profile metadata states retention, cleanup, and browser-safe requirements 
     ),
     false
   )
+})
+
+test('retired endpoints deny even same-origin requests without reading a body', async () => {
+  await assertRetiredEndpoints(createDevDataPreparationMiddleware, [
+    '/__dev/api/data-preparation/session',
+    '/__dev/api/data-preparation/actions',
+  ])
 })

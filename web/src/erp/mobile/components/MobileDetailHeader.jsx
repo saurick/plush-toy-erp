@@ -3,6 +3,7 @@ import { LeftOutlined } from '@ant-design/icons'
 
 export default function MobileDetailHeader({
   title,
+  documentTitle = false,
   backLabel,
   onBack,
   busy = false,
@@ -17,7 +18,7 @@ export default function MobileDetailHeader({
 
   return (
     <header className="mobile-role-detail-header mobile-task-flow-header">
-      <div className="mobile-task-flow-topbar">
+      <div className="mobile-task-flow-topbar" data-document-title={documentTitle || undefined}>
         <button
           type="button"
           className="mobile-task-flow-back"

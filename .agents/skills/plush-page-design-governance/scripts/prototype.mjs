@@ -21,8 +21,8 @@ export async function checkSharedControls(plan, folder, files) {
   if (files.html !== undefined) {
     const htmlChecks = [
       [/<select\b/iu, '禁止原生 <select>，请使用 FixedFilterPicker / AppSelect / FilterSelect'],
-      [/<dialog\b/iu, '禁止原生 <dialog>，请使用 AppModal / AppPanel'],
-      [/role\s*=\s*["']tablist["']/iu, '禁止手写 role="tablist"，请使用 SlidingTabList / SlidingTabs'],
+      [/<dialog\b/iu, '禁止原生 <dialog>，业务弹窗用 BusinessModal，停靠详情用 AppPanel，系统弹窗用 AppModal'],
+      [/role\s*=\s*["']tablist["']/iu, '禁止手写 role="tablist"，ERP 详情用 PageViewTabs，控制台视图用 WorkbenchViewSwitch'],
       [/<input\b[^>]*type\s*=\s*["'](?:date|datetime-local)["']/iu, '禁止原生日期输入，请使用共享日期组件'],
     ]
     for (const [pattern, message] of htmlChecks) {

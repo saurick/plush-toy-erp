@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { fulfillAuthCapabilities } from './systemRpcMocks.mjs'
 import { withDeadline } from './boundedWait.mjs'
 import { erpPreviewExpectedConsoleErrors } from './devERPDesignPreviewScenarios.mjs'
 
@@ -36,7 +37,20 @@ export async function checkPreviewColdStart(browser, baseURL, options) {
       })
       socket.on('close', () => { if (active) errors.push('原页面热更新连接中断') })
     })
+    // 并行登录页只读取登录方式，预览页仍独立执行离线检查。
+    const capabilities = Promise.withResolvers()
+    await page.route(`${baseURL}/rpc/auth`, async (route) => {
+      const request = route.request()
+      const { id, method } = request.postDataJSON() || {}
+      if (request.method() !== 'POST' || method !== 'capabilities') {
+        errors.push('登录页出现非预期的认证请求')
+        return route.abort()
+      }
+      await fulfillAuthCapabilities(route, id)
+      capabilities.resolve()
+    })
     await page.goto(`${baseURL}/admin-login`)
+    await withDeadline(capabilities.promise, '登录方式查询')
     await page.locator('#root > *').first().waitFor({ state: 'attached' })
     await withDeadline(connected.promise, 'Vite 热更新连接')
     const document = await page.evaluateHandle(() => window.document)

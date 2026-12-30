@@ -9,6 +9,7 @@ import React, {
 } from 'react'
 import { Alert, Button, Space, Tag } from 'antd'
 import { DownloadOutlined, SettingOutlined } from '@ant-design/icons'
+import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
 import { BusinessLineageEmptyState } from '@/erp/components/help/BusinessLineage.jsx'
 import { PRODUCT_SKU_LABEL } from '../../utils/referenceSelectOptions.mjs'
 import { useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
@@ -105,9 +106,10 @@ to: '',
       {
         title: '加工合同号',
         dataIndex: 'outsourcing_order_no',
+copyable: true,
         width: 175,
         render: (value, row) => (
-          <Button type="link" onClick={() => onOpenContract(row)}>
+          <Button data-business-cell-interaction="identity" type="link" onClick={() => onOpenContract(row)}>
             {value}
           </Button>
         ),
@@ -115,12 +117,15 @@ to: '',
       {
         title: '产品订单编号',
         dataIndex: 'product_order_no_snapshot',
+copyable: true,
         width: 165,
         render: valueOrDash,
       },
       {
-        title: '加工对象编号',
+        align: 'center',
+title: '加工对象编号',
         key: 'subject_code',
+        copyable: { resolveValue: (_, row) => outsourcingSummarySubjectCode(row) },
         width: 155,
         render: (_, row) => valueOrDash(outsourcingSummarySubjectCode(row)),
         exportValue: outsourcingSummarySubjectCode,
@@ -164,7 +169,8 @@ to: '',
         render: valueOrDash,
       },
       {
-        title: '单位',
+        align: 'center',
+title: '单位',
         dataIndex: 'unit_name_snapshot',
         width: 80,
         render: valueOrDash,
@@ -199,7 +205,7 @@ to: '',
           ]
         : []),
       ...(hasActionPermission(adminProfile, PermissionCode.FIELD_FINANCE_SETTLEMENT_READ)
-        ? [{ title: '币种', dataIndex: 'currency', width: 80 }]
+        ? [{ align: 'center', title: '币种', dataIndex: 'currency', width: 80 }]
         : []),
       {
         align: 'left',
@@ -228,14 +234,16 @@ to: '',
           ]
         : []),
       {
-        title: '预计回货日期',
+        align: 'center',
+title: '预计回货日期',
         dataIndex: 'expected_return_date',
         width: 140,
         render: dateLabel,
         exportValue: (row) => unixToDateInputValue(row.expected_return_date),
       },
       {
-        title: '下单日期',
+        align: 'center',
+title: '下单日期',
         dataIndex: 'order_date',
         width: 120,
         render: dateLabel,
@@ -253,11 +261,13 @@ to: '',
       {
         title: PRODUCT_SKU_LABEL,
         dataIndex: 'sku_code_snapshot',
+copyable: true,
         width: 160,
         render: valueOrDash,
       },
       {
-        title: '合同状态',
+        align: 'center',
+title: '合同状态',
         key: 'status',
         width: 160,
         render: (_, row) => <Tag>{outsourcingSummaryStatus(row)}</Tag>,
@@ -292,7 +302,9 @@ to: '',
         activeFilterCount={activeFilterCount}
         filters={
           <>
-            <SelectFilter
+            <RemoteReferenceSelect
+              component={SelectFilter}
+              referenceType="suppliers"
               aria-label="明细加工厂"
               showSearch
               optionFilterProp="label"
@@ -300,7 +312,9 @@ to: '',
               options={[{ value: '', label: '全部加工厂' }, ...supplierOptions]}
               onChange={(supplier) => update({ supplier })}
             />
-            <SelectFilter
+            <RemoteReferenceSelect
+              component={SelectFilter}
+              referenceType="processes"
               aria-label="明细工序"
               showSearch
               optionFilterProp="label"

@@ -14,7 +14,9 @@ export function buildFulfillmentChain() {
   }
 }
 
-export const fulfillmentWideWidth = 785
+// 纸张净宽不随查看器缩放变化。六列阶段保留 130px 卡宽，整行还须容纳跨段留白。
+export const fulfillmentWideWidth = 966
+export const fulfillmentSingleRowWidth = 2340
 
 // 同阶段约定分支与其来源共用一个位置，顺序编号始终沿用目录。
 export function fulfillmentPositions(model) {
@@ -58,7 +60,7 @@ const point = (box) => ({
   bottom: box.y + box.height,
 })
 
-// 同行、同列直接连线。跨阶段利用阶段间的通道，窄栏在阶段标题外侧回接。
+// 横排主线跨阶段直通，纵排换段时利用段间通道，窄栏在标题外侧回接。
 export function buildFulfillmentChainWires(connections, { width, height, stages, vertical }) {
   const paths = []
   if (!width || !height) return { paths }
@@ -67,9 +69,9 @@ export function buildFulfillmentChainWires(connections, { width, height, stages,
     const a = point(stages[edge.from])
     const b = point(stages[edge.to])
     let d
-    if (Math.abs(a.cy - b.cy) < 1 && b.x > a.right) {
+    if (Math.abs(a.cy - b.cy) <= 1 && b.x > a.right) {
       d = `M ${a.right} ${a.cy} H ${b.x - 3}`
-    } else if (Math.abs(a.cx - b.cx) < 1 && b.y > a.bottom && a.phase === b.phase) {
+    } else if (Math.abs(a.cx - b.cx) <= 1 && b.y > a.bottom && a.phase === b.phase) {
       d = `M ${a.cx} ${a.bottom} V ${b.y - 3}`
     } else if (!vertical) {
       d = `M ${a.cx} ${a.bottom} V ${b.y - 25} H ${b.cx} V ${b.y - 3}`

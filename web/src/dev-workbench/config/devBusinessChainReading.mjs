@@ -4,6 +4,7 @@ import {
   businessChainNodeContext,
   businessChainRoutePoints,
   CHAIN_DESIGN_NODE_SIZE,
+  CHAIN_DISPLAY_OPTIONS,
   CHAIN_RELATION_CUES,
   isBusinessChainStep,
   orientBusinessChainPoint,
@@ -12,11 +13,11 @@ import {
 } from './devBusinessChainDesignView.mjs'
 import { purchaseChainEdgeContract } from './devPurchaseChainContracts.mjs'
 import { planBusinessChainTracks } from './devBusinessChainTracks.mjs'
-import { DIAGRAM_READING, DIAGRAM_READING_MODE, enlargedReadingZoom, preferredDiagramDirection } from '../../common/components/diagram/mermaidViewport.mjs'
+import { preferredDiagramDirection } from '../../common/components/diagram/mermaidViewport.mjs'
 import { arrangeLaneRuns } from './devBusinessChainLanes.mjs'
 import { groupReadingRuns } from './devBusinessChainLaneGroups.mjs'
 
-export const DEFAULT_BUSINESS_CHAIN_LAYOUT = 'lanes'
+export const DEFAULT_BUSINESS_CHAIN_LAYOUT = 'flow'
 export const MIN_READABLE_BUSINESS_CHAIN_SCALE = 0.8
 
 export const CHAIN_READING_LAYERS = Object.freeze([
@@ -27,12 +28,7 @@ export const CHAIN_READING_LAYERS = Object.freeze([
   { value: 'impact', label: '横切影响', shortLabel: '横切', kinds: ['cross_cuts'] },
 ])
 
-// 单链关系范围与跨链分类独立，范围只筛选已判定记法的关系。
-export const CHAIN_RELATION_LAYERS = Object.freeze([
-  { value: 'mainline', label: '主线推进', title: '仅看主干办理，折叠异常与资料' },
-  { value: 'exception', label: '+ 异常支线', title: '保留驳回、纠正、回接与终点，折叠资料' },
-  { value: 'all', label: '全部关系', title: '显示当前粒度的全部登记关系' },
-])
+export const CHAIN_DISPLAY_MODES = Object.freeze(Object.keys(CHAIN_DISPLAY_OPTIONS))
 
 export function minimumChainLayer(node, library) {
   if (!isBusinessChainStep(node) && !(node.terminal && node.type === 'result')) return 'all'
@@ -49,7 +45,11 @@ export function minimumChainLayer(node, library) {
   return 'mainline'
 }
 
-// 从整链登记取归属，图层只裁剪显示范围。复检、补料后再次办理的主线步骤仍是同一个节点。
+export function isExceptionScene(scene) {
+  return scene.sections.length > 0 && scene.sections.every((section) => section.routeRole === 'exception_route')
+}
+
+// 从整链登记取归属，复检、补料后再次办理的主线步骤仍是同一个节点。
 export function projectChainRoutes(graph, library, scene) {
   const { key, sections } = scene
   const chain = library.chainDefinitions.get(key)
@@ -63,7 +63,7 @@ export function projectChainRoutes(graph, library, scene) {
     }
     if (prior !== 'mainline') roles.set(id, role)
   }
-  const exceptional = sections.length > 0 && sections.every((section) => section.routeRole === 'exception_route')
+  const exceptional = isExceptionScene(scene)
   for (const { sources, rows, routeRole } of sections) {
     for (const source of sources || []) register(`node:${source}`, routeRole)
     for (const { nodeID, stepKey } of rows) {
@@ -122,7 +122,7 @@ export function projectChainRoutes(graph, library, scene) {
 
 export function revealChainLayer(layer, node, library) {
   const required = minimumChainLayer(node, library)
-  const rank = (value) => CHAIN_RELATION_LAYERS.findIndex((option) => option.value === value)
+  const rank = (value) => CHAIN_DISPLAY_MODES.indexOf(value)
   return rank(layer) < rank(required) ? required : layer
 }
 
@@ -201,7 +201,7 @@ export function businessChainHandoffView(catalog, library, map, viewMode, layers
   const wholeMap = scope === 'whole' && chainKey === 'all'
   const overview = viewMode === 'overview'
   const globalOverview = wholeMap && overview
-  const detailLayers = viewMode === 'all' || (viewMode === 'mainline' && (chainKey !== 'all' || wholeMap))
+  const detailLayers = viewMode === 'all' || (!overview && (chainKey !== 'all' || wholeMap))
   const scopeRelations = wholeMap ? catalog.businessChainOverview.relations : businessChainHandoffs(catalog, chainKey)
   const scopeHandoffs = detailLayers ? scopeRelations : []
   const listedHandoffs = overview ? scopeRelations : scopeHandoffs.filter((edge) =>
@@ -467,7 +467,7 @@ export function businessChainCanvasLayers(graph, library, handoffs, detailLayers
   return CHAIN_READING_LAYERS.filter(({ value }) => available.has(value))
 }
 
-export function fitBusinessChainBounds(bounds, { width, height }, mode, maxPadding = 28, naturalFont = null) {
+export function fitBusinessChainBounds(bounds, { width, height }, mode, maxPadding = 28) {
   const left = Math.min(...bounds.map((box) => box.x))
   const top = Math.min(...bounds.map((box) => box.y))
   const right = Math.max(...bounds.map((box) => box.x + box.width))
@@ -475,30 +475,15 @@ export function fitBusinessChainBounds(bounds, { width, height }, mode, maxPaddi
   const padding = Math.min(maxPadding, width / 16, height / 16)
   const fitWidth = (width - 2 * padding) / (right - left)
   const fitHeight = mode === 'fit-width' ? 1 : (height - 2 * padding) / (bottom - top)
-  const fitted = Math.min(1, fitWidth, fitHeight)
-  const reading = mode === DIAGRAM_READING_MODE
-  // 阅读时向上对齐到二进制刻度。176×88 的卡片缩放后仍落在 CSS 子像素网格上，
-  // 避免远端滚动时，两条边分别取整造成完整可见的卡片被判为局部裁切。
-  const minScale = Number.isFinite(naturalFont) && naturalFont > 0
-    ? (DIAGRAM_READING.minimum + 0.02) / naturalFont : 0
-  const scale = reading ? Math.ceil(Math.max(minScale, enlargedReadingZoom(fitted, naturalFont)) * 256) / 256 : fitted
-  // 滚动图纸按渲染后的外沿向外取整，首尾都保留完整的内边距。
-  const frame = reading ? {
-    left: Math.floor(left * scale) / scale,
-    top: Math.floor(top * scale) / scale,
-    right: Math.ceil(right * scale) / scale,
-    bottom: Math.ceil(bottom * scale) / scale,
-  } : { left, top, right, bottom }
-  // 溢出的轴从图纸开头阅读，另一轴仍然居中。
-  const x = reading && scale > fitWidth ? padding - frame.left * scale : (width - (frame.right + frame.left) * scale) / 2
-  const y = mode === 'fit-width' || (reading && scale > fitHeight) ? padding - frame.top * scale : (height - (frame.bottom + frame.top) * scale) / 2
-  // 总览保留精确比例和半像素居中，滚动阅读只使用整数偏移。
+  const scale = Math.min(1, fitWidth, fitHeight)
+  const x = (width - (right + left) * scale) / 2
+  const y = mode === 'fit-width' ? padding - top * scale : (height - (bottom + top) * scale) / 2
   return {
     scale,
     mode,
-    bounds: frame,
-    x: reading ? Math.round(x) : Math.round(x * 2) / 2,
-    y: reading ? Math.round(y) : Math.round(y * 2) / 2,
+    bounds: { left, top, right, bottom },
+    x: Math.round(x * 2) / 2,
+    y: Math.round(y * 2) / 2,
   }
 }
 
@@ -553,9 +538,9 @@ export function arrangeReadingGroups(graph, library, mode, layout) {
 }
 
 export function projectBusinessChainReading(graph, library, { scope, mode, layout, layers, expandedNodes = [], selection, pathIds = [], viewportSize, direction } = {}) {
+  // 两个步骤档在记法投影时已选好节点，沿用相同的步骤排布规则。
+  if (mode === 'exception') mode = 'mainline'
   if ((mode !== 'all' && mode !== 'mainline') || (scope !== 'whole' && !layers)) return graph
-  // 两档折叠视图的步骤和连线已经按本链记法筛选，不能再用选中上下文补回隐藏分支。
-  if (graph.relationLayer && graph.relationLayer !== 'all') mode = 'mainline'
   const productionDetail = scope === 'whole' && (mode === 'all' || layout === 'flow') && layout && !graph.wholeDetail && graph.nodes.length > 0 &&
     graph.nodes.every(({ id, manual }) => !manual && library.byId.get(id)?.chainKey === 'production_to_inventory')
   // Establish reading positions before filtering so showing a branch keeps the same tracks.

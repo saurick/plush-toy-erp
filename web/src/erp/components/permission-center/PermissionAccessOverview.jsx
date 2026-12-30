@@ -95,7 +95,7 @@ function PermissionImpactMap({ permissions = [], permissionKeys = [] }) {
     },
     {
       align: 'left',
-      title: '可用操作',
+      title: '允许办理的事项',
       width: 190,
       render: (_, record) => {
         const actionLabels = uniqueLabels(
@@ -192,7 +192,7 @@ function EffectiveRoleAccessOverview({ access = null, loading = false }) {
 
   return (
     <div className="erp-role-effective-access">
-      <div className="erp-role-effective-access__operations">
+      <div data-toolbar-surface="" className="erp-role-effective-access__operations">
         <div className="erp-role-effective-access__summary">
           <div className="erp-role-effective-access__source">
             <Text type="secondary">{sourceLabel}</Text>
@@ -477,7 +477,12 @@ function SensitiveFieldOverview({ permissionKeys = [], onLocate, permissionDetai
     {
       title: '字段范围',
       dataIndex: 'label',
-      render: (label, row) => <BusinessCellStack primary={label} secondary={row.description} />,
+      render: (label, row) => <BusinessCellStack
+        primary={onLocate && permissionDetailMap.has(row.key)
+        ? <Button type="link" data-business-cell-interaction="identity" onClick={() => onLocate(row.key)} aria-label={`定位${label}字段`}>{label}</Button>
+        : label}
+        secondary={row.description}
+      />,
     },
     {
       title: '查看权限',
@@ -490,19 +495,6 @@ function SensitiveFieldOverview({ permissionKeys = [], onLocate, permissionDetai
       ),
     },
   ]
-  if (onLocate) {
-    columns.push({
-      title: '操作',
-      key: 'locate',
-      width: 78,
-      align: 'center',
-      render: (_, { key, label }) => permissionDetailMap.has(key) && (
-        <Button size="small" onClick={() => onLocate(key)} aria-label={`定位${label}字段`}>
-          定位
-        </Button>
-      ),
-    })
-  }
   return (
     <>
       <Paragraph type="secondary" className="erp-business-inline-note">

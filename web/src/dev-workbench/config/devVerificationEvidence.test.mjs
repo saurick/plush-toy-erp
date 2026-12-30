@@ -76,7 +76,10 @@ function fixture() {
 }
 
 test('target runtime and complete receipts prove independent dimensions', () => {
-  const result = buildDevVerificationEvidence(fixture())
+  const input = fixture()
+  input.delivery.documentSync = { total: 3, review: 1, blocked: 0, broken: 0, unverified: 0, ready: false }
+  const result = buildDevVerificationEvidence(input)
+  assert.deepEqual(result.documentSync, input.delivery.documentSync)
   assert.equal(result.targetsVerified, true)
   assert.equal(result.targets.length, 3)
   assert(

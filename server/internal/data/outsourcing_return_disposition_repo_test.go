@@ -3,6 +3,7 @@ package data
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"testing"
 	"time"
@@ -78,6 +79,22 @@ func testOutsourcingReturnToVendorPostsOutAndCancelsWithReversal(t *testing.T, d
 	}
 	assertOutsourcingDispositionBalance(t, ctx, inventoryUC, fact, decimal.NewFromInt(2))
 	assertState("open")
+	if data.sqlDialect != "postgres" {
+		for i := 0; i < 50; i++ {
+			number := fmt.Sprintf("OD-PAGE-%03d", i)
+			draft, err := factUC.CreateOutsourcingReturnDisposition(ctx, &biz.OutsourcingReturnDispositionCreate{DispositionNo: number, QualityInspectionID: rejected.ID, DispositionType: biz.OutsourcingDispositionReturnToVendor, Quantity: decimal.NewFromInt(1), Reason: "退回加工商", IdempotencyKey: number, CreatedBy: creator.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = factUC.CancelOutsourcingReturnDisposition(ctx, &biz.OutsourcingReturnDispositionMutation{ID: draft.ID, ExpectedVersion: draft.Version, ActorID: canceller.ID, Reason: "模拟取消"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		page, total, err := factUC.ListOutsourcingReturnDispositions(ctx, biz.OutsourcingReturnDispositionFilter{OutsourcingReturnFactID: fact.ID, QualityInspectionID: rejected.ID, Limit: 50, Offset: 50})
+		if err != nil || total != 51 || len(page) != 1 || page[0].ID != created.ID || page[0].Version != cancelled.Version {
+			t.Fatalf("page 2 total %d records %+v: %v", total, page, err)
+		}
+	}
 	full, err := factUC.CreateOutsourcingReturnDisposition(ctx, &biz.OutsourcingReturnDispositionCreate{DispositionNo: "OD-RETURN-ALL", QualityInspectionID: rejected.ID, DispositionType: biz.OutsourcingDispositionReturnToVendor, Quantity: fact.Quantity, Reason: "全部退回", IdempotencyKey: "od-return-all", CreatedBy: creator.ID})
 	if err != nil {
 		t.Fatal(err)

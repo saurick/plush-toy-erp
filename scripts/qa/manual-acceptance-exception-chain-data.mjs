@@ -155,7 +155,7 @@ async function completeHuman(
           action_key: action,
           reason: NOTE,
           payload: {
-            surface_key: "workflow_business_module",
+            surface_key: "desktop_task_board",
             ...(action === "complete"
               ? {
                   feedback: NOTE,

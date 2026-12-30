@@ -15,6 +15,8 @@ import { reportBrowserError } from '@/common/runtime/browserErrors.js'
 import { BusinessSplitContext } from './business-list/BusinessSplitContext.jsx'
 import ERPPageActions, { ERPPageActionsContext } from './ERPPageActions.jsx'
 import { BusinessSplitHeaderContext, BusinessSplitPageTitle } from './BusinessSplitHeader.jsx'
+import { desktopRouteRedirect } from '../utils/desktopRouteRedirect.mjs'
+import { PageTabHierarchy } from './PageTabHierarchy.jsx'
 import BusinessModuleTabs from './BusinessModuleTabs.jsx'
 import { getBusinessModuleTabs, groupSidebarNavigationSections, rememberBusinessModuleLocation, resolveBusinessModuleMenuTarget } from '../utils/businessModuleGroups.mjs'
 import { TaskBusinessWorkspaceContext } from '../hooks/useBusinessPageContext.js'
@@ -172,10 +174,14 @@ function BusinessSplitWorkspace({
       return true
     }
     const previous = state.rightLocation || state.location
-    const target = typeof to === 'number'
+    const requested = typeof to === 'number'
       ? history.current.entries[history.current.index + to]
       : { ...resolvePath(to, previous.pathname), state: options.state || null, key: crypto.randomUUID() }
-    if (!target) return false
+    if (!requested) return false
+    const redirect = desktopRouteRedirect(requested, outletContext.adminProfile, outletContext.visibleMenuPaths)
+    const target = redirect
+      ? { ...requested, ...resolvePath(redirect.to), state: redirect.state }
+      : requested
     if (!target.pathname.startsWith('/erp/') || target.pathname.startsWith('/erp/print-workspace/')) {
       if (await confirmAll()) {
         current.current.permitted = createPath(target)
@@ -201,7 +207,7 @@ function BusinessSplitWorkspace({
     setRightLocation(target)
     focusPane('right')
     return true
-  }, [confirmAll, focusPane, navigate, resolvePage])
+  }, [confirmAll, focusPane, navigate, resolvePage, outletContext.visibleMenuPaths, outletContext.adminProfile])
   const openRelatedCreate = useCallback(async (sourceSide, request) => {
     if (!resolvePage(request.path).allowed) return null
     const targetSide = sourceSide === 'left' ? 'right' : 'left'
@@ -358,17 +364,28 @@ rightAllowed: rightAccess?.allowed,
     go: (delta) => current.current.navigatePane('right', delta),
   }), [])
   const rightNavigation = useMemo(() => ({ ...parentNavigation, navigator: rightNavigator }), [parentNavigation, rightNavigator])
-  const rightWorkspace = useMemo(() => rightLocation ? getBusinessModuleTabs(rightLocation.pathname, sections, {
-    search: rightLocation.search, adminProfile: outletContext.adminProfile,
-  }) : null, [rightLocation, sections, outletContext.adminProfile])
+  const rightWorkspace = useMemo(
+    () => rightLocation ? getBusinessModuleTabs(rightLocation.pathname, sections) : null,
+    [rightLocation, sections]
+  )
+  // 右栏历史不写浏览器。只给当前历史项附加返回标记，避免离开前触发一次导航。
+  const taskHistory = useMemo(() => ({
+    get index() { return history.current.index },
+    read: () => history.current.entries[history.current.index]?.state,
+    write: (state) => {
+      const { entries, index } = history.current
+      if (entries[index]) entries[index] = { ...entries[index], state }
+    },
+  }), [])
   const rightContext = useMemo(() => ({
     ...outletContext,
+    taskHistory,
     workflowTaskNavigation: null,
     registerPageLeaveGuard: registerRightGuard,
     registerPageRefresh: registerRightRefresh,
     pageUIState: rightUIState,
     moduleWorkspace: rightWorkspace,
-  }), [outletContext, registerRightGuard, registerRightRefresh, rightUIState, rightWorkspace])
+  }), [outletContext, taskHistory, registerRightGuard, registerRightRefresh, rightUIState, rightWorkspace])
   const leftVisible = !open || !narrow || activeSide === 'left'
   const rightVisible = open && (!narrow || activeSide === 'right')
   // 确认框解除本栏隔离后再聚焦；收起或切栏时取消这次恢复。
@@ -466,11 +483,13 @@ rightAllowed: rightAccess?.allowed,
         <RouterNavigationContext.Provider value={rightNavigation}>
           <RouterRouteContext.Provider value={emptyRouteContext}>
             <div className="erp-admin-outlet erp-admin-outlet--module">
-              <BusinessModuleTabs pageContext={rightContext} workspace={rightWorkspace} cache={rightUIState.values} onNavigate={(to) => navigatePane('right', to)} helpKey={rightAccess.entry?.key} />
+              <BusinessModuleTabs pageContext={rightContext} workspace={rightWorkspace} cache={rightUIState.values} onNavigate={(to) => navigatePane('right', to)} />
               {rightAccess.guarded || (
                 <SplitPageBoundary key={`${rightUIState.generation}:${rightLocation.pathname}`} headerTitle={rightWorkspace ? undefined : rightTitle}>
                   <Suspense key={rightLocation.pathname} fallback={<Loading title="正在加载页面" description={null} />}>
-                    {renderPage(rightLocation, rightContext)}
+                    <PageTabHierarchy workspace={rightWorkspace} pageKey={rightAccess.entry?.key}>
+                      {renderPage(rightLocation, rightContext)}
+                    </PageTabHierarchy>
                   </Suspense>
                 </SplitPageBoundary>
               )}

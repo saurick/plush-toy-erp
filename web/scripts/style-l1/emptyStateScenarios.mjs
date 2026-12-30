@@ -145,7 +145,7 @@ export function createEmptyStateScenarios({
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
         const orders = await inspectEmpty(page, '当前范围暂无记录')
-        await page.getByRole('tab', { name: '生产执行', exact: true }).click()
+        await page.getByRole('tab', { name: '生产进度', exact: true }).click()
         assert.deepEqual(await inspectEmpty(page, '当前范围暂无记录'), orders)
         await assertNoHorizontalOverflow(page, 'empty-desktop-progress')
         await page.screenshot({

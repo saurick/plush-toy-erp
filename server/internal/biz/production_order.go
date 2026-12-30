@@ -220,6 +220,7 @@ type ProductionOrderActionCommand struct {
 }
 
 type ProductionOrderFilter struct {
+	ProcessOnly    bool
 	Keyword        string
 	Status         string
 	LifecycleScope string

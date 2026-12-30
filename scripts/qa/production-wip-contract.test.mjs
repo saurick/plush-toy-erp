@@ -11,7 +11,7 @@ function read(relativePath) {
   return readFileSync(path.join(repoRoot, relativePath), "utf8");
 }
 
-const review = read("docs/architecture/生产工艺路线与在制品边界评审.md");
+const review = read("docs/architecture/生产订单源单边界评审.md");
 const customerPackage = read("config/customers/yoyoosun/customerPackage.mjs");
 
 test("production route review fixes sewing before handwork and keeps every quality gate distinct", () => {

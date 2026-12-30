@@ -1,5 +1,6 @@
 import React from 'react'
 import { Space, Typography } from 'antd'
+import BusinessSourceDocument from '../business-list/BusinessSourceDocument.jsx'
 import { BusinessStatusTag } from '../business-list/BusinessEventMark.jsx'
 import { statusTagColors } from '../../utils/businessStatusTone.mjs'
 import ProductIdentity from '../master-data/ProductIdentity.jsx'
@@ -81,13 +82,13 @@ function qualityResultTag(result) {
 
 function renderStackCell(primary, secondaryItems = []) {
   const secondary = secondaryItems
-    .map((item) => String(item || '').trim())
+    .map((item) => React.isValidElement(item) ? item : String(item || '').trim())
     .filter(Boolean)
   return (
     <Space direction="vertical" size={0}>
       <span>{primary || '-'}</span>
       {secondary.map((item, index) => (
-        <Text type="secondary" key={`${item}-${index}`}>
+        <Text type="secondary" key={index}>
           {item}
         </Text>
       ))}
@@ -121,7 +122,7 @@ export function isProductionStageQualityInspection(record) {
   return (
     String(record?.inspection_type || '').toUpperCase() ===
       'PRODUCTION_STAGE' ||
-    String(record?.source_type || '').toUpperCase() === 'PRODUCTION_WIP'
+    ['PRODUCTION_WIP', 'PRODUCTION_STAGE'].includes(String(record?.source_type || '').toUpperCase())
   )
 }
 
@@ -183,7 +184,7 @@ function sourceParts(
       sourceNo ||
         referenceLabel(
           purchaseReceiptOptions,
-          record?.purchase_receipt_id,
+          record?.source_id || record?.purchase_receipt_id,
           '采购入库',
           options
         ),
@@ -203,6 +204,24 @@ function sourceParts(
     return ['出货记录已关联']
   }
   return !sourceType && options?.emptyText === '' ? [] : ['业务来源已关联']
+}
+
+function renderInspectionSource(record, receiptOptions, itemOptions) {
+  const [first, ...details] = sourceParts(record, receiptOptions, itemOptions)
+  const production = isProductionStageQualityInspection(record)
+  const type = production ? 'PRODUCTION_ORDER' : String(record.source_type || '').toUpperCase()
+  const id = production ? record.production_order_id
+    : type === 'PURCHASE_RECEIPT' ? record.source_id || record.purchase_receipt_id : record.source_id
+  // 引用未加载时，保留“已关联”文案，不把占位文字当单号。
+  const number = production ? record.production_order_no : String(record.source_no || '').trim() ||
+    (type === 'PURCHASE_RECEIPT' && receiptOptions.some((option) => option.value === Number(id)) && first)
+  const document = number ? (
+    <>
+      {production && '生产订单：'}
+      <BusinessSourceDocument type={type} id={id} number={number} showType={false} />
+    </>
+  ) : first
+  return renderStackCell(inspectionTypeLabel(record), [document, ...details])
 }
 
 export function qualityInspectionSubjectType(record) {
@@ -243,6 +262,7 @@ export function buildQualityInspectionExportColumns({
       width: 170,
     },
     {
+      align: 'center',
       title: '状态',
       exportTitle: '状态',
       dataIndex: 'status',
@@ -253,6 +273,7 @@ export function buildQualityInspectionExportColumns({
       render: qualityStatusTag,
     },
     {
+      align: 'center',
       title: '判定',
       exportTitle: '判定',
       dataIndex: 'result',
@@ -309,6 +330,7 @@ export function buildQualityInspectionExportColumns({
           : referenceLabel(warehouseOptions, record?.warehouse_id, '仓库', { emptyText: '' }),
     },
     {
+      align: 'center',
       title: '批次',
       exportTitle: '批次',
       dataIndex: 'inventory_lot_id',
@@ -319,6 +341,7 @@ export function buildQualityInspectionExportColumns({
       exportValue: batchNumber,
     },
     {
+      align: 'center',
       title: '原批次状态',
       exportTitle: '原批次状态',
       dataIndex: 'original_lot_status',
@@ -333,6 +356,7 @@ export function buildQualityInspectionExportColumns({
           : lotStatusText(record?.original_lot_status),
     },
     {
+      align: 'center',
       title: '检验时间',
       exportTitle: '检验时间',
       dataIndex: 'inspected_at',
@@ -351,6 +375,7 @@ export function buildQualityInspectionExportColumns({
       exportValue: (record) => qualityInspectorText(record, { emptyText: '' }),
     },
     {
+      align: 'center',
       title: '记录效力',
       exportTitle: '记录效力',
       dataIndex: 'superseded_at',
@@ -414,21 +439,14 @@ export function buildQualityInspectionDataColumns(options) {
     { ...fields.defect_rate_percent, defaultPriority: 60 },
     {
       ...fields.inspection_type,
-      defaultPriority: 50,
+      defaultPriority: 35,
+      sortValue: fields.inspection_type.exportValue,
       widthGrow: 1,
       copyable: {
         resolveValue: (_value, record) => sourceParts(record, purchaseReceiptOptions, allPurchaseReceiptItemOptions, { emptyText: '' }),
       },
       detailCopyable: true,
-      render: (_value, record) =>
-        renderStackCell(
-          inspectionTypeLabel(record),
-          sourceParts(
-            record,
-            purchaseReceiptOptions,
-            allPurchaseReceiptItemOptions
-          )
-        ),
+      render: (_value, record) => renderInspectionSource(record, purchaseReceiptOptions, allPurchaseReceiptItemOptions),
     },
     {
       ...fields.subject_type,
@@ -449,7 +467,7 @@ export function buildQualityInspectionDataColumns(options) {
       ...fields.inspected_at,
       title: '检验日期',
       exportTitle: '检验日期',
-      align: 'left',
+      align: 'center',
       defaultPriority: 70,
       width: 128,
       render: (value) => formatUnixDate(value, { emptyText: '—' }),

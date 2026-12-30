@@ -472,3 +472,16 @@ test('source filter options use the complete eligibility scope and preserve only
     assert.throws(() => validateShipmentSourceOrderOptions(invalid), /不完整/u)
   }
 })
+
+test('开放的来源行可已全部出货，取消与关闭分别呈现', () => {
+  const shipped = normalizeShipmentSourceCandidate(candidate({
+    shipped_quantity: '20', remaining_quantity: '0.000000', disabled_reason: 'fully_shipped', selectable: false,
+  }))
+  assert.equal(shipped.lineStatusLabel, '开放')
+  assert.equal(shipped.disabledReason, '已全部确认出货')
+  for (const [line_status, label] of [['closed', '已关闭'], ['canceled', '已取消']]) {
+    const blocked = normalizeShipmentSourceCandidate(candidate({ line_status, disabled_reason: 'line_not_open', selectable: false }))
+    assert.equal(blocked.lineStatusLabel, label)
+    assert.equal(blocked.disabledReason, '来源行未开放')
+  }
+})

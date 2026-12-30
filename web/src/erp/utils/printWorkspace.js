@@ -371,9 +371,13 @@ export function openPrintWorkspaceWindow(
     stateID,
   })
   const popupURL = workspaceURL
-  const popup = initialDraftWindowNamePayload
-    ? window.open('about:blank', '_blank', 'width=1440,height=920')
-    : window.open(popupURL, '_blank', 'width=1440,height=920')
+  let popup
+  try {
+    popup = window.open(initialDraftWindowNamePayload ? 'about:blank' : popupURL, '_blank', 'width=1440,height=920')
+  } catch {
+    // 某些浏览器会抛出异常而非返回空窗口，同样清理本次临时草稿。
+    popup = null
+  }
 
   if (!popup) {
     if (initialDraftStorageKey) {

@@ -39,6 +39,8 @@ test('业务主表拒绝独立操作列，允许审计动作、操作人和真�
     { key: 'action', title: '处理' },
     { key: 'action', title: '其他' },
     { title: '办理入口' },
+    { title: '下一步' },
+    { title: '岗位与下一步' },
     { title: '记录操作' },
     { title: h('span', null, '操', h('strong', null, ' 作 ')) },
     { title: '单据', children: [{ title: '操作', fixed: 'right' }] },
@@ -47,9 +49,21 @@ test('业务主表拒绝独立操作列，允许审计动作、操作人和真�
   assert.throws(() => dynamic.title({}), forbidden)
   const columns = [
     { key: 'action', title: '动作' },
+    { title: '办理状态' },
+    { title: '岗位与办理人' },
     { title: '操作人', dataIndex: 'actor' },
     { title: '操作来源', dataIndex: 'source' },
     { title: '单号', dataIndex: 'number', render: (no) => h('a', { href: '#details' }, no) },
   ]
   assert.equal(normalizeBusinessTableColumns(columns).length, columns.length)
+})
+
+test('来源单号是受控身份查阅，复制按钮独立声明用途', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { MemoryRouter } = await import('react-router-dom')
+  const { BusinessSourceDocument } = await import('../help/BusinessContextHelp.jsx')
+  const { BusinessCopyField } = await import('./BusinessCopyButton.jsx')
+  await ui.render(h(MemoryRouter, null, h(BusinessCopyField, { label: '采购单号', value: 'PO-1' }, h(BusinessSourceDocument, { number: 'PO-1', to: '/erp/purchase/accessories?purchase_order_id=1' }))))
+  assert.equal(ui.container.querySelector('a')?.dataset.businessCellInteraction, 'identity')
+  assert.equal(ui.container.querySelector('button')?.dataset.businessCellInteraction, 'copy')
 })

@@ -14,14 +14,6 @@
   scroll-padding-block-start: 72px;
 }
 
-.mobile-task-business > .mobile-role-tasks-page__detail-main > .erp-material-task-action {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  min-height: 0;
-  overflow: visible;
-}
-
 .mobile-task-business__content {
   position: relative;
   min-width: 0;
@@ -31,16 +23,6 @@
 
 .mobile-task-business .erp-business-page-layout[data-business-form-editing='true'] {
   height: auto;
-}
-
-.mobile-task-business .erp-business-form-page:not([hidden]),
-.mobile-task-business .erp-business-form-page__body {
-  display: block;
-  overflow: visible;
-}
-
-.mobile-task-business .erp-business-form-page__main {
-  overflow: visible;
 }
 
 .mobile-task-business-actions {
@@ -76,11 +58,6 @@
   margin-block: 12px;
 }
 
-.mobile-task-business > .mobile-role-tasks-page__detail-main > .workflow-task-info-card {
-  flex-shrink: 0;
-}
-
-
 .mobile-task-business-source {
   min-width: 0;
 }
@@ -99,12 +76,15 @@
 }
 
 .mobile-task-facts__heading {
+  margin-bottom: 12px;
+}
+
+.mobile-task-facts__heading:not(.workflow-task-section-heading) {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 12px;
 }
 
 .mobile-task-facts > h3,
@@ -282,15 +262,12 @@
 
 .mobile-task-business-action-host,
 .mobile-task-business-result-footer {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
 .mobile-task-business-result-footer > .ant-btn {
   width: 100%;
-  min-height: 44px;
-  height: auto;
-  white-space: normal;
 }
 
 .mobile-task-business[data-business-form-editing='true'] .mobile-task-business-result-footer {
@@ -328,13 +305,6 @@
   align-items: stretch;
 }
 
-.mobile-task-business-primary .ant-btn {
-  padding: 9px 8px;
-  min-height: 44px;
-  height: auto;
-  white-space: normal;
-}
-
 .mobile-task-business .erp-inventory-operation-receipt .ant-btn {
   min-height: 44px;
 }
@@ -367,15 +337,12 @@
 
 .mobile-task-business-form-footer .erp-business-form-page__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .mobile-task-business .mobile-task-business-form-footer .ant-btn {
-  flex: 1 1 0;
-  min-height: 44px;
-  height: auto;
-  padding-inline: 8px;
-  white-space: normal;
+  flex: 1 0 auto;
 }
 
 .mobile-task-business[data-business-form-editing='true'] .mobile-task-business-primary,
@@ -387,36 +354,6 @@
   border-color: var(--erp-primary);
   background: var(--erp-primary);
   color: #fff;
-}
-
-.mobile-task-device-scope {
-  display: flex;
-  flex: 0 0 100%;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 9px 10px;
-  border-radius: 6px;
-  background: var(--erp-primary-softer);
-  color: var(--erp-text);
-  font-size: var(--erp-font-body);
-  line-height: var(--erp-line-body);
-}
-
-.mobile-task-device-scope__icon {
-  flex: 0 0 auto;
-  color: var(--erp-primary-strong);
-  font-size: 16px;
-}
-
-.mobile-task-device-scope strong {
-  color: var(--erp-primary-strong);
-  font-weight: 600;
-}
-
-.mobile-task-business[data-business-form-editing='true'] > .mobile-role-action-bar {
-  align-items: stretch;
-  flex-wrap: wrap;
 }
 
 .mobile-task-business .mobile-task-business-form-footer .erp-business-form-page__actions > .ant-btn:first-child {

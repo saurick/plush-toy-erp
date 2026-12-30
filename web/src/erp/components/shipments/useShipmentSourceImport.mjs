@@ -58,6 +58,7 @@ export default function useShipmentSourceImport({
     selectable: true,
   })
   const [salesOrderSourceOrders, setSalesOrderSourceOrders] = useState([])
+  const loadedEligibility = useRef(null)
   const salesOrderSourceQueryRef = useRef({ keyword: '', page: 1 })
   useImportUndoGuard(shipmentForm, sourceImportUndo, setSourceImportUndo, canUndoShipmentSourceImport)
 
@@ -113,6 +114,8 @@ export default function useShipmentSourceImport({
           customerID: filters.customerID,
           selectable: filters.selectable !== false,
         })
+        const eligibility = filters.selectable !== false
+        params.include_source_orders = loadedEligibility.current !== eligibility
         const data = await listShipmentSourceCandidates(params, {
           signal: request.signal,
         })
@@ -124,7 +127,10 @@ export default function useShipmentSourceImport({
         const nextSourceRows = data.shipment_source_candidates.map(
           normalizeShipmentSourceCandidate
         )
-        setSalesOrderSourceOrders(data.source_orders)
+        if (params.include_source_orders) {
+          loadedEligibility.current = eligibility
+          setSalesOrderSourceOrders(data.source_orders)
+        }
         setSalesOrderSources(nextSourceRows)
         setSalesOrderSourceTotal(data.total)
         acceptSalesOrderSourceRows(nextSourceRows)
@@ -163,7 +169,7 @@ export default function useShipmentSourceImport({
         })
         const rows = await loadShipmentSourceSelection(
           listShipmentSourceCandidates,
-          params,
+          { ...params, include_source_orders: false },
           { signal, expectedTotal }
         )
         if (!signal.aborted) acceptSalesOrderSourceRows(rows)
@@ -206,6 +212,7 @@ export default function useShipmentSourceImport({
 
   const handleSalesOrderSourceReload = useCallback(
     (keyword, page) => {
+      loadedEligibility.current = null
       loadSalesOrderSources({ keyword, page })
     },
     [loadSalesOrderSources]
@@ -226,6 +233,7 @@ export default function useShipmentSourceImport({
     }
     setSalesOrderSources([])
     setSalesOrderSourceItems([])
+    loadedEligibility.current = null
     setSalesOrderSourceOrders([])
     setShipmentSourceRows([])
     setSalesOrderSourceTotal(0)

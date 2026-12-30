@@ -40,9 +40,44 @@ export const documentReviews = {
     anchor: '接口目录与字段提取',
     sources: ['scripts/gen-public-contracts.mjs', 'server/cmd/public-contracts/rpc_shapes.go'],
   },
-  'docs/engineering/文档可视化渲染设计.md': {
+  'docs/engineering/模块实施治理.md': {
+    anchor: 'flow-explorer-canvas',
+    sources: [
+      'web/src/dev-workbench/components/flow-state/BusinessChainDesignCanvas.jsx',
+      'web/src/dev-workbench/config/devNodeTaskPackage.mjs',
+      'web/src/dev-workbench/config/devNodeArchive.mjs',
+      'web/src/dev-workbench/config/devFulfillmentChain.mjs',
+    ],
+  },
+  'docs/engineering/前端实现与交互约定.md': {
+    anchor: 'business-source-navigation',
+    sources: [
+      'web/src/erp/pages/PurchaseOrdersPage.jsx',
+      'web/src/erp/components/business-visualizations/PurchaseFollowupPanel.jsx',
+      'web/src/erp/components/business-list/useBusinessListStickyHeader.js',
+      'web/src/erp/hooks/usePurchaseFollowups.js',
+      'web/src/erp/components/business-list/BusinessSourceDocument.jsx',
+      'web/src/common/hooks/useAppendPages.js',
+    ],
+  },
+  'docs/business/finance/财务业务与核销.md': {
+    anchor: 'monthly-cost-trial',
+    sources: [
+      'web/src/erp/utils/productionCost.mjs',
+      'web/src/erp/pages/ProductionMonthlyCostPage.jsx',
+      'web/src/erp/components/finance/MonthlyCostTrialProvider.jsx',
+      'server/internal/data/operational_fact_finance_payment_repo.go',
+      'server/internal/service/jsonrpc_operational_fact_finance_payment.go',
+    ],
+  },
+  'docs/design/可视化表达规范.md': {
     anchor: 'rendering-sources',
-    sources: ['web/vite.docs.mjs', 'web/src/dev-workbench/config/devDocs.mjs', 'web/src/dev-workbench/pages/DevDocsPage.jsx'],
+    sources: [
+      'web/vite.docs.mjs', 'web/src/dev-workbench/config/devDocs.mjs', 'web/src/dev-workbench/pages/DevDocsPage.jsx',
+      'web/src/dev-workbench/config/devFulfillmentChain.mjs',
+      'web/src/dev-workbench/components/flow-state/FulfillmentChainCanvas.jsx',
+      'web/src/dev-workbench/components/flow-state/fulfillmentChain.css',
+    ],
   },
 }
 

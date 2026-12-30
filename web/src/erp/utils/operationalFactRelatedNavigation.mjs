@@ -15,13 +15,19 @@ export function resolveOperationalFactRouteRecord(
     sourceType = '',
     sourceID = 0,
     total = undefined,
+    partyType = '',
   } = {}
 ) {
-  const rows = Array.isArray(records) ? records : []
+  const candidates = Array.isArray(records) ? records : []
+  const rows = activeKey === 'finance' && partyType
+    ? candidates.filter((row) => normalizedUpperText(row.counterparty_type) === partyType)
+    : candidates
   const normalizedFactID = positiveID(factID)
-  if (activeKey === 'production' && normalizedFactID) {
+  if (['production', 'finance'].includes(activeKey) && normalizedFactID) {
     return (
-      rows.find((record) => positiveID(record?.id) === normalizedFactID) || null
+      rows.find((record) => positiveID(record?.id) === normalizedFactID &&
+        (!sourceType || normalizedUpperText(record.source_type) === normalizedUpperText(sourceType)) &&
+        (!sourceID || positiveID(record.source_id) === positiveID(sourceID))) || null
     )
   }
 

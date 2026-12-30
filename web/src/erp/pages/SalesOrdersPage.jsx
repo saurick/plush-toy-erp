@@ -7,7 +7,7 @@ import {
 } from '@ant-design/icons'
 import { Button, Dropdown, Form, Space } from 'antd'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
-import { getBusinessDocumentTitle, ORDER_TITLES } from '../config/businessModules.mjs'
+import { ORDER_TITLES } from '../config/businessModules.mjs'
 import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import {
@@ -22,10 +22,7 @@ import useBusinessSearchParams from '../hooks/useBusinessSearchParams.js'
 import OrderQueryFeedback, { failedOrderQuery, useOrderQueryScope } from '../components/business-list/OrderQueryFeedback.jsx'
 import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
 import useBusinessNavigate from '../hooks/useBusinessNavigate.js'
-import {
-  isEffectiveFieldVisible,
-  filterColumnsByEffectiveFieldPolicy,
-} from '../utils/adminProfileSync.mjs'
+import { isEffectiveFieldVisible } from '../utils/adminProfileSync.mjs'
 import { useProcessSubmissionReceipt } from '../components/workflow/ProcessSubmissionReceipt.jsx'
 import useWorkflowTaskBusinessResult from '../hooks/useWorkflowTaskBusinessResult.js'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
@@ -60,7 +57,7 @@ import {
   useBusinessColumnOrder,
 } from '../components/business-list/BusinessListToolbarActions.jsx'
 import SalesOrderDetailsModal from '../components/sales-orders/SalesOrderDetailsModal.jsx'
-import { salesOrderLineGroupKey } from '../utils/sourceDocumentLineGroupKeys.mjs'
+import { buildSalesOrderDetailColumns, buildSalesOrderLineItems } from '../components/sales-orders/salesOrderDetails.jsx'
 import SourceOrderLifecycleConfirmContent from '../components/business-list/SourceOrderLifecycleConfirmContent.jsx'
 import LifecycleScopeFilter from '../components/business-list/LifecycleScopeFilter.jsx'
 import SalesOrderReservationModal from '../components/sales-orders/SalesOrderReservationModal.jsx'
@@ -72,29 +69,22 @@ import {
   getSalesOrder,
   listAllContactsByOwner,
   listAllCustomers,
-  listAllSalesOrderItems,
   exportSalesOrders,
   exportSalesWorkbook,
   listSalesOrders,
   listAllUnits,
 } from '../api/masterDataOrderApi.mjs'
-import { ProductThumbnail } from '../components/master-data/ProductIdentity.jsx'
 import { documentProductGalleryColumn } from '../components/business-list/BusinessDocumentProductGallery.jsx'
 import { DOCUMENT_PRODUCT_SOURCES } from '../utils/businessProductGallery.mjs'
 import SalesOrderEngineeringModal from '../components/sales-orders/SalesOrderEngineeringModal.jsx'
 import EngineeringMaterialRequestModal from '../components/sales-orders/EngineeringMaterialRequestModal.jsx'
 import { getEngineeringMaterialPermissions } from '../utils/engineeringMaterialTask.mjs'
-import {
-  salesOrderRequirementName,
-  salesOrderEngineeringLabel,
-} from '../utils/salesOrderRequirements.mjs'
 import SalesOrderEditor from '../components/sales-orders/SalesOrderEditor.jsx'
 import SalesOrderExcelImport from '../components/sales-orders/SalesOrderExcelImport.jsx'
 import DetailWorkbookModal from '../components/business-list/DetailWorkbookModal.jsx'
 import { salesDetailSheets, WorkbookIssue } from '../utils/detailWorkbook.mjs'
 import { SalesOrderStatus } from '../../common/consts/statuses.generated.mjs'
 import {
-  buildSalesOrderColumns,
   buildSalesOrderListColumns,
   buildSalesOrderExportColumns,
   buildSalesOrderColumnProfile,
@@ -110,11 +100,7 @@ import { useSalesOrderPaymentReview } from '../components/sales-orders/useSalesO
 import {
   BUSINESS_ROUTE_PATHS,
   canRunSalesOrderLifecycleAction,
-  formatUnixDate,
   hasActionPermission,
-  SALES_ORDER_ITEM_STATUS_LABELS,
-  SOURCE_DOCUMENT_ITEM_STATUS_TONES,
-  statusText,
 } from '../utils/masterDataOrderView.mjs'
 import {
   buildSalesOrderContactFormValues,
@@ -329,100 +315,6 @@ export default function SalesOrdersPage() {
     () => uniqueReferenceOptions(units, unitOption),
     [units]
   )
-  const getSalesOrderItemFields = useCallback(
-    (item) => [
-      {
-        label: '产品图',
-        media: true,
-        value: (
-          <ProductThumbnail
-            productId={item?.product_id}
-            name={salesOrderRequirementName(item)}
-            code={item?.product_code_snapshot}
-          />
-        ),
-      },
-      {
-        label: '需求名称',
-        value: salesOrderRequirementName(item),
-        strong: true,
-        wide: true,
-      },
-      { label: '客户款号', value: item?.customer_product_no },
-      {
-        label: '类别',
-        value: item?.order_category === 'REPEAT' ? '返单' : '新单',
-      },
-      {
-        label: '行状态',
-        tone: SOURCE_DOCUMENT_ITEM_STATUS_TONES[item?.line_status],
-        value: statusText(
-          item?.line_status,
-          SALES_ORDER_ITEM_STATUS_LABELS,
-          '明细状态待核对'
-        ),
-      },
-      { label: '产品编号', value: item?.product_code_snapshot },
-      {
-        label: '产品名称',
-        value: item?.product_name_snapshot,
-        strong: true,
-        wide: true,
-      },
-      { label: '颜色', value: item?.color_snapshot },
-      {
-        label: '计划交付日期',
-        value: formatUnixDate(item?.planned_delivery_date),
-      },
-      ...(item?.latest_delivery_change_id ? [{
-        label: '当前待交交期',
-        value: item.delivery_date_requires_review
-          ? '交期待核对'
-          : [
-              item.current_delivery_date?.replaceAll('-', '/') || '未约定',
-              item.pending_delivery_change_id
-                ? '改期待确认'
-                : item.current_delivery_date && item.current_delivery_date !== item.original_delivery_date
-                  ? '余量新交期已生效'
-                  : '',
-            ].filter(Boolean).join(' · '),
-        wide: true,
-      }] : []),
-      { label: '订单数量', value: item?.ordered_quantity, rowStart: true },
-      { label: '船头版数量', value: item?.pre_shipment_sample_quantity },
-      { label: '生产数量', value: item?.production_quantity },
-      { label: '已出货数', value: item?.shipped_quantity },
-      { label: '未出货数', value: item?.unshipped_quantity },
-      {
-        label: '单位',
-        value: referenceLabel(unitOptions, item?.unit_id, '单位'),
-      },
-      { label: '单价', value: item?.unit_price, rowStart: true },
-      { label: '金额', value: item?.amount },
-      {
-        label: '工程资料',
-        value: salesOrderEngineeringLabel(item),
-        wide: true,
-      },
-      { label: '设计师', value: item?.designer, wide: true },
-      { label: '工艺要求', value: item?.process_requirement, fullWidth: true },
-      { label: '备注', value: item?.note, fullWidth: true },
-    ],
-    [unitOptions]
-  )
-  const loadSalesOrderDetailsItems = useCallback(async (order, { signal }) => {
-    const data = await listAllSalesOrderItems(
-      {
-        sales_order_id: order.id,
-        expected_version: order.version,
-      },
-      { signal }
-    )
-    return {
-      items: data?.sales_order_items,
-      total: data?.total,
-    }
-  }, [])
   const {
     applyCustomerPaymentDefaults,
     rememberPaymentCondition,
@@ -866,15 +758,7 @@ export default function SalesOrdersPage() {
     })
   }
 
-  const orderDataColumns = useMemo(
-    () =>
-      filterColumnsByEffectiveFieldPolicy(
-        buildSalesOrderColumns(),
-        adminProfile,
-        'sales_orders.default'
-      ),
-    [adminProfile]
-  )
+  const orderDataColumns = useMemo(() => buildSalesOrderDetailColumns(adminProfile), [adminProfile])
   const galleryColumns = useMemo(
     () =>
       documentProductGalleryColumn(
@@ -1071,11 +955,11 @@ export default function SalesOrdersPage() {
         canOpenRelatedPath(BUSINESS_ROUTE_PATHS.shipments)
           ? { key: 'shipments', label: '出货单' }
           : null,
-        canOpenRelatedPath(BUSINESS_ROUTE_PATHS.outbound)
-          ? { key: 'outbound', label: '出库 / 预留' }
+        canOpenRelatedPath(BUSINESS_ROUTE_PATHS.inventory) && hasActionPermission(adminProfile, PermissionCode.WAREHOUSE_OUTBOUND_READ)
+          ? { key: 'reservations', label: '库存预留' }
           : null,
       ].filter(Boolean),
-    [canOpenRelatedPath]
+    [adminProfile, canOpenRelatedPath]
   )
   const relatedActionAvailability = resolveRelatedRecordActionAvailability({
     authorized: relatedMenuItems.length > 0,
@@ -1097,9 +981,9 @@ export default function SalesOrdersPage() {
           fields: ['sales_order_no'],
         }
       ),
-      outbound: relatedDocumentRoute(
-        BUSINESS_ROUTE_PATHS.outbound,
-        { sales_order_id: salesOrderID },
+      reservations: relatedDocumentRoute(
+        BUSINESS_ROUTE_PATHS.inventory,
+        { view: 'reservations', sales_order_id: salesOrderID },
         {
           keyword: selectedOrder.order_no,
           source: 'sales-order',
@@ -1141,11 +1025,11 @@ export default function SalesOrdersPage() {
     >
       <PageHeaderCard
         compact
-        helpKey="sales-orders"
         title={ORDER_TITLES.sales_order}
       />
 
       <BusinessOperationPanel
+        lineage={{ pageKey: 'sales-orders' }}
         compact
         onClearFilters={clearFilters}
         activeFilterCount={activeFilterCount}
@@ -1263,7 +1147,7 @@ export default function SalesOrdersPage() {
               exportItems={exportItems}
               onExport={exportOrders}
               exportDisabled={blocked || exporting || total === 0}
-              exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
+              exportState={{ exporting, loading, failed: queryFailure }}
               onOpenColumnOrder={openColumnOrder}
             />
           </Space>
@@ -1513,38 +1397,40 @@ export default function SalesOrdersPage() {
       </BusinessOperationPanel>
 
       {!reportSourceReadError && <OrderQueryFeedback failure={queryFailure} loading={loading} onRetry={loadOrders} onRestore={restoreQuery} />}
-      <BusinessDataTable
-        interactionBlocked={blocked}
-        rowKey="id"
-        loading={loading}
-        columns={orderColumns}
-        taskDetailColumns={taskDetailColumns}
-        dataSource={orders}
-        pagination={!queryFailure && createBusinessTablePagination({
-          pagination,
-          total,
-          onChange: (current, pageSize) => setPagination({ current, pageSize }),
-        })}
-        emptyDescription={queryFailure ? '未能读取销售订单，请重新查询' : '暂无销售订单'}
-        rowSelection={{
-          type: 'radio',
-          selectedRowKeys: selectedOrder?.id ? [selectedOrder.id] : [],
-          getCheckboxProps: () => ({ disabled: saving || blocked }),
-          onChange: (_keys, selectedRows) => {
-            if (saving || blocked) return
-            setSelectedOrder(selectedRows[0] || null)
-          },
-        }}
-        rowClassName={(record) =>
-          record.id === selectedOrder?.id ? 'ant-table-row-selected' : ''
-        }
-        onRow={
-          saving || blocked
-            ? undefined
-            : (record) => ({ onClick: () => setSelectedOrder(record) })
-        }
-        onOpenRecord={saving || blocked ? undefined : openSalesOrderRecord}
-      />
+      {!(engineeringEntry && engineeringOrderID) && (
+        <BusinessDataTable
+          interactionBlocked={blocked}
+          rowKey="id"
+          loading={loading}
+          columns={orderColumns}
+          taskDetailColumns={taskDetailColumns}
+          dataSource={orders}
+          pagination={!queryFailure && createBusinessTablePagination({
+            pagination,
+            total,
+            onChange: (current, pageSize) => setPagination({ current, pageSize }),
+          })}
+          emptyDescription={queryFailure ? '未能读取销售订单，请重新查询' : '暂无销售订单'}
+          rowSelection={{
+            type: 'radio',
+            selectedRowKeys: selectedOrder?.id ? [selectedOrder.id] : [],
+            getCheckboxProps: () => ({ disabled: saving || blocked }),
+            onChange: (_keys, selectedRows) => {
+              if (saving || blocked) return
+              setSelectedOrder(selectedRows[0] || null)
+            },
+          }}
+          rowClassName={(record) =>
+            record.id === selectedOrder?.id ? 'ant-table-row-selected' : ''
+          }
+          onRow={
+            saving || blocked
+              ? undefined
+              : (record) => ({ onClick: () => setSelectedOrder(record) })
+          }
+          onOpenRecord={saving || blocked ? undefined : openSalesOrderRecord}
+        />
+      )}
 
       <SalesOrderDetailsModal
         descriptionInHelp
@@ -1554,30 +1440,9 @@ export default function SalesOrdersPage() {
         getUnitLabel={(id) => referenceLabel(unitOptions, id, '单位')}
         columns={orderDataColumns}
         description="查看订单摘要和完整明细；草稿且具备编辑权限时，双击会直接进入编辑。"
-        lineItems={
-          canReadOrderItems
-            ? {
-                emptyDescription: '当前销售订单暂无明细',
-                getItemFields: getSalesOrderItemFields,
-                getItemGroup: (item) => ({
-                  key: salesOrderLineGroupKey(item),
-                  label: [
-                    salesOrderRequirementName(item),
-                    item?.product_code_snapshot,
-                  ]
-                    .filter(Boolean)
-                    .join(' · '),
-                }),
-                getItemLabel: (item, { index }) =>
-                  `明细 ${item?.line_no || index + 1}`,
-                load: loadSalesOrderDetailsItems,
-                title: '销售订单明细',
-              }
-            : null
-        }
+        lineItems={buildSalesOrderLineItems(adminProfile, unitOptions)}
         open={Boolean(detailOrder)}
         record={detailOrder}
-        title={`${getBusinessDocumentTitle('sales_order')}详情`}
         onClose={() => setDetailOrder(null)}
       />
 
@@ -1606,6 +1471,7 @@ export default function SalesOrdersPage() {
           (routeMaterialRequestID ? routeSalesOrderID : null)
         }
         requestID={materialRequestOrderID ? undefined : routeMaterialRequestID}
+        readOnly={!canReviewMaterialRequest}
         permissions={getEngineeringMaterialPermissions(adminProfile)}
         onCancel={() => {
           setMaterialRequestOrderID(null)

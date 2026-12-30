@@ -27,10 +27,10 @@ export function createDevBusinessChainDesignMainlineScenarios({
         const card = editor.locator('.erp-chain-design__card')
         const working = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('plush-workbench:business-chain-design:reading')))
         await expect(canvas).toHaveAttribute('data-map-scope', 'whole')
-        await chooseGranularity(editor, '业务步骤')
+        await chooseGranularity(editor, '含异常步骤')
         const beforeGranularity = await working()
         const granularity = grainControl(editor)
-        const steps = granularity.getByRole('radio', { name: '业务步骤' })
+        const steps = granularity.getByRole('radio', { name: '含异常步骤' })
         await expect(steps).toBeChecked()
         await steps.focus()
         assert.deepEqual(await working(), beforeGranularity, '聚焦颗粒度不会修改画布')
@@ -41,9 +41,9 @@ export function createDevBusinessChainDesignMainlineScenarios({
         assert.deepEqual(detailed.map, beforeGranularity.map, '颗粒度不扩大范围或改变展开状态')
         assert.deepEqual(detailed.nodes, beforeGranularity.nodes, '颗粒度不新增节点并保留位置')
         assert.deepEqual(detailed.edges, beforeGranularity.edges, '颗粒度切换保留已载入关系')
-        await chooseGranularity(editor, '业务步骤')
+        await chooseGranularity(editor, '含异常步骤')
         assert.deepEqual((await working()).nodes, beforeGranularity.nodes, '返回业务步骤保留位置')
-        await expect(canvas).toHaveAttribute('data-view-mode', 'mainline')
+        await expect(canvas).toHaveAttribute('data-view-mode', 'exception')
         for (const label of ['老板批准用料', '财务批准采购']) {
           await expect(
             editor.getByRole('button', {
@@ -95,7 +95,7 @@ export function createDevBusinessChainDesignMainlineScenarios({
           (await nodes.count()) > count,
           '节点明细显示办理步骤间已载入的单据和业务记录'
         )
-        await chooseGranularity(editor, '业务步骤')
+        await chooseGranularity(editor, '含异常步骤')
         assert.deepEqual(
           (await working()).nodes,
           content.nodes,

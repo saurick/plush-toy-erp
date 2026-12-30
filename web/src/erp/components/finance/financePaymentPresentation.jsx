@@ -101,16 +101,40 @@ export function partyOption(record, fallback) {
   }
 }
 
-export function paymentSourceReference(record, { emptyText = '—', numberOnly = false } = {}) {
+export function paymentSourceDocument(record) {
   if (record?.kind === FinancePaymentKind.REFUND) {
-    return record.refund_of_payment_no || (numberOnly ? '' : '原收付款单待核对')
+    return {
+      type: 'FINANCE_PAYMENT',
+id: record.refund_of_payment_id,
+number: record.refund_of_payment_no,
+      label: '原收付款单',
+fallback: '原收付款单待核对',
+    }
   }
   if (record?.kind === FinancePaymentKind.ADVANCE) {
-    return record.source_no || (numberOnly ? '' : '关联订单待核对')
+    return {
+      type: record.source_type,
+id: record.source_id,
+number: record.source_no,
+      fallback: '关联订单待核对',
+    }
   }
-  if (numberOnly) return ''
-  const allocations = Array.isArray(record?.allocations)
-    ? record.allocations
-    : []
-  return allocations.length ? `${allocations.length} 笔核销记录` : emptyText
+  const allocations = Array.isArray(record?.allocations) ? record.allocations : []
+  if (record?.kind === FinancePaymentKind.SETTLEMENT && allocations.length === 1 && allocations[0]) {
+    const fact = allocations[0]
+    return {
+      type: 'FINANCE_FACT',
+id: fact.finance_fact_id,
+number: fact.finance_fact_no,
+      factType: fact.finance_fact_type,
+      label: ['RECEIVABLE', 'PAYABLE'].includes(fact.finance_fact_type) ? financeFactTypeLabel(fact.finance_fact_type) : '账款',
+      fallback: '1 笔核销记录',
+    }
+  }
+  return { fallback: allocations.length ? `${String(allocations.length)} 笔核销记录` : '' }
+}
+
+export function paymentSourceReference(record, { emptyText = '—', numberOnly = false } = {}) {
+  const { number, fallback } = paymentSourceDocument(record)
+  return number || (numberOnly ? '' : fallback || emptyText)
 }

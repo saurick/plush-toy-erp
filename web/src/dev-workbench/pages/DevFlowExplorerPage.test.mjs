@@ -8,6 +8,60 @@ import { productionWipFixture } from '../../../scripts/test/productionWipFixture
 import { RpcErrorCode } from '../../common/consts/errorCodes.js'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { canReadProductionProcess } from '../../erp/utils/productionRecordViews.mjs'
+import { modelLibrary } from '../config/devModelLibrary.mjs'
+import { devFlowExplorerLibraryURL } from '../config/devRoutes.mjs'
+
+test('L2 从载体切换到动作再回到产出对象，清掉冲突筛选并按登记位置翻页', async (t) => {
+  const app = await setup(t)
+  const object = 'node:generated_purchase_order'
+  const action = 'step:material_request:creates_source:generated_purchase_order'
+  await app.render(devFlowExplorerLibraryURL({ node: object, q: object }))
+  const root = app.ui.container
+  const follow = async (selector, id) => {
+    const row = root.querySelector(`${selector} [data-node-target="${id}"]`)
+    assert.ok(row)
+    await app.ui.act(() => row.click())
+    await app.ui.flush()
+    const params = new URLSearchParams(app.location().search)
+    assert.equal(params.has('q'), false)
+    assert.equal(params.get('node'), id)
+    assert.equal(Number(params.get('page')), Math.floor(modelLibrary.nodes.findIndex((n) => n.id === id) / 50) + 1)
+    assert.equal(root.querySelector('tr[aria-selected="true"]').dataset.archiveId, id)
+    assert.equal(root.querySelector('[data-selected-node]').dataset.selectedNode, id)
+  }
+  await follow('.erp-archive-note', action)
+  await app.ui.act(() => root.querySelector('[data-graph-node="output"]')
+    .dispatchEvent(new window.MouseEvent('click', { bubbles: true })))
+  await follow('[data-contract-detail="output"]', object)
+  await app.back()
+  assert.equal(root.querySelector('[data-selected-node]').dataset.selectedNode, action)
+  await app.back()
+  assert.equal(new URLSearchParams(app.location().search).get('q'), object)
+})
+
+test('L2 定位单据时在单链选中节点明细，返回仍是原登记', async (t) => {
+  const app = await setup(t)
+  const node = 'node:purchase_receipt'
+  await app.render(devFlowExplorerLibraryURL({ node }))
+  await app.click('在节点拓扑定位', app.ui.container)
+  assert.ok(app.ui.container.querySelector(`[data-design-node="${node}"][data-selected]`))
+  assert.equal(app.ui.container.querySelector('[aria-label="图形显示"] input:checked').value, 'all')
+  await app.back()
+  assert.equal(app.ui.container.querySelector('[data-selected-node]').dataset.selectedNode, node)
+})
+
+test('节点拓扑只提供一组四档展示粒度，旧地址定位时展示目标节点', async (t) => {
+  const app = await setup(t)
+  await app.render('/__dev/flow-explorer?chain=purchase_to_inventory&node=purchase_rejected&mode=mainline')
+  const root = app.ui.container
+  const toolbar = root.querySelector('[aria-label="图形显示"]')
+  assert.deepEqual([...toolbar.querySelectorAll('[role="radiogroup"] input')].map((item) => item.value),
+    ['overview', 'mainline', 'exception', 'all'])
+  assert.equal(toolbar.querySelector('input:checked').value, 'exception')
+  assert.equal(toolbar.querySelector('[aria-label="关系图层"]'), null)
+  assert.doesNotMatch(toolbar.textContent, /动作核对|主线推进|全部关系/u)
+  assert(root.querySelector('[data-design-node="node:purchase_rejected"][data-selected]'))
+})
 
 async function openProductionCheck(app) {
   const source = app.location()
@@ -268,7 +322,7 @@ test('在制批次按自身权限读取，核对面板不提供工序跳转', as
   await app.render('/__dev/flow-explorer?scene=production_to_inventory&stage=prepare')
   const dialog = await openProductionCheck(app)
   for (const { name, actions, targetAllowed } of [
-    { name: '只有在制读取权限', actions: [readWip], targetAllowed: false },
+    { name: '只有在制读取权限', actions: [readWip], targetAllowed: true },
     { name: '同时有在制和生产记录读取权限', actions: [readWip, readFacts], targetAllowed: true },
     { name: '只有生产记录读取权限', actions: [readFacts], targetAllowed: false },
     { name: '两项读取权限均缺失', actions: [], targetAllowed: false },

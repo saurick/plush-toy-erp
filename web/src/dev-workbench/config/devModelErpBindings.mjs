@@ -3,7 +3,7 @@ import { RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
 import { SourceActionReadPermissions } from '../../common/consts/sourceActionPermissions.generated.mjs'
 import { BUSINESS_PAGE_AVAILABILITY, businessPageFlowDefinitions } from '../../erp/config/businessPageLineage.mjs'
 import { getBusinessPagePresentation } from '../../erp/config/businessUsabilityCatalog.mjs'
-import { RpcInspection } from './rpcInspection.generated.mjs'
+import { RpcInspection } from './rpcInspection.generated.mjs?model-calls'
 import {
   commandRequest,
   purchaseRequest,
@@ -32,7 +32,7 @@ const chainPages = {
   delivery_to_settlement: 'shipments',
   finance_payment_and_reversal: 'finance-payments',
   inventory_adjustment: 'inventory',
-  production_exception: 'production-exceptions',
+  production_exception: 'production-progress',
   purchase_quality_disposition: 'quality-inspections',
   outsourcing_quality_disposition: 'quality-inspections',
   purchase_posting_corrections: 'inbound',
@@ -44,11 +44,11 @@ const machinePages = {
   'source.production_order': 'production-orders',
   'source.purchase_order': 'accessories-purchase',
   'source.outsourcing_order': 'processing-contracts',
-  'source.production_exception_decision': 'production-exceptions',
-  'source.production_exception_execution': 'production-exceptions',
+  'source.production_exception_decision': 'production-progress',
+  'source.production_exception_execution': 'production-progress',
   'master.bom': 'material-bom',
   'workflow.task': 'task-board',
-  'fact.stock_reservation': 'outbound',
+  'fact.stock_reservation': 'inventory',
   'fact.purchase_receipt': 'inbound',
   'fact.purchase_return': 'inbound',
   'fact.purchase_receipt_adjustment': 'inbound',
@@ -58,14 +58,13 @@ const machinePages = {
   'fact.inventory_operation': 'inventory',
   'fact.inventory_lot': 'inventory',
   'fact.production': 'production-progress',
-  'fact.production_wip_batch': 'production-orders',
+  'fact.production_wip_batch': 'production-progress',
   'fact.production_packaging_confirmation': 'production-orders',
   'fact.outsourcing': 'inbound',
   'fact.shipment': 'shipments',
   'fact.shipment_finance_release': 'shipments',
   'fact.finance_payment': 'finance-payments',
   'fact.finance_allocation': 'finance-payments',
-  'fact.finance_credit_note': 'finance-payments',
 }
 
 // 同一账本有不同的办理入口，按登记分支判定，不能从中文显示名推断。
@@ -75,10 +74,10 @@ const documentPages = {
   production_preparation: 'production-orders',
   production_material_issue: 'outbound',
   issued_material: 'outbound',
-  production_material_return: 'inbound',
+  production_material_return: 'production-progress',
   production_completion: 'inbound',
   outsourcing_issue: 'outbound',
-  outsourcing_stage: 'inbound',
+  outsourcing_stage: 'production-progress',
   packaging_execution: 'inbound',
   purchase_payable: 'payables',
   purchase_payable_draft: 'payables',
@@ -129,7 +128,7 @@ function carrierPages(node) {
   if (id.startsWith('document:')) return [documentPages[key]]
   if (id.startsWith('node:')) {
     if (documentPages[key]) return [documentPages[key]]
-    if (machineKeys.includes('fact.finance')) return ['receivables', 'payables']
+    if (machineKeys.some((key) => ['fact.finance', 'fact.finance_credit_note'].includes(key))) return ['receivables', 'payables']
     return machineKeys.map((value) => machinePages[value])
   }
   if (id.endsWith(':invoice')) return ['invoices']
@@ -314,6 +313,7 @@ export function resolveNodeErpBinding(entry, catalog, library) {
   return {
     id: node.id,
     action,
+    readOnly: Boolean(action && contract.boundary === 'read_only'),
     erpEntry,
     ...binding,
     storage,
@@ -334,15 +334,26 @@ export function resolveNodeErpBinding(entry, catalog, library) {
 }
 
 // 整单算例也包含未独立登记为目录动作的履约工序，沿原场景的工序映射核对。
-export function stageErpBinding(mapping, catalog) {
+export function stageErpBinding(mapping, catalog, row) {
   const requests = mapping.interfaces.flatMap(({ key, targets }) => targets.map((target) => ({ key, target })))
   const permissions = [...mapping.permissions, ...mapping.processPermissions, ...mapping.conditionalReads]
+  const erpEntry = actionPages(requests.map((item) => item.key)).map(page)
+  const bound = bindRequests(requests, permissions)
+  const storage = storageOf([{ machineKeys: ['fact.production_wip_batch'] }], catalog, [])
+  const stageId = row?.id || (row?.stageKey
+    ? `stage:${row.stageKey}${row.substepKey ? `/${row.substepKey}` : ''}`
+    : 'stage:fulfillment')
   return {
-    erpEntry: actionPages(requests.map((item) => item.key)).map(page),
-    ...bindRequests(requests, permissions),
-    storage: storageOf([{ machineKeys: ['fact.production_wip_batch'] }], catalog, []),
+    id: stageId,
+    action: true,
+    stage: true,
+    readOnly: false,
+    erpEntry,
+    ...bound,
+    storage,
     verification: verificationOf(mapping.rules.map((rule) => rule.id)),
     trigger: mapping.commands.join('、'),
+    complete: Boolean(erpEntry.length && bound.rpc.length && bound.goTarget.length && storage.schemas.length),
   }
 }
 

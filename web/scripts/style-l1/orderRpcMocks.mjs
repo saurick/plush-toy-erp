@@ -787,6 +787,7 @@ export async function installOrderRpcMocks(page, context) {
   }
   const productionAllowedParams = {
     list_production_orders: new Set([
+      'process_only',
       'include_status_counts',
       'keyword',
       'status',
@@ -932,9 +933,13 @@ export async function installOrderRpcMocks(page, context) {
     if (!paramsValid) {
       data = unsupportedRpcMethod('production_order', method)
     } else if (method === 'list_production_orders') {
+      const matches = !params.process_only || (
+        ['RELEASED', 'CLOSED'].includes(productionOrder.status) &&
+        productionOrder.order_no.includes(params.keyword || '')
+      )
       data = {
-        production_orders: [productionOrder],
-        total: 1,
+        production_orders: matches ? [productionOrder] : [],
+        total: matches ? 1 : 0,
         limit: Number(params.limit || 20),
         offset: Number(params.offset || 0),
         ...(params.include_status_counts
@@ -1215,7 +1220,10 @@ export async function installOrderRpcMocks(page, context) {
     const body = route.request().postDataJSON() || {}
     const { id = 'mock-id', method, params = {} } = body
     let data
-    if (method === 'list_warehouse_production_work') {
+    if (method === 'list_production_wip') {
+      const active = productionOrder.status === 'RELEASED' && (!params.before_id || productionOrder.id < params.before_id)
+      data = { orders: active ? [productionWipAggregate()] : [], has_more: false }
+    } else if (method === 'list_warehouse_production_work') {
       data = { items: [], total: 0, counts: {} }
     } else if (
       !Number.isSafeInteger(params.production_order_id) ||

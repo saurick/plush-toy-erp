@@ -121,9 +121,10 @@ function LocalDatabaseMigrationPage() {
         <DevPageRefresh label="刷新状态" loading={refreshBusy} onClick={refresh} />
       </DevPageHeader>
 
-      <main className="erp-workbench-stack">
+      <main className="erp-workbench-stack" data-table-scroll-scope>
         <WorkbenchToolbar surface>
           {!recoveryActive && migrationTabs}
+          <span data-table-scroll-toolbar />
           <Text type="secondary" role="status" aria-live="polite">{refreshStatusText}</Text>
         </WorkbenchToolbar>
         {recoveryActive ? (

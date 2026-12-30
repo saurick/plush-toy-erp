@@ -15,6 +15,7 @@ import { yoyoosunMenuConfig } from "../../config/customers/yoyoosun/menuConfig.m
 import { customerPackageFieldGuide } from "../../config/schemas/customerPackageFieldGuide.mjs";
 import { customerPackageFieldTrace, customerPackageObjectTrace } from "../../config/schemas/customerPackageFieldTrace.mjs";
 import { getNavigationSections } from "../../web/src/erp/config/seedData.mjs";
+import { progressBoardAccess, progressBoardViews } from "../../web/src/erp/utils/progressBoardAccess.mjs";
 import { canReviewCosts } from "../../web/src/erp/utils/productionCost.mjs";
 import {
   LOCAL_TEST_APPLY_PURPOSE,
@@ -480,10 +481,11 @@ test("customer-config-runtime-manifest: visible menu pages and module states com
     "receivables",
     "payables",
     "finance-payments",
-    "reconciliation",
-    "invoices",
-    "finance-month-end-check",
   ]);
+  const renderedMenu = getNavigationSections(yoyoosunMenuConfig);
+  assert.deepEqual(renderedMenu.map(({ title, items }) => ({
+    title, items: items.map(({ key }) => key),
+  })), yoyoosunMenuConfig.desktopMenu.sections);
 
   for (const key of visibleMenuKeys) {
     assert(
@@ -491,24 +493,28 @@ test("customer-config-runtime-manifest: visible menu pages and module states com
       `visible yoyoosun menu page must be published: ${key}`,
     );
   }
-  assert.deepEqual(yoyoosunMenuConfig.desktopMenu.hiddenItemKeys, []);
-  assert.deepEqual(yoyoosunMenuConfig.desktopMenu.routeOnlyItemKeys, [
-    "production-scheduling",
-    "production-exceptions",
-  ]);
+  assert.deepEqual(yoyoosunMenuConfig.desktopMenu.hiddenItemKeys, ["production-monthly-cost", "invoices"]);
+  assert.deepEqual(yoyoosunMenuConfig.desktopMenu.routeOnlyItemKeys, []);
   const productionMenu = yoyoosunMenuConfig.desktopMenu.sections.find(
     (section) => section.title === "生产管理",
   );
   assert.deepEqual(productionMenu?.items, [
     "production-orders",
     "production-progress",
-    "production-monthly-cost",
   ]);
   for (const candidate of [manifest, buildLocalTestApplyRuntimeManifest(yoyoosunCustomerPackage)]) {
     const pages = candidate.compiled_snapshot.rolePageProjections;
     const owners = (key) => Object.keys(pages).filter((role) => pages[role].includes(key)).sort();
-    assert.deepEqual(owners("production-monthly-cost"), ["boss", "finance"]);
-    assert.deepEqual(owners("finance-month-end-check"), ["finance"]);
+    for (const key of hidden) {
+      assert(candidate.compiled_snapshot.pages.includes(key));
+      assert.deepEqual(owners(key), [], key);
+    }
+    for (const key of ["global-dashboard", "task-board"]) {
+      assert.deepEqual(owners(key), Object.keys(pages).sort(), key);
+    }
+    assert.deepEqual(owners("business-dashboard"), ["boss", "pmc", "sales"]);
+    assert(pages.production.includes("processing-contracts"));
+    assert(!pages.production.includes("accessories-purchase"));
     assert(pages.warehouse.includes("production-progress"));
     const enabled = candidate.access_entitlements.filter((entry) => entry.enabled);
     for (const role of ["finance", "boss", "warehouse"]) {
@@ -524,30 +530,18 @@ test("customer-config-runtime-manifest: visible menu pages and module states com
     );
     assert(!enabled.some((entry) => entry.role_key === "finance" && entry.capability_key === "production.fact.post"));
   }
-  for (const key of [
-    "business-dashboard",
-    "task-board",
-    ...yoyoosunMenuConfig.desktopMenu.routeOnlyItemKeys,
-  ]) {
-    assert(manifest.compiled_snapshot.pages.includes(key));
-  }
-  assert(
-    manifest.compiled_snapshot.rolePageProjections.boss.includes(
-      "business-dashboard",
-    ),
-  );
-  assert(
-    manifest.compiled_snapshot.rolePageProjections.pmc.includes(
-      "business-dashboard",
-    ),
-  );
-  assert(
-    manifest.compiled_snapshot.rolePageProjections.finance.includes(
-      "task-board",
-    ),
-  );
   const progressOwners = Object.entries(manifest.compiled_snapshot.rolePageProjections)
-    .filter(([, pageKeys]) => pageKeys.includes("business-dashboard"))
+    .filter(([roleKey, pageKeys]) => {
+      const permissions = manifest.access_entitlements
+        .filter((entry) => entry.enabled && entry.role_key === roleKey)
+        .map((entry) => entry.capability_key);
+      const access = progressBoardAccess({
+        roles: [{ role_key: roleKey }],
+        permissions,
+        effective_session: { roles: [roleKey], actions: permissions },
+      });
+      return pageKeys.includes("business-dashboard") && progressBoardViews(access).length > 0;
+    })
     .map(([roleKey]) => roleKey)
     .sort();
   assert.deepEqual(progressOwners, ["boss", "pmc", "sales"]);
@@ -786,16 +780,13 @@ test("customer-config-runtime-manifest: production orders use PMC-read or WIP-re
 });
 
 test("customer-config-runtime-manifest: finance pages use exact family read capabilities", () => {
-  const pageCapabilities = new Map(
-    customerPackageCatalog.pages.map((page) => [
-      page.key,
-      page.requiredCapabilityKeys,
-    ]),
-  );
-  assert.deepEqual(pageCapabilities.get("invoices"), ["finance.invoice.read"]);
-  assert.deepEqual(pageCapabilities.get("reconciliation"), [
-    "finance.reconciliation.read",
-  ]);
+  const pages = new Map(customerPackageCatalog.pages.map((page) => [page.key, page]));
+  assert.deepEqual(pages.get("invoices").requiredCapabilityKeys, ["finance.invoice.read"]);
+  for (const [key, read] of [["receivables", "finance.receivable.read"], ["payables", "finance.payable.read"]]) {
+    const page = pages.get(key);
+    assert.deepEqual(page.requiredCapabilityKeys || [], []);
+    assert.deepEqual(page.requiredAnyCapabilityKeys, [read, "finance.reconciliation.read"]);
+  }
 });
 
 test("customer-config-runtime-manifest: responsibility pools map through roles and entitlements, not graph ownership", () => {

@@ -18,6 +18,18 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+func TestQualityInspectionProductionOrderIDProjection(t *testing.T) {
+	item := &biz.QualityInspection{}
+	if id, present := qualityInspectionToAny(item)["production_order_id"]; !present || id != nil {
+		t.Fatalf("missing order must be explicit null, got %v (present=%t)", id, present)
+	}
+	orderID, batchID := 71, 29
+	item.ProductionOrderID, item.SourceID = &orderID, &batchID
+	if id := qualityInspectionToAny(item)["production_order_id"]; id != orderID {
+		t.Fatalf("expected production order %d, got %v", orderID, id)
+	}
+}
+
 func TestJsonrpcDispatcher_QualityInspectionAPIChangesLotStatusWithoutInventoryTxn(t *testing.T) {
 	ctx := context.Background()
 	data, client := openInventoryRepoTestData(t, "jsonrpc_quality_inspection")

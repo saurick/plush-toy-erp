@@ -11,7 +11,7 @@ import {
 import { BUSINESS_RULES, businessTestKey } from '../../../../scripts/qa/lib/business-rule-catalog.mjs'
 import { chainAuditArtifactURL } from './devBusinessChainAudit.mjs'
 import { readChainVerificationBatch } from './devBusinessChainVerification.mjs'
-import { DEV_DOCS_ROUTE } from './devRoutes.mjs'
+import { DEV_TESTING_ROUTE } from './devRoutes.mjs'
 import { requestWorkbenchJson } from './devWorkbenchRequest.mjs'
 
 const inboundRule = BUSINESS_RULES.find((rule) => rule.id === 'purchase-inbound')
@@ -83,8 +83,8 @@ export const PURCHASE_INBOUND_CHECKS = Object.freeze([
     concern: 'inventory',
     mode: 'manual',
 regression: false,
-    expected: '按验收清单核对采购来源、材料、数量、仓库、批次和确认后的库存更新。',
-    document: `${DEV_DOCS_ROUTE}?${new URLSearchParams({ path: 'docs/customers/yoyoosun/试用人员全页面手工验收清单.md' })}#桌面-12-采购入库`,
+    expected: '按采购入库规则核对采购来源、材料、数量、仓库、批次和确认后的库存更新。',
+    document: `${DEV_TESTING_ROUTE}?view=coverage&coverage=rules&rule=${inboundRule.id}`,
   },
   namedCheck('payable-source', '采购入库收口后可生成应付草稿', 'integration', 'payable', 'TestPurchaseReceiptPendingLineCanPassAndPostAfterPartialInbound', '入库未收口时拒绝生成应付草稿。后续合格明细确认入库、收口后，可以生成应付草稿。', ['finance', 'purchase']),
 ])

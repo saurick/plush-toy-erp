@@ -1399,6 +1399,14 @@ function statementProvesRequirement(statement, requirement) {
   );
 }
 
+export function requiresDatabaseScan(changedFiles, indexTransition) {
+  if (!indexTransition || !changedFiles.size) return true;
+  return [...changedFiles].some((file) =>
+    PROGRAMMABILITY_SCAN_ROOTS.some((dir) => file === dir || file.startsWith(dir + "/")) ||
+    /(?:\.sql$|migrat|atlas[.]|db-guard|database|^\.githooks\/|^\.gitlab-ci\.yml$)/iu.test(file),
+  );
+}
+
 export function evaluateDbGuard({ root, range = "", indexTransition = false }) {
   const modelDir = path.join(root, "server/internal/data/model");
   try {
@@ -1418,14 +1426,6 @@ export function evaluateDbGuard({ root, range = "", indexTransition = false }) {
     indexTransition && effectiveRange ? nameStatus(root, [effectiveRange]) : [];
   const transitionRange = indexTransition ? "HEAD...HEAD" : effectiveRange;
   if (transitionRange) validateGitRange(root, transitionRange);
-  const programmability = evaluateDatabaseProgrammabilityPolicy(root);
-  if (!programmability.ok) {
-    return {
-      ...programmability,
-      range: effectiveRange,
-    };
-  }
-
   const entries = [];
   if (transitionRange) entries.push(...nameStatus(root, [transitionRange]));
   entries.push(...nameStatus(root, []));
@@ -1455,6 +1455,17 @@ export function evaluateDbGuard({ root, range = "", indexTransition = false }) {
     changedFiles.add(entry.path);
     if (entry.oldPath) changedFiles.add(entry.oldPath);
   }
+  if (!requiresDatabaseScan(changedFiles, indexTransition)) {
+    return { ok: true, skipped: true, range: effectiveRange, changedFiles: [...changedFiles].sort() };
+  }
+  const programmability = evaluateDatabaseProgrammabilityPolicy(root);
+  if (!programmability.ok) {
+    return {
+      ...programmability,
+      range: effectiveRange,
+    };
+  }
+
   if (changedFiles.size === 0) {
     return { ok: true, skipped: true, range: effectiveRange, changedFiles: [] };
   }
@@ -1769,7 +1780,7 @@ function main() {
     return;
   }
   console.log(
-    result.skipped ? "[qa:db-guard] 未检测到变更，跳过" : "[qa:db-guard] 通过",
+    result.skipped ? "[qa:db-guard] 未检测到数据库相关变更，跳过" : "[qa:db-guard] 通过",
   );
 }
 

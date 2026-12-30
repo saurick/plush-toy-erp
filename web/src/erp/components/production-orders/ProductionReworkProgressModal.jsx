@@ -213,7 +213,7 @@ export function buildProductionReworkProgressItems({
         reason:
           String(root.rework_reason || reworkFact?.note || '').trim() ||
           '返工原因待核对',
-        operation: productionWipOperationLabel(activeOperation),
+        operationLabel: productionWipOperationLabel(activeOperation),
         acceptedPackagingQuantity,
         postedQuantity: totals.posted,
         draftQuantity: totals.draft,
@@ -275,7 +275,7 @@ export default function ProductionReworkProgressModal({
     },
     {
       title: '当前环节',
-      dataIndex: 'operation',
+      dataIndex: 'operationLabel',
       width: 130,
     },
     {

@@ -10,6 +10,7 @@ import { Button, Form, Grid, Spin } from 'antd'
 import { FullscreenExitOutlined, FullscreenOutlined } from '@ant-design/icons'
 import { createPortal } from 'react-dom'
 import { useBlocker, useLocation, } from 'react-router-dom'
+import { recordActionIcons } from './recordActionIcons.jsx'
 import useBusinessPageContext, { TaskBusinessStepVisibleContext } from '../../hooks/useBusinessPageContext.js'
 import { message, useModal } from '@/common/utils/antdApp'
 import { hasVisibleOverlayPopup, useOverlayScope } from '@/common/components/overlay/OverlayScopeContext.mjs'
@@ -155,7 +156,7 @@ export default function BusinessFormPage({
   const [tabHost, setTabHost] = useState(null)
   const [fullscreen, setFullscreen] = useState(false)
   const fullscreenActive = visible && canFullscreen && fullscreen
-  const fullscreenLabel = fullscreenActive ? '退出全屏' : readOnly ? '全屏查看' : '全屏编辑'
+  const fullscreenLabel = fullscreenActive ? '退出专注' : readOnly ? '专注查看' : '专注编辑'
   const fullscreenScrollRef = useRef([])
   const registerPageLeaveGuard = outletContext?.registerPageLeaveGuard
   const [baseline, setBaseline] = useState(null)
@@ -336,13 +337,13 @@ export default function BusinessFormPage({
       : null
     // Bind the editor layout once per open, avoiding ancestor :has() invalidation on input.
     scroller?.setAttribute('data-business-form-editing', 'true')
-    layout?.setAttribute('data-business-form-editing', 'true')
+    if (!taskLayout) layout?.setAttribute('data-business-form-editing', 'true')
     toolbarWorkspace?.setAttribute('data-business-form-editing', 'true')
     taskLayout?.setAttribute('data-business-form-editing', 'true')
     if (scroller && !taskFocused) scroller.scrollTop = 0
     return () => {
       scroller?.removeAttribute('data-business-form-editing')
-      layout?.removeAttribute('data-business-form-editing')
+      if (!taskLayout) layout?.removeAttribute('data-business-form-editing')
       toolbarWorkspace?.removeAttribute('data-business-form-editing')
       taskLayout?.removeAttribute('data-business-form-editing')
       if (leavingRef.current) return
@@ -510,6 +511,8 @@ export default function BusinessFormPage({
         {!readOnly && onOk ? (
           <Button
             aria-label={typeof okText === 'string' ? okText : undefined}
+            icon={taskFocused ? recordActionIcons.confirm : undefined}
+            className={taskFocused ? 'erp-icon-action' : undefined}
             {...okButtonProps}
             type={recordActions && !dirty ? 'default' : 'primary'}
             loading={confirmLoading}

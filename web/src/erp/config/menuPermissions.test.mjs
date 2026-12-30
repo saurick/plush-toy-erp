@@ -24,6 +24,14 @@ function readRepoFile(relativePath) {
   return readFileSync(path.join(repoRoot, relativePath), 'utf8')
 }
 
+test('menuPermissions: 生产岗委外与采购独立授权', () => {
+  const permissions = (key) => ERP_PERMISSION_PRESETS.find((item) => item.key === key).permissions
+  assert(permissions('production').includes('/erp/purchase/processing-contracts'))
+  assert(!permissions('production').includes('/erp/purchase/accessories'))
+  assert(permissions('purchase').includes('/erp/purchase/accessories'))
+  assert(permissions('purchase').includes('/erp/purchase/processing-contracts'))
+})
+
 test('menuPermissions: 财务岗位包含采购订单和打印核对入口', () => {
   const finance = ERP_PERMISSION_PRESETS.find((preset) => preset.key === 'finance')
   assert(finance.permissions.includes('/erp/purchase/accessories'))
@@ -54,9 +62,8 @@ test('menuPermissions: 权限分组顺序跟随当前桌面菜单顺序', () => 
       '采购管理',
       '委外管理',
       '生产管理',
-      '仓储管理',
+      '仓储与发运',
       '质检管理',
-      '出货管理',
       '财务管理',
       '运营工具',
       '系统管理',
@@ -83,12 +90,11 @@ test('menuPermissions: 权限分组顺序跟随当前桌面菜单顺序', () => 
       (section) => section.title === '财务管理'
     )?.items.map((item) => [item.key, item.label]),
     [
-      ['/erp/finance/receivables', '应收管理'],
-      ['/erp/finance/payables', '应付管理'],
+      ['/erp/finance/receivables', '应收与对账'],
+      ['/erp/finance/payables', '应付与对账'],
       ['/erp/finance/payments', '收付款单'],
-      ['/erp/finance/reconciliation', '对账管理'],
       ['/erp/finance/invoices', '发票管理'],
-      ['/erp/finance/month-end-check', '月末检查'],
+      ['/erp/production/monthly-cost', '月度成本'],
     ]
   )
   assert.deepEqual(
@@ -259,6 +265,7 @@ test('menuPermissions: 当前权限项不包含通用帮助、前端文档或开
   const permissionKeys = ERP_MENU_PERMISSION_OPTIONS.map((item) => item.key)
 
   assert(permissionKeys.includes('/erp/task-board'))
+  assert(permissionKeys.includes('/erp/business-dashboard'))
   assert(!permissionKeys.includes('/erp/operations/exceptions'))
   assert(permissionKeys.includes('/erp/production/quality-inspections'))
   assert(permissionKeys.includes('/erp/finance/receivables'))
@@ -299,13 +306,24 @@ test('menuPermissions: 旧入口不保留路由重定向', () => {
   }
 })
 
-test('menuPermissions: 保留历史记录，旧帮助与项目文档路由退出 ERP', () => {
+test('旧书签通过桌面外壳归一，不再是可授权的独立菜单', () => {
+  const router = readRepoFile('web/src/erp/router.jsx')
+  for (const path of ['/erp/production/exceptions', '/erp/production/scheduling', '/erp/finance/reconciliation']) {
+    assert.equal(resolveMenuPermissionKey(path), '')
+    assert(router.includes(`path="${path}" element={<DesktopShellRoute />}`))
+  }
+  assert.match(router, /desktopRouteRedirect\(location, adminProfile\)[\s\S]*<Navigate replace to=\{redirect\.to\}[\s\S]*<ERPLayout/u)
+  const warehouse = ERP_PERMISSION_PRESETS.find((preset) => preset.key === 'warehouse')
+  assert(warehouse.permissions.includes('/erp/production/progress'))
+})
+
+test('menuPermissions: 已下线页面不保留路由', () => {
   const routerSource = readRepoFile('web/src/erp/router.jsx')
   assert.doesNotMatch(routerSource, /HelpCenterPage|path="help-center"/u)
-  assert.match(
-    routerSource,
-    /<Route path="history" element=\{<HistoryRecordsPage \/>\} \/>/u
-  )
+  for (const path of ['history', 'finance/month-end-check']) {
+    assert.equal(routerSource.includes(`path="/erp/${path}"`), false)
+    assert.equal(routerSource.includes(`path="${path}"`), false)
+  }
   assert.equal(routerSource.includes('path="docs/*"'), false)
   assert.equal(routerSource.includes('path="qa/*"'), false)
 })

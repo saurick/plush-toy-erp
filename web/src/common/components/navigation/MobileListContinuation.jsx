@@ -1,3 +1,4 @@
+import { ReloadOutlined, DownOutlined } from '@ant-design/icons'
 import React, { useLayoutEffect, useRef } from 'react'
 import { Alert, Button } from 'antd'
 import './mobileListContinuation.css'
@@ -49,20 +50,21 @@ export default function MobileListContinuation({
       {error ? (
         <div className="erp-mobile-list-continuation__retry">
           <Alert
-            type="error"
+            type={loading ? 'info' : 'error'}
             showIcon
-            message={<><strong>继续加载失败</strong> · {error}</>}
+            message={<><strong>{loading ? '正在重试加载' : '继续加载失败'}</strong> · {error}</>}
           />
-          <Button onClick={onRetry} disabled={unavailable}>重试</Button>
+          <Button className="erp-icon-action" icon={<ReloadOutlined aria-hidden="true" />} onClick={onRetry} disabled={unavailable}>重试</Button>
         </div>
       ) : hasMore || loading ? (
         <button
           type="button"
-          className="erp-mobile-list-continuation__more"
+          className="erp-icon-action erp-mobile-list-continuation__more"
           aria-disabled={unavailable}
           disabled={!active}
           onClick={() => { if (!unavailable) onMore?.() }}
         >
+          <DownOutlined aria-hidden="true" />
           {loading ? '正在加载更多…' : nextLabel}
         </button>
       ) : <span>{total != null && loaded === total ? '已全部显示' : '已到末尾'}</span>}

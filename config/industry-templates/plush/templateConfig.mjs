@@ -35,14 +35,14 @@ export const plushIndustryTemplateConfig = Object.freeze({
       key: "sales",
       label: "业务",
       classification: "industry_default_candidate",
-      evidence: "试用账号角色菜单核对清单.md",
+      evidence: "docs/business/roles/角色权限矩阵.md",
       boundary: "负责客户、销售订单和交期协同；销售订单不等于出货事实。",
     },
     {
       key: "purchase",
       label: "采购",
       classification: "industry_default_candidate",
-      evidence: "试用账号角色菜单核对清单.md",
+      evidence: "docs/business/roles/角色权限矩阵.md",
       boundary: "负责采购协同和入库跟进；采购承诺不替代 purchase_receipts 事实。",
     },
     {
@@ -77,7 +77,7 @@ export const plushIndustryTemplateConfig = Object.freeze({
       key: "engineering",
       label: "工程",
       classification: "industry_default_candidate",
-      evidence: "试用账号角色菜单核对清单.md",
+      evidence: "docs/business/roles/角色权限矩阵.md",
       boundary: "负责产品资料、工序和 BOM 资料补齐；工程任务完成不写采购、库存、生产、成本或财务事实。",
     },
     {
@@ -92,12 +92,12 @@ export const plushIndustryTemplateConfig = Object.freeze({
     classification: "industry_default_candidate",
     sections: Object.freeze([
       {
-        title: "看板中心",
-        items: Object.freeze(["global-dashboard", "task-board", "business-dashboard"]),
+        title: "工作中心",
+        items: Object.freeze(["task-board", "business-dashboard", "global-dashboard"]),
       },
       {
-        title: "主数据",
-        items: Object.freeze(["customers", "suppliers", "products", "materials"]),
+        title: "基础资料",
+        items: Object.freeze(["customers", "suppliers", "products", "materials", "processes"]),
       },
       {
         title: "销售管理",
@@ -105,19 +105,11 @@ export const plushIndustryTemplateConfig = Object.freeze({
       },
       {
         title: "产品工程",
-        items: Object.freeze(["material-bom", "processes"]),
+        items: Object.freeze(["material-bom"]),
       },
       {
         title: "采购管理",
         items: Object.freeze(["accessories-purchase"]),
-      },
-      {
-        title: "质检管理",
-        items: Object.freeze(["quality-inspections"]),
-      },
-      {
-        title: "库存管理",
-        items: Object.freeze(["inbound", "inventory"]),
       },
       {
         title: "委外管理",
@@ -125,24 +117,19 @@ export const plushIndustryTemplateConfig = Object.freeze({
       },
       {
         title: "生产管理",
-        items: Object.freeze([
-          "production-scheduling",
-          "production-progress",
-          "production-exceptions",
-        ]),
+        items: Object.freeze(["production-orders", "production-progress"]),
       },
       {
-        title: "出货管理",
-        items: Object.freeze(["shipments", "outbound"]),
+        title: "仓储与发运",
+        items: Object.freeze(["inventory", "inbound", "outbound", "shipments"]),
       },
       {
-        title: "财务业务",
-        items: Object.freeze([
-          "reconciliation",
-          "receivables",
-          "payables",
-          "invoices",
-        ]),
+        title: "质检管理",
+        items: Object.freeze(["quality-inspections"]),
+      },
+      {
+        title: "财务管理",
+        items: Object.freeze(["receivables", "payables", "finance-payments", "invoices", "production-monthly-cost"]),
       },
       {
         title: "运营工具",

@@ -54,6 +54,7 @@
 | `target-preflight.mjs` | 读回容量、Compose、端口、数据库、当前 SHA、锁、rollback point 与对应公网入口 | 只读，不创建备份或切换版本 |
 | `target-readonly-execution.mjs` | 按登记身份选择同机只读执行或严格 SSH；由运行与初始化预检共用 | 不执行部署、迁移、初始化或恢复写入 |
 | `production-preflight.sh` | 校验 runtime env、固定镜像、Compose、migration、健康与目标身份；验收档追加 SMS、PDF、Chromium | 默认只读；`--runtime` 仍只核对 |
+| `release-documents.mjs` | 在完整检出中核对新发版文档，重跑接口与字典检查 | 只读，未清零或无法核验时退出非零 |
 | `release-artifact-bundle.mjs` | 从 clean committed archive 构建一次 `linux/amd64` Server/Web 制品、SBOM 与 manifest | `--execute` 才构建本机制品 |
 | `release-artifact-verify.mjs` | 校验 manifest、SBOM、image tar 与内置 release identity | 默认只读；`--load` 会加载本地镜像 |
 | `workbench-release.mjs` / `workbench-artifact.mjs` | 独立控制台的制品封装校验、传输、状态保全、切换与回滚 | 默认只读；`seal --execute` 仅写本机制品清单，`deploy/rollback --execute` 才操作固定控制台目标；HTTPS 读回分别验证私网网关与公网入口，并校验正式域名证书；见[独立控制台发布](../../server/deploy/workbench/README.md#workbench-release) |
@@ -108,11 +109,11 @@ ERP 配置样例为 `deployments/yoyoosun/env/backup-replica.example.json`，Git
 
 发布、晋级、回滚、首次初始化和数据库重建清单共用[清单写入](manifest-file.mjs)。先在目标目录写完并同步临时文件，再用硬链接原子创建目标文件。多个进程同时首次写入时，只有一个进程能创建目标。其余进程核对已落盘清单，内容相同则复用，不同或无效则报错。目标文件系统须支持硬链接，不支持时停止写入，保留已有清单。
 
-`.gitlab-ci.yml` 是 canonical CI/CD：main 的 prepare cache writer 后，通过隔离 GitLab Job/DAG 并行执行七个固定质量分片；每个 Node job 内保持 `--test-concurrency=1`，`resource_sensitive` 串行。
+`.gitlab-ci.yml` 在主干 `prepare` 预热缓存后，按作业依赖调度全部登记的质量分片。各 Node 作业内保持 `--test-concurrency=1`。资源敏感测试按登记分组，组内串行，组间可并行。
 
 aggregate 与 `CI Gate` 绑定 exact SHA、strict/full、零 skip、security、receipt 和 evidence。
 
-release pipeline 只复用同一 protected main push pipeline 的完整终态，不重跑 strict；随后：
+发布流水线复用受保护主干同一提交的完整 CI 终态，不重跑 strict。证据读取接受 `push` 和手动全量 `web` 流水线，发布清单校验仍要求 `provenance.eventName` 为 `push`。仅有手动全量回执时无法通过清单校验。完整发布流程如下。
 
 1. 构建或恢复该 SHA 的唯一 `candidate.tar`。
 2. 用候选包内同一 bytes 完成隔离 release rehearsal。
@@ -129,11 +130,13 @@ release pipeline 只复用同一 protected main push pipeline 的完整终态，
 
 ## 命令行发起 GitLab 发布
 
+在仓库根运行 `node scripts/deploy/release-documents.mjs` 复现[正式发版前文档检查](../../docs/engineering/部署约定.md#release-document-check)。[待复核](/__dev/docs?sync=review)必须清零。通过 `node scripts/docs/check-document-sync.mjs --verify` 更新本机生成回执，人工项须逐篇复核。
+
 日常发布使用 `gitlab-release-cli.mjs` 调用现有 Delivery Service，按[同一提交的 CI 证据](gitlab-ci-evidence.mjs)核对发布条件。它只发起不可变制品发布；目标部署继续使用既有 promotion operation。
 
 | 命令 | 行为 |
 | --- | --- |
-| `node scripts/deploy/gitlab-release-cli.mjs plan` | 读取当前源码身份，输出计划；不读取凭据、不连接 GitLab、不创建 operation |
+| `node scripts/deploy/gitlab-release-cli.mjs plan` | 读取当前源码身份和文档核对摘要，输出计划；不读取凭据、不连接 GitLab、不创建 operation |
 | `node scripts/deploy/gitlab-release-cli.mjs check-credentials` | 核对专用项目 API 凭据、角色、到期日、受保护 main 和流水线变量权限，不发起流水线 |
 | `node scripts/deploy/gitlab-release-cli.mjs publish --execute` | 发布当前 clean HEAD；复用完整 CI 判断、上海日期版本号、幂等意图及正式发布服务 |
 | `node scripts/deploy/gitlab-release-cli.mjs status --sha <40位SHA>` | 只读核对流水线及不可变资产状态 |
@@ -276,6 +279,10 @@ Mac 可以下载并校验有大小上限的 `checksums.sha256`、artifact/releas
 ### 目标缓存与制品复用
 
 正式目标缓存精确包含 GitLab 的七项制品与 `source.tar`。operation 私有 incoming 可以包含控制文件，只有逐项复核过的制品才能写入正式目标缓存。
+
+demo-133 与 customer-test-133 的 SSH 宿主、账号、端口及客户一致时，当前目标缺少正式缓存可只读查找对方同一 manifest 的正式缓存。只复制八项已核验制品并逐项复算 SHA-256，不跨目标链接文件、查找历史操作或读取环境配置。生产目标不参与共享。镜像内容 ID 或归档 manifest、平台和内嵌版本均匹配时跳过加载，启动前仍重新核验。对外缓存来源仍记为 `formal`。
+
+晋级在备份和恢复检查后执行权限对账与完整预检。仅当 Atlas 清单一致、无待执行 SQL 且版本与目标及停写前读回一致，才省去空 `--apply`。此时 `migration.applyStarted=false`，保留原阶段计时、最终状态检查和数据库版本读回。存在待迁移文件或历史制品未提供决策时执行完整三步。决策后状态不明仍须停下读回，不自动回滚。
 
 允许按 manifest SHA、checksum、registry digest、Docker content ID 和镜像内完整 `GIT_SHA` 命中 package/image cache；正式 cache 不完整、存在额外项或符号链接，或任一 payload 身份不一致时失败关闭。
 

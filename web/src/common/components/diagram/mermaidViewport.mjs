@@ -1,26 +1,4 @@
 export const DEFAULT_DIAGRAM_ZOOM_MODE = 'fit-all'
-// 只有工具栏的「放大阅读」可以进入按字号取景的模式。
-export const DIAGRAM_READING_MODE = 'fit-reading'
-
-// 缩放比例以当前画布为基准。SVG 的 viewBox 和外层变换都可能改变最终字号。
-export const DIAGRAM_READING = Object.freeze({ minimum: 12, target: 14 })
-
-export function diagramReadingZoom(font, zoom) {
-  if (!(font > 0 && font < DIAGRAM_READING.minimum)) return null
-  return Math.ceil((zoom * DIAGRAM_READING.target / font) * 100 - 1e-6) / 100
-}
-
-// 主动放大后优先使用原生字号，重排时避免在两种比例间反复切换。
-export function enlargedReadingZoom(fitted, measuredFont) {
-  // 浏览器矩阵的浮点尾数不应使同一图纸在往返总览后改变倍率。
-  const naturalFont = Math.round(measuredFont * 100) / 100
-  if (!Number.isFinite(naturalFont) || naturalFont <= 0) return 1
-  // 已是阅读目标或更小的原生文字保持原宽，避免增减条件标签引发缩放跳动。
-  if (naturalFont > DIAGRAM_READING.target && fitted * naturalFont >= DIAGRAM_READING.minimum) return fitted
-  const target = Math.ceil(DIAGRAM_READING.target / naturalFont * 100) / 100
-  return naturalFont < DIAGRAM_READING.minimum ? target : Math.min(1, target)
-}
-
 export function preferredDiagramDirection({ LR, TB }, { width, height }) {
   if (width <= 0 || height <= 0) return 'LR'
   // Prefer horizontal flow in wide space unless the vertical fit is clearly larger.

@@ -3,19 +3,54 @@ import path from 'node:path'
 import test from 'node:test'
 import { ESLint } from 'eslint'
 
-// 虚拟文件只核对入口约束；真实模块的循环依赖仍由完整 lint 检查。
+// 虚拟文件只运行本组断言的规则，避免样式插件按测试进程的工作目录解析项目依赖。
+const boundaryRules = new Set(['no-restricted-imports', 'no-restricted-syntax', 'shared-controls/syntax'])
 const lint = new ESLint({
   cwd: path.resolve(import.meta.dirname, '../../..'),
-  overrideConfig: { rules: { 'import/no-cycle': 'off' } },
+  ruleFilter: ({ ruleId }) => boundaryRules.has(ruleId) || ruleId === 'shared-controls/explicit-navigation',
 })
 const fixture = 'src/pages/SharedControlFixture.jsx'
 async function boundaryMessages(source, filePath = fixture) {
   const [result] = await lint.lintText(source, { filePath })
   assert.equal(result.fatalErrorCount, 0)
-  return result.messages.filter(({ ruleId }) =>
-    ['no-restricted-imports', 'no-restricted-syntax', 'shared-controls/syntax'].includes(ruleId)
-  )
+  return result.messages.filter(({ ruleId }) => boundaryRules.has(ruleId))
 }
+
+test('页签间距禁止由调用方用样式、工具类或 Ant 参数覆盖', async () => {
+  const source = `
+    import Strip from '@/common/components/navigation/SlidingTabList'
+    import Tabs from '@/common/components/navigation/SlidingTabs'
+    import { PageViewTabs as Details } from '@/erp/components/PageTabHierarchy'
+    const style = { columnGap: 0 }
+    const overrides = { style }
+  `
+  for (const tag of [
+    '<Strip {...overrides} />', '<Details style={{ gap: 4 }} />',
+    '<Tabs tabBarGutter={12} />',
+    '<button role="tab" style={{ marginInlineStart: 4 }} />',
+    'React.createElement(Strip, { style: { justifyContent: "space-around" } })',
+  ]) {
+    const messages = await boundaryMessages(`${source}const view = ${tag}`)
+    assert.ok(messages.some((item) => item.messageId === 'tabSpacing'), tag)
+  }
+  const workbench = await boundaryMessages(
+    'import View from "./WorkbenchViewSwitch"; const view = <View className="views sm:gap-x-1" />',
+    'src/dev-workbench/components/Example.jsx'
+  )
+  assert.ok(workbench.some((item) => item.messageId === 'tabSpacing'))
+  assert.deepEqual(await boundaryMessages(`${source}const view = <div style={style}><Strip style={{ marginTop: 2 }}><button role="tab" className="gap-2" /></Strip></div>`), [])
+})
+
+test('ERP 详情不能指定带框页签或手拼共享外观类', async () => {
+  const file = 'src/erp/components/Detail.jsx'
+  const source = "import Bar from '@/common/components/navigation/SlidingTabList'; const props = { boxed: true }; "
+  for (const tag of ['<Bar boxed />', '<Bar boxed={!mobile} />', '<Bar {...props} />',
+    '<Bar className="erp-navigation-tabs--boxed panel" />', 'React.createElement(Bar, props)']) {
+    const messages = await boundaryMessages(`${source}const view = ${tag}`, file)
+    assert.ok(messages.some((item) => item.messageId === 'tabAppearance'), tag)
+  }
+  assert.deepEqual(await boundaryMessages(`${source}const view = <Bar className="panel" />`, file), [])
+})
 
 test('控制台区分面向人的结果说明、技术样例和程序使用的 JSON', async () => {
   const page = 'src/dev-workbench/pages/Report.jsx'
@@ -159,6 +194,39 @@ test('keyword search uses the shared search entry even when Ant Design Input is 
   assert.deepEqual(await boundaryMessages("import SearchInput from '@/common/components/SearchInput'; <SearchInput />"), [])
 })
 
+test('图形全屏只经共享控制器，页内展开不能冒称全屏', async () => {
+  for (const code of [
+    'root.requestFullscreen()',
+    'const key = "requestFullscreen"; root[key]()',
+    '<ViewControls fullscreen={open} onFullscreen={() => setOpen(true)} />',
+    '<ViewControls fullscreenControl={{ active: true }} />',
+    '<button onClick={() => setOpen(true)}>全屏展示</button>',
+    '<Button aria-label="进入全屏" onClick={showModal} />',
+    'const props = { title: "全屏查看" }; <ToolbarButton {...props} />',
+  ]) {
+    assert((await boundaryMessages(code)).some(({ messageId }) => messageId === 'diagramFullscreen'), code)
+  }
+  assert.deepEqual(await boundaryMessages('root.requestFullscreen()', 'src/common/components/diagram/useDiagramFullscreen.js'), [])
+  assert.deepEqual(await boundaryMessages('<ViewControls fullscreenControl={control} />'), [])
+  assert.deepEqual(await boundaryMessages('<Button>专注编辑</Button>'), [])
+})
+
+test('同图点选不能重建查看器或重置取景，图源切换和工具栏操作独立', async () => {
+  const viewer = "import { DiagramViewer as Graph } from '@/common/components/diagram/DiagramViewer.jsx'; "
+  for (const code of [
+    '<Graph key={active} selectedNodeId={active} />',
+    '<Graph key={active ? "detail" : "all"} selectedNodeId={active} />',
+    'const props = {key: state.edge, selectedEdgeKey: state.edge}; <Graph {...props} />',
+    'React.createElement(Graph, { readingEntryKey: "chart-" + id, selectedNodeId: id })',
+    'const select = id => { choose(id); viewport.current.zoomTo(1) }; <Graph onNodeSelect={select} />',
+  ]) assert((await boundaryMessages(`${viewer}${code}`)).some(({ messageId }) => messageId === 'diagramSelection'), code)
+  const renderer = 'src/common/components/diagram/MermaidRenderer.jsx'
+  const reset = 'const restoreDefaultZoom = useCallback(reset, []); bindMermaidNodeActions(el, nodes, id => { onNodeSelect(id); restoreDefaultZoom() })'
+  assert((await boundaryMessages(reset, renderer)).some(({ messageId }) => messageId === 'diagramSelection'))
+  assert.deepEqual(await boundaryMessages(`${viewer}<Graph key={graph.id} selectedNodeId={active} onNodeSelect={choose} />`), [])
+  assert.deepEqual(await boundaryMessages('const switchLayout = () => setZoomMode(initialZoomMode)', renderer), [])
+})
+
 test('diagram entry owns its toolbar and the initial fit mode', async () => {
   const viewer = "import { DiagramViewer as Graph } from '@/common/components/diagram/DiagramViewer.jsx'; "
   for (const code of [
@@ -169,6 +237,7 @@ test('diagram entry owns its toolbar and the initial fit mode', async () => {
     '<button data-diagram-fullscreen-action="open" />',
     "React.createElement('button', { 'data-diagram-layout-action': 'toggle' })",
     `${viewer}<Graph defaultZoomMode="fit-width" />`,
+    `${viewer}<Graph preserveReadingZoom={false} />`,
     `${viewer}const props = {defaultZoomMode: "reset"}; <Graph {...props} />`,
     `${viewer}const Alias = Graph; React.createElement(Alias, { defaultZoomMode: 'reset' })`,
     "import * as Charts from '../common/components/diagram/DiagramViewer'; <Charts.DiagramViewer defaultZoomMode='reset' />",
@@ -293,6 +362,15 @@ test('控制台独立操作沿用样例按钮，复合组件自管内嵌控件',
     '<WorkbenchToolbar><ToolbarButton type="text" /></WorkbenchToolbar>',
     'import { Button as Raw } from "antd"; <WorkbenchToolbar><Raw /></WorkbenchToolbar>',
     'const props = { shape: "circle" }; <WorkbenchToolbar><ToolbarButton {...props} /></WorkbenchToolbar>',
+    'import { WorkbenchToolbar as Bar } from "./WorkbenchPattern.jsx"; <Bar><Button /></Bar>',
+    'const style = {height:18}; <WorkbenchToolbar><ToolbarButton style={style} /></WorkbenchToolbar>',
+    'React.createElement(WorkbenchToolbar, null, React.createElement(Button, null, "刷新"))',
+    'const props = { style: { paddingInline: 0 } }; <WorkbenchToolbar>{React.createElement(ToolbarButton, props)}</WorkbenchToolbar>',
+    '<WorkbenchToolbar><ToolbarButton style={compact ? {height:20} : {}} /></WorkbenchToolbar>',
+    '<WorkbenchToolbar><ToolbarButton style={compact && {width:20}} /></WorkbenchToolbar>',
+    '<WorkbenchToolbar><ToolbarButton {...(compact ? {size:"small"} : {})} /></WorkbenchToolbar>',
+    'const a={height:20}; const b={...a}; <WorkbenchToolbar><ToolbarButton style={style ?? b} /></WorkbenchToolbar>',
+    'React.createElement(WorkbenchToolbar, null, React.createElement(ToolbarButton, active && {style: {width:40}}))',
   ]) {
     const messages = await boundaryMessages(source, workbench)
     assert(messages.some(({ messageId }) => messageId === 'toolbarAction'), source)
@@ -301,6 +379,9 @@ test('控制台独立操作沿用样例按钮，复合组件自管内嵌控件',
     '<WorkbenchToolbar><ToolbarButton type="primary" loading /><ToolbarButton disabled /></WorkbenchToolbar>',
     '<WorkbenchToolbar><Directory actions={<Button size="small" />} /></WorkbenchToolbar>',
     '<WorkbenchToolbar><SearchInput /><Segmented /></WorkbenchToolbar>',
+    'import { ToolbarButton as Button } from "@/common/components/ToolbarButton.jsx"; <WorkbenchToolbar><Button disabled /></WorkbenchToolbar>',
+    'React.createElement(WorkbenchToolbar, null, React.createElement(ToolbarButton, {type:"primary"}))',
+    '<WorkbenchToolbar><ToolbarButton style={busy ? { opacity:0.5 } : {}} {...(busy && {disabled:true})} /></WorkbenchToolbar>',
   ]) assert.equal((await boundaryMessages(source, workbench)).length, 0, source)
 })
 

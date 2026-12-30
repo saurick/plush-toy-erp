@@ -96,9 +96,14 @@
 }
 
 .erp-payment-method-manager__search {
-  flex: 1;
-  min-width: 200px;
+  flex: 1 1 calc(var(--erp-search-min-width) + var(--erp-control-height) + 8px);
+  min-width: 0;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.erp-payment-method-manager__search > .erp-search-input {
+  flex: 1 1 var(--erp-search-min-width);
 }
 
 .erp-payment-method-manager__create {
@@ -164,7 +169,6 @@
 @media (max-width: 520px) {
   .erp-payment-method-manager__search {
     flex-basis: 100%;
-    min-width: 0;
   }
 
   .erp-payment-method-manager__identity {

@@ -1,45 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { buildSequentialDraftCode } from './masterDataOrderView.mjs'
+import { readFileSync } from 'node:fs'
 import { buildSalesOrderParams } from './sourceOrderParams.mjs'
 import {
   buildOrderContactSnapshot,
   buildSalesOrderCustomerSourceValues,
 } from './sourcePartySnapshots.mjs'
 
-test('masterDataOrderView: draft numbers use one shared date sequence rule', () => {
-  const now = new Date('2026-06-18T10:00:00+08:00')
-
-  assert.equal(
-    buildSequentialDraftCode(
-      [
-        { order_no: 'SO-20260618-001' },
-        { order_no: 'SO-20260618-009' },
-        { order_no: 'SO-20260617-999' },
-        { order_no: 'SIM-YOYOOSUN-TRIAL-SO001' },
-      ],
-      { prefix: 'SO', field: 'order_no', now }
-    ),
-    'SO-20260618-010'
-  )
-
-  assert.equal(
-    buildSequentialDraftCode(
-      [
-        { purchase_order_no: 'PO-20260618-002' },
-        { order_no: 'PO-20260618-099' },
-      ],
-      { prefix: 'PO', field: 'purchase_order_no', now }
-    ),
-    'PO-20260618-003'
-  )
-
-  assert.equal(
-    buildSequentialDraftCode([], { prefix: 'SUP', field: 'code', now }),
-    'SUP-20260618-001'
-  )
-  assert.equal(buildSequentialDraftCode([], { prefix: '', now }), '')
+test('建议号来自服务端，产品、采购、委外、质检和主数据均不扫描可见行', () => {
+  for (const file of ['pages/MasterDataPage.jsx', 'pages/PurchaseOrdersPage.jsx', 'components/outsourcing-orders/useOutsourcingOrderEditor.mjs', 'components/quality-inspections/useQualityInspectionEditor.js', 'components/master-data/ProductRecordEditor.jsx']) {
+    const source = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+    assert.match(source, /useSuggestedNumber\(/u)
+    assert.doesNotMatch(source, /buildSequentialDraftCode|buildMaterialDraftCode/u)
+  }
 })
 
 test('FL_sales_order_order_no__retains_order_no_snapshot masterDataOrderView: sales order params retain confirmed order no', () => {

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  DownOutlined,
   EditOutlined,
   SendOutlined,
 } from '@ant-design/icons'
@@ -10,24 +9,24 @@ import {
   Button,
   Card,
   Checkbox,
-  Dropdown,
   Input,
   Popconfirm,
   Space,
   Tag,
 } from 'antd'
+import { inventoryOperationDisabledReason, matchesInventorySelection } from '../utils/businessListSelection.mjs'
 import { BusinessLineageEmptyState } from '@/erp/components/help/BusinessLineage.jsx'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
-import useRelatedDocumentAccess from '../hooks/useRelatedDocumentAccess.js'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
 import useWorkflowTaskBusinessBusy from '../hooks/useWorkflowTaskBusinessBusy.js'
 
 import InventoryOperationDetails from '../components/inventory/InventoryOperationDetails.jsx'
 import BusinessStatusFilter from '../components/business-list/BusinessStatusFilter.jsx'
+import { reservationReadPermissions, resolveWarehouseView } from '../utils/warehouseViews.mjs'
+import { OperationalFactWorkspace } from './OperationalFactsPage.jsx'
 import { BusinessModuleViewTabs } from '../components/BusinessModuleTabs.jsx'
-import BusinessSwitchContent from '../components/BusinessSwitchContent.jsx'
 import { resolveBusinessStatusCounts } from '../utils/businessStatusCounts.mjs'
 import { canReadReference } from '../utils/remoteReferences.mjs'
 import RemoteReferenceSelect, { ReferenceRecordsProvider } from '../components/RemoteReferenceSelect.jsx'
@@ -53,7 +52,6 @@ import {
   linkedBusinessRef,
   getRowsFromData,
   selectedLabelFor,
-  canOpenSourceDocument,
 } from '../components/inventory/inventoryLedgerPresentation.jsx'
 import { InventoryOperationStatus } from '../../common/consts/statuses.generated.mjs'
 import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
@@ -63,7 +61,7 @@ import useInventoryReferences from '../components/inventory/useInventoryReferenc
 import WorkflowSourceProgressButton from '../components/workflow/WorkflowSourceProgressButton.jsx'
 import { useProcessSubmissionReceipt } from '../components/workflow/ProcessSubmissionReceipt.jsx'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
-import useBusinessPageState from '../hooks/useBusinessPageState'
+import useBusinessPageState, { BusinessPageStateScopeProvider } from '../hooks/useBusinessPageState.js'
 import BusinessModal from '@/erp/components/business-list/BusinessModal.jsx'
 import { BUSINESS_SEARCH_SCOPES } from '../utils/businessSearchScopes.mjs'
 import Table from '@/common/components/table/AppTable'
@@ -97,6 +95,7 @@ import {
   BusinessDataTable,
   BusinessOperationPanel,
   BusinessPageLayout,
+  BusinessToolbarWorkspace,
   PageHeaderCard,
   BusinessSearchInput,
   SelectFilter,
@@ -122,10 +121,6 @@ import { hasActionPermission } from '../utils/masterDataOrderView.mjs'
 import { compactParams, trimOptional } from '../utils/sourceDocumentValues.mjs'
 import { currentBusinessDate } from '../utils/businessDate.mjs'
 import {
-  businessSourceRouteFor,
-  sourceRouteFor,
-} from '../utils/businessSourceNavigation.mjs'
-import {
   clearLinkedDocumentParams,
   linkedDocumentContext,
   linkedDocumentRequestKeyword,
@@ -136,7 +131,6 @@ import {
   getBusinessPaginationParams,
   resetBusinessPaginationCurrent,
 } from '../utils/businessPagination.mjs'
-import { resolveRelatedRecordActionAvailability } from '../utils/operationalActionAvailability.mjs'
 import {
   businessSubjectLabel,
   inventoryLotOption,
@@ -204,7 +198,41 @@ function InventoryListTable(props) {
   return <Table {...props} />
 }
 
+const reservationViews = ['reservations']
+const reservationConfig = {
+  reservations: { readPermissions: reservationReadPermissions },
+}
+
 export default function InventoryLedgerPage() {
+  const context = useBusinessPageContext()
+  const [params] = useBusinessSearchParams()
+  const navigation = resolveWarehouseView('/erp/warehouse/inventory', params.toString(), context?.adminProfile)
+  const { activeKey } = navigation
+  const [viewSwitchPending, setViewSwitchPending] = useState(false)
+  if (!activeKey) return <Empty description="当前账号没有可查看的库存业务" />
+  return (
+    <BusinessToolbarWorkspace
+      contentSwitch={<BusinessModuleViewTabs navigation={navigation} onPendingChange={setViewSwitchPending} />}
+      switching={viewSwitchPending}
+    >
+      {activeKey === 'reservations' ? (
+        <BusinessPageStateScopeProvider value="inventory-reservations">
+          <OperationalFactWorkspace
+            pageTitle="库存预留"
+            toolbarModuleKey="inventory"
+            initialActiveKey="reservations"
+            enabledViews={reservationViews}
+            viewOverrides={reservationConfig}
+          />
+        </BusinessPageStateScopeProvider>
+      ) : (
+        <InventoryLedgerWorkspace key={activeKey === 'operations' ? 'operations' : 'ledger'} navigation={navigation} />
+      )}
+    </BusinessToolbarWorkspace>
+  )
+}
+
+function InventoryLedgerWorkspace({ navigation }) {
   const reportBusinessResult = useWorkflowTaskBusinessResult()
   const showProcessSubmissionReceipt = useProcessSubmissionReceipt()
   const outletContext = useBusinessPageContext()
@@ -214,7 +242,7 @@ export default function InventoryLedgerPage() {
   const taskStock = outletContext?.taskCommand?.kind === 'inventory' ? outletContext.taskCommand.selected : null
   const navigate = useBusinessNavigate()
   const [searchParams, setSearchParams] = useBusinessSearchParams()
-  const operationsOnly = searchParams.get('workspace') === 'operations'
+  const operationsOnly = navigation.activeKey === 'operations'
   const taskOperation = outletContext?.taskBusiness?.task?.source_type === 'inventory_operation'
   const [operationDetailsOpen, setOperationDetailsOpen] = useState(false)
   const [operationRecordsRevision, setOperationRecordsRevision] = useState(0)
@@ -230,7 +258,6 @@ export default function InventoryLedgerPage() {
   const [statusCounts, setStatusCounts] = useState(null)
   const [listResults, setListResults] = useState({})
   const [sortByView, setSortByView] = useBusinessPageState('sortByView', {})
-  const [viewSwitchPending, setViewSwitchPending] = useState(false)
   const [keyword, setKeyword] = useBusinessPageState('keyword', '')
   const [subjectType, setSubjectType] = useBusinessPageState('subjectType', '')
   const [stockCategory, setStockCategory] = useBusinessPageState(
@@ -264,8 +291,7 @@ export default function InventoryLedgerPage() {
     pageSize: DEFAULT_BUSINESS_PAGE_SIZE,
   })
   const [loading, setLoading] = useState(false)
-  const [selectedRecords, setSelectedRecords] = useState([])
-  const selectedRow = selectedRecords.length === 1 ? selectedRecords[0] : null
+  const [selection, setSelectedRecords] = useState([])
   const setSelectedRow = useCallback((record) => setSelectedRecords(record ? [record] : []), [])
   const [operationSourceRows, setOperationSourceRows] = useState([])
   const [detailRecord, setDetailRecord] = useState(null)
@@ -277,10 +303,7 @@ export default function InventoryLedgerPage() {
   const [operationRecoveryError, setOperationRecoveryError] = useState('')
   const [operationCancelOpen, setOperationCancelOpen] = useState(false)
   const [operationCancelReason, setOperationCancelReason] = useState('')
-  const routeView = searchParamText(searchParams, 'view')
-  const activeView = Object.hasOwn(VIEW_LABELS, routeView)
-    ? routeView
-    : VIEW_BALANCES
+  const activeView = operationsOnly ? VIEW_BALANCES : navigation.activeKey
   const listResult = listResults[activeView]
   const rows = listResult?.rows || EMPTY_INVENTORY_ROWS
   const total = listResult?.total || 0
@@ -308,10 +331,7 @@ export default function InventoryLedgerPage() {
     adminProfile,
     PermissionCode.WAREHOUSE_ADJUSTMENT_CREATE
   )
-  const canApproveInventoryOperation = hasActionPermission(
-    adminProfile,
-    PermissionCode.WAREHOUSE_ADJUSTMENT_APPROVE
-  )
+  const canReadOperations = navigation.items.some(({ key }) => key === 'operations')
   const canRecoverProcess = hasActionPermission(
     adminProfile,
     PermissionCode.PROCESS_RUNTIME_RECOVER
@@ -345,7 +365,6 @@ export default function InventoryLedgerPage() {
   const sort = sortFields && requestedSort && Object.values(sortFields).includes(requestedSort.sort_by)
     ? requestedSort
     : null
-  const canOpenRelatedPath = useRelatedDocumentAccess(adminProfile, outletContext?.allowedMenuPaths)
 
   const beginLatestRequest = useLatestRequestCoordinator()
 
@@ -362,7 +381,7 @@ export default function InventoryLedgerPage() {
   const recoverInventoryOperation = useCallback(
     async (operationID) => {
       const id = Number(operationID || 0)
-      if (!id) return null
+      if (!id || !canReadOperations) return null
       const request = beginLatestRequest('inventory-operation-recovery')
       try {
         const operation = await getInventoryOperation({ id }, { signal: request.signal })
@@ -379,15 +398,20 @@ export default function InventoryLedgerPage() {
         if (request.isCurrent()) request.finish()
       }
     },
-    [beginLatestRequest, rememberInventoryOperation, taskStock]
+    [beginLatestRequest, canReadOperations, rememberInventoryOperation, taskStock]
   )
 
   useEffect(() => {
+    if (!canReadOperations) {
+      setCurrentOperation(null)
+      setOperationRecoveryError('')
+      return
+    }
     const operationID = routeInventoryOperationID || Number(operationSessionKey ? window.sessionStorage.getItem(operationSessionKey) || 0 : 0)
     if (operationID > 0) {
       recoverInventoryOperation(operationID)
     }
-  }, [operationSessionKey, recoverInventoryOperation, routeInventoryOperationID])
+  }, [canReadOperations, operationSessionKey, recoverInventoryOperation, routeInventoryOperationID])
 
   const inventoryCommonParams = useMemo(
     () =>
@@ -489,6 +513,10 @@ export default function InventoryLedgerPage() {
     ]
   )
 
+  const blocked = loading || listFailed || listResult?.source !== loadInventoryList
+  const selectedRecords = blocked ? EMPTY_INVENTORY_ROWS : selection
+  const selectedRow = selectedRecords.length === 1 ? selectedRecords[0] : null
+
   const loadDistributionBalances = useCallback(
     async ({ signal }) => {
       const data = await getInventoryDistribution(inventoryCommonParams, { signal })
@@ -498,11 +526,14 @@ export default function InventoryLedgerPage() {
   )
 
   const distributionData = useBusinessVisualizationData({
-    enabled: activeView === VIEW_BALANCES && balanceDisplay === 'distribution',
+    enabled: canReadInventory && !operationsOnly && !taskOperation && activeView === VIEW_BALANCES && balanceDisplay === 'distribution',
     load: loadDistributionBalances,
     actionLabel: '加载仓库库存分布',
   })
   const reloadDistributionData = distributionData.reload
+
+  // 同范围刷新才重核选中行，换仓、换批次或换页时不继承同键行。
+  useEffect(() => { setSelectedRow(null) }, [loadInventoryList, setSelectedRow])
 
   const loadRows = useCallback(async () => {
     if (operationsOnly || taskOperation) return
@@ -527,7 +558,7 @@ export default function InventoryLedgerPage() {
       const nextRows = getRowsFromData(activeView, data)
       setListResults((current) => ({
         ...current,
-        [activeView]: { rows: nextRows, total: Number(data?.total || 0), pagination, sort },
+        [activeView]: { rows: nextRows, total: Number(data?.total || 0), pagination, sort, source: loadInventoryList },
       }))
       setSelectedRecords((current) => taskStock
         ? nextRows.filter((item) => item.lot_id === taskStock.lot_id && item.warehouse_id === taskStock.warehouse_id).slice(0, 1)
@@ -536,6 +567,7 @@ export default function InventoryLedgerPage() {
       if (isRpcAbortError(error) || !request.isCurrent()) {
         return
       }
+      setSelectedRow(null)
       setListFailed(true)
       showPageLoadError(error, '加载库存台账')
     } finally {
@@ -568,7 +600,7 @@ export default function InventoryLedgerPage() {
         setOperationRecordsRevision((value) => value + 1)
         return undefined
       }
-      if (activeView === VIEW_BALANCES && balanceDisplay === 'distribution') {
+      if (canReadInventory && !taskOperation && activeView === VIEW_BALANCES && balanceDisplay === 'distribution') {
         reloadDistributionData()
       }
       return loadRows()
@@ -576,6 +608,8 @@ export default function InventoryLedgerPage() {
   }, [
     activeView,
     balanceDisplay,
+    canReadInventory,
+    taskOperation,
     loadRows,
     operationsOnly,
     outletContext,
@@ -611,6 +645,7 @@ export default function InventoryLedgerPage() {
           { value: 'distribution', label: '仓库分布' },
         ]}
         onChange={(display) => {
+          setSelectedRow(null)
           setBalanceDisplay(display)
           setQuantityFilter('')
           resetCurrentPage()
@@ -623,59 +658,6 @@ export default function InventoryLedgerPage() {
     setSelectedRow(record)
     setDetailRecord(record)
   }, [setSelectedRow])
-  const relatedMenuItems = useMemo(() => {
-    if (!selectedRow) return []
-    const sourcePath = businessSourceRouteFor(
-      selectedRow.source_document_type,
-      selectedRow.source_document_id
-    )
-    if (
-      activeView === VIEW_TXNS &&
-      canOpenSourceDocument(selectedRow) &&
-      canOpenRelatedPath(sourcePath)
-    ) {
-      return [{ key: 'source', label: '来源单据' }]
-    }
-    return []
-  }, [activeView, canOpenRelatedPath, selectedRow])
-  const hasRelatedCapability =
-    activeView === VIEW_TXNS &&
-    [
-      'SALES_ORDER',
-      'PRODUCTION_ORDER',
-      'PRODUCTION_FACT',
-      'OUTSOURCING_ORDER',
-      'OUTSOURCING_FACT',
-      'PURCHASE_ORDER',
-      'PURCHASE_RECEIPT',
-      'QUALITY_INSPECTION',
-      'SHIPMENT',
-      'INVENTORY_OPERATION',
-      'PRODUCTION_EXCEPTION',
-    ].some((sourceTypeValue) =>
-      canOpenRelatedPath(sourceRouteFor(sourceTypeValue))
-    )
-  const relatedActionAvailability = resolveRelatedRecordActionAvailability({
-    authorized: hasRelatedCapability,
-    record: selectedRow,
-    itemCount: relatedMenuItems.length,
-  })
-
-  const openRelatedTable = ({ key }) => {
-    if (!selectedRow) return
-    if (key === 'source') {
-      const targetPath = businessSourceRouteFor(
-        selectedRow.source_document_type,
-        selectedRow.source_document_id,
-        {
-          keyword: selectedRow.source_no,
-          source: 'inventory-ledger',
-        }
-      )
-      if (targetPath) navigate(targetPath)
-    }
-  }
-
   const clearRouteContext = useCallback(
     (keys) => {
       const nextParams = clearLinkedDocumentParams(searchParams)
@@ -757,19 +739,20 @@ export default function InventoryLedgerPage() {
   )
   const openInventoryOperation = useCallback(
     (type) => {
-      if (!selectedRecords.length || (type !== 'CYCLE_COUNT' && !selectedRow) || activeView !== VIEW_BALANCES) {
-        message.warning('请先在库存余额中选择一条库存记录')
+      const reason = inventoryOperationDisabledReason(type, selectedRecords.length, operationLoading, blocked)
+      if (reason || activeView !== VIEW_BALANCES) {
+        message.warning(reason || '请先切换到库存余额')
         return
       }
       setEditingOperation(null)
-      if (selectedRecords.length > 200) {
-        message.warning('单次盘点最多选择 200 行，请缩小盘点范围')
+      if (blocked || !matchesInventorySelection(rows, selectedRecords, inventoryCommonParams)) {
+        message.warning('库存范围已变化，请重新查询并选择当前库存')
         return
       }
       setOperationSourceRows(type === 'CYCLE_COUNT' ? selectedRecords : [selectedRow])
       setOperationType(type)
     },
-    [activeView, selectedRow, selectedRecords]
+    [activeView, blocked, inventoryCommonParams, operationLoading, rows, selectedRow, selectedRecords]
   )
 
   const submitInventoryOperation = useCallback(
@@ -1299,11 +1282,9 @@ export default function InventoryLedgerPage() {
   }, adminProfile, rows)
 
   return (
-    <ReferenceRecordsProvider component={BusinessPageLayout} adminProfile={adminProfile} handlers={{ ...referenceRecords }} className="erp-inventory-ledger-page">
+    <ReferenceRecordsProvider component={BusinessPageLayout} inWorkspace adminProfile={adminProfile} handlers={{ ...referenceRecords }} className="erp-inventory-ledger-page">
       <PageHeaderCard
         compact
-        helpKey="inventory"
-        helpViewKey={operationsOnly ? undefined : activeView}
         title={operationsOnly ? '库存作业' : getBusinessDocumentTitle('inventory')}
       />
 
@@ -1463,8 +1444,7 @@ export default function InventoryLedgerPage() {
           <BusinessOperationPanel
             lineage={{ pageKey: 'inventory', viewKey: activeView }}
             compact
-            switching={viewSwitchPending}
-            contentSwitch={outletContext?.moduleWorkspace?.secondaryNavigation?.items.length ? <BusinessModuleViewTabs navigation={outletContext.moduleWorkspace.secondaryNavigation} onPendingChange={setViewSwitchPending} /> : null}
+            inWorkspace
             viewSwitch={activeView === VIEW_BALANCES ? inventoryBalanceSwitch : null}
             onClearFilters={clearFilters}
             activeFilterCount={activeFilterCount}
@@ -1700,24 +1680,11 @@ export default function InventoryLedgerPage() {
                   moduleTitle="库存台账"
                   onExport={exportRows}
                   exportDisabled={loading || exporting || total === 0}
-                  exportDisabledReason={
-                exporting
-                  ? '正在准备导出，请稍候'
-                  : loading
-                    ? '库存台账加载完成后可导出'
-                    : total === 0
-                      ? `当前筛选没有可导出的${activeLabel}记录`
-                      : ''
-              }
+                  exportState={{ exporting, loading, blocked, failed: listFailed }}
                   onOpenColumnOrder={openColumnOrder}
                 />
               </Space>
         }
-            primaryAction={!outletContext?.moduleWorkspace && (canCreateInventoryOperation || canApproveInventoryOperation) ? (
-              <Button data-business-action-key="inventory-operation-records" onClick={() => navigate('/erp/warehouse/inventory?workspace=operations')}>
-                库存作业
-              </Button>
-        ) : null}
           >
             <SelectionActionBar
               embedded
@@ -1730,36 +1697,6 @@ export default function InventoryLedgerPage() {
                 selectionLabel="库存记录"
                 onClear={() => setSelectedRow(null)}
               />
-              {relatedActionAvailability.visible ? (
-                <BusinessActionTooltip
-                  disabled={relatedActionAvailability.disabled}
-                  disabledReason={
-                !selectedRow
-                  ? '请先选择一条库存变动记录'
-                  : relatedActionAvailability.disabledReason
-              }
-                >
-                  <Dropdown
-                    trigger={['click']}
-                    destroyOnHidden
-                    disabled={relatedActionAvailability.disabled}
-                    menu={{
-                  items: relatedMenuItems,
-                  onClick: openRelatedTable,
-                }}
-                  >
-                    <Button
-                      size="small"
-                      icon={recordActionIcons.related}
-                      data-business-action-key="related-records"
-                      data-business-action-role="related"
-                      disabled={relatedActionAvailability.disabled}
-                    >
-                      相关单据 <DownOutlined aria-hidden="true" />
-                    </Button>
-                  </Dropdown>
-                </BusinessActionTooltip>
-          ) : null}
               <BusinessActionTooltip
                 disabled={!selectedRow}
                 disabledReason="请先选择一条库存记录"
@@ -1781,52 +1718,54 @@ export default function InventoryLedgerPage() {
                 ['CYCLE_COUNT', '盘点', true, recordActionIcons.reconcile],
                 ['TRANSFER', '调拨', false, recordActionIcons.transfer],
                 ['MANUAL_ADJUSTMENT', '人工调整', false, recordActionIcons.adjust],
-              ].map(([type, label, primary, icon]) => (
-                <BusinessActionTooltip
-                  key={type}
-                  disabled={!(type === 'CYCLE_COUNT' ? selectedRecords.length : selectedRow) || operationLoading}
-                  disabledReason={
-                    !selectedRow
-                      ? '请先选择一条库存余额'
-                      : '当前库存作业完成后可继续'
-                  }
-                >
-                  <Button
-                    icon={icon}
-                    className="erp-action-button"
-                    data-business-action-key={`inventory-${type.toLowerCase()}`}
-                    data-business-action-role="action"
-                    size="small"
-                    type={primary ? 'primary' : 'default'}
-                    disabled={!(type === 'CYCLE_COUNT' ? selectedRecords.length : selectedRow) || operationLoading}
-                    onClick={() => openInventoryOperation(type)}
-                  >
-                    {label}
-                  </Button>
-                </BusinessActionTooltip>
-              ))}
+              ].map(([type, label, primary, icon]) => {
+                const reason = inventoryOperationDisabledReason(type, selectedRecords.length, operationLoading, blocked)
+                return (
+                  <BusinessActionTooltip key={type} disabled={Boolean(reason)} disabledReason={reason}>
+                    <Button
+                      icon={icon}
+                      className="erp-action-button"
+                      data-business-action-key={`inventory-${type.toLowerCase()}`}
+                      data-business-action-role="action"
+                      size="small"
+                      type={primary ? 'primary' : 'default'}
+                      disabled={Boolean(reason)}
+                      onClick={() => openInventoryOperation(type)}
+                    >
+                      {label}
+                    </Button>
+                  </BusinessActionTooltip>
+                )
+              })}
                 </>
           ) : null}
             </SelectionActionBar>
           </BusinessOperationPanel>
 
           {railToggle}
-          <BusinessSwitchContent pending={viewSwitchPending}>
-            <Card ref={tableCardRef} className={`erp-business-data-table-card erp-business-module-table-card${sticky ? ' erp-business-data-table-card--sticky' : ''}`} onClickCapture={inventoryRecordOpen.onClickCapture} onDoubleClickCapture={inventoryRecordOpen.onDoubleClickCapture}>
-              <BusinessViewPanels activeView={activeView === VIEW_BALANCES && balanceDisplay === 'distribution' ? 'distribution' : activeView} views={outletContext?.taskBusiness ? [] : [VIEW_BALANCES, VIEW_LOTS, VIEW_TXNS, 'distribution']}>
-                {activeView === VIEW_BALANCES && balanceDisplay === 'distribution' ? (
-                  <InventoryDistributionOverview
-                    distribution={distributionData.rows}
-                    loading={distributionData.loading}
-                    error={distributionData.error}
-                    onRetry={distributionData.reload}
-                    onSelectWarehouse={(warehouse) => {
+          {listFailed && !(activeView === VIEW_BALANCES && balanceDisplay === 'distribution') && (
+          <Alert
+            type="error"
+            showIcon
+            message="库存台账读取失败，已暂停库存作业"
+            action={<Button loading={loading} onClick={loadRows}>重新查询</Button>}
+          />
+            )}
+          <Card ref={tableCardRef} className={`erp-business-data-table-card erp-business-module-table-card${sticky ? ' erp-business-data-table-card--sticky' : ''}`} onClickCapture={blocked ? undefined : inventoryRecordOpen.onClickCapture} onDoubleClickCapture={blocked ? undefined : inventoryRecordOpen.onDoubleClickCapture}>
+            <BusinessViewPanels activeView={activeView === VIEW_BALANCES && balanceDisplay === 'distribution' ? 'distribution' : activeView} views={outletContext?.taskBusiness ? [] : [VIEW_BALANCES, VIEW_LOTS, VIEW_TXNS, 'distribution']}>
+              {activeView === VIEW_BALANCES && balanceDisplay === 'distribution' ? (
+                <InventoryDistributionOverview
+                  distribution={distributionData.rows}
+                  loading={distributionData.loading}
+                  error={distributionData.error}
+                  onRetry={distributionData.reload}
+                  onSelectWarehouse={(warehouse) => {
                 if (warehouse.warehouseID <= 0) return
                 setWarehouseID(warehouse.warehouseID)
                 setBalanceDisplay('list')
                 resetCurrentPage()
               }}
-                  />
+                />
           ) : (
             <InventoryTable
               tableLayout="fixed"
@@ -1845,13 +1784,14 @@ export default function InventoryLedgerPage() {
               })}
               rowSelection={{
                 type: activeView === VIEW_BALANCES ? 'checkbox' : 'radio',
+                getCheckboxProps: () => ({ disabled: blocked }),
                 selectedRowKeys: selectedRecords.map((row) => `${activeView}-${row.id}`),
-                onChange: (_keys, nextSelected) => setSelectedRecords(nextSelected),
+                onChange: (_keys, nextSelected) => { if (!blocked) setSelectedRecords(nextSelected) },
               }}
               rowClassName={(record) =>
                 selectedRecords.some((row) => row.id === record.id) ? 'ant-table-row-selected' : ''
               }
-              onRow={inventoryRecordOpen.onRow}
+              onRow={blocked ? undefined : inventoryRecordOpen.onRow}
               locale={{
                 emptyText: <Empty description={listFailed ? '库存台账读取失败，请刷新重试' : (
                   <BusinessLineageEmptyState
@@ -1866,12 +1806,20 @@ export default function InventoryLedgerPage() {
               }}
             />
           )}
-              </BusinessViewPanels>
-            </Card>
-          </BusinessSwitchContent>
+            </BusinessViewPanels>
+          </Card>
         </>
       ) : operationsOnly && !taskOperation ? (
-        <InventoryOperationRecordsModal inline open refreshKey={`${operationRecordsRevision}:${currentOperation?.id || 0}:${currentOperation?.version || 0}`} currentAdminID={currentAdminID} canCreate={canCreateInventoryOperation} onCreate={canCreateInventoryOperation ? () => navigate('/erp/warehouse/inventory') : null} onSelect={async (record) => { const recovered = await recoverInventoryOperation(record.id); if (recovered?.id) setOperationDetailsOpen(true) }} onEdit={openInventoryOperationEdit} />
+        <InventoryOperationRecordsModal
+          inline
+          open
+          refreshKey={`${operationRecordsRevision}:${currentOperation?.id || 0}:${currentOperation?.version || 0}`}
+          currentAdminID={currentAdminID}
+          canCreate={canCreateInventoryOperation}
+          onCreate={canCreateInventoryOperation && canReadInventory ? () => navigate('/erp/warehouse/inventory') : null}
+          onSelect={async (record) => { const recovered = await recoverInventoryOperation(record.id); if (recovered?.id) setOperationDetailsOpen(true) }}
+          onEdit={openInventoryOperationEdit}
+        />
       ) : null}
       {columnOrderModal}
       <BusinessDetailsModal

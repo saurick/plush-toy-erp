@@ -37,6 +37,7 @@ async function setup(t, { stage = 'boss', mobile = false, materialChoice } = {})
   const [
     { default: TaskAction },
     { default: Drawer },
+    { default: SidePanelLayout },
     { default: ActionScreen },
     { default: SummaryEntry },
     { MemoryRouter },
@@ -44,6 +45,7 @@ async function setup(t, { stage = 'boss', mobile = false, materialChoice } = {})
   ] = await Promise.all([
     import('./EngineeringMaterialTaskAction.jsx'),
     import('../workflow/WorkflowTaskActionDrawer.jsx'),
+    import('../../../common/components/layout/SidePanelLayout.jsx'),
     import('../../mobile/components/MobileTaskActionScreen.jsx'),
     import('./EngineeringMaterialTaskSummaryEntry.jsx'),
     import('react-router-dom'),
@@ -101,6 +103,7 @@ async function setup(t, { stage = 'boss', mobile = false, materialChoice } = {})
   JsonRpc.prototype.call = async function call(method, params, options) {
     calls.push({ method, params, options })
     if (method === 'explain_action_access') return { data: { source_access: { applicable: true, resolved: true, allowed: true }, actions: ['complete', 'reject', 'urge'].map((action_key) => ({ action_key, allowed: true, owner_role_matched: true })) } }
+    if (method === 'list_attachments') return { data: { attachments: [] } }
     if (method === 'list_task_events') {
       return { data: { items: [], truncated: false } }
     }
@@ -172,8 +175,10 @@ async function setup(t, { stage = 'boss', mobile = false, materialChoice } = {})
       })
     return mobile
       ? createElement(ActionScreen, { task, renderSourceAction })
-      : createElement(Drawer, {
+      : createElement(SidePanelLayout, null, createElement(Drawer, {
           task,
+          profile: { id: profile.id },
+          businessAccess: { source: 'backend', canHandle: true, sourceAccess: { allowed: true }, byAction: { complete: { actionMode: 'complete', allowed: true } } },
           sourceSummary: createElement(SummaryEntry, {
             task,
             profile,
@@ -182,7 +187,7 @@ async function setup(t, { stage = 'boss', mobile = false, materialChoice } = {})
           actionSaving: busy,
           actionReceipt: result,
           renderSourceAction,
-        })
+        }))
   }
   const render = async () =>
     act(async () =>
@@ -201,7 +206,7 @@ async function setup(t, { stage = 'boss', mobile = false, materialChoice } = {})
       (node) =>
         node.textContent.replace(/\s/gu, '') === label.replace(/\s/gu, '')
     )
-  const processingTab = () => document.getElementById('erp-task-action-step-action-tab')
+  const processingTab = () => document.getElementById('erp-task-action-step-context-tab')
   const click = async (node) => {
     assert.ok(node, 'expected control')
     await act(async () => node.click())
@@ -281,7 +286,7 @@ for (const mobile of [false, true]) {
       }
       await ui.render()
       if (mobile && stage === 'revision') {
-        assert.ok(document.querySelector('.erp-material-sheet'))
+        assert.match(document.body.textContent, /电脑办理 · 手机可看资料/u)
         assert.equal(ui.button('按当前资料重新整理'), undefined)
         assert.equal(ui.button('提交老板审核'), undefined)
         assert.ok(ui.calls.every(({ method }) => !/^(prepare|submit)_engineering_material_request$/.test(method)))
@@ -296,7 +301,7 @@ for (const mobile of [false, true]) {
         assert.equal(document.querySelectorAll('.erp-engineering-material-review .erp-material-sheet').length, 1)
         assert.equal(
           document.querySelectorAll(
-            '.erp-material-summary-modal, [aria-label="采购核价录入"], [aria-label="采购金额合计"]'
+            '.erp-material-summary-modal, .erp-business-details-modal .erp-material-sheet, [aria-label="采购核价录入"], [aria-label="采购金额合计"]'
           ).length,
           0
         )
@@ -332,23 +337,29 @@ test('desktop material processing stays inside the task tab and confirms the ver
   const ui = await setup(t)
   await ui.render()
   const reads = () => ui.calls.filter(({ method }) => method === 'get_engineering_material_request').length
+  assert.deepEqual([...document.querySelectorAll('[aria-label="任务处理步骤"] [role="tab"]')].map((tab) => tab.textContent), ['任务详情', '同单关联', '处理记录'])
   assert.equal(ui.processingTab().getAttribute('aria-selected'), 'true')
+  assert.equal(document.querySelector('.workflow-task-progress'), null)
   assert.equal(reads(), 1)
   await ui.click(ui.processingTab())
   assert.equal(reads(), 1)
   assert.equal(document.querySelectorAll('[role="dialog"]').length, 1)
-  assert.equal(document.querySelector('.erp-material-summary-modal'), null)
+  assert.ok(document.querySelector('.app-side-target [role="dialog"][aria-modal="false"]'))
+  assert.equal(document.querySelector('.ant-modal-mask, .app-side-source[inert]'), null)
+  assert.equal(document.querySelector('.erp-material-summary-modal, .erp-business-details-modal .erp-material-sheet'), null)
   assert.match(
     document.querySelector('[role="tab"][aria-selected="true"]').textContent,
-    /任务办理/
+    /任务详情/
   )
-  assert.ok(document.querySelector('#erp-task-action-step-action .erp-material-sheet'))
+  assert.ok(document.querySelector('#erp-task-action-step-context .erp-material-sheet'))
   assert.equal(document.querySelector('[aria-label="采购金额合计"]'), null)
   assert.ok(
     document.querySelector(
-      '.app-panel-footer .erp-material-task-action__footer'
+      '[data-testid="workflow-task-processing-section"] .erp-material-task-action__footer-host .erp-material-task-action__footer button .anticon svg'
     )
   )
+  assert.equal(document.querySelector('.app-panel-footer, .erp-task-action-drawer__footer'), null)
+  assert.equal(document.querySelector('[aria-label="业务资料"] h3').textContent, '业务资料')
   let resolveMutation
   ui.mutation = new Promise((resolve) => {
     resolveMutation = resolve
@@ -407,13 +418,13 @@ for (const mobile of [false, true]) {
   })
 }
 
-test('mobile processing uses the active process tab, requires a rejection reason, and preserves a failed submission draft', async (t) => {
+test('mobile processing uses the single detail view, requires a rejection reason, and preserves a failed submission draft', async (t) => {
   const ui = await setup(t, { mobile: true })
   await ui.render()
   assert.equal(document.querySelector('[role="dialog"]'), null)
   assert.match(
     document.querySelector('[role="tab"][aria-selected="true"]').textContent,
-    /任务办理/
+    /任务详情/
   )
   assert.ok(document.querySelector('.erp-material-sheet'))
   assert.equal(document.querySelector('[aria-label="采购金额合计"]'), null)
@@ -499,15 +510,17 @@ for (const purchaseRead of [false, true]) {
     }
     await ui.render()
     await ui.click(ui.button('查看材料汇总'))
-    const sheet = document.querySelector('.erp-material-summary-modal .erp-material-sheet')
+    const dialog = document.querySelector('.erp-business-details-modal')
+    const sheet = dialog.querySelector('.erp-material-sheet')
     assert.ok(sheet)
     assert.match(
       sheet.querySelector('.erp-material-sheet__purchase-basis').textContent,
       /采购订单按本表总用数量生成.*当前库存仅供参考.*未自动抵扣/u
     )
-    const calculationBasis = sheet.querySelector('.erp-material-sheet__help')
+    assert.match(dialog.querySelector('[data-form-section="关联采购订单"]').textContent, /PO-TEST-91/u)
+    const calculationBasis = dialog.querySelector('[data-form-section="用料计算与采购生成依据"]')
     assert.match(
-      calculationBasis.querySelector('h3').textContent,
+      calculationBasis.querySelector('[role="heading"]').textContent,
       /用料计算与采购生成依据/u
     )
     assert.match(
@@ -566,10 +579,10 @@ test('desktop finance preserves its review note when returning to the source sum
   await ui.render()
   await ui.click(ui.processingTab())
   await ui.fill('textarea', '用料已核对')
-  await ui.click(document.querySelector('#erp-task-action-step-context-tab'))
+  await ui.click(document.querySelector('#erp-task-action-step-history-tab'))
   assert.ok(ui.button('查看材料汇总'))
   assert.equal(ui.button('填写核价'), undefined)
-  await ui.click(document.querySelector('#erp-task-action-step-action-tab'))
+  await ui.click(document.querySelector('#erp-task-action-step-context-tab'))
   assert.equal(document.querySelector('textarea').value, '用料已核对')
   assert.equal(ui.receipt, undefined)
 })

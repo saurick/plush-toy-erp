@@ -8,6 +8,7 @@ import {
   UploadOutlined,
 } from '@ant-design/icons'
 import { Button, Dropdown, Popconfirm, Space, Typography } from 'antd'
+import OrderQueryFeedback, { useBusinessQuerySnapshot } from '../components/business-list/OrderQueryFeedback.jsx'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { getBusinessDocumentTitle } from '../config/businessModules.mjs'
 import useBusinessPageContext from '../hooks/useBusinessPageContext.js'
@@ -87,6 +88,7 @@ import {
   buildBOMVersionColumns,
 } from '../components/bom/BOMVersionColumns.jsx'
 import {
+  bomActivationNotice,
   canActivateBOM,
   canArchiveBOM,
   canCopyBOM,
@@ -191,18 +193,29 @@ export default function BOMVersionsPage() {
     }
   )
   const [statusCounts, setStatusCounts] = useState(null)
-  const [versions, setVersions] = useState([])
-  const [total, setTotal] = useState(0)
   const [pagination, setPagination] = useBusinessPageState('pagination', {
     current: 1,
     pageSize: DEFAULT_BUSINESS_PAGE_SIZE,
   })
+  const bomListParams = useMemo(
+    () => ({
+      keyword,
+      status,
+      lifecycle_scope: lifecycleScope,
+      product_id: productID || undefined,
+    }),
+    [keyword, lifecycleScope, productID, status]
+  )
+
+  const { records: versions, total, displayedPagination, commit, fail, blocked, queryFailure } =
+    useBusinessQuerySnapshot(adminProfile, 'bom', bomListParams, pagination, loading)
   const [selectedVersion, setSelectedVersion] = useState(null)
   const [taskContext, setTaskContext] = useBusinessPageState(
     'bomTaskContext',
     null
   )
-  const [selectedRowKeys, setSelectedRowKeys] = useState([])
+  const [selection, setSelectedRowKeys] = useState([])
+  const selectedRowKeys = useMemo(() => blocked ? [] : selection, [blocked, selection])
   const selectedRowKeysRef = useRef([])
   const importFileInputRef = useRef(null)
   const importTargetRef = useRef('new')
@@ -293,19 +306,30 @@ export default function BOMVersionsPage() {
     () => uniqueReferenceOptions(units, unitOption),
     [units]
   )
+  const detailIntent = useRef(0)
+  const cancelDetail = useCallback(() => {
+    detailIntent.current++
+    beginLatestRequest('detail').finish()
+    setDetailLoading(false)
+  }, [beginLatestRequest])
+  useEffect(() => () => { detailIntent.current++ }, [])
+
   const applySelectedRowKeys = useCallback((nextKeys = []) => {
+    cancelDetail()
     const normalizedKeys = Array.isArray(nextKeys) ? nextKeys : []
     selectedRowKeysRef.current = normalizedKeys
     setSelectedRowKeys(normalizedKeys)
-  }, [])
+  }, [cancelDetail])
 
   const loadDetail = useCallback(
     async (id) => {
       if (!id) return null
+      detailIntent.current++
       const request = beginLatestRequest('detail')
       setDetailLoading(true)
       try {
         const detail = await getBOMVersion({ id }, { signal: request.signal })
+        if (!request.isCurrent() || detail?.id !== id) return null
         const [productData, materialData] = await Promise.all([
           canReadReference(adminProfile, 'products')
             ? loadReferenceIDs('products', [detail.product_id], { signal: request.signal }) : { products: [] },
@@ -337,24 +361,13 @@ export default function BOMVersionsPage() {
     [adminProfile, beginLatestRequest, mergeProducts, mergeMaterials]
   )
 
-  const bomListParams = useMemo(
-    () => ({
-      keyword,
-      status,
-      lifecycle_scope: lifecycleScope,
-      product_id: productID || undefined,
-    }),
-    [keyword, lifecycleScope, productID, status]
-  )
-
   const loadVersions = useCallback(async () => {
     const request = beginLatestRequest('versions')
+    cancelDetail()
     setStatusCounts(null)
     if (!canRead) {
-      setVersions([])
+      commit({ records: [], total: 0 })
       setSelectedVersion(null)
-      const detailRequest = beginLatestRequest('detail')
-      detailRequest.finish()
       applySelectedRowKeys([])
       setLoading(false)
       request.finish()
@@ -377,8 +390,7 @@ export default function BOMVersionsPage() {
       const nextVersions = Array.isArray(result?.bom_versions)
         ? result.bom_versions
         : []
-      setVersions(nextVersions)
-      setTotal(Number(result?.total || nextVersions.length || 0))
+      commit({ records: nextVersions, total: Number(result?.total ?? nextVersions.length) })
       const validKeys = selectedRowKeysRef.current.filter((key) =>
         nextVersions.some((item) => item.id === key)
       )
@@ -386,8 +398,6 @@ export default function BOMVersionsPage() {
       if (validKeys.length === 1) {
         await loadDetail(validKeys[0])
       } else {
-        const detailRequest = beginLatestRequest('detail')
-        detailRequest.finish()
         setSelectedVersion(null)
       }
       return true
@@ -395,7 +405,7 @@ export default function BOMVersionsPage() {
       if (isRpcAbortError(error) || !request.isCurrent()) {
         return false
       }
-      showPageLoadError(error, '加载 BOM 版本')
+      fail(error, '加载 BOM 版本')
       return false
     } finally {
       if (request.isCurrent()) {
@@ -407,6 +417,9 @@ export default function BOMVersionsPage() {
     applySelectedRowKeys,
     beginLatestRequest,
     bomListParams,
+    cancelDetail,
+    commit,
+    fail,
     canRead,
     loadDetail,
     pagination,
@@ -444,7 +457,7 @@ export default function BOMVersionsPage() {
     [selectedRowKeys, versions]
   )
   const singleSelectedVersion =
-    selectedRowKeys.length === 1 ? selectedVersions[0] || selectedVersion : null
+    selectedRowKeys.length === 1 ? selectedVersions[0] || null : null
   const activeActionVersion = singleSelectedVersion
   const canRevise = selectedRowKeys.length === 1 && activeActionVersion?.status === 'ACTIVE' && !detailLoading && !saving
   const activeActionCanEdit = canEditBOM(activeActionVersion) && canUpdate
@@ -545,6 +558,7 @@ export default function BOMVersionsPage() {
       return
     }
 
+    cancelDetail()
     const request = beginLatestRequest('import-references')
     const context = importContextRef.current
     setImporting(true)
@@ -596,6 +610,7 @@ export default function BOMVersionsPage() {
 
   const applyImportedDraft = () => {
     if (!pendingImport || !canCreate || saving) return
+    cancelDetail()
     setEditorImportDraft(pendingImport.draft)
     setEditorInitialValues(pendingImport.draft.values)
     setHeaderMode('import')
@@ -603,6 +618,7 @@ export default function BOMVersionsPage() {
     setPendingImport(null)
   }
   const openCreate = (prefill = {}) => {
+    cancelDetail()
     setEditorInitialValues({ product_id: prefill.productID, source_order_no: prefill.orderNo || '', quantity_text: prefill.quantityText || '' })
     setEditorImportDraft(null)
     setSelectedVersion(null)
@@ -610,15 +626,19 @@ export default function BOMVersionsPage() {
     setHeaderModalOpen(true)
   }
   const openView = async (record = selectedVersion) => {
-    if (!record?.id) return
+    if (blocked || !record?.id) return
     applySelectedRowKeys([record.id])
-    await loadDetail(record.id)
+    const pending = loadDetail(record.id)
+    const intent = detailIntent.current
+    const detail = await pending
+    if (!detail || detail.id !== record.id || intent !== detailIntent.current ||
+        selectedRowKeysRef.current.length !== 1 || selectedRowKeysRef.current[0] !== record.id) return
     setEditorImportDraft(null)
     setHeaderMode('view')
     setHeaderModalOpen(true)
   }
   const openEdit = async (record = selectedVersion, revision = false, prepared = false) => {
-    if (!record?.id || !canUpdate || !canEditBOM(record)) return
+    if ((!prepared && blocked) || !record?.id || !canUpdate || !canEditBOM(record)) return
     const detail = prepared ? record : await loadDetail(record.id)
     if (!detail?.id || !canEditBOM(detail)) return
     if (revision && prepared) await loadVersions()
@@ -630,7 +650,7 @@ export default function BOMVersionsPage() {
     setHeaderModalOpen(true)
   }
   const openCopy = (record = selectedVersion) => {
-    if (!record?.id || !canCopyBOM(record)) return
+    if (blocked || !record?.id || !canCopyBOM(record)) return
     applySelectedRowKeys([record.id])
     setSelectedVersion(record)
     setEditorImportDraft(null)
@@ -775,9 +795,10 @@ export default function BOMVersionsPage() {
 
   return (
     <ReferenceRecordsProvider component={BusinessPageLayout} adminProfile={adminProfile} handlers={{ products: mergeProducts, materials: mergeMaterials }}>
-      <PageHeaderCard compact helpKey="material-bom" title={getBusinessDocumentTitle('bom_header')} />
+      <PageHeaderCard compact title={getBusinessDocumentTitle('bom_header')} />
 
       <BusinessOperationPanel
+        lineage={{ pageKey: 'material-bom' }}
         compact
         onClearFilters={clearFilters}
         activeFilterCount={activeFilterCount}
@@ -847,7 +868,7 @@ export default function BOMVersionsPage() {
               }] : []}
               onExport={exportVersions}
               exportDisabled={loading || exporting || total === 0}
-              exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
+              exportState={{ exporting, loading, blocked, failed: queryFailure }}
               onOpenColumnOrder={openColumnOrder}
             />
           </Space>
@@ -1100,7 +1121,8 @@ export default function BOMVersionsPage() {
               }
             >
               <Popconfirm
-                title="启用该 BOM 版本？同产品当前生效版本会设为历史版本，已有订单引用保持不变。"
+                title="启用该 BOM 版本？"
+                description={bomActivationNotice()}
                 okText="启用"
                 cancelText="取消"
                 onConfirm={() => activateSelected()}
@@ -1167,21 +1189,25 @@ export default function BOMVersionsPage() {
         </SelectionActionBar>
       </BusinessOperationPanel>
 
+      <OrderQueryFeedback failure={queryFailure} loading={loading} onRetry={loadVersions} />
       <BusinessDataTable
+        interactionBlocked={blocked}
         loading={loading}
         rowKey="id"
         tableLayout="fixed"
         columns={columns}
         dataSource={versions}
         pagination={createBusinessTablePagination({
-          pagination,
+          pagination: displayedPagination,
           total,
           onChange: (current, pageSize) => setPagination({ current, pageSize }),
         })}
         emptyDescription="暂无 BOM 版本"
         rowSelection={{
+          getCheckboxProps: () => ({ disabled: blocked }),
           selectedRowKeys,
           onChange: (nextKeys, nextRows) => {
+            if (blocked) return
             applySelectedRowKeys(nextKeys)
             const nextSingle =
               nextKeys.length === 1
@@ -1211,7 +1237,7 @@ export default function BOMVersionsPage() {
             ) {
               return
             }
-            selectSingleVersion(record)
+            if (!blocked) selectSingleVersion(record)
           },
         })}
         onOpenRecord={(record) => {
@@ -1256,7 +1282,8 @@ export default function BOMVersionsPage() {
             </Button>
             {canActivate ? (
               <Popconfirm
-                title="启用新版本？原版本会设为历史版本，已有订单引用保持不变。"
+                title="启用新版本？"
+                description={bomActivationNotice()}
                 okText="启用"
                 cancelText="取消"
                 onConfirm={() => activateSelected(savedRevision)}

@@ -109,31 +109,27 @@ export function createCustomerSessionScenarios({
     return metrics
   }
   const salesRoleItems = [
-    '工作概览',
     '任务管理',
-    '进度看板',
+    '交付进度',
+    '业务汇总',
     '基础资料',
     '销售管理',
-    '出货管理',
     '生产管理',
-    '仓储管理',
+    '仓储与发运',
     '质检管理',
     '模板打印中心',
-    '业务历史查询',
   ]
   const financeRoleItems = [
-    '工作概览',
     '任务管理',
+    '业务汇总',
     '财务管理',
     '基础资料',
     '销售管理',
     '采购管理',
     '委外管理',
-    '库存管理',
+    '仓储与发运',
     '质检管理',
-    '出货管理',
     '模板打印中心',
-    '业务历史查询',
   ]
   const yoyoosunBrandHomeCustomerConfig = Object.freeze({
     ...roleGuidedCustomerConfig,
@@ -340,8 +336,8 @@ export function createCustomerSessionScenarios({
           }
         })
         assert(
-          homeMetrics.ariaLabel === '返回首页：工作概览' &&
-            homeMetrics.title === '返回工作概览' &&
+          homeMetrics.ariaLabel === '返回首页：业务汇总' &&
+            homeMetrics.title === '返回业务汇总' &&
             homeMetrics.tagName === 'BUTTON' &&
             homeMetrics.cursor === 'pointer' &&
             homeMetrics.focused &&
@@ -383,7 +379,7 @@ export function createCustomerSessionScenarios({
         assert.deepEqual(
           sameRouteRPCMethods,
           [],
-          `已在工作概览时点击品牌区不应重复读取页面: ${JSON.stringify(sameRouteRPCMethods)}`
+          `已在业务汇总时点击品牌区不应重复读取页面: ${JSON.stringify(sameRouteRPCMethods)}`
         )
         await assertNoHorizontalOverflow(page, 'yoyoosun-brand-home-desktop')
       },
@@ -430,7 +426,7 @@ export function createCustomerSessionScenarios({
           }
         })
         assert(
-          homeMetrics.ariaLabel === '返回首页：工作概览' &&
+          homeMetrics.ariaLabel === '返回首页：业务汇总' &&
             homeMetrics.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
             homeMetrics.boxShadow !== 'none' &&
             homeMetrics.contained &&
@@ -471,7 +467,7 @@ export function createCustomerSessionScenarios({
       verify: async (page) => {
         await page.getByRole('tab', { name: '待我处理', selected: true }).waitFor()
         assert.equal(new URL(page.url()).pathname, '/erp/task-board')
-        assert.equal(await page.getByRole('menuitem', { name: '工作概览', exact: true }).count(), 0)
+        assert.equal(await page.getByRole('menuitem', { name: '业务汇总', exact: true }).count(), 0)
         const riskRequests = []
         page.on('request', (request) => {
           if (request.url().endsWith('/rpc/workflow') && request.postDataJSON()?.method === 'get_workbench') riskRequests.push(request)
@@ -593,8 +589,9 @@ export function createCustomerSessionScenarios({
         configRevision: 'style-l1-effective-session',
         configHash: 'style-l1-hash',
         customer: { key: 'yoyoosun', name: '永绅' },
-        pages: ['global-dashboard', 'shipments'],
+        pages: ['global-dashboard', 'shipments', 'inventory'],
         actions: [
+          'warehouse.inventory.read',
           'shipment.read',
           'shipment.create',
           'shipment.cancel',
@@ -610,7 +607,7 @@ export function createCustomerSessionScenarios({
       verify: async (page) => {
         await expectText(page, '毛绒玩具管理系统')
         await expectText(page, 'style-l1-admin')
-        await expectText(page, '出货单')
+        await expectText(page, '成品出货')
         await expectText(page, 'SHIP-STYLE-L1')
         await assertTextAbsent(page, '产品核心评审不读取客户业务数据')
         await expectButton(page, '新建出货单')
@@ -645,7 +642,7 @@ export function createCustomerSessionScenarios({
         assert.equal(pageMetrics.hasGuard, false)
         assert.equal(pageMetrics.hasTable, true)
         assert(
-          pageMetrics.menuText.includes('出货管理'),
+          pageMetrics.menuText.includes('仓储与发运'),
           `super admin 客户运行态侧栏应显示客户业务导航: ${JSON.stringify(
             pageMetrics
           )}`
@@ -653,10 +650,10 @@ export function createCustomerSessionScenarios({
         assert.equal(
           await page
             .locator('.erp-business-module-tabs')
-            .getByRole('tab', { name: '出货单', exact: true })
+            .getByRole('tab', { name: '成品出货', exact: true })
             .getAttribute('aria-selected'),
           'true',
-          'super admin 客户运行态应在出货管理模块中选中出货单'
+          'super admin 客户运行态应在仓储与发运模块中选中出货单'
         )
         assert(
           pageMetrics.scrollWidth <= pageMetrics.clientWidth + 1,
@@ -668,76 +665,19 @@ export function createCustomerSessionScenarios({
     },
     {
       name: 'erp-effective-session-super-admin-product-core-no-customer-business-dashboard',
-      path: '/erp/business-dashboard',
+      path: '/erp/dashboard',
       auth: 'admin',
-      expectPath: '/erp/business-dashboard',
+      expectPath: '/erp/dashboard',
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
         await expectText(page, '超级管理员')
-        await expectHeading(page, '进度看板')
-        const preview = page.locator('[data-product-core-capability-review="true"]')
-        await expectText(preview, '功能预览：尚未连接客户环境，不显示客户业务数据。')
-        assert.equal(await preview.getByText('功能预览：尚未连接客户环境，不显示客户业务数据。', { exact: true }).count(), 1)
-        await assertTextAbsent(page, '产品核心评审不读取客户业务数据')
-        await assertTextAbsent(page, '业务对象')
-        await assertTextAbsent(page, '对象总量')
-        await assertTextAbsent(page, '核心链路健康')
-        const pageMetrics = await page.evaluate(() => {
-          const guard = document.querySelector(
-            '[data-product-core-business-data-guard="true"]'
-          )
-          const review = document.querySelector(
-            '[data-product-core-capability-review="true"]'
-          )
-          const dashboard = document.querySelector('.erp-progress-board')
-          const table = document.querySelector('.ant-table')
-          const menu = document.querySelector('.erp-admin-menu')
-          const reviewRect = review?.getBoundingClientRect()
-          return {
-            hasGuard: Boolean(guard),
-            hasReview: Boolean(review),
-            hasBusinessDashboard: Boolean(dashboard),
-            hasTable: Boolean(table),
-            menuText: menu?.textContent || '',
-            reviewWidth: reviewRect?.width || 0,
-            reviewHeight: reviewRect?.height || 0,
-            scrollWidth: document.documentElement.scrollWidth,
-            clientWidth: document.documentElement.clientWidth,
-          }
-        })
-        assert.equal(pageMetrics.hasGuard, true)
-        assert.equal(pageMetrics.hasReview, true)
-        assert.equal(pageMetrics.hasBusinessDashboard, false)
-        assert.equal(pageMetrics.hasTable, false)
-        assert(
-          pageMetrics.menuText.includes('系统功能总览') &&
-            pageMetrics.menuText.includes('系统设置') &&
-            pageMetrics.menuText.includes('模板打印中心') &&
-            pageMetrics.menuText.includes('权限管理'),
-          `无客户 Product Core 侧栏应显示控制面导航: ${JSON.stringify(
-            pageMetrics
-          )}`
-        )
-        assert(
-          !pageMetrics.menuText.includes('进度看板') &&
-            !pageMetrics.menuText.includes('BOM 管理') &&
-            !pageMetrics.menuText.includes('委外订单'),
-          `无客户 Product Core 侧栏不应显示客户业务导航: ${JSON.stringify(
-            pageMetrics
-          )}`
-        )
-        assert(
-          pageMetrics.reviewWidth > 0 && pageMetrics.reviewHeight > 0,
-          `无客户 Product Core 能力审阅页应有稳定占位: ${JSON.stringify(
-            pageMetrics
-          )}`
-        )
-        assert(
-          pageMetrics.scrollWidth <= pageMetrics.clientWidth + 1,
-          `无客户 Product Core 能力审阅页不应横向溢出: ${JSON.stringify(
-            pageMetrics
-          )}`
-        )
+        await expectHeading(page, '系统功能总览')
+        await expectText(page.locator('[data-product-core-dashboard="true"]'), '功能预览：尚未连接客户环境，不显示客户业务数据。')
+        assert.equal(await page.locator('.erp-progress-board, .ant-table').count(), 0)
+        const menu = page.locator('.erp-admin-menu')
+        for (const title of ['系统功能总览', '模板打印中心', '权限管理']) await expectText(menu, title)
+        for (const title of ['交付进度', '物料清单（BOM）', '委外加工单']) await assertTextAbsent(menu, title)
+        await assertNoHorizontalOverflow(page)
       },
     },
     {
@@ -811,12 +751,12 @@ export function createCustomerSessionScenarios({
           state: 'visible',
           timeout: 10_000,
         })
-        await expectHeading(page, '工作概览')
+        await expectHeading(page, '业务汇总')
         await expectText(page, '功能预览：尚未连接客户环境，不显示客户业务数据。')
         await expectText(page, '本地功能预览')
         await expectText(page, '当前尚未启用客户业务设置')
-        await expectText(page, '工作概览、任务管理和业务数据暂时不能使用')
-        await assertTextAbsent(page, '暂时无法进入工作概览')
+        await expectText(page, '业务汇总、交付进度、任务管理和业务数据暂时不能使用')
+        await assertTextAbsent(page, '暂时无法进入业务汇总')
         await assertTextAbsent(page, '优先处理队列')
 
         const shellMetrics = await page.evaluate(() => {
@@ -911,14 +851,14 @@ export function createCustomerSessionScenarios({
       },
       verify: async (page) => {
         await page
-          .getByRole('region', { name: '工作概览', exact: true })
+          .getByRole('region', { name: '业务汇总', exact: true })
           .waitFor({ state: 'visible' })
         await expectText(page, '待我处理')
-        await assertTextAbsent(page, '暂时无法进入工作概览')
+        await assertTextAbsent(page, '暂时无法进入业务汇总')
         assert.equal(
           transientProfileSyncCustomerConfigRequests,
           3,
-          '首次进入工作概览应在两次瞬时失败后恢复，不要求用户手动重试'
+          '首次进入业务汇总应在两次瞬时失败后恢复，不要求用户手动重试'
         )
         assert.equal(
           transientProfileSyncAdminMeRequests,
@@ -971,7 +911,7 @@ export function createCustomerSessionScenarios({
         })
       },
       verify: async (page) => {
-        await expectText(page, '正在进入工作概览')
+        await expectText(page, '正在进入业务汇总')
         await expectText(page, '正在准备您的工作内容，请稍候...')
         await assertTextAbsent(page, '正在进入客户工作台')
         await expectText(page, '暂时无法连接服务')
@@ -1080,11 +1020,7 @@ export function createCustomerSessionScenarios({
       },
       verify: async (page) => {
         await expectText(page, '当前账号暂无可用页面')
-        await assertTextAbsent(page, '业务历史查询')
-        await page.goto(new URL('/erp/history', page.url()).href)
-        await expectText(page, '当前账号暂无可用页面')
-        assert.equal(await page.getByRole('menuitem', { name: '业务历史查询' }).count(), 0)
-        assert.equal(await page.getByRole('combobox', { name: '历史记录类型' }).count(), 0)
+        assert.equal(await page.getByRole('menuitem').count(), 0)
         assert.deepEqual(page.historyReads, [])
         await assertTextAbsent(page, '当前客户有效配置')
         await assertTextAbsent(page, '权限中心')
@@ -1103,7 +1039,7 @@ export function createCustomerSessionScenarios({
         menus: [
           {
             key: 'global-dashboard',
-            label: '工作概览',
+            label: '业务汇总',
             path: '/erp/dashboard',
             required_any: ['erp.workbench.read'],
             required_all: [],
@@ -1128,7 +1064,7 @@ export function createCustomerSessionScenarios({
       },
       verify: async (page) => {
         await page
-          .getByRole('region', { name: '工作概览', exact: true })
+          .getByRole('region', { name: '业务汇总', exact: true })
           .waitFor({ state: 'visible' })
         assert.equal(
           unauthorizedProductionFactRequests,
@@ -1321,7 +1257,7 @@ export function createCustomerSessionScenarios({
     },
     {
       name: 'erp-production-exception-optional-panel-skips-unreadable-rpc',
-      path: '/erp/production/exceptions',
+      path: '/erp/production/progress?display=exceptions',
       auth: 'admin',
       adminProfile: {
         username: 'style-l1-quality-inspection-readonly',
@@ -1330,9 +1266,9 @@ export function createCustomerSessionScenarios({
         permissions: ['quality.inspection.read', 'workflow.task.read'],
         menus: [
           {
-            key: 'production-exceptions',
-            label: '生产异常处置',
-            path: '/erp/production/exceptions',
+            key: 'production-progress',
+            label: '生产执行与异常',
+            path: '/erp/production/progress',
             required_any: ['quality.inspection.read'],
             required_all: [],
           },
@@ -1342,7 +1278,7 @@ export function createCustomerSessionScenarios({
         ...customerRuntimeEffectiveSession,
         roles: ['quality'],
         configRevision: 'style-l1-quality-inspection-readonly',
-        pages: ['production-exceptions'],
+        pages: ['production-progress'],
         actions: ['quality.inspection.read', 'workflow.task.read'],
       },
       viewport: { width: 1440, height: 900 },
@@ -1360,8 +1296,7 @@ export function createCustomerSessionScenarios({
         })
       },
       verify: async (page) => {
-        await expectText(page, '当前账号可在任务管理处理获准的审批事项。')
-        await page.getByRole('button', { name: '前往任务管理' }).waitFor({ timeout: 5000 })
+        await expectText(page, '当前账号没有可查看的生产执行或异常记录')
         assert.equal(await page.getByRole('tab', { name: '待审批' }).count(), 0)
         assert.equal(await page.getByLabel('搜索待办任务').count(), 0)
         assert.equal(permissionSafeProductionExceptionRequests, 0, '无权不得读取处置记录或通用任务列表')
@@ -1557,23 +1492,23 @@ export function createCustomerSessionScenarios({
           salesRoleItems.length
         )
         await menu
-          .getByRole('menuitem', { name: '仓储管理', exact: true })
+          .getByRole('menuitem', { name: '仓储与发运', exact: true })
           .click()
-        await waitForPath(page, '/erp/warehouse/inventory')
+        await waitForPath(page, '/erp/warehouse/shipments')
         await menu
           .locator('.ant-menu-item-selected')
-          .filter({ hasText: '仓储管理' })
+          .filter({ hasText: '仓储与发运' })
           .waitFor({ state: 'visible' })
         assert.equal(await menu.isVisible(), true)
         await menu
           .locator('.ant-menu-item-selected')
-          .filter({ hasText: '仓储管理' })
+          .filter({ hasText: '仓储与发运' })
           .waitFor({ state: 'visible' })
         await assertDirectRoleNavigation(menu, salesRoleItems)
         assert.equal(
           (
             await menu
-              .getByRole('menuitem', { name: '仓储管理', exact: true })
+              .getByRole('menuitem', { name: '仓储与发运', exact: true })
               .getAttribute('class')
           ).includes('ant-menu-item-selected'),
           true
@@ -1621,7 +1556,7 @@ export function createCustomerSessionScenarios({
         assert.equal(page.url(), beforeTitleClickURL, '分组标题不能触发导航')
         await assertDirectRoleNavigation(menu, salesRoleItems)
         await menu
-          .getByRole('menuitem', { name: '业务历史查询', exact: true })
+          .getByRole('menuitem', { name: '模板打印中心', exact: true })
           .scrollIntoViewIfNeeded()
         await assertThemeReadable(page, {
           scenarioName: 'yoyoosun-sales-role-guided-navigation-mobile-dark',
@@ -1635,9 +1570,9 @@ export function createCustomerSessionScenarios({
           fullPage: false,
         })
         await menu
-          .getByRole('menuitem', { name: '仓储管理', exact: true })
+          .getByRole('menuitem', { name: '仓储与发运', exact: true })
           .click()
-        await waitForPath(page, '/erp/warehouse/inventory')
+        await waitForPath(page, '/erp/warehouse/shipments')
         await drawer.waitFor({ state: 'hidden', timeout: 10_000 })
         await page.getByRole('button', { name: '打开导航菜单' }).click()
         await drawer.waitFor({ state: 'visible', timeout: 10_000 })
@@ -1645,7 +1580,7 @@ export function createCustomerSessionScenarios({
         assert.equal(
           (
             await menu
-              .getByRole('menuitem', { name: '仓储管理', exact: true })
+              .getByRole('menuitem', { name: '仓储与发运', exact: true })
               .getAttribute('class')
           ).includes('ant-menu-item-selected'),
           true
@@ -1657,7 +1592,7 @@ export function createCustomerSessionScenarios({
         assert.equal(
           (
             await menu
-              .getByRole('menuitem', { name: '仓储管理', exact: true })
+              .getByRole('menuitem', { name: '仓储与发运', exact: true })
               .getAttribute('class')
           ).includes('ant-menu-item-selected'),
           true,
@@ -1683,19 +1618,17 @@ export function createCustomerSessionScenarios({
       verify: async (page) => {
         const menu = page.locator('.erp-admin-menu')
         const expectedItems = [
-          '工作概览',
           '任务管理',
-          '进度看板',
+          '交付进度',
+          '业务汇总',
           '销售管理',
           '采购管理',
           '委外管理',
           '生产管理',
-          '库存管理',
+          '仓储与发运',
           '质检管理',
-          '出货管理',
           '财务管理',
           '模板打印中心',
-          '业务历史查询',
         ]
         const metrics = await assertDirectRoleNavigation(menu, expectedItems)
         assert.deepEqual(metrics.groupTitles, [
@@ -1705,7 +1638,7 @@ export function createCustomerSessionScenarios({
           '工具与查询',
         ])
         await menu
-          .getByRole('menuitem', { name: '业务历史查询', exact: true })
+          .getByRole('menuitem', { name: '模板打印中心', exact: true })
           .scrollIntoViewIfNeeded()
         await page.screenshot({
           path: path.resolve(
@@ -1769,7 +1702,7 @@ export function createCustomerSessionScenarios({
           '刷新模块页面后应保留选中态'
         )
         await menu
-          .getByRole('menuitem', { name: '工作概览', exact: true })
+          .getByRole('menuitem', { name: '业务汇总', exact: true })
           .click()
         await waitForPath(page, '/erp/dashboard')
         await assertDirectRoleNavigation(menu, financeRoleItems)
@@ -1803,7 +1736,7 @@ export function createCustomerSessionScenarios({
         const metrics = await assertDirectRoleNavigation(menu)
         assert.deepEqual(
           metrics.items.slice(0, 3),
-          ['工作概览', '任务管理', '财务管理'],
+          ['任务管理', '业务汇总', '财务管理'],
           '自定义常用模块应优先排列'
         )
         assert.deepEqual(
@@ -1854,7 +1787,7 @@ export function createCustomerSessionScenarios({
         const navigation = await assertDirectRoleNavigation(menu)
         assert(
           navigation.items.includes('财务管理') &&
-            navigation.items.includes('采购管理'),
+            navigation.items.includes('采购管理') && navigation.items.includes('委外管理'),
           '兼岗侧栏应保留两个岗位的获准模块'
         )
         await menu.getByRole('menuitem', { name: '财务管理', exact: true }).click()
@@ -1885,7 +1818,7 @@ export function createCustomerSessionScenarios({
           'accessories-purchase',
           'processing-contracts',
         ],
-        actions: [],
+        actions: ['shipment.read', 'quality.inspection.read', 'purchase.receipt.read', 'sales_order.read', 'purchase.order.read', 'outsourcing.order.read'],
         fieldPolicies: {},
         workPools: [],
         source: 'active_customer_config_revision',
@@ -1897,9 +1830,8 @@ export function createCustomerSessionScenarios({
             .locator('.erp-admin-menu')
             .evaluate((node) => node.textContent.replace(/\s+/g, ' ').trim())
           for (const label of [
-            '出货管理',
             '质检管理',
-            '库存管理',
+            '仓储与发运',
             '销售管理',
             '采购管理',
             '委外管理',
@@ -1925,7 +1857,7 @@ export function createCustomerSessionScenarios({
         }
 
         await assertEffectiveSessionMenuProjection()
-        await expectHeading(page, '出货单')
+        await expectHeading(page, '成品出货')
         await expectText(page, 'SHIP-STYLE-L1')
         await expectNoButton(page, '新建出货单')
         await page.getByText('SHIP-STYLE-L1', { exact: true }).click()
@@ -1962,7 +1894,7 @@ export function createCustomerSessionScenarios({
         await gotoScenarioPath(page, '/erp/warehouse/inbound', {
           waitUntil: 'domcontentloaded',
         })
-        await expectHeading(page, '采购入库')
+        await expectHeading(page, '收货入库')
         await expectText(page, 'PR-STYLE-L1-DRAFT')
         await page.getByText('PR-STYLE-L1-DRAFT', { exact: false }).click()
         await expectNoButton(page, '添加明细')
@@ -1993,7 +1925,7 @@ export function createCustomerSessionScenarios({
         await gotoScenarioPath(page, '/erp/purchase/processing-contracts', {
           waitUntil: 'domcontentloaded',
         })
-        await expectHeading(page, '委外订单')
+        await expectHeading(page, '委外管理')
         await expectText(page, 'SIM-OUTSOURCE-CONTRACT-L1')
         await expectNoButton(page, '新建加工合同')
         await page

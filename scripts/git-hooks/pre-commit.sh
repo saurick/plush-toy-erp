@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export GIT_OPTIONAL_LOCKS=0
 
 CALLER_DIR="$(pwd -P)"
 ROOT_DIR="$(git rev-parse --show-toplevel)"
@@ -66,7 +67,8 @@ GIT_DIR_PATH="$(git rev-parse --absolute-git-dir)"
 # 所有后续检查都读取同一份 index 快照。这样其他 checker/config 的
 # 未暂存 WIP 既不能放宽本次提交，也不会让 partial staging 被误检为 worktree 内容。
 begin_stage "snapshot" "${#STAGED_FILES[@]}"
-git checkout-index --all --prefix="$INDEX_ROOT/"
+# 并行解出独立文件，避免 checker 读到未跟踪文件、清理过滤器差异或并发编辑。
+git -c checkout.workers=4 checkout-index --all --prefix="$INDEX_ROOT/"
 finish_stage
 export GIT_DIR="$GIT_DIR_PATH"
 export GIT_WORK_TREE="$INDEX_ROOT"
@@ -183,22 +185,22 @@ for file in "${STAGED_FILES[@]}"; do
   esac
 done
 
-if [[ "$RUN_DEV_PAGE_GOVERNANCE" -eq 1 ]]; then
-  echo "[pre-commit] 检查 DEV 菜单与页面治理合同"
-  begin_stage "dev_page_governance" 1
-  node "$INDEX_ROOT/scripts/qa/lib/node-test-process.mjs" --timeout-ms 120000 -- --test "$INDEX_ROOT/scripts/qa/dev-page-governance.test.mjs"
-  finish_stage
-fi
-
 SCENE_SUITES="$(node scripts/qa/lib/scene-mapping-gate.mjs "${STAGED_FILES[@]}")"
 DIAGRAM_TEST="$(node scripts/qa/lib/diagram-gate.mjs "${STAGED_FILES[@]}")"
 MOBILE_LONG_LIST_SCENARIOS="$(node scripts/qa/mobile-long-list-scenarios.mjs "${STAGED_FILES[@]}")"
-if [[ "${#WEB_TARGETS[@]}" -gt 0 || -n "$MOBILE_LONG_LIST_SCENARIOS" || -n "$DIAGRAM_TEST" || -n "$SCENE_SUITES" || -n "$DOCUMENT_SUITE" ]]; then
+if [[ "$RUN_DEV_PAGE_GOVERNANCE" -eq 1 || "${#WEB_TARGETS[@]}" -gt 0 || -n "$MOBILE_LONG_LIST_SCENARIOS" || -n "$DIAGRAM_TEST" || -n "$SCENE_SUITES" || -n "$DOCUMENT_SUITE" ]]; then
   if [[ -e "$INDEX_ROOT/web/node_modules" || -L "$INDEX_ROOT/web/node_modules" ]]; then
     echo "[pre-commit] 前端依赖必须来自工作区安装，不能进入暂存快照" >&2
     exit 1
   fi
   ln -s "$ROOT_DIR/web/node_modules" "$INDEX_ROOT/web/node_modules"
+fi
+
+if [[ "$RUN_DEV_PAGE_GOVERNANCE" -eq 1 ]]; then
+  echo "[pre-commit] 检查 DEV 菜单与页面治理合同"
+  begin_stage "dev_page_governance" 1
+  node "$INDEX_ROOT/scripts/qa/lib/node-test-process.mjs" --timeout-ms 120000 -- --test "$INDEX_ROOT/scripts/qa/dev-page-governance.test.mjs"
+  finish_stage
 fi
 
 if [[ "${#WEB_TARGETS[@]}" -gt 0 ]]; then

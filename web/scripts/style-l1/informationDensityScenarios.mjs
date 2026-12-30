@@ -1,3 +1,4 @@
+import { openMobileTaskView } from './mobileTaskNavigation.mjs'
 import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
 import { PermissionCode } from '../../src/common/consts/permissions.generated.mjs'
@@ -33,26 +34,33 @@ export function createInformationDensityScenarios({ assert, path, outputDir, cus
     return {
       name: `information-density-${surface}`,
       path: mobile ? '/m/engineering/tasks' : '/erp/task-board?mode=todo',
-      auth: 'admin', customerKey: 'yoyoosun', themeMode: 'light',
-      viewport: { width, height: mobile ? 844 : 1080 }, deviceScaleFactor: 2,
+      auth: 'admin',
+customerKey: 'yoyoosun',
+themeMode: 'light',
+      viewport: { width, height: mobile ? 844 : 1080 },
+deviceScaleFactor: 2,
       workflowTaskFixtures: fixtures,
       adminProfile: { id: 1, username: 'density-fixture', is_super_admin: true, permissions: actions, roles: [{ role_key: 'engineering' }], menus: [{ key: 'task-board', path: '/erp/task-board' }] },
-      effectiveSession: { ...customerRuntimeEffectiveSession, actions, roles: ['engineering'], workPools: ['engineering'], workflow_visible_owner_role_keys_by_capability: Object.fromEntries(actions.filter(key => key.startsWith('workflow.task.')).map(key => [key, ['engineering']])) },
+      effectiveSession: { ...customerRuntimeEffectiveSession, actions, roles: ['engineering'], workPools: ['engineering'], workflow_visible_owner_role_keys_by_capability: Object.fromEntries(actions.filter((key) => key.startsWith('workflow.task.')).map((key) => [key, ['engineering']])) },
       beforeNavigate: async (page) => {
         await page.route('**/rpc/workflow', async (route) => {
           const body = route.request().postDataJSON()
-          if (body.method === 'list_task_events') return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: { items: [
+          if (body.method === 'list_task_events') { return route.fulfill({ json: { jsonrpc: '2.0',
+id: body.id,
+result: { code: 0,
+data: { items: [
             { id: 901, task_id: body.params.task_id, task_version: 3, event_type: 'status_changed', actor_display_name: '张敏', actor_role_key: 'engineering', created_at: 1792200000, from_status_key: 'ready', to_status_key: 'blocked', reason: '规格待核对，需业务补齐包装尺寸。' },
             { id: 900, task_id: body.params.task_id, task_version: 2, event_type: 'created', actor_display_name: '演示工程', actor_role_key: 'engineering', created_at: 1790085600, to_status_key: 'ready', reason: '产品资料已交接。' },
-          ], truncated: false } } } })
-          if (body.method === 'get_task_handling_chain') return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: { items: fixtures.filter(t => t.id === body.params.task_id), truncated: false, ...(body.params.view === 'order' ? workflowOrderScopeFixture() : {}) } } } })
+          ],
+truncated: false } } } }) }
+          if (body.method === 'get_task_handling_chain') return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: { code: 0, data: { items: fixtures.filter((t) => t.id === body.params.task_id), truncated: false, ...(body.params.view === 'order' ? workflowOrderScopeFixture() : {}) } } } })
           return route.fallback()
         })
       },
       verify: async (page) => {
         page.setDefaultTimeout(15000)
-        if (mobile) await page.getByTestId('mobile-role-bottom-nav').getByRole('tab', { name: /^任务管理/u }).click()
-        await page.getByRole('button', { name: '查看核对包装交期详情', exact: true }).waitFor().catch(async error => {
+        if (mobile) await openMobileTaskView(page, '待办')
+        await page.getByRole('button', { name: '查看核对包装交期详情', exact: true }).waitFor().catch(async (error) => {
           const state = await page.evaluate(() => ({ path: location.pathname, authPresent: Boolean(localStorage.getItem('admin_access_token')), text: document.body.innerText.slice(0, 600) }))
           throw new Error(`${error.message}\n${JSON.stringify(state)}`)
         })
@@ -63,16 +71,16 @@ export function createInformationDensityScenarios({ assert, path, outputDir, cus
         await page.getByRole('button', { name: '查看核对订单资料详情', exact: true }).click()
         const detail = mobile ? page.getByTestId('mobile-task-detail-screen') : page.locator('.erp-task-action-drawer')
         await detail.locator('.workflow-task-info-card[aria-label="任务信息"]').waitFor()
-        await detail.locator('.workflow-task-event-trail__body').first().waitFor()
-        await detail.getByText('产品资料已交接。', { exact: false }).waitFor()
-        await capture(page, `task-info-${surface}`, detail.locator('.workflow-task-info-card[aria-label="任务信息"]'))
-        await capture(page, `task-records-${surface}`, detail.getByTestId('workflow-task-event-trail'))
-        const information = detail.locator('.workflow-task-info-card__details')
-        assert.equal(await information.count(), 0)
         await openTaskData(page)
+        const information = detail.locator('.workflow-task-info-card__details')
+        assert.equal(await information.count(), 1)
         assert.match(await information.innerText(), /进入岗位/u)
+        await capture(page, `task-info-${surface}`, detail.locator('.workflow-task-info-card[aria-label="任务信息"]'))
         await capture(page, `task-info-expanded-${surface}`, information)
         await returnFromTaskData(page)
+        await detail.locator('.workflow-task-event-trail__body').first().waitFor()
+        await detail.getByText('产品资料已交接。', { exact: false }).waitFor()
+        await capture(page, `task-records-${surface}`, detail.getByTestId('workflow-task-event-trail'))
         const audit = detail.locator('.workflow-task-event-trail__audit-trigger').first()
         await audit.click()
         const auditContent = page.locator('.workflow-task-event-trail__audit:visible')
@@ -82,9 +90,9 @@ export function createInformationDensityScenarios({ assert, path, outputDir, cus
         await audit.press('Escape')
         await auditContent.waitFor({ state: 'hidden' })
         assert.equal(await detail.isVisible(), true)
-        assert.match(await detail.innerText(), /规格待核对/u)
         const steps = page.getByRole('tablist', { name: '任务处理步骤' })
-        await steps.getByRole('tab', { name: /任务办理/u }).click()
+        await steps.getByRole('tab', { name: '任务详情' }).click()
+        assert.match(await detail.innerText(), /规格待核对/u)
         const openResume = async () => {
           await page.getByRole('button', { name: '解除任务阻塞', exact: true }).click()
         }
@@ -108,9 +116,9 @@ export function createInformationDensityScenarios({ assert, path, outputDir, cus
         assert.equal(await action.getByRole('button', { name: '核对并确认', exact: true }).count(), 0)
         await action.getByRole('button', { name: '关闭', exact: true }).last().click()
         await action.waitFor({ state: 'hidden' })
-        await steps.getByRole('tab', { name: /任务信息/u }).click()
+        await steps.getByRole('tab', { name: '处理记录' }).click()
+        await steps.getByRole('tab', { name: '任务详情' }).click()
         assert.match(await detail.innerText(), /规格待核对/u)
-        await steps.getByRole('tab', { name: /任务办理/u }).click()
         await openResume()
         assert.equal(await action.locator('textarea').inputValue(), '', '取消的解除说明不带入下一次操作')
         await assertNoHorizontalOverflow(page, `information-density-${surface}`)
@@ -118,11 +126,16 @@ export function createInformationDensityScenarios({ assert, path, outputDir, cus
     }
   })
   scenarios.push({
-    name: 'information-density-business-desktop', path: '/erp/purchase/accessories', auth: 'admin', themeMode: 'light',
-    effectiveSession: { ...customerRuntimeEffectiveSession, actions }, viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2,
+    name: 'information-density-business-desktop',
+path: '/erp/purchase/accessories',
+auth: 'admin',
+themeMode: 'light',
+    effectiveSession: { ...customerRuntimeEffectiveSession, actions },
+viewport: { width: 1920, height: 1080 },
+deviceScaleFactor: 2,
     verify: async (page) => {
       page.setDefaultTimeout(15000)
-      const origin = new URL(page.url()).origin
+      const { origin } = new URL(page.url())
       const forms = [
         ['purchase', '/erp/purchase/accessories', '新建采购订单', '新建采购订单'],
         ['supplier', '/erp/master/partners/suppliers', '新建供应商', '新建供应商或加工厂'],

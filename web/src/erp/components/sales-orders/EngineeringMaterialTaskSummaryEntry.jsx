@@ -48,7 +48,8 @@ export default function EngineeringMaterialTaskSummaryEntry({
         ref={entryRef}
         block={!compact}
         type={inline ? 'link' : 'default'}
-        icon={inline ? null : <FileTextOutlined aria-hidden="true" />}
+        className="erp-icon-action"
+        icon={<FileTextOutlined aria-hidden="true" />}
         size={mobile && !compact ? 'large' : 'middle'}
         aria-label="查看材料汇总"
         onClick={(event) => {

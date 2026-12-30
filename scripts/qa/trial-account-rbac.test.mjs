@@ -92,7 +92,7 @@ test("trial account RBAC shape rejects admin mobile, debug, super admin, and dis
   assert.match(failures, /disabled=true/);
 });
 
-test("trial account RBAC shape requires desktop menus and guards the boss dashboards", () => {
+test("trial account RBAC shape requires desktop menus and guards all three boss work center entries", () => {
   const bossSpec = ["demo_boss", "boss", "mobile.boss.access"];
   const baseAdmin = {
     roles: [{ role_key: "boss" }],
@@ -101,6 +101,14 @@ test("trial account RBAC shape requires desktop menus and guards the boss dashbo
     disabled: false,
   };
 
+  assert.match(
+    collectAccountFailures({ ...baseAdmin, menus: [{ path: "/erp/dashboard" }, { path: "/erp/task-board" }] }, bossSpec).failures.join("\n"),
+    /boss missing desktop menu \/erp\/business-dashboard/,
+  );
+  assert.match(
+    collectAccountFailures({ ...baseAdmin, menus: [{ path: "/erp/task-board" }] }, bossSpec).failures.join("\n"),
+    /boss missing desktop menu \/erp\/dashboard/,
+  );
   assert.match(
     collectAccountFailures({ ...baseAdmin, menus: [] }, bossSpec).failures.join(
       "\n",
@@ -115,15 +123,16 @@ test("trial account RBAC shape requires desktop menus and guards the boss dashbo
       },
       bossSpec,
     ).failures.join("\n"),
-    /boss missing desktop menu \/erp\/business-dashboard/,
+    /boss missing desktop menu \/erp\/task-board/,
   );
   assert.deepEqual(
     collectAccountFailures(
       {
         ...baseAdmin,
         menus: [
-          { path: "/erp/dashboard" },
+          { path: "/erp/task-board" },
           { path: "/erp/business-dashboard" },
+          { path: "/erp/dashboard" },
         ],
       },
       bossSpec,

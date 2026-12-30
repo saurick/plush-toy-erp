@@ -1,13 +1,9 @@
-import React, { Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import React, { Suspense, useEffect } from 'react'
 import { Helmet } from 'react-helmet-async'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import AppPanel from '@/common/components/layout/AppPanel.jsx'
-import { closeDevReading } from './components/DevReadingNavigation.jsx'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import SidePanelLayout from '@/common/components/layout/SidePanelLayout.jsx'
 import { Loading } from '@/common/components/loading'
 import { DevWorkspaceNavigation } from './components/DevPageNav.jsx'
-import { BusinessMapNavigation } from './components/flow-state/BusinessMapViewSwitch.jsx'
-import DevWorkspaceDocuments from './components/DevWorkspaceDocuments.jsx'
 import {
   DEV_BUSINESS_CHAIN_AUDIT_ROUTE,
   DEV_BUSINESS_RULES_ROUTE,
@@ -185,14 +181,25 @@ export default function DevWorkbenchRoutes() {
       <SidePanelLayout storageKey={`plush_dev_side_panel:${workspaceTool?.key || route}`} documentFlow>
         <Suspense fallback={<DevRouteLoadingFallback />}>
           <WorkbenchContent location={location} />
-          {source && <ReadingPanel location={current} source={source} />}
+          {source && (
+            <Suspense fallback={<p role="status">正在加载资料…</p>}>
+              <ReadingPanel location={current} source={source}>
+                <WorkbenchContent location={current} />
+              </ReadingPanel>
+            </Suspense>
+          )}
         </Suspense>
       </SidePanelLayout>
     </DevWorkspaceNavigation>
   )
 }
 
-// 查阅原文和单条回执时保留来源路由，关闭后恢复原来的定位。
+// 布局也按路由加载，避免阅读导航和建模目录进入每个页面的启动依赖。
+const ReadingPanel = React.lazy(() => import('./components/DevReadingPanel.jsx'))
+const DevWorkspaceDocuments = React.lazy(() => import('./components/DevWorkspaceDocuments.jsx'))
+const BusinessMapNavigation = React.lazy(async () => ({
+  default: (await import('./components/flow-state/BusinessMapViewSwitch.jsx')).BusinessMapNavigation,
+}))
 const ModelReviewPage = React.lazy(() => import('./pages/model-review/ModelReviewPage.jsx'))
 
 function WorkbenchContent({ location }) {
@@ -237,34 +244,5 @@ function WorkbenchContent({ location }) {
       <Route path="drill-recovery" element={<DevDrillRecoveryPage />} />
       <Route path="*" element={<Navigate to={DEV_FLOW_EXPLORER_ROUTE} replace />} />
     </Routes>
-  )
-}
-
-function ReadingPanel({ location, source }) {
-  const navigate = useNavigate()
-  const [panel, setPanel] = useState(null)
-  // 在同一栏继续查阅时，原链接可能被新内容卸载。只补回已经丢失的键盘焦点。
-  useLayoutEffect(() => {
-    if (panel && document.activeElement === document.body) panel.focus({ preventScroll: true })
-  }, [panel, location.key])
-  const title = resolveDevWorkspaceTool(location.pathname, location.search, location.hash)?.tool.label
-  return (
-    <AppPanel
-      title={<span role="heading" aria-level={1}>{title || '查阅资料'}</span>}
-      width={1080}
-      open
-      panelRef={setPanel}
-      onClose={() => closeDevReading(navigate, source)}
-    >
-      {panel && (
-        <DevWorkspaceNavigation reading>
-          <div className="erp-dev-reference">
-            <Suspense fallback={<p role="status">正在加载资料…</p>}>
-              <WorkbenchContent location={location} />
-            </Suspense>
-          </div>
-        </DevWorkspaceNavigation>
-      )}
-    </AppPanel>
   )
 }

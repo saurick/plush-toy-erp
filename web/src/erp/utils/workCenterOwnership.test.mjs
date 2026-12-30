@@ -22,6 +22,7 @@ const workflowData = 'hooks/useWorkflowDashboardData.js'
 
 // 约束清单的挂载点和取数边界。共用面板可以展示本单、本流程的上下文。
 const owners = new Map(Object.entries({
+  BusinessDashboardPage: ['router.jsx'],
   useBusinessStatistics: [home],
   useWorkflowDashboardData: [desk],
   DocumentTaskPanel: [desk],
@@ -67,6 +68,7 @@ const relevant = new RegExp([...owners.keys(), ...raw.keys(), 'WorkflowTrackingD
 
 const required = {
   [desk]: ['WorkflowTrackingPanel', 'WorkflowExceptionPanel', 'DocumentTaskPanel'],
+  'router.jsx': ['BusinessDashboardPage', 'WorkbenchPage'],
   [home]: ['BusinessProgressDrawer'],
   [board]: ['BusinessProgressDrawer'],
   [drawer]: ['OrderInlineProgress', 'OrderProcessTracking', 'ProgressRelatedTasks'],
@@ -126,7 +128,7 @@ test('工作中心的任务、流程、异常和业务进度只在对应入口�
   const files = globSync('**/*.{js,jsx,mjs,tsx,ts}', { cwd: root, exclude: ['mobile/**', '**/*.test.*', '**/*.generated.*'] })
   for (const file of [home, ...Object.keys(required)]) assert.ok(files.includes(file), `未检查 ${file}`)
   const failures = files.flatMap((file) => inspect(file, readFileSync(path.join(root, file), 'utf8')))
-  assert.deepEqual(failures, [], `工作中心职责冲突，请查《菜单与正式入口合同》\n${failures.join('\n')}`)
+  assert.deepEqual(failures, [], `工作中心职责冲突，请查《交互设计说明》\n${failures.join('\n')}`)
 })
 
 test('反例能拦住清单别名、绕开组件直接取数、概览预览和复制的详情', () => {

@@ -5,6 +5,7 @@ const panes = 'pages/modeling/NodeArchivePanes.jsx'
 const sidebar = 'components/flow-state/BusinessChainDesignDetails.jsx'
 
 export const VIEW_OWNERSHIP_RULES = [
+  { name: 'SceneActionMapping', allow: ['components/flow-state/BusinessScenarioMap.jsx', 'components/flow-state/SceneActionMapping.jsx'] },
   { name: 'TaskFulfillmentGuide', allow: ['pages/modeling/FlowTools.jsx', 'components/flow-state/TaskFulfillmentGuide.jsx'] },
   { name: 'FulfillmentChainCanvas', allow: ['components/flow-state/TaskFulfillmentGuide.jsx', 'components/flow-state/FulfillmentChainCanvas.jsx'] },
   { name: 'FinanceRelationshipsView', allow: ['pages/DevFlowStateObservatoryPage.jsx', 'components/flow-state/FinanceRelationshipsView.jsx'] },

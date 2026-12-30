@@ -49,7 +49,7 @@ const navItemRegistry = {
     label: '交付进度',
     path: '/erp/business-dashboard',
     shortLabel: '进度',
-    description: '查本岗临期、受阻、待跟进和处理结果，按权限查看业务全局。',
+    description: '按岗位权限核对订单交付、生产进度与实际出货。',
   },
   'print-center': {
     key: 'print-center',
@@ -74,15 +74,6 @@ const navItemRegistry = {
     path: '/erp/system/audit-logs',
     shortLabel: '审计',
     description: '按权限核对管理操作、业务单据变化和敏感访问。',
-  },
-  'history-records': {
-    key: 'history-records',
-    sidebarArea: 'tools',
-    label: '业务历史查询',
-    path: '/erp/history',
-    shortLabel: '历史',
-    description: '只读查询有权查看的已关闭、已取消、已归档和已停用记录。',
-    access: 'history',
   },
 }
 
@@ -132,16 +123,6 @@ export function getProductCoreNavigationSections() {
         navItemRegistry['permission-center'],
         navItemRegistry['system-audit-logs'],
       ],
-    },
-  ]
-}
-
-export function getUtilityNavigationSections() {
-  return [
-    {
-      key: 'history',
-      title: '历史查询',
-      items: [navItemRegistry['history-records']],
     },
   ]
 }

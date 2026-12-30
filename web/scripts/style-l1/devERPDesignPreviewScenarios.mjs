@@ -189,9 +189,9 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
         await frame.getByText('演示管理员', { exact: true }).first().waitFor()
         const work = frame.locator('.erp-admin-menu > .ant-menu-item-group').first()
         await expect(work.locator('.ant-menu-item-group-title')).toHaveText('工作中心')
-        await expect(work.getByRole('menuitem')).toHaveCount(4)
+        await expect(work.getByRole('menuitem')).toHaveCount(3)
         assert.deepEqual(await work.getByRole('menuitem').evaluateAll((items) =>
-          items.map((item) => item.getAttribute('aria-label'))), ['工作概览', '任务管理', '工作跟踪', '进度看板'])
+          items.map((item) => item.getAttribute('aria-label'))), ['任务管理', '交付进度', '业务汇总'])
         await frame.getByText('财务管理', { exact: true }).first().waitFor()
         await frame.getByText('SO-STYLE-L1', { exact: true }).first().waitFor()
         const requests = observeFrameRequests(page)
@@ -256,7 +256,7 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
     },
     {
       name: 'dev-erp-design-preview-links',
-      path: `/__dev/docs?${new URLSearchParams({ path: 'docs/design/ui-design/README.md' })}#预览入口--previews`,
+      path: `/__dev/docs?${new URLSearchParams({ path: 'docs/design/ui-design/交互设计说明.md' })}#预览入口--previews`,
       viewport: { width: 1440, height: 940 },
       expectedConsoleErrorPatterns: erpPreviewExpectedConsoleErrors,
       async verify(page) {
@@ -266,7 +266,7 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
         })
         const frame = openFrame(page)
         for (const [title, route, role, target] of [
-          ['生产订单', '/erp/production/orders', 'tab', '生产订单（MO）'],
+          ['生产订单', '/erp/production/orders', 'tab', '生产订单'],
           ['任务管理', '/erp/task-board', 'heading', '任务管理'],
           ['模板打印中心', '/erp/print-center', 'heading', '模板打印中心'],
         ]) {
@@ -315,10 +315,23 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
             width
           )
           await frame.getByTestId('mobile-role-nav-workbench').click()
+          const search = frame.getByRole('region', { name: '顶栏搜索', exact: true })
+          const checkSummaryMatch = async (keyword) => {
+            await button(frame, '展开搜索栏').click()
+            const input = search.getByRole('searchbox')
+            await input.fill(keyword)
+            await input.press('Enter')
+            await expect(search.locator('mark.erp-search-match')).toHaveText(keyword)
+            await assertNoHorizontalOverflow(frame)
+            await button(search, '取消').click()
+            await expect(search).toBeHidden()
+          }
           await tab(frame, '销售订单汇总').click()
           await frame.getByText('SO-STYLE-L1 · 暗色客户', { exact: true }).waitFor()
-          await tab(frame, '材料汇总').click()
+          await checkSummaryMatch('PROD-STYLE-L1')
+          await tab(frame, '材料核对').click()
           await frame.getByRole('region', { name: '用料核对' }).getByText('示例短毛绒').waitFor()
+          await checkSummaryMatch('短毛绒')
           await tab(frame, '收付款汇总').click()
           await frame.getByText('CNY 1200.00', { exact: true }).waitFor()
           await assertNoHorizontalOverflow(frame)
@@ -327,15 +340,11 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
             .getByTestId('mobile-list-search-toggle')
             .filter({ visible: true })
             .click()
-          const search = frame.getByRole('region', {
-            name: '顶栏搜索',
-            exact: true,
-          })
           const query = search.getByPlaceholder('搜任务或单号')
           await query.fill(orderNo)
           await query.press('Enter')
           await button(search, arrivalTask).click()
-          await tab(frame, '任务办理').click()
+          await tab(frame, '任务详情').click()
           const form = frame.locator('form.erp-purchase-arrival__form')
           await form
             .getByRole('region', { name: '收货信息', exact: true })
@@ -385,8 +394,7 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
             })
             .first()
             .waitFor()
-          await button(frame, '查看办理结果').click()
-          await tab(frame, /结果回执/u).waitFor()
+          await frame.getByTestId('workflow-task-action-receipt').waitFor()
           await button(
             frame.locator('.mobile-task-flow-header:visible'),
             '返回搜索结果'
@@ -395,7 +403,11 @@ export function createDevERPDesignPreviewScenarios({ assert }) {
           await search
             .getByText('没有找到符合条件的记录', { exact: true })
             .waitFor()
+          // 桌面预览中鼠标停在成功提示上会暂停消失计时，并挡住手机顶栏。
+          await page.mouse.move(0, 0)
+          await expect(frame.locator('.ant-message-notice')).toHaveCount(0)
           await button(search, '取消').click()
+          await expect(search).toBeHidden()
           await tab(frame, /^已办/u).click()
           await button(frame, arrivalTask).waitFor()
         }

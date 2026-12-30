@@ -9,15 +9,13 @@ import { BUSINESS_SEARCH_SCOPES } from '../../utils/businessSearchScopes.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { listEngineeringMaterialRequests } from '../../api/masterDataOrderApi.mjs'
 import {
-  SelectionActionBar,
-  SelectionClearAction,
   BusinessDataTable,
   BusinessOperationPanel,
   BusinessSearchInput,
   SelectFilter,
 } from '../business-list/BusinessListLayout.jsx'
 import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
-import useBusinessSingleSelection from '../business-list/useBusinessSingleSelection.js'
+import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
 import EngineeringMaterialRequestModal from '../sales-orders/EngineeringMaterialRequestModal.jsx'
 import BusinessProductGallery from '../media/BusinessProductGallery.jsx'
 import ProductIdentity, { ProductThumbnail } from '../master-data/ProductIdentity.jsx'
@@ -86,6 +84,11 @@ const statusTag = (record) => (
   </span>
 )
 
+function hasMaterialRequest(row) {
+  return Number.isSafeInteger(row?.id) && row.id > 0 &&
+    Number.isSafeInteger(row.sales_order_id) && row.sales_order_id > 0
+}
+
 export default function EngineeringMaterialSummaryPanel({
   refreshRevision = 0,
   summaryTypeControl = null,
@@ -106,22 +109,21 @@ export default function EngineeringMaterialSummaryPanel({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
-  const { record, rowSelection, clear } = useBusinessSingleSelection(result.items, 'id', loading)
   const [selected, setSelected] = useState(null)
   const requestID = Number(params.get('materials.request'))
   const orderID = Number(params.get('materials.order'))
-  const linked = Number.isSafeInteger(requestID) && requestID > 0 && Number.isSafeInteger(orderID) && orderID > 0
-  const current = linked ? { sales_order_id: orderID, id: requestID } : selected
+  const linked = { sales_order_id: orderID, id: requestID }
+  const current = hasMaterialRequest(linked) ? linked : selected
   const update = (values) =>
     setParams(updateSummarySearch(params, 'materials', values), { replace: true })
   const closeRequest = () => {
     setSelected(null)
-    if (linked) update({ order: '', request: '', page: params.get('materials.page') })
+    if (hasMaterialRequest(linked)) update({ order: '', request: '', page: params.get('materials.page') })
   }
   const canRead = canListEngineeringMaterial(adminProfile)
+  const canOpen = canRead && !loading
 
   useEffect(() => {
-    clear()
     const controller = new AbortController()
     setError('')
     setLoading(canRead)
@@ -143,7 +145,7 @@ export default function EngineeringMaterialSummaryPanel({
         })
     }
     return () => controller.abort()
-  }, [canRead, clear, requestKey, reload, refreshRevision, adminProfile])
+  }, [canRead, requestKey, reload, refreshRevision, adminProfile])
 
   const search = {
     value: keyword,
@@ -174,12 +176,23 @@ export default function EngineeringMaterialSummaryPanel({
       {
         title: '订单号',
         dataIndex: 'order_no',
+        copyable: true,
         width: 220,
-        render: (value, record) => (
-          <Button type="link" onClick={() => setSelected(record)}>
+        render: (value, record) => canOpen && hasMaterialRequest(record) && value?.trim() ? (
+          <Button
+            data-business-cell-interaction="identity"
+            className="erp-icon-action"
+            icon={recordActionIcons.view}
+            type="link"
+            data-task-entry
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true })
+              setSelected(record)
+            }}
+          >
             {value}
           </Button>
-        ),
+        ) : value?.trim() || '—',
       },
       {
         align: 'left',
@@ -189,19 +202,21 @@ export default function EngineeringMaterialSummaryPanel({
         render: (_, record) => <MaterialSummaryProductCell record={record} />,
       },
       {
-        title: '审批状态',
+        align: 'center',
+title: '审批状态',
         key: 'status',
         width: 190,
         render: (_, record) => statusTag(record),
       },
       {
-        title: '提交时间',
+        align: 'center',
+title: '提交时间',
         dataIndex: 'submitted_at',
         width: 180,
         render: formatTime,
       },
     ],
-    []
+    [canOpen]
   )
   const { tableColumns, openColumnOrder, columnOrderModal } =
     useBusinessColumnOrder({
@@ -238,16 +253,7 @@ export default function EngineeringMaterialSummaryPanel({
             columnOrderDisabled={!canRead}
           />
         }
-      >
-        {!accessError && result.items.length > 0 && (
-          <SelectionActionBar embedded selectedCount={record ? 1 : 0} selectedLabel={record?.order_no}>
-            <SelectionClearAction selectedCount={record ? 1 : 0} onClear={clear} />
-            <Button data-business-action-key="view-material-summary" data-business-action-role="view" icon={recordActionIcons.view} disabled={!record || loading} onClick={() => setSelected(record)}>
-              查看材料汇总
-            </Button>
-          </SelectionActionBar>
-        )}
-      </BusinessOperationPanel>
+      />
       {accessError ? (
         <Alert
           type="error"
@@ -255,7 +261,7 @@ export default function EngineeringMaterialSummaryPanel({
           message={accessError}
           action={
             canRead ? (
-              <Button onClick={() => setReload((value) => value + 1)}>
+              <Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setReload((value) => value + 1)}>
                 重新加载
               </Button>
             ) : null
@@ -266,13 +272,14 @@ export default function EngineeringMaterialSummaryPanel({
           loading={loading}
           rowKey="id"
           dataSource={result.items}
-          onOpenRecord={setSelected}
+          onRow={(row) => canOpen && hasMaterialRequest(row) ? {
+            onClick: (event) => openWorkflowTaskRow(event, () => setSelected(row)),
+          } : {}}
           onChange={(_pagination, _filters, sorter, extra) => {
             if (extra.action !== 'sort') return
             const next = readBusinessServerTableSort(sorter, MATERIAL_SUMMARY_SORT_FIELDS)
             update(next || { sort_by: '', sort_direction: '' })
           }}
-          rowSelection={rowSelection}
           columns={applyBusinessServerColumnSorters(tableColumns, MATERIAL_SUMMARY_SORT_FIELDS, sort)}
           emptyDescription="暂无符合条件的材料汇总"
           pagination={createWorkCenterTablePagination({

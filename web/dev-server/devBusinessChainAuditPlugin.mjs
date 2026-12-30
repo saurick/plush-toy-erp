@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { reworkReplayAssertion } from '../../scripts/qa/lib/rework-replay-evidence.mjs'
-import { verifyTransactionRequestLogs } from '../../scripts/qa/lib/transaction-request-logs.mjs'
 import { constants } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
+import { fileStamp, readThroughCache } from './devReadCache.mjs'
+import { reworkReplayAssertion } from '../../scripts/qa/lib/rework-replay-evidence.mjs'
+import { verifyTransactionRequestLogs } from '../../scripts/qa/lib/transaction-request-logs.mjs'
 import { verifyIncomingHandoff } from '../../scripts/qa/lib/incoming-handoff.mjs'
 import { readRepositoryIdentity } from '../../scripts/qa/lib/repository-identity.mjs'
 import {
@@ -16,7 +17,7 @@ import {
   listPurchaseInboundEvidence,
   validateBusinessChainReport,
 } from '../src/dev-workbench/config/devBusinessChainAudit.mjs'
-import { isDevWorkbenchRequest } from './devServerSecurity.mjs'
+import { isDevWorkbenchHttpsRequest, isDevWorkbenchRequest, isLocalWorkbenchRequest, isSameOriginRequest } from './devServerSecurity.mjs'
 import {
   buildManualAcceptanceBusinessChainContract,
   compareBusinessChainReportDefinition,
@@ -204,10 +205,10 @@ async function readBatchExecution({ directory, report, files }) {
     const bytes = await readVerifiedFile(directory, entry)
     const lifecycle = JSON.parse(bytes.toString('utf8'))
     // 目录只列清单，打开含独立断言的批次时再读原证，避免逐批加载所有请求日志。
-    const assertions = report.chains.flatMap(chain => chain.scenarios.filter(row => row.assertion))
+    const assertions = report.chains.flatMap((chain) => chain.scenarios.filter((row) => row.assertion))
     if (assertions.length) {
-      const raw = files.find(file => file.path === 'execution.json')
-      const logs = files.find(file => file.path === 'requests.log')
+      const raw = files.find((file) => file.path === 'execution.json')
+      const logs = files.find((file) => file.path === 'requests.log')
       if (!raw || !logs || lifecycle.status !== 'passed' || lifecycle.cleanup?.passed !== true ||
           raw.sha256 !== lifecycle.fulfillmentEvidence?.browserDigest ||
           logs.sha256 !== lifecycle.fulfillmentEvidence?.requestDigest) return { status: 'unverified' }
@@ -217,8 +218,8 @@ async function readBatchExecution({ directory, report, files }) {
           receipt.simulatedOnly !== true || receipt.status !== 'passed') return { status: 'unverified' }
       const requests = await readVerifiedFile(directory, logs, MAX_ARTIFACT_BYTES)
       verifyTransactionRequestLogs(receipt, requests.toString('utf8'))
-      const chain = report.definitionSnapshot.chains.find(row => row.key === 'production_exception')
-      const scenario = chain.scenarios.find(row => row.kind === 'idempotency')
+      const chain = report.definitionSnapshot.chains.find((row) => row.key === 'production_exception')
+      const scenario = chain.scenarios.find((row) => row.kind === 'idempotency')
       const { assertion } = reworkReplayAssertion(receipt, chain, scenario)
       if (assertions.length !== 1 || !isDeepStrictEqual(assertion, assertions[0].assertion)) return { status: 'unverified' }
     }
@@ -273,31 +274,42 @@ export function createDevBusinessChainAuditService({
   readDefinition = async () => buildManualAcceptanceBusinessChainContract().definitionSnapshot,
 } = {}) {
   const root = () => realpath(path.resolve(projectRoot || process.cwd()))
-  return {
-    async list() {
-      const project = await root()
-      let directory
+  const batchCache = new Map()
+  const nodeCache = new Map()
+  const listings = new Map()
+  async function listBatches() {
+    const project = await root()
+    let directory
+    try {
+      directory = await checkedPath(project, REPORT_DIRECTORY, true)
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        batchCache.clear()
+        return { batches: [] }
+      }
+      throw error
+    }
+    const entries = await readdir(directory, { withFileTypes: true })
+    const batches = []
+    const candidates = entries.filter(
+      (entry) =>
+        entry.isDirectory() &&
+        !entry.isSymbolicLink() &&
+        CHAIN_AUDIT_BATCH_PATTERN.test(entry.name)
+    )
+    if (candidates.length > 200) {
+      throw invalid('报告批次超过读取上限，请归档历史批次', 413)
+    }
+    const current = new Set(candidates.map((entry) => entry.name))
+    for (const name of batchCache.keys()) if (!current.has(name)) batchCache.delete(name)
+    for (const entry of candidates) {
       try {
-        directory = await checkedPath(project, REPORT_DIRECTORY, true)
-      } catch (error) {
-        if (error.code === 'ENOENT') return { batches: [] }
-        throw error
-      }
-      const entries = await readdir(directory, { withFileTypes: true })
-      const batches = []
-      const candidates = entries.filter(
-        (entry) =>
-          entry.isDirectory() &&
-          !entry.isSymbolicLink() &&
-          CHAIN_AUDIT_BATCH_PATTERN.test(entry.name)
-      )
-      if (candidates.length > 200) {
-        throw invalid('报告批次超过读取上限，请归档历史批次', 413)
-      }
-      for (const entry of candidates) {
-        try {
+        const folder = path.join(directory, entry.name)
+        const stamps = await Promise.all([folder, ...['artifact-manifest.json', 'report.json', 'bundle-receipt.json']
+          .map((file) => path.join(folder, file))].map(fileStamp))
+        const summary = await readThroughCache(batchCache, entry.name, Infinity, async () => {
           const { report, files } = await readBatch(project, entry.name)
-          batches.push({
+          return {
             id: entry.name,
             status: 'ready',
             title: report.title,
@@ -309,21 +321,52 @@ export function createDevBusinessChainAuditService({
             chainKeys: report.chains.map((chain) => chain.key),
             stepKeysWithEvidence: chainAuditStepKeysWithEvidence(report, files),
             purchaseInboundEvidence: listPurchaseInboundEvidence(report, files),
-          })
-        } catch {
-          batches.push({
-            id: entry.name,
-            status: 'invalid',
-            message: '报告缺失、损坏或证据摘要不匹配',
-          })
-        }
+          }
+        }, { version: stamps.join('|') })
+        batches.push(structuredClone(summary))
+      } catch {
+        batchCache.delete(entry.name)
+        batches.push({
+          id: entry.name,
+          status: 'invalid',
+          message: '报告缺失、损坏或证据摘要不匹配',
+        })
       }
-      batches.sort((a, b) =>
-        String(b.generatedAt || b.id).localeCompare(
-          String(a.generatedAt || a.id)
-        )
+    }
+    batches.sort((a, b) =>
+      String(b.generatedAt || b.id).localeCompare(
+        String(a.generatedAt || a.id)
       )
-      return { batches }
+    )
+    return { batches }
+  }
+  return {
+    list() {
+      return readThroughCache(listings, root, 0, listBatches)
+    },
+    async nodeEvidence(local, index, customerKey, refresh) {
+      const project = await root()
+      const { readNodeEvidence } = await import('./devNodeEvidence.mjs')
+      return readNodeEvidence({
+        cache: nodeCache,
+        refresh,
+        root: project,
+        local,
+        index,
+        customerKey,
+        list: this.list,
+        identity: readIdentity,
+        read: async (id) => {
+          const evidence = await readBatch(project, id)
+          const lifecycle = evidence.files.find((file) => file.path === 'lifecycle.json')
+          if (!lifecycle) return null
+          const execution = await readBatchExecution(evidence)
+          if (execution.status !== 'verified') return null
+          const { source } = JSON.parse(await readVerifiedFile(evidence.directory, lifecycle))
+          const comparison = local && compareBusinessChainReportDefinition(evidence.report, await readDefinition(project))
+          return { report: evidence.report, files: evidence.files, execution, source, comparison }
+        },
+      })
     },
     async report(batch) {
       const project = await root()
@@ -416,6 +459,20 @@ export function createDevBusinessChainAuditMiddleware(options) {
       ) {
         throw invalid('查询参数无效', 400)
       }
+      if (url.pathname === `${DEV_CHAIN_AUDIT_API}/node-evidence`) {
+        const { headers } = request
+        const protocol = isDevWorkbenchHttpsRequest(request) ? 'https:' : 'http:'
+        const { origin } = new URL(`${protocol}//${headers.host}`)
+        if (headers['sec-fetch-site'] !== 'same-origin' ||
+            (headers.origin !== undefined && (!isSameOriginRequest(request) || headers.origin !== origin)) ||
+            (headers.referer !== undefined && (!URL.canParse(headers.referer) || new URL(headers.referer).origin !== origin)) ||
+            headers['transfer-encoding'] || Number(headers['content-length'] || 0) !== 0) {
+          return sendJson(response, 403, { message: '仅允许同源查阅节点证据' })
+        }
+        const local = isLocalWorkbenchRequest(request, options.localWorkbench) &&
+          !Object.keys(headers).some((key) => key === 'forwarded' || key.startsWith('x-forwarded-'))
+        return sendJson(response, 200, await service.nodeEvidence(local, local && await options.readSymbols?.(), options.customerKey, headers['x-refresh-evidence'] === '1'))
+      }
       if (url.pathname === DEV_CHAIN_AUDIT_API) {
         return sendJson(response, 200, await service.list())
       }
@@ -459,11 +516,21 @@ export function createDevBusinessChainAuditMiddleware(options) {
 }
 
 export function createDevBusinessChainAuditPlugin(options) {
+  let symbols
   return {
     name: 'plush-dev-business-chain-audit',
+    // Only the local development startup prepares AST evidence. GET never starts a compiler.
+    buildStart() {
+      if (options.localWorkbench) {
+        symbols = import('../../scripts/qa/lib/business-test-symbols.mjs')
+          .then(({ indexBusinessTests }) => indexBusinessTests(options.projectRoot))
+          .catch(() => null)
+      }
+    },
     configureServer(server) {
       server.middlewares.use(createDevBusinessChainAuditMiddleware({
         ...options,
+        readSymbols: () => symbols,
         readDefinition: async (project) => {
           // Vite invalidates this module and its source dependencies on change.
           const contract = await server.ssrLoadModule(path.join(project, 'scripts/qa/manual-acceptance-business-chain-contract.mjs'))

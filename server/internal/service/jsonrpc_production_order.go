@@ -236,7 +236,7 @@ func (d *jsonrpcDispatcher) getProductionOrder(ctx context.Context, pm map[strin
 }
 
 func (d *jsonrpcDispatcher) listProductionOrders(ctx context.Context, pm map[string]any) *v1.JsonrpcResult {
-	if !jsonRPCParamsAllowed(pm, "include_status_counts", "keyword", "status", "lifecycle_scope", "date_field", "date_from", "date_to", "sort_by", "sort_direction", "limit", "offset") {
+	if !jsonRPCParamsAllowed(pm, "process_only", "include_status_counts", "keyword", "status", "lifecycle_scope", "date_field", "date_from", "date_to", "sort_by", "sort_direction", "limit", "offset") {
 		return invalidParamResult()
 	}
 	if res := d.RequireAdminAnyPermission(ctx, biz.PermissionPMCPlanRead, biz.PermissionProductionWIPRead); res != nil {
@@ -460,7 +460,11 @@ func productionOrderFilterFromParams(pm map[string]any) (biz.ProductionOrderFilt
 	if !ok {
 		return biz.ProductionOrderFilter{}, false
 	}
-	return biz.ProductionOrderFilter{Keyword: keyword, Status: status, LifecycleScope: lifecycleScope, DateField: dateField, DateFrom: dateFrom, DateTo: dateTo, SortBy: sortBy, SortDirection: sortDirection, Limit: limit, Offset: offset}, true
+	processOnly, ok := productionOrderOptionalBool(pm, "process_only", false)
+	if !ok {
+		return biz.ProductionOrderFilter{}, false
+	}
+	return biz.ProductionOrderFilter{ProcessOnly: processOnly, Keyword: keyword, Status: status, LifecycleScope: lifecycleScope, DateField: dateField, DateFrom: dateFrom, DateTo: dateTo, SortBy: sortBy, SortDirection: sortDirection, Limit: limit, Offset: offset}, true
 }
 
 func productionOrderRequiredString(pm map[string]any, key string, maxLen int) (string, bool) {

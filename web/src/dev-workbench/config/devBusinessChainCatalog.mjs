@@ -90,8 +90,7 @@ const quantitativeBoundaryRules = new Set([
 ])
 
 const ARCHITECTURE_REF = 'docs/architecture/业务链与运行轨迹边界.md'
-const WORKFLOW_MAP_REF = 'docs/business/workflow/业务与协同流程地图.md'
-const PRODUCT_FLOW_REF = 'docs/business/业务主链路数据流向与字段来源规则.md'
+const SOURCE_ENTRY_REF = 'docs/business/页面来源生成入口规则.md'
 const PROCESS_CONTRACT_REF = 'server/internal/biz/customer_process_contracts.go'
 const PROCESS_RUNTIME_REF = 'server/internal/biz/process_runtime.go'
 const PRODUCTION_PREPARATION_PURPOSE = '齐套结果只用于用料核对。开工按在制批次的工序条件校验。'
@@ -2118,7 +2117,7 @@ const BUSINESS_CHAIN_OVERVIEW_DEFINITION = {
       kind: 'returns_to',
     },
   ],
-  sourceRefs: [ARCHITECTURE_REF, WORKFLOW_MAP_REF, PRODUCT_FLOW_REF],
+  sourceRefs: [ARCHITECTURE_REF, SOURCE_ENTRY_REF],
 }
 
 function normalizeBusinessChainOverview(rawOverview, chains) {
@@ -2776,7 +2775,7 @@ function normalizeChain(rawChain, flowByKey, processByKey, factKeys) {
   }
   const sourceRefs = uniqueStrings([
     ARCHITECTURE_REF,
-    WORKFLOW_MAP_REF,
+    SOURCE_ENTRY_REF,
     ...(rawChain.sourceRefs || []),
   ])
   const nodes = Object.freeze(

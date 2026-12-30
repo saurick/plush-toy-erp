@@ -8,13 +8,13 @@
 
 | 任务 | 先读 | 再核对 |
 | --- | --- | --- |
-| 判断某客户资料范围 | 从[当前客户](#当前客户--current-customers)打开对应资料入口 | [当前真源与交接顺序](../当前真源与交接顺序.md)、客户目录内客户交付矩阵 |
-| 记录和追溯永绅甲方意见与需求变更 | [客户输入与变更](yoyoosun/README.md#客户输入与变更) | 按规则与模板更新对应记录，正式决定和交付结果分别查决策日志与客户交付矩阵 |
-| 与现有甲方确认多岗位职责、审批和跨岗流程 | `<customer-key>/甲方角色职责与业务流转确认表.md`（若该客户已建立） | 客户决策日志 / 问题待办、角色技术手册、当前系统流程矩阵 |
+| 判断某客户资料范围 | 从[当前客户](#当前客户--current-customers)打开对应资料入口 | [当前真源与交接顺序](../当前真源与交接顺序.md)、[客户配置](/__dev/customer-config) |
+| 记录和追溯永绅甲方意见与需求变更 | [客户输入与变更](yoyoosun/README.md#客户输入与变更) | 按规则与模板更新对应记录，正式决定和交付结果分别查[需求变更](/__dev/product-core)与[交付核对](/__dev/delivery) |
+| 与现有甲方确认多岗位职责、审批和跨岗流程 | `<customer-key>/甲方角色职责与业务流转确认表.md`（若该客户已建立） | 受控纪要、[权限关系](/__dev/permission-relationships)、[流程探索](/__dev/flow-explorer?chain=all) |
 | 做客户导入 dry-run | `<customer-key>/导入策略.md` | 客户私有仓库中的 manifest、导入工具说明、脚本测试 |
-| 判断客户差异是否产品化 | `<customer-key>/客户交付矩阵.md` 的客户差异与决策 | [配置与权限策略](../architecture/配置与权限策略.md)、Product Core 评审 |
+| 判断客户差异是否产品化 | [客户配置](/__dev/customer-config)及已确认的差异依据 | [配置与权限策略](../architecture/配置与权限策略.md)、Product Core 评审 |
 | 做客户私有化资料包 | `<customer-key>/README.md` | `config/customers/<customer-key>/README.md`、`deployments/<customer-key>/README.md` |
-| 实施新增私有化甲方 | [新增甲方客户实施流程](../engineering/新增甲方客户实施流程.md) | [工程参考](reference-customer/README.md)、[私有部署模板](../../config/private-deployment-template/README.md)、目标客户受控交付资料 |
+| 实施新增私有化甲方 | [新增甲方客户实施流程](../engineering/部署约定.md#customer-onboarding) | [工程参考](reference-customer/README.md)、[私有部署模板](../../config/private-deployment-template/README.md)、目标客户受控交付资料 |
 
 ## 当前客户 / Current Customers
 
@@ -34,7 +34,7 @@
 
 ## 新增客户路径 / New Customer Path
 
-新增客户先按 `docs/engineering/新增甲方客户实施流程.md` 确认 customer key、资料授权、差异归类和验收责任，再复用私有化客户包模板，并保持产品仓三处投影与客户私密资料边界一致：
+新增客户先按 `docs/engineering/部署约定.md#customer-onboarding` 确认 customer key、资料授权、差异归类和验收责任，再复用私有化客户包模板，并保持产品仓三处投影与客户私密资料边界一致：
 
 ```text
 docs/customers/<customer-key>/

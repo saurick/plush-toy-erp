@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Alert, Button, Space, Typography } from 'antd'
+import ProductionMaterialShortage from '../business-visualizations/ProductionMaterialShortage.jsx'
 import BusinessModal from '../business-list/BusinessModal.jsx'
 import { BusinessDataTable } from '../business-list/BusinessListLayout.jsx'
 import { getProductionOrderPreparation } from '../../api/productionOrderApi.mjs'
@@ -9,10 +10,11 @@ const columns = [
   {
     title: '物料',
     key: 'material',
+    copyable: { label: '材料编码', dataIndex: 'material_code' },
     width: 180,
     render: (_, row) => [row.material_code, row.material_name].filter(Boolean).join(' · '),
   },
-  { title: '单位', dataIndex: 'unit_name', width: 64 },
+  { align: 'center', title: '单位', dataIndex: 'unit_name', width: 64 },
   {
     title: '还缺',
     dataIndex: 'shortage_quantity',
@@ -80,6 +82,7 @@ export default function ProductionOrderPreparationModal({ order, onCancel }) {
         {data ? <Alert showIcon {...preparationSummary(data)} /> : null}
         {data?.inventory_scope === 'ASSIGNED' ? <div>可领量和缺量仅统计当前账号可见的仓库。</div> : null}
         {data?.inventory_scope === 'NONE' && data.state === 'ISSUED' ? <div>领料记录显示已领齐。当前账号无库存读权。</div> : null}
+        {data && <ProductionMaterialShortage data={data} />}
         {data?.items?.length || loading ? (
           <BusinessDataTable
             rowKey={(row) => `${row.material_id}:${row.unit_id}`}

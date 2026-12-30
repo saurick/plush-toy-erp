@@ -32,6 +32,7 @@ import {
   StopOutlined,
   UploadOutlined,
 } from '@ant-design/icons'
+import { recordActionIcons } from './recordActionIcons.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { attachmentSizeHint, attachmentSizeError, attachmentTooLarge } from '../../../common/utils/attachmentUpload.mjs'
 import { AttachmentPolicy } from '../../../common/consts/attachments.generated.mjs'
@@ -1229,6 +1230,8 @@ export const BusinessAttachmentPanelView = forwardRef(
       }
       return (
         <Button
+          className="erp-icon-action"
+          icon={recordActionIcons.close}
           size="small"
           disabled={false}
           aria-label={`取消上传 ${item.file_name}`}
@@ -1252,6 +1255,8 @@ export const BusinessAttachmentPanelView = forwardRef(
           renderPreviewAction(item),
           item.upload_status === 'unconfirmed' && !loadError ? (
             <Button
+              className="erp-icon-action"
+              icon={recordActionIcons.reload}
               key="recheck"
               size="small"
               loading={loading}
@@ -1535,7 +1540,8 @@ export const BusinessAttachmentPanelView = forwardRef(
                 </Button>
                 {renderSelectionActions?.({ disabled: uploadDisabled, selectFiles: prepareFiles })}
                 <Button
-                  className="business-attachment-panel__mobile-action"
+                  icon={recordActionIcons.attachment}
+                  className="erp-icon-action business-attachment-panel__mobile-action"
                   disabled={uploadDisabled}
                   onClick={() => photoInputRef.current?.click()}
                 >
@@ -1636,6 +1642,8 @@ export const BusinessAttachmentPanelView = forwardRef(
               description={loadError.message}
               action={
                 <Button
+                  className="erp-icon-action"
+                  icon={recordActionIcons.reload}
                   size="small"
                   disabled={uploading || preparing}
                   onClick={() => reload(loadError.ownerId)}
@@ -1683,6 +1691,8 @@ export const BusinessAttachmentPanelView = forwardRef(
               <div className="business-attachment-panel__footer-actions">
                 {onClose ? (
                   <Button
+                    className="erp-icon-action"
+                    icon={recordActionIcons.close}
                     disabled={uploading || preparing || withdrawing}
                     onClick={onClose}
                   >

@@ -1,6 +1,8 @@
 import React from 'react'
 import { Form, Input } from 'antd'
 import Select from '@/common/components/select/AppSelect'
+import { BUSINESS_CURRENCY_OPTIONS } from '../../utils/masterDataOrderView.mjs'
+import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
 
 import { OperationalFactStatus } from '../../../common/consts/statuses.generated.mjs'
 
@@ -14,14 +16,20 @@ import {
 import BusinessForm from '../business-list/BusinessForm.jsx'
 
 export function FinanceCreditEditor({
-  financeFacts,
+  financeFactTypes,
   loading,
-  referenceLoading,
   creditOpen,
   setCreditOpen,
   creditForm,
   submitCredit,
 }) {
+  const [filter, setFilter] = React.useState({})
+  React.useEffect(() => { setFilter({}) }, [creditOpen])
+  const updateFilter = (patch) => {
+    setFilter((current) => ({ ...current, ...patch }))
+    creditForm.setFieldValue('finance_fact_id', undefined)
+  }
+  const factType = financeFactTypes.length === 1 ? financeFactTypes[0] : filter.type
   const isCreatingCredit = creditOpen !== 'reverse'
   const CreditEditor = isCreatingCredit ? BusinessFormPage : BusinessFormModal
   const reversalFieldClass = isCreatingCredit ? undefined : 'erp-business-action-form__field--full'
@@ -51,31 +59,52 @@ export function FinanceCreditEditor({
         preserve={false}
         disabled={loading}
       >
+        {creditOpen !== 'reverse' && (
+          <>
+            {financeFactTypes.length > 1 && (
+              <Form.Item label="账款类型">
+                <Select
+                  allowClear
+                  placeholder="全部账款"
+                  value={filter.type}
+                  options={financeFactTypes.map((value) => ({ value, label: value === 'RECEIVABLE' ? '应收' : '应付' }))}
+                  onChange={(type) => updateFilter({ type, party: undefined })}
+                />
+              </Form.Item>
+            )}
+            {factType && (
+              <Form.Item label={factType === 'RECEIVABLE' ? '客户' : '供应商'}>
+                <RemoteReferenceSelect
+                  referenceType={factType === 'RECEIVABLE' ? 'customers' : 'suppliers'}
+                  allowClear
+                  placeholder="全部往来方"
+                  value={filter.party}
+                  onChange={(party) => updateFilter({ party })}
+                />
+              </Form.Item>
+            )}
+            <Form.Item label="币种">
+              <Select allowClear placeholder="全部币种" options={BUSINESS_CURRENCY_OPTIONS} value={filter.currency} onChange={(currency) => updateFilter({ currency })} />
+            </Form.Item>
+          </>
+        )}
         {creditOpen !== 'reverse' ? (
           <Form.Item
             name="finance_fact_id"
             label="来源应收 / 应付"
             rules={[{ required: true, message: '请选择来源财务记录' }]}
           >
-            <Select
-              placeholder="选择来源账款"
-              showSearch
-              optionFilterProp="label"
-              loading={referenceLoading}
-              options={financeFacts
-                .filter(
-                  (fact) =>
-                    fact.status === OperationalFactStatus.POSTED &&
-                    isPositiveNumeric20Scale6Units(
-                      numeric20Scale6Units(fact.outstanding_amount)
-                    )
-                )
-                .map((fact) => ({
-                  value: fact.id,
-                  label: `${fact.fact_no || '财务记录'} / 未核销 ${
-                    fact.outstanding_amount || '0'
-                  } / 原金额 ${fact.amount || '-'} ${fact.currency || ''}`,
-                }))}
+            <RemoteReferenceSelect
+              referenceType="finance_facts"
+              placeholder="按单号搜索可红冲账款"
+              disabled={!financeFactTypes.length}
+              params={{
+                status: OperationalFactStatus.POSTED,
+                credit_eligible: true,
+                fact_type: factType,
+                counterparty_id: filter.party,
+                currency: filter.currency,
+              }}
             />
           </Form.Item>
         ) : null}

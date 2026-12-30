@@ -43,7 +43,7 @@ export function createMobileEntryAuditScenarios(deps) {
         const detail = page.getByTestId('mobile-task-detail-screen')
         await detail.waitFor()
         const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
-        await steps.getByRole('tab', { name: /任务信息/u }).waitFor()
+        await steps.getByRole('tab', { name: '任务详情', selected: true }).waitFor()
         assert.equal(await steps.getByRole('tab').count(), 3)
         await audit(page, `${key} 任务详情`)
         await page.getByRole('button', { name: '返回任务列表', exact: true }).click()

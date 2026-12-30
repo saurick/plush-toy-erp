@@ -1,8 +1,7 @@
 import path from 'node:path'
 import { readListWorkbook, selectWorkCenterPageSize } from './businessTableTools.mjs'
-import { getBusinessDocumentTitle } from '../../src/erp/config/businessModules.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
-import { assertTableSemanticAlignment } from './businessTableAssertions.mjs'
+import { assertTableSemanticAlignment, checkBusinessToolbarWrapping } from './businessTableAssertions.mjs'
 
 export function createOutsourcingSummaryScenarios({
   assert,
@@ -140,6 +139,7 @@ export function createOutsourcingSummaryScenarios({
         const region = page.getByRole('region', { name: '委外加工明细汇总' })
         const toolbar = page.locator('.erp-business-toolbar-workspace > .erp-business-operation-panel')
         await region.getByText('模拟产品 1', { exact: true }).waitFor()
+        await checkBusinessToolbarWrapping(page, name)
         const countBeforeRefresh = calls.length
         const refreshed = page.waitForResponse(
           (response) =>
@@ -182,13 +182,13 @@ export function createOutsourcingSummaryScenarios({
         await assertTableSemanticAlignment(region, {
           scenarioName: name,
           expected: {
-            '加工对象编号': 'left',
+            '加工对象编号': 'center',
             '加工对象名称': 'left',
             加工项目: 'left',
             厂家名称: 'left',
-            单位: 'left',
+            单位: 'center',
             加工数量: 'right',
-            合同状态: 'left',
+            合同状态: 'center',
           },
         })
         await region.locator('.ant-pagination-item-2').click()
@@ -265,7 +265,7 @@ export function createOutsourcingSummaryScenarios({
             (node) =>
               node.textContent === title &&
               node.getAttribute('aria-selected') === 'true'
-          ), getBusinessDocumentTitle('outsourcing_order')
+          ), '委外加工单'
         )
         assert.equal(
           new URL(page.url()).searchParams.get('outsourcing_order_id'),
@@ -274,6 +274,7 @@ export function createOutsourcingSummaryScenarios({
         await page.getByRole('tab', { name: '加工明细', exact: true }).click()
         await region.getByText('模拟筛选布料', { exact: true }).waitFor()
         assert.equal(await search.inputValue(), '耳*2')
+        await checkBusinessToolbarWrapping(page, `${name} 查询恢复`)
         assert.equal(calls.at(-1).limit, size)
         assert.equal(await pager.getByRole('combobox', { name: '每页条数' }).isVisible(), true)
         failNext = true

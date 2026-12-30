@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Card } from 'antd'
-import { useLocation, useOutletContext, useSearchParams } from 'react-router-dom'
+import { useLocation, useOutletContext } from 'react-router-dom'
+import usePaneSearchParams from '../hooks/usePaneSearchParams.js'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import { canOpenRelatedDocumentPath } from '../utils/relatedDocumentNavigation.mjs'
 import { progressBoardAccess, progressTaskNavigation } from '../utils/progressBoardAccess.mjs'
@@ -16,14 +17,23 @@ import { ProductCoreDashboard } from '../components/workflow/WorkflowDashboardVi
 import { desktopSummaryOptions } from '../utils/workbenchSummary.mjs'
 
 export default function WorkbenchPage() {
+  const { adminProfile, allowedMenuPaths } = useOutletContext()
+  const navigate = useBusinessNavigate()
+  if (adminProfile?.is_super_admin === true && !adminProfile.effective_session?.customer?.key) {
+    return <ProductCoreDashboard onNavigate={navigate} />
+  }
+  const options = desktopSummaryOptions(adminProfile, allowedMenuPaths)
+  if (!options.length) return <Card><Empty description="当前岗位没有可查看的业务汇总" /></Card>
+  return <SummaryView options={options} />
+}
+
+function SummaryView({ options }) {
   const outlet = useOutletContext()
   const { adminProfile, registerPageRefresh, allowedMenuPaths } = outlet
-  const [params, setParams] = useSearchParams()
+  const [params, setParams, readParams] = usePaneSearchParams()
   const location = useLocation()
   const navigate = useBusinessNavigate()
   const [refreshRevision, setRefreshRevision] = useState(0)
-  const preview = adminProfile?.is_super_admin === true && !adminProfile.effective_session?.customer?.key
-  const options = preview ? [] : desktopSummaryOptions(adminProfile, allowedMenuPaths)
   const selected = options.find((option) => option.value === params.get('summary'))?.value || options[0]?.value
   const active = selected === 'statistics'
   const access = progressBoardAccess(adminProfile)
@@ -56,7 +66,7 @@ export default function WorkbenchPage() {
   }, [registerPageRefresh, active, selected])
 
   return (
-    <section aria-label="业务汇总" className={active ? 'erp-progress-board erp-progress-board--statistics' : 'erp-dashboard-page erp-business-page-layout'}>
+    <section aria-label="业务汇总" data-table-scroll-scope={active || undefined} className={active ? 'erp-progress-board erp-progress-board--statistics' : 'erp-dashboard-page erp-business-page-layout'}>
       <PageHeaderCard
         compact
         title="业务汇总"
@@ -66,7 +76,7 @@ export default function WorkbenchPage() {
             value={selected}
             options={options}
             onChange={(value) => {
-              const next = new URLSearchParams(params)
+              const next = readParams()
               next.set('summary', value)
               setSelection(null)
               setParams(next)
@@ -74,10 +84,11 @@ export default function WorkbenchPage() {
           />
         )}
       />
-      {preview ? <ProductCoreDashboard onNavigate={navigate} /> : active ? (
+      {active ? (
         <>
           {statistics.content}
           <BusinessProgressDrawer
+            sourceOrder={statistics.sourceOrders?.find((row) => row.id === selection?.id)}
             selection={selection?.profile === adminProfile ? selection : null}
             onOpenTask={openTask ? openOrderTask : undefined}
             onClose={() => {
@@ -88,10 +99,8 @@ export default function WorkbenchPage() {
             canReadProduction={access.production}
           />
         </>
-      ) : selected ? (
-        <WorkbenchSummaries selected={selected} refreshRevision={refreshRevision} />
       ) : (
-        <Card><Empty description="当前岗位没有可查看的业务汇总" /></Card>
+        <WorkbenchSummaries selected={selected} refreshRevision={refreshRevision} />
       )}
     </section>
   )

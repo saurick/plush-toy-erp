@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { createProductionProcessScenarios } from './productionProcessScenarios.mjs'
+import { createProductionProcessScenarios, productionExecutionWorkspace } from './productionProcessScenarios.mjs'
 import { createProductionCompactPagesScenarios } from './productionCompactPagesScenarios.mjs'
 
 export async function assertProductionRecordTabMotion(
@@ -9,13 +9,17 @@ export async function assertProductionRecordTabMotion(
   target,
   { reverse = false, reduced = false } = {}
 ) {
-  const strip = page.locator('.erp-business-module-tabs .ant-tabs-nav-list')
+  const module = ['生产订单', '生产执行与异常'].includes(target)
+  const strip = module
+    ? page.locator('.erp-business-module-tabs .ant-tabs-nav-list')
+    : page.getByRole('tablist', { name: '生产执行与异常', exact: true })
   await strip.waitFor()
   const result = await strip.evaluate(
     async (element, config) => {
-      const items = [...element.querySelectorAll('.ant-tabs-tab')]
+      const items = [...element.querySelectorAll('.ant-tabs-tab, :scope > [role="tab"]')]
+      const button = (item) => item.matches('[role="tab"]') ? item : item.querySelector('[role="tab"]')
       const initial = items.find((item) =>
-        item.querySelector('[aria-selected="true"]')
+        button(item).getAttribute('aria-selected') === 'true'
       )
       const target = items.find(
         (item) => item.textContent.trim() === config.target
@@ -49,7 +53,7 @@ export async function assertProductionRecordTabMotion(
       )
       const first = read()
       const targetX = target.offsetLeft
-      target.querySelector('[role="tab"]').click()
+      button(target).click()
       const start = document.timeline.currentTime
       const frames = []
       let reversed = false
@@ -58,7 +62,7 @@ export async function assertProductionRecordTabMotion(
           const elapsed = timestamp - start
           frames.push({ elapsed, ...read() })
           if (config.reverse && !reversed && elapsed >= 100) {
-            initial.querySelector('[role="tab"]').click()
+            button(initial).click()
             reversed = true
           }
           if (elapsed < 650) requestAnimationFrame(frame)
@@ -66,7 +70,7 @@ export async function assertProductionRecordTabMotion(
         }
         requestAnimationFrame(frame)
       })
-      const active = element.querySelector('.ant-tabs-tab-active')
+      const active = items.find((item) => button(item).getAttribute('aria-selected') === 'true')
       return {
         first,
         targetX,
@@ -135,13 +139,13 @@ export function createProductionTabStabilityScenarios({
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       verify: async (page) => {
-        const navigation = page.getByLabel('生产管理页面', { exact: true })
+        const navigation = page.getByRole('tablist', { name: '生产执行与异常', exact: true })
         const execution = page.getByRole('region', { name: '生产执行', exact: true })
         const records = page.locator('.erp-production-record-workspace .ant-table-wrapper')
-        const strip = await navigation.locator('.ant-tabs-nav-list').elementHandle()
+        const strip = await navigation.elementHandle()
         await execution.waitFor()
         await navigation.getByRole('tab', { name: '生产记录', exact: true }).click()
-        await page.waitForURL((url) => !url.searchParams.has('display'), { timeout: 3000 })
+        await page.waitForURL((url) => url.searchParams.get('display') === 'list', { timeout: 3000 })
         await records.waitFor()
         assert.equal(await navigation.getByRole('tab', { name: '生产记录', selected: true }).count(), 1)
         assert.equal(await strip.evaluate((node) => node.isConnected), true)
@@ -169,7 +173,7 @@ export function createProductionTabStabilityScenarios({
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       verify: async (page) => {
-        const execution = page.getByRole('region', { name: '生产执行', exact: true })
+        const execution = productionExecutionWorkspace(page)
         await execution.getByRole('table', { name: '当前生产事项' }).waitFor()
         assert.equal(await execution.locator('.erp-business-operation-panel:visible').count(), 1)
         const metrics = await execution.evaluate((node) => ({
@@ -224,10 +228,10 @@ dpr: devicePixelRatio,
           await page
             .getByRole('tab', { name: '异常处理', exact: true })
             .count(),
-          0
+          1
         )
         assert.equal(
-          await page.getByRole('tab', { name: '生产订单（MO）', exact: true }).count(),
+          await page.getByRole('tab', { name: '生产订单', exact: true }).count(),
           0
         )
       },
@@ -238,7 +242,7 @@ dpr: devicePixelRatio,
       path: '/erp/production/progress',
       productionOrderReleased: true,
       verify: async (page) => {
-        const navigation = page.getByLabel('生产管理页面', { exact: true })
+        const navigation = page.getByRole('tablist', { name: '生产执行与异常', exact: true })
         const pageHeader = page.locator(
           '.erp-business-module-header'
         )
@@ -248,7 +252,7 @@ dpr: devicePixelRatio,
         assert.equal(
           await pageHeader.locator('.erp-business-module-tabs').count(),
           1,
-          '生产记录视图切换应合并到共享页头'
+          '共享页头只显示两个生产页面'
         )
         assert.equal(
           await page
@@ -259,12 +263,9 @@ dpr: devicePixelRatio,
           0,
           '生产记录视图切换不再单独占用一条卡片'
         )
+        assert.deepEqual(await pageHeader.getByRole('tab').allTextContents(), ['生产订单', '生产执行与异常'])
         assert.deepEqual(await navigation.getByRole('tab').allTextContents(), [
-          '生产订单（MO）',
-          '生产执行',
-          '生产记录',
-          '异常处理',
-          '月度成本',
+          '生产执行', '生产记录', '工序回货', '异常处理',
         ])
         assert.equal(
           await page.getByRole('radiogroup', { name: '页面展示方式' }).count(),
@@ -272,7 +273,7 @@ dpr: devicePixelRatio,
           '生产记录不叠加第二组视图切换'
         )
         const samples = []
-        for (const target of ['生产执行', '异常处理', '生产订单（MO）', '生产记录']) {
+        for (const target of ['生产执行', '工序回货', '异常处理', '生产记录']) {
           samples.push({
             target,
             ...(await assertProductionRecordTabMotion(page, target)),
@@ -285,9 +286,9 @@ dpr: devicePixelRatio,
           )
         }
         samples.push({
-          target: '生产订单（MO）',
+          target: '生产订单',
           reverse: true,
-          ...(await assertProductionRecordTabMotion(page, '生产订单（MO）', {
+          ...(await assertProductionRecordTabMotion(page, '生产订单', {
             reverse: true,
           })),
         })
@@ -326,8 +327,10 @@ dpr: devicePixelRatio,
             page,
             `production-record-tabs-${width}`
           )
-          await navigation.getByRole('tab', { name: '生产订单（MO）' }).click()
-          await navigation.getByRole('tab', { name: '生产记录' }).click()
+          await pageHeader.getByRole('tab', { name: '生产订单', exact: true }).click()
+          await page.waitForURL('**/erp/production/orders')
+          await pageHeader.getByRole('tab', { name: '生产执行与异常', exact: true }).click()
+          await navigation.getByRole('tab', { name: '生产记录', exact: true }).click()
           await page
             .locator('.erp-production-record-workspace .ant-table-wrapper')
             .waitFor()
@@ -339,9 +342,9 @@ dpr: devicePixelRatio,
         await page.setViewportSize({ width: 1440, height: 900 })
         await clickERPThemeOption(page, '暗色')
         samples.push({
-          target: '生产订单（MO）',
+          target: '生产订单',
           theme: 'dark',
-          ...(await assertProductionRecordTabMotion(page, '生产订单（MO）')),
+          ...(await assertProductionRecordTabMotion(page, '生产订单')),
         })
         await writeFile(
           path.join(outputDir, 'production-record-tabs-motion.json'),

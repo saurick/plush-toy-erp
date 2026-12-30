@@ -14,7 +14,12 @@ export async function assertSeparateCards(cards, assert) {
   const result = await cards.evaluateAll((rows) => rows.map((item, index) => {
     const style = getComputedStyle(item)
     const edge = item.getBoundingClientRect()
+    const content = item.querySelector(':scope > .erp-business-card__content').getBoundingClientRect()
+    const last = item.querySelector(':scope > .erp-business-card__actions')?.getBoundingClientRect() ?? content
     return {
+      compact: item.matches('.mobile-task-list-row') || Boolean(item.querySelector('.mobile-progress-line-identity')),
+      insets: [content.top - edge.top - item.clientTop, edge.right - content.right - item.clientLeft,
+        edge.bottom - last.bottom - item.clientTop, content.left - edge.left - item.clientLeft],
       bounds: [edge.left, edge.right],
       borders: ['Top', 'Right', 'Bottom', 'Left'].map((side) => parseFloat(style[`border${side}Width`])),
       corners: ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].map((side) => parseFloat(style[`border${side}Radius`])),
@@ -25,6 +30,8 @@ export async function assertSeparateCards(cards, assert) {
   }))
   assert.ok(result.length > 0)
   for (const row of result) {
+    const vertical = row.compact ? 6 : 8
+    assert.deepEqual(row.insets, [vertical, 10, vertical, 10], '卡片外框到正文和末尾操作只留一份内边距')
     assert.ok(row.borders.every((v) => v >= 1) && row.corners.every((v) => v >= 10), JSON.stringify(row))
     assert.ok((row.gap === null || row.gap >= 5) && row.overflow <= 1, JSON.stringify(row))
     assert.notEqual(row.background, 'rgba(0, 0, 0, 0)')
@@ -113,7 +120,10 @@ export function createMobileCardFooterScenarios({ base, assert, assertNoHorizont
             }
             return {
               text: group.textContent,
-              left: box.left, right: box.right, top: box.top, bottom: box.bottom,
+              left: box.left,
+              right: box.right,
+              top: box.top,
+              bottom: box.bottom,
               overflow: group.scrollWidth - group.clientWidth,
               clipped: group.scrollHeight > group.clientHeight + 1,
               textOutside: textRects.some((r) => r.left < box.left - 1 || r.right > box.right + 1 || r.bottom > box.bottom + 1),
@@ -164,7 +174,7 @@ export function createMobileCardFooterScenarios({ base, assert, assertNoHorizont
       for (const width of [393, 320, 360, 430]) {
         await page.setViewportSize({ width, height: 852 })
         await page.getByTestId('mobile-role-nav-progress').click()
-        for (const view of ['订单交付', '生产执行']) {
+        for (const view of ['订单交付', '生产进度']) {
           await progress.getByRole('tab', { name: view, exact: true }).click()
           const metrics = progress.locator('.mobile-progress-metrics')
           await metrics.first().waitFor()
@@ -228,10 +238,9 @@ export function createMobileCardFooterScenarios({ base, assert, assertNoHorizont
           }
           await assertNoHorizontalOverflow(page, `footer-progress-${view}-${width}`)
         }
-        await page.getByTestId('mobile-role-nav-tasks').click()
-        await page.getByRole('tab', { name: /^待办(?:\s|$)/ }).click()
+        await openMobileTaskView(page, '待办')
         await verifyCards(page.getByTestId('mobile-role-task-list'), activeTasks, 'todo', width)
-        await page.getByRole('tab', { name: /^已办(?:\s|$)/ }).click()
+        await openMobileTaskView(page, '已办')
         await verifyCards(page.getByRole('region', { name: '已办任务', exact: true }), historyTasks, 'history', width)
         await openMobileTaskView(page, '风险')
         await page.getByTestId('mobile-role-risk-filter-warning').click()

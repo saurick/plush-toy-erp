@@ -893,6 +893,20 @@ status_pending_count() {
   jq -r '((.Available // []) | length) - ((.Applied // []) | length)' "$1"
 }
 
+# A promotion may omit the empty apply invocation only with a complete Atlas inventory.
+verify_promotion_latest() {
+  if [ "$PENDING_COUNT" != 0 ] || [ -s "$PENDING_VERSIONS_FILE" ] || [ "$PERMISSION_RESULT" != verified ]; then
+    fail "promotion migration pending 或权限未核验"
+  fi
+  jq -e --arg required "$PROMOTION_MIGRATION_REQUIRED" '
+      ($required | test("^20[0-9]{12}$")) and
+      .Status == "OK" and .Current == $required and .Available[-1].Version == $required and
+      .Next == "Already at latest version" and
+      ([.Available[].Version] == [.Applied[].Version])
+    ' "$PRE_STATUS_FILE" >/dev/null ||
+    fail "promotion migration status 未证明目标版本与 pending=0"
+}
+
 print_status_summary() {
   status_file=$1
   status_value=$(jq -r '.Status' "$status_file")
@@ -1056,6 +1070,9 @@ PENDING_VERSIONS_FILE=$MIGRATION_RUN_DIR/pending-versions.txt
 write_pending_versions "$PRE_STATUS_FILE" "$PENDING_VERSIONS_FILE"
 
 if [ "$STATUS_ONLY" -eq 1 ]; then
+  if [ -n "${PROMOTION_MIGRATION_REQUIRED:-}" ]; then
+    verify_promotion_latest
+  fi
   verify_programmability
   capture_schema_readback
   POST_VERSION=$PRE_VERSION
@@ -1170,4 +1187,12 @@ else
   verify_programmability
   capture_schema_readback
   echo "==> 未执行正式迁移；dry-run 与事务回滚预演已完成。"
+  if [ -n "${PROMOTION_MIGRATION_REQUIRED:-}" ] && [ "$RECONCILE_PERMISSIONS" -eq 1 ]; then
+    if [ "$PENDING_COUNT" = 0 ]; then
+      verify_promotion_latest
+      printf 'current:%s\n' "$PRE_VERSION" >&3
+    else
+      printf 'pending\n' >&3
+    fi
+  fi
 fi

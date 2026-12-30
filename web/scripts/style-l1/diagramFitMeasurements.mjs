@@ -1,9 +1,10 @@
 // This runs both in Playwright and in the browser inventory. Read the painted
 // primitives independently of the renderer's layout and camera calculations.
-export function measureDiagramFit(root = document) {
+export function measureDiagramFit(root = document, checkZoom = false) {
   const viewers = [
+    ['.erp-document-topology', '.erp-document-topology__view', '.erp-document-topology__stage'],
     ['.erp-dev-visualization__figure', '.erp-dev-visualization__figure-viewport', '.erp-dev-visualization__figure-stage',
-      '[data-station], [data-map-node], .erp-dev-chain__phase-heading, [data-stage-card], [data-stage-exception], .erp-dev-testing-process-map__context, .erp-dev-testing-process-map__detail, .erp-doc-diagram figcaption, .erp-doc-diagram__layer-order, .erp-doc-diagram__group, .erp-doc-diagram__side, .erp-doc-diagram__stage, .erp-doc-diagram__node, .erp-doc-diagram__related'],
+      '[data-station], [data-map-node], [data-map-hint], .erp-dev-chain__phase-heading, [data-stage-card], [data-stage-exception], .erp-dev-testing-process-map__context, .erp-dev-testing-process-map__detail, .erp-doc-diagram figcaption, .erp-doc-diagram__layer-order, .erp-doc-diagram__group, .erp-doc-diagram__side, .erp-doc-diagram__stage, .erp-doc-diagram__node, .erp-doc-diagram__related'],
     ['.erp-markdown-mermaid[data-mermaid-status="rendered"]', '.erp-markdown-mermaid__viewport', '.erp-markdown-mermaid__canvas > svg'],
     ['.erp-scene__drawing', '.erp-scene__canvas', '.erp-scene__sheet', '[data-stage], .erp-scene__wire-captions li'],
     ['.erp-integration-diagram', '.erp-integration-diagram__viewport', '.erp-integration-diagram__drawing > svg'],
@@ -51,7 +52,7 @@ export function measureDiagramFit(root = document) {
     const bottom = y + (extendY ? area.scrollHeight : scrollable ? area.clientHeight : frame.height) - Math.max(...boxes.map((box) => box.bottom))
     const dx = (left - right) / 2
     const dy = (top - bottom) / 2
-    // 主动放大阅读时每个溢出轴都须能在画布内滚到两端；适应全图仍逐轴检查可见区域和居中。
+    // 主动放大时每个溢出轴都须能在画布内滚到两端；适应全图仍逐轴检查可见区域和居中。
     const scroll = /^(auto|scroll)$/u
     const error = (extendX ? !scroll.test(getComputedStyle(area).overflowX) : Math.abs(dx) > 1) ||
       (extendY ? !scroll.test(getComputedStyle(area).overflowY) : Math.abs(dy) > 1) || Math.min(left, right, top, bottom) < -1
@@ -137,7 +138,8 @@ export function measureDiagramFit(root = document) {
     return results
   }
   const activeFit = '[data-diagram-zoom-action="fit-all"][aria-pressed="true"]'
-  const enlarged = '[data-diagram-mode="fit-reading"] [data-diagram-zoom-action="fit-all"]'
+  // 仅对测试主动放大的图检查可滚动边界。普通手动缩放不等于自动适配。
+  const enlarged = checkZoom ? ':is([data-diagram-mode="manual"], [data-diagram-mode="reading"]) [data-diagram-zoom-action="fit-all"]' : ':not(*)'
   const activeAuto = `${enlarged}, ${activeFit}, [data-diagram-zoom-action="fit"][aria-pressed="true"]`
   const fitting = (figure) => figure.querySelector(`${enlarged}, ${activeFit}`)
   const covered = new Set()
@@ -165,8 +167,8 @@ export function measureDiagramFit(root = document) {
         const scale = matrix ? Math.hypot(matrix.c, matrix.d) : card ? card.getBoundingClientRect().width / card.offsetWidth : 1
         fonts.push(parseFloat(getComputedStyle(el).fontSize) * scale)
       }
-      const read = figure.querySelector('[data-diagram-reading-action="read"]')
-      const usable = read && visible(read) && !read.disabled && read.getBoundingClientRect().width > 0
+      const zoomIn = figure.querySelector('[data-diagram-zoom-action="zoom-in"]')
+      const usable = zoomIn && visible(zoomIn) && !zoomIn.disabled && zoomIn.getBoundingClientRect().width > 0
       const font = Math.min(...fonts)
       if (!fit.disabled) {
         results.push({
@@ -175,15 +177,15 @@ export function measureDiagramFit(root = document) {
           reading,
           count: fonts.length,
           error: !Number.isFinite(font) || font <= 0 ? '画布缺少可测字号'
-            : reading && font < 12 ? '放大阅读字号低于 12 CSS px'
-              : font < 12 && !usable ? '自动适配后文字低于 12px 且无法放大阅读' : false,
+            : reading && font < 12 ? '放大后字号低于 12 CSS px'
+              : font < 12 && !usable ? '自动适配后文字低于 12px 且无法放大' : false,
         })
       }
       if (!fitting(figure)) continue
       checkControls(viewport, region)
       if (sheet) compare(viewport, viewport.querySelectorAll(sheet), `${region}/sheet`, true, reading)
       if (viewport.querySelector('.erp-chain-design__neighbors-content') && sheet) continue
-      const svg = viewport.querySelectorAll('.erp-markdown-mermaid__canvas > svg, .erp-integration-diagram__drawing > svg, .erp-dev-relations-plot__content > svg, .erp-model-plot, .erp-scene__wires, .erp-dev-chain__wires, .erp-chain-design__lines:not(.erp-chain-design__neighbor-lines), .erp-infra-lines, .erp-task-pool, .erp-rule-example, .erp-dev-testing-process-map__connections, .erp-doc-diagram__exchange-connector')
+      const svg = viewport.querySelectorAll('.erp-document-topology__sheet > svg, .erp-markdown-mermaid__canvas > svg, .erp-integration-diagram__drawing > svg, .erp-dev-relations-plot__content > svg, .erp-model-plot, .erp-scene__wires, .erp-dev-chain__wires, .erp-chain-design__lines:not(.erp-chain-design__neighbor-lines), .erp-infra-lines, .erp-task-pool, .erp-rule-example, .erp-dev-testing-process-map__connections, .erp-doc-diagram__exchange-connector')
       const cards = nodes ? [...viewport.querySelectorAll(nodes)] : []
       cards.push(...viewport.querySelectorAll('.erp-chain-design__neighbors'))
       // 公式画布由可见的数轴、分段、算例说明或步骤组成。单独核对这些内容，不能只量外层缩放容器。
@@ -222,7 +224,7 @@ export function measureDiagramFit(root = document) {
   return results
 }
 
-// 先量首屏，再实点小字图的放大阅读，最后回到全图。逐次保留结果，避免点击掩盖默认状态。
+// 先量首屏，再逐级点击小字图的加号，最后回到全图。逐次保留结果，避免点击掩盖默认状态。
 export async function measureOpeningAndOverview(host) {
   const items = [...host.children]
   const readings = items.map((item) => measureDiagramFit(item))
@@ -235,24 +237,31 @@ export async function measureOpeningAndOverview(host) {
         !readings[index].some((entry) => entry.layer.endsWith('/content') && entry.count > 0)) {
       readings[index].push({ layer: 'opening', error: '首屏必须选中适应全图且完整测得图形' })
     }
-    const read = item.querySelector('[data-diagram-reading-action="read"]:not(:disabled)')
-    if (read) {
-      enlarged.add(index)
-      read.click()
+    if (readings[index].some((entry) => entry.font < 12)) enlarged.add(index)
+  }
+  const remaining = new Set(enlarged)
+  // 同批各图独立按实际字号停止，缩放无效或达到上限时仍保留失败证据。
+  while (remaining.size) {
+    for (const index of remaining) {
+      items[index].querySelector('[data-diagram-zoom-action="zoom-in"]:not(:disabled)')?.click()
+    }
+    await settle()
+    await settle()
+    for (const index of remaining) {
+      const measured = measureDiagramFit(items[index], true)
+      const previous = readings[index].findLast((entry) => entry.font)?.font
+      const size = measured.find((entry) => entry.reading)?.font
+      if (size < 12 && size > previous) {
+        readings[index].push({ layer: 'zoom-step', font: size })
+        continue
+      }
+      if (!(size >= 12)) measured.push({ layer: 'reading', error: '加号无法将字号放大至 12 CSS px' })
+      readings[index].push(...measured)
+      remaining.delete(index)
     }
   }
   if (enlarged.size) {
-    await settle()
-    await settle()
-    for (const index of enlarged) {
-      const item = items[index]
-      const measured = measureDiagramFit(item)
-      if (!measured.some((entry) => entry.reading && entry.font >= 12)) {
-        measured.push({ layer: 'reading', error: '放大阅读未达到 12 CSS px' })
-      }
-      readings[index].push(...measured)
-      item.querySelector('[data-diagram-zoom-action="fit-all"]').click()
-    }
+    for (const index of enlarged) items[index].querySelector('[data-diagram-zoom-action="fit-all"]').click()
     await settle()
     await settle()
   }

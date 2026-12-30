@@ -104,22 +104,21 @@ func TestWorkflowBusinessPagesRegisterTheirInitialTaskRead(t *testing.T) {
 		t.Fatal("workflow task read usage missing")
 	}
 	requiredPages := map[string]bool{
-		"production-scheduling": false,
-		"production-exceptions": false,
+		"task-board": false,
 	}
 	for _, surface := range usage.Surfaces {
 		if _, required := requiredPages[surface.PageKey]; !required {
 			continue
 		}
 		for _, method := range surface.BackendMethods {
-			if method.Domain == "workflow" && method.Method == "list_tasks" {
+			if method.Domain == "workflow" && method.Method == "get_task_board" {
 				requiredPages[surface.PageKey] = true
 			}
 		}
 	}
 	for pageKey, found := range requiredPages {
 		if !found {
-			t.Errorf("workflow business page %q has no workflow.task.read list_tasks surface", pageKey)
+			t.Errorf("workflow business page %q has no workflow.task.read get_task_board surface", pageKey)
 		}
 	}
 
@@ -128,7 +127,7 @@ func TestWorkflowBusinessPagesRegisterTheirInitialTaskRead(t *testing.T) {
 		t.Fatal("quality inspection read usage missing")
 	}
 	for _, surface := range qualityUsage.Surfaces {
-		if surface.PageKey == "production-exceptions" {
+		if surface.PageKey == "production-progress" {
 			t.Fatalf("quality inspection read must not advertise an absent production exception surface: %#v", surface)
 		}
 	}
@@ -168,7 +167,7 @@ func TestTaskTrajectorySurfacesRegisterProcessContextAndTaskEvents(t *testing.T)
 	}
 	for _, surface := range taskReadUsage.Surfaces {
 		if surface.PageKey == "global-dashboard" {
-			t.Fatal("工作概览汇总不承接任务读取")
+			t.Fatal("业务汇总不承接任务读取")
 		}
 	}
 	assertMethods(t, taskReadUsage, "task-board")

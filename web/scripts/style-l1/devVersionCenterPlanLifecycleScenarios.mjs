@@ -1,3 +1,4 @@
+import { chooseWorkspaceTool } from './devWorkspaceNavigation.mjs'
 import { deliveryOperationRetryPolicy } from '../../src/dev-workbench/config/devDelivery.mjs'
 import { installSummaryRoute, operationIdempotency, selectDeploymentEnvironment, waitForView } from './devVersionCenterScenarios.mjs'
 
@@ -81,10 +82,10 @@ export function createDevVersionCenterPlanLifecycleScenarios({ assert, assertNoH
         await waitForView(page, 'history')
         await page.getByRole('row').filter({ hasText: '已失效' }).waitFor()
         assert.equal(await current.count(), 0)
-        await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: '交付核对', exact: true }).click()
+        await chooseWorkspaceTool(page, '交付核对')
         await page.locator('[data-station="candidate"]').click()
         assert.equal(await page.getByRole('link', { name: '制品核验', exact: true }).count(), 0)
-        await page.getByRole('navigation', { name: '开发页面导航' }).getByRole('link', { name: '版本与发布', exact: true }).click()
+        await chooseWorkspaceTool(page, '版本与发布')
         await page.getByRole('tab', { name: '版本与部署', exact: true }).click()
         await waitForView(page, 'versions')
         const running = { ...ready, id: 'f0000003-0000-4000-8000-000000000003', status: 'running', terminal: false, issues: [], events: [{ at: ready.updatedAt, status: 'running', message: 'target write started with the fixed promotion contract' }], idempotency: operationIdempotency('f0000003-0000-4000-8000-000000000003', { attempt: 3, retryOfOperationId: ready.id }) }

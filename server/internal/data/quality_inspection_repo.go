@@ -2000,6 +2000,7 @@ func enrichProductionWIPQualityInspection(item *biz.QualityInspection, row *ent.
 	item.ProductionOrderItemID = &productionOrderItemID
 	if batch.Edges.ProductionOrder != nil {
 		orderNo := batch.Edges.ProductionOrder.OrderNo
+		item.ProductionOrderID = positiveIntPtr(batch.Edges.ProductionOrder.ID)
 		item.ProductionOrderNo = &orderNo
 		item.SourceNo = &orderNo
 	}

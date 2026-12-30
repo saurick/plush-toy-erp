@@ -8,16 +8,17 @@ import {
   InboxOutlined,
   UserOutlined,
 } from '@ant-design/icons'
+import { recordActionIcons } from '../../components/business-list/recordActionIcons.jsx'
+import { SEARCH_ICON } from '@/common/components/SearchInput.jsx'
 import MobileWorkbenchSummary from './MobileWorkbenchSummary.jsx'
 import { getWorkbenchSummaryOptions } from '../../utils/workbenchSummary.mjs'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { taskNeedsDesktop } from '../../utils/taskHandlingPolicy.mjs'
 import { statusTagColor } from '../../utils/businessStatusTone.mjs'
 import { WorkflowTaskStatus } from '../../../common/consts/statuses.generated.mjs'
-import { routeRoleLabel } from '../../../common/utils/workflowRouteRole.mjs'
-import WorkflowTaskRouteTag from '../../components/workflow/WorkflowTaskRouteTag.jsx'
+import { routeRoleLabel, workflowTaskRouteRole } from '../../../common/utils/workflowRouteRole.mjs'
 import { WORKFLOW_TASK_DUE_OPTIONS, taskListFilterRequest } from '../../utils/workflowTaskListFilters.mjs'
-import { getWorkflowTaskSourceTypeLabel } from '../../utils/dashboardTaskDisplay.mjs'
+import { getWorkflowTaskSourceNo, getWorkflowTaskSourceTypeLabel } from '../../utils/dashboardTaskDisplay.mjs'
 import { getWorkflowTaskAssigneeLabel } from '../../utils/workflowTaskEventPresentation.mjs'
 import { getWorkflowTaskDisplayName } from '../../utils/processRuntimePresentation.mjs'
 import MobileMinePanel, { MobileMinePage } from './MobileMinePanel.jsx'
@@ -88,6 +89,20 @@ const renderHistoryPeriods = (period, onChange) =>
       {label}
     </FilterChip>
   ))
+
+function stripDuplicateSourceNo(title, sourceNo) {
+  const normalizedTitle = String(title || '').trim()
+  const normalizedNo = String(sourceNo || '').trim()
+  if (!normalizedTitle || !normalizedNo) return normalizedTitle
+  const suffixes = [` ${normalizedNo}`, `·${normalizedNo}`, ` · ${normalizedNo}`, `：${normalizedNo}`, `:${normalizedNo}`]
+  for (const suffix of suffixes) {
+    if (normalizedTitle.endsWith(suffix)) {
+      const trimmed = normalizedTitle.slice(0, -suffix.length).trimEnd()
+      if (trimmed) return trimmed
+    }
+  }
+  return normalizedTitle
+}
 
 function renderTaskAssignee(task) {
   const assignee = getWorkflowTaskAssigneeLabel(task)
@@ -188,8 +203,10 @@ export default function MobileTaskListScreen({
   }, [isWorkbench, scrollContainerRef, workbenchPanel])
   const isProgress = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.PROGRESS
   const isSourceTracking = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.SOURCE_TRACKING
+  const [trackedOrderID, setTrackedOrderID] = useState(null)
   const isRisk = activeMainTabKey === MOBILE_MAIN_TAB_KEYS.MESSAGES
   const [taskSearchTarget, setTaskSearchTarget] = useState(null)
+  const [summarySearchTarget, setSummarySearchTarget] = useState(null)
   const listFeedback = usePageLoadFeedback({
     error: loadError,
     retry: loadTasks,
@@ -241,7 +258,7 @@ export default function MobileTaskListScreen({
     <Button
       className="mobile-list-view-trigger mobile-task-layout-toggle"
       type={activeCalendar ? 'primary' : 'default'}
-      icon={activeCalendar ? <CalendarOutlined /> : <UnorderedListOutlined />}
+      icon={activeCalendar ? <CalendarOutlined aria-hidden="true" /> : <UnorderedListOutlined aria-hidden="true" />}
       aria-pressed={Boolean(activeCalendar)}
       aria-label={calendarState.layout === 'calendar' ? '切换到列表' : '切换到日历'}
       title={activeCalendar ? '当前为日历，点击切换到列表' : '当前为列表，点击切换到日历'}
@@ -377,11 +394,13 @@ export default function MobileTaskListScreen({
   const renderTaskCard = (task, { history = false, messageTone = '', keyword = '', onOpen } = {}) => {
     const severity = getTaskSeverityView(task)
     const identity = getWorkflowTaskIdentity(task)
+    const routeRole = workflowTaskRouteRole(task)
+    const sourceNo = task.display_context?.available === false ? '' : getWorkflowTaskSourceNo(task)
     const listMeta = !task.display_context && !identity.items.length ? resolveTaskListMeta(task) : ''
     const isSelected = String(selectedTask?.id) === String(task.id)
-    const businessLabel = history ? '' : resolveTaskBusinessChip(task)
-    const showBusiness = businessLabel && businessLabel !== resolveMobileTaskStatusLabel(task)
     const blocked = task.task_status_key === WorkflowTaskStatus.BLOCKED
+    const businessLabel = history ? '' : resolveTaskBusinessChip(task)
+    const showBusiness = businessLabel && !blocked && businessLabel !== resolveMobileTaskStatusLabel(task)
     const reason = getWorkflowTaskReasonMeta(task)
     // 普通阻塞也属于服务端高风险。此处只区分卡片提示，不改变风险归类或办理权限。
     const waiting = blocked && task.alert_type === 'blocked' && severity.tone !== 'overdue' && !task.is_escalated && !task.is_urged
@@ -392,6 +411,7 @@ export default function MobileTaskListScreen({
     return (
       <BusinessCard
         key={task.id}
+        mobile
         compact
         label={`查看${getWorkflowTaskDisplayName(task)}${history ? '处理结果' : '详情'}`}
         selected={isSelected}
@@ -410,24 +430,27 @@ export default function MobileTaskListScreen({
           layout="table"
           copyable={false}
           showTaskName
-          status={(
-            <>
-              <WorkflowTaskRouteTag task={task} />
-              {showBusiness ? <span className="mobile-task-list-business-value"><SearchMatch>{businessLabel}</SearchMatch></span> : null}
-              {blocked ? <WorkflowTaskBlockedTag className="mobile-task-list-status" /> : (
-                <WorkflowTaskStatusTag className="mobile-task-list-status" color={tagColor} tone={history ? undefined : severity.tone}>
-                  {statusLabel}
-                </WorkflowTaskStatusTag>
-              )}
-            </>
+          renderCompactTitle={(title) => (
+            <strong><SearchMatch>{stripDuplicateSourceNo(title, sourceNo)}</SearchMatch></strong>
+          )}
+          status={blocked ? (
+            <WorkflowTaskBlockedTag className="mobile-task-list-status" />
+          ) : (
+            <WorkflowTaskStatusTag className="mobile-task-list-status" color={tagColor} tone={history ? undefined : severity.tone}>
+              {statusLabel}
+            </WorkflowTaskStatusTag>
           )}
           source={<WorkflowTaskSource task={task} copyable={false} showUnavailable={false} />}
         />
         {matchesSearchText(task.task_no, keyword) && <div className="mobile-task-list-row__meta">任务编号：<SearchMatch>{task.task_no}</SearchMatch></div>}
         {listMeta ? <div className="mobile-task-list-row__meta"><SearchMatch>{listMeta}</SearchMatch></div> : null}
         <BusinessCard.Footer className="mobile-task-list-row__footer">
-          {renderTaskAssignee(task)}
-          {!history && taskNeedsDesktop(task) ? <span>电脑办理</span> : null}
+          <span className="mobile-task-list-row__footer-meta">
+            {renderTaskAssignee(task)}
+            {!history && routeRole.critical ? <span className="mobile-task-list-row__critical">关键路径</span> : null}
+            {showBusiness ? <span className="mobile-task-list-business-value"><SearchMatch>{businessLabel}</SearchMatch></span> : null}
+            {!history && taskNeedsDesktop(task) ? <span className="mobile-task-list-row__desktop">电脑办理</span> : null}
+          </span>
           <WorkflowTaskTiming task={task} includeKeys={['due', 'ended']} showDueRisk={blocked || severity.tone !== 'overdue'} />
         </BusinessCard.Footer>
         <WorkflowTaskReason
@@ -501,7 +524,7 @@ export default function MobileTaskListScreen({
         <section className="mobile-role-load-error mx-4 mt-4 rounded-2xl border px-4 py-4" role="alert">
           <strong>上次查看的任务还没读到，已保留前 {restoreCount} 项。</strong>
           <p>{restartPage ? '原清单已过期，将保留筛选重新读取。' : appendError}</p>
-          <Button onClick={loadMoreActiveView} disabled={loading || loadingMore}>
+          <Button className="erp-icon-action" icon={appendError ? recordActionIcons.reload : SEARCH_ICON} onClick={loadMoreActiveView} disabled={loading || loadingMore}>
             {appendError ? '重试并返回原任务' : '继续查找原任务'}
           </Button>
         </section>
@@ -520,10 +543,11 @@ export default function MobileTaskListScreen({
           </p>
           <button
             type="button"
-            className="mt-3 min-h-11 rounded-xl border border-red-300 bg-white px-4 text-sm font-semibold text-red-700"
+            className="erp-icon-action mt-3 min-h-11 rounded-xl border border-red-300 bg-white px-4 text-sm font-semibold text-red-700"
             onClick={listFeedback.retry}
             disabled={loading || listFeedback.retrying}
           >
+            {recordActionIcons.reload}
             {loading ? '重新加载中' : '重新加载'}
           </button>
         </section>
@@ -911,7 +935,10 @@ export default function MobileTaskListScreen({
     >
       {isWorkbench && (
         <header className="mobile-task-workbench__navigation erp-mobile-action-row">
-          <div className="mobile-task-workbench__head"><h2>业务汇总</h2><span>{roleLabel}</span></div>
+          <div className="mobile-task-workbench__head">
+            <h2>业务汇总</h2>
+            <div ref={setSummarySearchTarget} className="erp-mobile-list-search-slot" />
+          </div>
           {summaryOptions.length > 0 && (
             <SlidingTabList
               block
@@ -928,10 +955,9 @@ export default function MobileTaskListScreen({
         </header>
       )}
       <div className="mobile-workspace-navigation" hidden={!isTasks && !isSourceTracking}>
-        {isTasks && <span className="mobile-task-count-scope">{activeRoleKey === 'all' ? '全部开放岗位待办' : `当前岗位待办 · ${roleLabel}`}</span>}
         <div className="mobile-workspace-task-views">
           {isSourceTracking ? (
-            <Button className="mobile-workspace-source-back" type="link" size="small" onClick={() => openTaskBucket({ mainTabKey: MOBILE_MAIN_TAB_KEYS.TODO })}>
+            <Button icon={recordActionIcons.back} className="erp-icon-action mobile-workspace-source-back" type="link" size="small" onClick={() => openTaskBucket({ mainTabKey: MOBILE_MAIN_TAB_KEYS.TODO })}>
               返回任务列表
             </Button>
           ) : <SlidingTabList
@@ -977,6 +1003,21 @@ export default function MobileTaskListScreen({
               })
             }
           />}
+          {isSourceTracking && trackingSource?.source_type === 'sales_order' &&
+            progressAccess?.enabled && progressAccess.global && progressAccess.sales && (
+              <Button
+                className="erp-icon-action mobile-workspace-source-back"
+                icon={<BarChartOutlined />}
+                type="link"
+                size="small"
+                onClick={() => {
+                  setTrackedOrderID(trackingSource.source_id)
+                  setActiveMainTabKey(MOBILE_MAIN_TAB_KEYS.PROGRESS)
+                }}
+              >
+                查看整单进度
+              </Button>
+            )}
           <div ref={setTaskSearchTarget} className="erp-mobile-list-search-slot mobile-workspace-task-search" />
         </div>
       </div>
@@ -1054,6 +1095,7 @@ export default function MobileTaskListScreen({
             profile={adminProfile}
             option={option}
             visible={isWorkbench && option.value === workbenchPanel}
+            searchTarget={summarySearchTarget}
             coveredByDetail={coveredByDetail}
             refreshKey={searchRefreshKey}
             scrollRef={scrollContainerRef}
@@ -1068,6 +1110,8 @@ export default function MobileTaskListScreen({
         <MobileProgressPanel
           key={accessScopeKey}
           active={isProgress}
+          trackedOrderID={trackedOrderID}
+          onTrackedOrderChange={setTrackedOrderID}
           searchRefreshKey={searchRefreshKey}
           coveredByDetail={coveredByDetail}
           access={progressAccess}
@@ -1081,11 +1125,12 @@ export default function MobileTaskListScreen({
       {countFeedback.visible && (
         <button
           type="button"
-          className="mobile-navigation-count-error"
+          className="erp-icon-action mobile-navigation-count-error"
           onClick={countFeedback.retry}
           disabled={navigationCounts.loading || countFeedback.retrying}
           aria-live="polite"
         >
+          {recordActionIcons.reload}
           {navigationCounts.loading
             ? '正在更新角标…'
             : '角标更新失败 · 点此重试'}

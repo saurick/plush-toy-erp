@@ -1,3 +1,15 @@
+// 页面目录和浏览器共用场景数量。十个打印场景须另核对实际纸面与交互。
+export const MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT = 51;
+export const BROWSER_ONLY_READINESS_GROUPS = Object.freeze({
+  printPreviewPages: 5,
+  printWorkspacePages: 5,
+});
+export const BROWSER_ONLY_READINESS_TARGET_COUNT = Object.values(
+  BROWSER_ONLY_READINESS_GROUPS,
+).reduce((total, count) => total + count, 0);
+export const MANUAL_ACCEPTANCE_QUERY_TARGET_COUNT =
+  MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT - BROWSER_ONLY_READINESS_TARGET_COUNT;
+
 const HASH = /^[a-f0-9]{64}$/u;
 const UUID =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;

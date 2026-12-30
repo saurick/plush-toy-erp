@@ -98,16 +98,23 @@
   overflow-wrap: anywhere;
 }
 
+.erp-dev-operation-history-result,
+.erp-dev-operation-history-filter-field:has(> .erp-choice-popover) {
+  flex: none;
+  max-width: 100%;
+}
+
 .erp-dev-operation-history-result {
-  width: min(100%, 118px);
+  width: 9em;
 }
 
 .erp-dev-operation-history-filter-field--action {
-  width: min(100%, 138px);
+  width: 13em;
 }
 
 .erp-dev-operation-history-filter-field--target {
-  width: min(100%, 188px);
+  width: max-content;
+  min-width: min(100%, 188px);
 }
 
 .erp-dev-operation-history-filters .erp-choice-popover {
@@ -126,14 +133,9 @@
   text-align: end;
 }
 
-.erp-dev-operation-history-filter-field--keyword {
-  width: min(100%, 124px);
-  min-width: 0;
-}
-
+.erp-dev-operation-history-filter-field--keyword,
 .erp-dev-version-artifact-search {
-  width: min(100%, 152px);
-  min-width: 0;
+  width: min(100%, var(--erp-search-min-width));
 }
 
 .erp-dev-operation-history-actions {
@@ -453,10 +455,6 @@
 .erp-dev-version-tab--versions {
   display: grid;
   gap: var(--erp-page-gap);
-}
-
-.erp-dev-version-summary .erp-workbench-section__actions {
-  flex: 1 1 28em;
 }
 
 .erp-dev-version-tab--overview {

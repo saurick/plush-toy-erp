@@ -8,6 +8,7 @@ import {
   deliveryIdempotencyPresentation,
   deliveryOperationDetailPresentation,
   deliveryReadOnlyReleasePresentation,
+  releaseDocumentPresentation,
   deliveryTargetCachePresentation,
   deliveryVersionForTarget,
   formatDeliveryBytes,
@@ -79,8 +80,10 @@ export function buildVersionCenterModel({
   )
   const releaseDispatchAllowed =
     summary?.boundaries?.releaseDispatchAllowed === true
+  const documents = releaseDocumentPresentation(summary?.documentSync)
   const canDispatch = Boolean(
     summaryFresh &&
+    documents.ready &&
     releaseDispatchAllowed &&
     repository &&
     !repository.dirty &&
@@ -186,7 +189,7 @@ export function buildVersionCenterModel({
                       color: 'warning',
                       label: '暂不可发布',
                       title: '先解除当前发布阻断',
-                      description: dispatchExplanation,
+                      description: documents.ready ? dispatchExplanation : '工作区文档核对通过后才能创建新发布。',
                     }
   const operationCachePresentation = deliveryTargetCachePresentation(
     operationDetail?.metrics

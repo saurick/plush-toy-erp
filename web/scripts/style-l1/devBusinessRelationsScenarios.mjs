@@ -73,7 +73,8 @@ export function createDevBusinessRelationsScenarios({ assert, assertNoHorizontal
           const layout = nav.closest('.app-side-layout')
           const { x, width } = nav.getBoundingClientRect()
           return {
-            x, width,
+            x,
+            width,
             source: layout.querySelector(':scope > .app-side-source').getBoundingClientRect().width,
             target: layout.querySelector(':scope > .app-side-target').getBoundingClientRect().width,
           }
@@ -91,7 +92,7 @@ export function createDevBusinessRelationsScenarios({ assert, assertNoHorizontal
         const after = await measureSplit()
         for (const key of Object.keys(before)) {
           assert(Math.abs(before[key] - after[key]) <= 1,
-            width + 'px 返回分栏后主导航宽度和位置稳定 ' + JSON.stringify({ key, before, after }))
+            `${width}px 返回分栏后主导航宽度和位置稳定 ${JSON.stringify({ key, before, after })}`)
         }
       }
       await expect(page.getByRole('dialog', { name: '关联筛选条件' })).toHaveCount(0)

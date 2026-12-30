@@ -48,7 +48,12 @@ import {
 } from "./lib/repository-identity.mjs";
 import { MANUAL_ACCEPTANCE_CORE_CONTRACT } from "./manual-acceptance-core-contract.mjs";
 import { normalizeManualAcceptanceSourceScaleProfile } from "./manual-acceptance-source-data.mjs";
-import { assertScenarioGenerationId } from "../../config/scenario-generation.mjs";
+import {
+  assertScenarioGenerationId,
+  BROWSER_ONLY_READINESS_TARGET_COUNT,
+  MANUAL_ACCEPTANCE_QUERY_TARGET_COUNT,
+  MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT,
+} from "../../config/scenario-generation.mjs";
 import {
   assertScenarioServerCompatibility,
   captureScenarioGeneration,
@@ -67,9 +72,6 @@ const LOCAL_STABLE_ADMIN_PASSWORD = "adminadmin";
 const CUSTOMER_KEY = "yoyoosun";
 const ADMIN_USERNAME = "admin";
 const DATASET_CONFIRM_PREFIX = "APPLY_SCENARIO_DEMO";
-const QUERY_READY_COUNT = 40;
-const CATALOG_TARGET_COUNT = 50;
-const BROWSER_ONLY_GAP_COUNT = 10;
 const FACT_COUNT_KEYS = Object.freeze([
   "productionFacts",
   "purchaseReceipts",
@@ -514,9 +516,9 @@ export function buildScenarioDemoReadback({ plan, datasetReport } = {}) {
     sourceDocumentCount < 1 ||
     processRuntimeCount < 1 ||
     factCount < 1 ||
-    readiness?.passedTargetData !== QUERY_READY_COUNT ||
-    readiness?.totalTargets !== CATALOG_TARGET_COUNT ||
-    readiness?.notProvenTargetData !== BROWSER_ONLY_GAP_COUNT ||
+    readiness?.passedTargetData !== MANUAL_ACCEPTANCE_QUERY_TARGET_COUNT ||
+    readiness?.totalTargets !== MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT ||
+    readiness?.notProvenTargetData !== BROWSER_ONLY_READINESS_TARGET_COUNT ||
     readiness?.queryChecksPassed !== true ||
     readiness?.manualAcceptanceCompleted !== false
   ) {

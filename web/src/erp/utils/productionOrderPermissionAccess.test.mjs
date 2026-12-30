@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  productionPlanReviewAccess,
   productionReferenceSnapshotOptions,
   resolveProductionOrderDetailAccess,
 } from './productionOrderPermissionAccess.mjs'
@@ -72,4 +73,14 @@ test('production order edit downgrades to view until every retained source is re
       unreadableSources: [],
     }
   )
+})
+
+test('在制变更审批、申请人撤回和只读入口使用同一资格', () => {
+  const access = { adminID: 4, canUpdate: true, canDecideReview: true, canRequestReview: true }
+  const review = { applicant_id: 4 }
+  assert.deepEqual(productionPlanReviewAccess(review, access), { canApprove: false, canWithdraw: true, label: '撤回在制变更' })
+  assert.equal(productionPlanReviewAccess(review, { ...access, adminID: 5 }).label, '审批在制变更')
+  assert.equal(productionPlanReviewAccess(review, { ...access, adminID: 5, canUpdate: false }).label, '查看在制变更')
+  assert.equal(productionPlanReviewAccess(review, { ...access, canRequestReview: false }).label, '查看在制变更')
+  assert.equal(productionPlanReviewAccess({ ...review, decision: 'approve' }, access).canWithdraw, false)
 })

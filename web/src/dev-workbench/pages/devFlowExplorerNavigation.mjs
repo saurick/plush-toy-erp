@@ -9,9 +9,10 @@ import {
   showBusinessChainWhole,
 } from '../config/devBusinessChainMap.mjs'
 
-import { CHAIN_RELATION_LAYERS, revealChainLayer } from '../config/devBusinessChainReading.mjs'
+import { businessChainCanvasTargets } from '../config/devBusinessChainDesign.mjs'
+import { CHAIN_DISPLAY_MODES, revealChainLayer } from '../config/devBusinessChainReading.mjs'
 import { validArchivePaneParam } from '../config/devNodeArchive.mjs'
-import { validDirectoryKind, resolveModelWorkspace, validDirectoryDomain } from '../config/devModelWorkspace.mjs'
+import { validDirectoryKind, validDirectoryPresence, resolveModelWorkspace, validDirectoryDomain } from '../config/devModelWorkspace.mjs'
 
 export function resolveDevFlowExplorerEntry(params, catalog, library) {
   if (params.size === 1 && params.get('workspace') === 'directory') {
@@ -54,8 +55,9 @@ export function resolveDevFlowExplorerEntry(params, catalog, library) {
       (params.has('pane') && !validArchivePaneParam(params.get('pane'))) ||
       (params.has('domain') && !validDirectoryDomain(params.get('domain'))) ||
       (params.has('kind') && !validDirectoryKind(params.get('kind'))) ||
+      (params.has('presence') && !validDirectoryPresence(params.get('presence'))) ||
       (params.has('pageSize') && !BUSINESS_PAGE_SIZE_OPTIONS.some((size) => String(size) === params.get('pageSize'))) ||
-      [...params.keys()].some((key) => !['library', 'chain', 'node', 'q', 'page', 'pageSize', 'type', 'role', 'kind', 'list', 'domain', 'pane'].includes(key) || params.getAll(key).length !== 1)) {
+      [...params.keys()].some((key) => !['library', 'chain', 'node', 'q', 'page', 'pageSize', 'type', 'role', 'kind', 'presence', 'list', 'domain', 'pane'].includes(key) || params.getAll(key).length !== 1)) {
       return { error: '建模目录入口无效，请重新选择。' }
     }
     return { entry: null, nodeDirectory: true }
@@ -65,48 +67,47 @@ export function resolveDevFlowExplorerEntry(params, catalog, library) {
     const node = library?.byId.get(key) || library?.byId.get(`node:${key}`)
     return node ? { entry: { chainKey: node.chainKey, nodeId: node.id } } : { error: '找不到这个业务节点，请从建模目录重新选择。' }
   }
-  if (params.size === 1 && params.get('chain') === 'all') return { entry: { chainKey: 'all' } }
   for (const key of params.keys()) {
-    if (!['chain', 'node', 'layer'].includes(key) || params.getAll(key).length !== 1) {
+    if (!['chain', 'node', 'layer', 'mode'].includes(key) || params.getAll(key).length !== 1) {
       return { error: '此链接无法打开，请重新选择业务场景。' }
     }
   }
-  const chain = catalog.businessChains.find(
-    (item) => item.key === params.get('chain')
-  )
-  if (!chain) return { error: '找不到这条业务链路，请重新选择。' }
-  const nodeKey = params.get('node')
-  if (params.has('node') && !chain.nodes.some((node) => node.key === nodeKey)) {
-    return { error: '这个节点不属于所选链路，请重新选择。' }
-  }
   const layer = params.get('layer')
-  if (layer !== null && !CHAIN_RELATION_LAYERS.some(({ value }) => value === layer)) {
-    return { error: '找不到这个关系图层，请重新选择。' }
+  const mode = params.get('mode')
+  if ((mode !== null && !CHAIN_DISPLAY_MODES.includes(mode)) ||
+      (layer !== null && (layer === 'overview' || !CHAIN_DISPLAY_MODES.includes(layer)))) {
+    return { error: '找不到这个展示粒度，请重新选择。' }
   }
-  return { entry: { chainKey: chain.key, nodeKey, ...(layer && { layer }) } }
+  const grain = mode === 'overview' ? mode : layer ?? mode
+  const display = grain ? { mode: grain } : {}
+  const nodeKey = params.get('node')
+  const target = library?.byId.get(nodeKey) || library?.byId.get(`node:${nodeKey}`)
+  const chainKey = params.get('chain') ?? target?.chainKey ?? (grain && nodeKey === null ? 'all' : null)
+  if (chainKey === 'all' && nodeKey === null) return { entry: { chainKey, ...display } }
+  const chain = catalog.businessChains.find((item) => item.key === chainKey)
+  if (!chain && chainKey !== 'all') return { error: '找不到这条业务链路，请重新选择。' }
+  if (nodeKey !== null && !chain?.nodes.some((node) => node.key === nodeKey)) {
+    if (!target || (chainKey !== 'all' && target.chainKey !== chainKey)) {
+      return { error: '这个节点不属于所选链路，请重新选择。' }
+    }
+    return { entry: { chainKey, nodeId: target.id, mode: grain ?? 'mainline' } }
+  }
+  return { entry: { chainKey, nodeKey, ...display } }
 }
 
 export function applyDevFlowExplorerEntry(draft, library, entry, preferredMode) {
-  const { relationLayer: savedLayer, ...presentation } = draft.presentation || {}
+  const presentation = draft.presentation || {}
   const source = entry.nodeId || entry.nodeKey ? library.byId.get(entry.nodeId || `node:${entry.nodeKey}`) : null
-  const node = source && library.byId.get(source.representedBy || source.id)
-  if (!node || entry.layer) {
+  const targets = source && businessChainCanvasTargets(library, source)
+  const node = targets?.[0]
+  if (!node || entry.mode) {
     const overview = entry.chainKey === 'all'
-    const { mode } = presentation
-    const requested = entry.layer ?? (draft.map?.chainKey === entry.chainKey ? savedLayer : undefined)
-    const relationLayer = node ? revealChainLayer(requested, library.byId.get(node.splitInto?.[0] || node.id), library) : requested
-    const readingMode = node ? 'all' : preferredMode ?? (overview ? 'overview' : !mode || mode === 'overview' ? 'all' : mode)
-    const next = arrangeAutomaticBusinessChainMap(showBusinessChainWhole(draft, library, entry.chainKey), library, readingMode)
-    return {
-      ...next,
-      presentation: {
-        ...presentation,
-        mode: readingMode,
-        ...(relationLayer ? { relationLayer } : {}),
-      },
-    }
+    const mode = node ? revealChainLayer(entry.mode, node, library)
+      : entry.mode ?? (overview ? 'overview' : preferredMode ?? 'all')
+    const next = arrangeAutomaticBusinessChainMap(showBusinessChainWhole(draft, library, entry.chainKey), library, mode)
+    return { ...next, presentation: { ...presentation, mode } }
   }
-  const ids = node.splitInto || [node.id]
+  const ids = targets.map((target) => target.id)
   let next = focusBusinessChainMap(draft, library, ids[0], 'all')
   for (const id of ids.slice(1)) {
     next = expandBusinessChainMap(
@@ -118,6 +119,6 @@ export function applyDevFlowExplorerEntry(draft, library, entry, preferredMode) 
   return {
     ...next,
     map: { ...next.map, chainKey: entry.chainKey },
-    presentation: { ...presentation, mode: 'all' },
+    presentation: { ...presentation, mode: entry.nodeKey ? revealChainLayer('mainline', node, library) : 'all' },
   }
 }

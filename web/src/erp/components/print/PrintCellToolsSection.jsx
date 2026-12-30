@@ -14,6 +14,8 @@ export default function PrintCellToolsSection({
   onApplyMerge,
   onSplitMerge,
 }) {
+  const mergeReason = cellSelectionMode ? '请框选多个相邻单元格' : '请先开启选区模式'
+  const splitReason = cellSelectionMode ? '当前未选中已合并单元格' : '请先开启选区模式'
   return (
     <PrintWorkspaceToolSection title="单元格" tool="cells" feedback={feedback}>
       <div className="erp-print-shell__toolbar-group">
@@ -32,6 +34,7 @@ export default function PrintCellToolsSection({
           className={getPrintToolbarButtonClassName()}
           onClick={onApplyMerge}
           disabled={!canApplyMerge}
+          disabledReason={mergeReason}
         >
           合并选区
         </PrintToolButton>
@@ -40,10 +43,17 @@ export default function PrintCellToolsSection({
           className={getPrintToolbarButtonClassName()}
           onClick={onSplitMerge}
           disabled={!canSplitMerge}
+          disabledReason={splitReason}
         >
           拆分当前
         </PrintToolButton>
       </div>
+      {!cellSelectionMode ? <small>合并或拆分前，{mergeReason}</small> : (
+        <>
+          {!canApplyMerge && <small>合并选区：{mergeReason}</small>}
+          {!canSplitMerge && <small>拆分当前：{splitReason}</small>}
+        </>
+      )}
     </PrintWorkspaceToolSection>
   )
 }

@@ -124,6 +124,7 @@ export function MaterialReferenceImageButton({ materialID, attachmentID, name, t
     <>
       <span className="erp-business-image-thumbnail">
         <button
+          data-business-cell-interaction="preview"
           ref={trigger}
           type="button"
           aria-label={`查看${label}大图`}
@@ -158,6 +159,7 @@ export function MaterialReferenceImageRetry({ name, onRetry }) {
   return (
     <span className="erp-business-image-thumbnail erp-product-identity__picture">
       <button
+        data-business-cell-interaction="preview"
         type="button"
         className="erp-product-identity__retry"
         aria-label={`重试读取${name || '材料'}参考图`}

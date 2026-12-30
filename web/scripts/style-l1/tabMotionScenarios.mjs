@@ -4,6 +4,8 @@ import path from 'node:path'
 import { expect } from 'playwright/test'
 import {
   assertContentTabAffordance,
+  assertBoxedTabAffordance,
+  assertTabSpacing,
   assertSegmentAffordance,
   assertTabsAffordance,
   assertFilterAffordance,
@@ -73,7 +75,7 @@ async function assertTaskTabPointerAndFocus(root) {
 
 async function assertOptionTabsOnlyScrollWhenNeeded(page, tabs) {
   await page.addStyleTag({ content: `
-    #option-tabs > [role='tablist'] { width: calc(2 * 129.625px); }
+    #option-tabs > [role='tablist'] { width: calc(2 * 129.625px + 8px); }
     #option-tabs [role='tab'] { flex: 0 0 129.625px; }
     #option-tabs [role='tab']:disabled { display: none; }
   ` })
@@ -463,6 +465,15 @@ export function createTabMotionScenarios({ outputDir }) {
           await assertContentTabAffordance(page.locator(`#${id} .erp-sliding-segmented, #${id} .erp-sliding-tab-list, #${id} .erp-sliding-tabs`))
         }
         const optionTabs = page.getByRole('tablist', { name: '受控内容导航' })
+        // 只改外边距时 CSS gap 仍然正确，必须能从实际按钮位置发现偏差。
+        await optionTabs.evaluate((node) => { node.style.transform = 'scale(0.75)' })
+        await assertTabSpacing(optionTabs, '缩放预览')
+        const second = optionTabs.getByRole('tab').nth(1)
+        await second.evaluate((node) => { node.style.marginInlineStart = '3px' })
+        await assert.rejects(assertTabSpacing(optionTabs, '外边距反例'), /相邻页签按钮间距/u)
+        await second.evaluate((node) => node.style.removeProperty('margin-inline-start'))
+        await optionTabs.evaluate((node) => node.style.removeProperty('transform'))
+        await assertTabSpacing(optionTabs, '恢复间距')
         await optionTabs.getByRole('tab').first().click()
         assert.equal(await page.locator('#option-tab-changes').textContent(), '0', '重复点击当前页签不触发变更')
         assert(await optionTabs.getByRole('tab').last().isDisabled())
@@ -741,7 +752,7 @@ export function createTabMotionScenarios({ outputDir }) {
           const sections = page.getByRole('tablist', { name: '配置核对内容' })
           await sections.waitFor()
           await assertTaskTabPointerAndFocus(sections)
-          await assertContentTabAffordance(sections)
+          await assertBoxedTabAffordance(sections)
           await verifyMobileNavigationMotion(page, assert, '[aria-label="配置核对内容"]', (await sections.getByRole('tab').count()) - 1)
           await verifyMobileNavigationMotion(page, assert, '[aria-label="配置核对内容"]', 0, true)
           await sections.getByRole('tab', { name: '流程与策略', exact: true }).click()
@@ -749,7 +760,7 @@ export function createTabMotionScenarios({ outputDir }) {
           assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '页签不能撑宽页面')
           await page.reload()
           await sections.getByRole('tab', { selected: true }).waitFor()
-          await assertContentTabAffordance(sections)
+          await assertBoxedTabAffordance(sections)
           await sections.getByRole('tab', { selected: true }).hover()
           await page.screenshot({ path: path.join(outputDir, 'dev-task-tabs-hover-4k.png') })
           const box = await sections.boundingBox()

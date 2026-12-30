@@ -24,6 +24,9 @@ type BusinessProgressAccess struct {
 }
 
 type BusinessProgressQuery struct {
+	Schedule                                                 DeliverySchedule
+	FlowAccess                                               OutsourcingFlowAccess
+	FullWarehouse, PurchaseEvidence, ProductionEvidence      bool
 	Lineage                                                  BusinessLineageAccess
 	View, Keyword, Scope, DueStatus, Owner, DateFrom, DateTo string
 	Display, DeliveryStatus                                  string
@@ -65,6 +68,17 @@ type BusinessProgressLine struct {
 }
 
 type BusinessProgressRow struct {
+	Outsourcing     []OutsourcingFlow `json:"outsourcing,omitempty"`
+	OriginalDueDate string            `json:"original_due_date,omitempty"`
+	DeliveryHealth  string            `json:"delivery_health,omitempty"`
+	ChangePending   bool              `json:"delivery_change_pending,omitempty"`
+	ChangeReason    string            `json:"latest_delivery_change_reason,omitempty"`
+	ChangeStatus    string            `json:"latest_delivery_change_status,omitempty"`
+	ChangeLine      int               `json:"latest_delivery_change_line,omitempty"`
+	ChangeDate      string            `json:"latest_requested_due_date,omitempty"`
+	PurchaseReady   bool              `json:"purchase_ready,omitempty"`
+	ProductionReady bool              `json:"production_ready,omitempty"`
+
 	DeliveredLineCount *int                  `json:"delivered_line_count,omitempty"`
 	RemainingQuantity  *string               `json:"remaining_quantity,omitempty"`
 	ID                 int                   `json:"id"`
@@ -126,8 +140,11 @@ type BusinessProgressBoard struct {
 // Detail records contain navigation context only; editable documents remain on
 // their domain pages. Sections are independently bounded and report truncation.
 type BusinessProgressRecord struct {
+	ProgressDwell
 	ProductionBase string `json:"production_base,omitempty"`
 	SampleQuantity string `json:"sample_quantity,omitempty"`
+	StepNo         int    `json:"step_no,omitempty"`
+	StartDate      string `json:"start_date,omitempty"`
 	ID             int    `json:"id"`
 	Kind           string `json:"kind"`
 	TaskGroup      string `json:"task_group,omitempty"`
@@ -142,6 +159,11 @@ type BusinessProgressRecord struct {
 	Note           string `json:"note"`
 	ProductID      int    `json:"product_id"`
 	ParentID       int    `json:"parent_id"`
+
+	// Batch dates above describe creation/start and last activity. Only these
+	// timestamps identify recorded operation boundaries, independent of QC.
+	StartedAt   *time.Time `json:"started_at,omitempty"`
+	CompletedAt *time.Time `json:"completed_at,omitempty"`
 }
 
 // 领料按需求行核对。Quantity 是生效计划，原始快照和已过账数量各自保留。
@@ -162,6 +184,8 @@ type BusinessProgressSections struct {
 }
 
 type BusinessProgressDetail struct {
+	Outsourcing []OutsourcingFlow `json:"outsourcing,omitempty"`
+
 	Lineage    *BusinessLineage         `json:"lineage,omitempty"`
 	TaskTotal  int                      `json:"task_total"`
 	Row        *BusinessProgressRow     `json:"row"`
@@ -250,9 +274,11 @@ func normalizeBusinessProgressQuery(q BusinessProgressQuery) (BusinessProgressQu
 	if q.SortBy != "" && q.SortDirection != "asc" && q.SortDirection != "desc" {
 		return q, ErrBadParam
 	}
+	orderWarning := q.View == "orders" && q.Scope != "ended" &&
+		(q.DueStatus == "overdue_blocked" || q.DueStatus == "buffer_warning" || q.DueStatus == "change_pending")
 	if q.View != "orders" && q.View != "production" ||
 		q.Scope != "active" && q.Scope != "all" && q.Scope != "ended" ||
-		q.DueStatus != "all" && q.DueStatus != "overdue" && q.DueStatus != "due_soon" && q.DueStatus != "undated" ||
+		!orderWarning && q.DueStatus != "all" && q.DueStatus != "overdue" && q.DueStatus != "due_soon" && q.DueStatus != "undated" ||
 		q.Scope == "ended" && (q.DueStatus == "overdue" || q.DueStatus == "due_soon" || q.BlockedOnly) ||
 		q.View != "production" && q.UnlinkedOnly ||
 		q.DueStatus == "undated" && (q.DateFrom != "" || q.DateTo != "") ||

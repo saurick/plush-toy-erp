@@ -1,4 +1,3 @@
-import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -552,7 +551,7 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
         })
         return (
           drawerElement?.querySelectorAll(
-            '.erp-task-action-drawer__footer button'
+            '.workflow-task-processing__actions button'
           ).length >= 1
         )
       },
@@ -618,8 +617,8 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
           activeStepPanel instanceof HTMLElement
             ? rectOf(activeStepPanel.querySelector(selector))
             : null
-        const summary = rectInDrawer('.workflow-task-info-card[aria-label="任务信息"], .erp-task-action-drawer__summary--task')
-        const metaGrid = rectInDrawer('.workflow-task-current, .erp-task-action-drawer__receipt-context')
+        const summary = rectInDrawer('.workflow-task-info-card[aria-label="任务信息"]')
+        const metaGrid = rectInDrawer('.workflow-task-current')
         const guide = rectInDrawer('.erp-task-action-drawer__guide')
         const guideSteps = rectInDrawer('.erp-task-action-drawer__guide-steps')
         const guideNoteCount =
@@ -630,19 +629,19 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
           rectInActiveStepPanel('.erp-task-action-drawer__action-prompt') ||
           rectInActiveStepPanel('.erp-task-action-drawer__confirm-panel') ||
           rectOf(activeStepPanel)
-        const footer = rectInDrawer('.app-panel-footer')
+        const footer = rectInDrawer('.workflow-task-processing__actions')
+        const processing = rectInDrawer('.workflow-task-processing')
         const body = rectInDrawer('.app-panel-body')
         const textArea = rectInActiveStepPanel('textarea')
         const metaItems = Array.from(drawerElement.querySelectorAll(
-          '.workflow-task-current--facts .workflow-task-info-facts > div:first-child dd, .erp-task-action-drawer__receipt-context > span'
+          '.workflow-task-current--facts .workflow-task-info-facts > div:first-child dd'
         )).filter(isVisible).length
         const stepItems =
           drawerElement?.querySelectorAll('.erp-task-action-drawer__step')
             .length || 0
-        const footerButtons =
-          drawerElement?.querySelectorAll(
-            '.erp-task-action-drawer__footer button'
-          ).length || 0
+        const footerButtons = Array.from(
+          drawerElement.querySelectorAll('.workflow-task-processing__actions button')
+        ).filter(isVisible).length
         const selectedTabs =
           drawerElement?.querySelectorAll(
             '.erp-task-action-drawer__step[role="tab"][aria-selected="true"]'
@@ -666,6 +665,7 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
           guideNoteCount,
           actionPanel,
           footer,
+          processing,
           body,
           textArea,
           metaItems,
@@ -674,16 +674,11 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
               '.erp-task-action-drawer__step[role="tab"][aria-selected="true"]'
             )
             ?.getAttribute('aria-controls'),
-          hasActionReceipt: Boolean(
-            drawerElement?.querySelector(
-              '[data-testid="workflow-task-action-receipt"]'
-            )
-          ),
           viewButtons: Array.from(
             drawerElement?.querySelectorAll(
-              '.erp-task-action-drawer__footer button'
+              '.workflow-task-processing__actions button'
             ) || []
-          ).filter((button) => /查看/.test(button.textContent || '')).length,
+          ).filter((button) => isVisible(button) && /查看/.test(button.textContent || '')).length,
           hasChainContent: Boolean(drawerElement?.querySelector(
             '[aria-label="任务处理链"] .workflow-task-progress:not([hidden])'
           )),
@@ -696,6 +691,7 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
             ) || []
           ).filter(isVisible).map((row) => row.dataset.taskTime),
           stepItems,
+          relatedTab: Boolean(drawerElement.querySelector('[data-step-key="related"]')),
           selectedTabs,
           tabList,
           footerButtons,
@@ -715,44 +711,36 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
       `${scenarioName} 任务处理抽屉宽度超出预期: ${JSON.stringify(metrics)}`
     )
     assert(
-      metrics.summary?.height > 0 &&
-        metrics.actionPanel?.height > 0 &&
-        metrics.footer?.height > 0,
+      metrics.actionPanel?.height > 0 && metrics.body?.height > 0,
       `${scenarioName} 任务处理抽屉缺少关键分区: ${JSON.stringify(metrics)}`
     )
     const isContext = metrics.activeStep === 'erp-task-action-step-context'
     for (const [name, box] of [['guide', metrics.guide], ['guideSteps', metrics.guideSteps], ['tabList', metrics.tabList]]) {
-      assert.equal(Boolean(box?.height), true, `${scenarioName} ${name} 从详情首屏起持续展示三步导航: ${JSON.stringify(metrics)}`)
+      assert.equal(Boolean(box?.height), true, `${scenarioName} ${name} 从详情首屏起持续展示任务页签: ${JSON.stringify(metrics)}`)
     }
-    if (isContext || metrics.hasActionReceipt) {
+    if (isContext) {
       assert(
         metrics.metaGrid?.height > 0 && metrics.metaItems >= 1,
         `${scenarioName} 核对任务和办理回执应直接显示责任岗位与当前处理信息: ${JSON.stringify(metrics)}`
       )
       assert(metrics.timingKeys.includes('due'), `${scenarioName} 核对任务和办理回执应保留截止时间`)
-      if (isContext) {
-        await openTaskData(page)
-        await drawer.locator('.workflow-task-info-card__details [data-task-time="arrived"]').waitFor()
-        await returnFromTaskData(page)
-      } else {
-        assert(metrics.timingKeys.includes('arrived'), `${scenarioName} 回执应保留入岗时间`)
-      }
+      await drawer.locator('.workflow-task-info-card__details [data-task-time="arrived"]').waitFor()
     } else {
       assert.equal(
         metrics.metaItems,
         0,
-        `${scenarioName} 办理步骤不应重复任务详情`
+        `${scenarioName} 关联与记录只展示当前页签内容`
       )
       assert.equal(
         metrics.timingKeys.length,
         0,
-        `${scenarioName} 办理步骤不应重复任务日期`
+        `${scenarioName} 关联与记录不重复任务日期`
       )
     }
     assert.equal(
       metrics.visibleChains,
-      isContext && metrics.hasChainContent ? 1 : 0,
-      `${scenarioName} 核对任务时展示有内容的任务处理链，省去空白分区`
+      metrics.activeStep === 'erp-task-action-step-related' && metrics.hasChainContent ? 1 : 0,
+      `${scenarioName} 处理链只在同单关联可见`
     )
     if (!isContext) {
       assert.equal(
@@ -766,10 +754,11 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
       0,
       `${scenarioName} 任务详情不应重复展示通用处理范围说明: ${JSON.stringify(metrics)}`
     )
+    assert.equal(metrics.relatedTab, true)
     assert.equal(
       metrics.stepItems,
       3,
-      `${scenarioName} 任务处理抽屉应展示 3 个处理步骤: ${JSON.stringify(metrics)}`
+      `${scenarioName} 任务始终展示三个页签: ${JSON.stringify(metrics)}`
     )
     assert.equal(
       metrics.selectedTabs,
@@ -777,8 +766,8 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
       `${scenarioName} 任务处理步骤应只有一个当前步骤: ${JSON.stringify(metrics)}`
     )
     assert(
-      metrics.footerButtons >= 1,
-      `${scenarioName} 任务详情底部缺少当前步骤操作: ${JSON.stringify(metrics)}`
+      isContext ? metrics.summary?.height > 0 && metrics.footerButtons >= 1 : !metrics.footer && metrics.footerButtons === 0,
+      `${scenarioName} 办理操作仅在任务详情可见: ${JSON.stringify(metrics)}`
     )
     assert.equal(
       Boolean(metrics.textArea),
@@ -786,7 +775,7 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
       `${scenarioName} 原因输入显示状态不符合当前动作: ${JSON.stringify(metrics)}`
     )
     assert(
-      metrics.summary.right <= metrics.scopeRect.right + 2 &&
+      (!metrics.summary || metrics.summary.right <= metrics.scopeRect.right + 2) &&
         (!metrics.metaGrid ||
           metrics.metaGrid.right <= metrics.scopeRect.right + 2) &&
         metrics.guide.right <= metrics.scopeRect.right + 2 &&
@@ -795,9 +784,11 @@ export function createDashboardAssertions({ outputDir, baseURL }) {
       `${scenarioName} 任务处理抽屉内容横向溢出: ${JSON.stringify(metrics)}`
     )
     assert(
-      metrics.footer.top >= metrics.body.top &&
-        metrics.footer.bottom <= metrics.scopeRect.bottom + 2,
-      `${scenarioName} 任务处理抽屉底部动作区位置异常: ${JSON.stringify(metrics)}`
+      !isContext || (metrics.processing && metrics.footer?.height > 0 &&
+        metrics.footer.top >= metrics.processing.top &&
+        metrics.footer.bottom <= metrics.processing.bottom + 1 &&
+        metrics.footer.right <= metrics.processing.right + 1),
+      `${scenarioName} 任务操作须完整位于处理分区: ${JSON.stringify(metrics)}`
     )
     assert(
       metrics.viewport.documentScrollWidth <= metrics.viewport.clientWidth + 2,

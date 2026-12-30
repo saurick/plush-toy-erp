@@ -254,7 +254,8 @@ func TestProductionWIPQualityInspectionSequentialPassAndProjection(t *testing.T)
 			t.Fatalf("keyword %q WIP list total=%d len=%d err=%v", keyword, total, len(rows), err)
 		}
 		row := rows[0]
-		if row.ProductionOrderNo == nil || *row.ProductionOrderNo != fixture.order.OrderNo ||
+		if row.ProductionOrderID == nil || *row.ProductionOrderID != fixture.order.ID ||
+			row.ProductionOrderNo == nil || *row.ProductionOrderNo != fixture.order.OrderNo ||
 			row.ProductionOrderItemID == nil || *row.ProductionOrderItemID != fixture.item.ID ||
 			row.ProductCode == nil || *row.ProductCode != "WQ-P-SEQ" ||
 			row.ProductName == nil || *row.ProductName != "在制品质检产品" ||
@@ -266,7 +267,8 @@ func TestProductionWIPQualityInspectionSequentialPassAndProjection(t *testing.T)
 		}
 	}
 	got, err := f.uc.GetQualityInspection(f.ctx, fixture.inspection.ID)
-	if err != nil || got.SourceNo == nil || *got.SourceNo != fixture.order.OrderNo || got.WIPBatchNo == nil || *got.WIPBatchNo != fixture.batch.BatchNo {
+	if err != nil || got.ProductionOrderID == nil || *got.ProductionOrderID != fixture.order.ID ||
+		got.SourceNo == nil || *got.SourceNo != fixture.order.OrderNo || got.WIPBatchNo == nil || *got.WIPBatchNo != fixture.batch.BatchNo {
 		t.Fatalf("get WIP quality projection row=%+v err=%v", got, err)
 	}
 }

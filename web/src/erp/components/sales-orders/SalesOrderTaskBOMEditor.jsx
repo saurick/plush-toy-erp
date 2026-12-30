@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Alert, Button, Spin } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import Select from '@/common/components/select/AppSelect'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
@@ -30,6 +32,7 @@ export default function SalesOrderTaskBOMEditor({ orderID, onCancel }) {
   const completionAttempts = useRef(createTaskMutationAttemptStore())
   const selectProduct = useRef(null)
   const active = useRef(false)
+  const actionHost = outlet?.taskBusiness?.actionHost
   const readOnly = outlet?.taskBusiness?.readOnly === true || !hasActionPermission(profile, PermissionCode.SALES_ORDER_ENGINEERING_UPDATE) || engineeringMaterialLocked(context?.order)
   useEffect(() => {
     active.current = true
@@ -47,7 +50,7 @@ export default function SalesOrderTaskBOMEditor({ orderID, onCancel }) {
     return () => { active.current = false; controller.abort() }
   }, [orderID, retry])
 
-  if (error) return <Alert type="warning" showIcon message={error} action={<Button onClick={() => setRetry((value) => value + 1)}>重新读取</Button>} />
+  if (error) return <Alert type="warning" showIcon message={error} action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setRetry((value) => value + 1)}>重新读取</Button>} />
   if (!context) return <Spin />
   if (!source) return <p>本单已没有待办理的产品。</p>
   const canCreateProduct = !readOnly && !source.product_id && hasActionPermission(profile, PermissionCode.PRODUCT_CREATE)
@@ -62,7 +65,7 @@ export default function SalesOrderTaskBOMEditor({ orderID, onCancel }) {
       open
       toolbar={
         <>
-          {pane === 'product' ? <Button disabled={editors.busy} onClick={() => setPane('bom')}>返回 BOM</Button> : null}
+          {pane === 'product' ? <Button className="erp-icon-action" icon={recordActionIcons.back} disabled={editors.busy} onClick={() => setPane('bom')}>返回 BOM</Button> : null}
           <div className="erp-engineering-workspace__products" aria-label="本次产品">
             {context.items.length > 1 ? (
               <label>
@@ -82,8 +85,14 @@ export default function SalesOrderTaskBOMEditor({ orderID, onCancel }) {
                 />
               </label>
             ) : <span>{salesOrderRequirementName(source)}</span>}
-            <span className="erp-business-editor-workspace__source">{context.order.order_no}</span>
-            {engineeringMaterialLocked(context.order) ? <span>用料已自动送审</span> : null}
+            <span className="erp-business-editor-workspace__source">
+              {[context.order.order_no, context.order.customer_snapshot?.name].filter(Boolean).join(' · ')}
+            </span>
+            {engineeringMaterialLocked(context.order) ? (
+              actionHost
+                ? createPortal(<span data-task-processing-notice>用料已自动送审，当前无需操作</span>, actionHost)
+                : <span>用料已自动送审</span>
+            ) : null}
           </div>
         </>
       }
@@ -98,7 +107,7 @@ export default function SalesOrderTaskBOMEditor({ orderID, onCancel }) {
           readOnly={readOnly}
           initialValues={{ product_id: source.product_id || undefined, source_order_no: context.order.order_no, quantity_text: salesOrderProductionQuantity(source) }}
           onClose={onCancel}
-          renderProductActions={canCreateProduct ? ({ onSelect }) => <Button type="link" size="small" disabled={editors.busy} onClick={() => { selectProduct.current = onSelect; setProductEditor(true); setPane('product') }}>新建产品</Button> : null}
+          renderProductActions={canCreateProduct ? ({ onSelect }) => <Button className="erp-icon-action" icon={recordActionIcons.create} type="link" size="small" disabled={editors.busy} onClick={() => { selectProduct.current = onSelect; setProductEditor(true); setPane('product') }}>新建产品</Button> : null}
           onSaved={async (bom) => {
             const saved = await saveTaskBOMOrderLink({ orderID, source: context.items.find((item) => item.id === source.id), bom })
             if (!active.current) return

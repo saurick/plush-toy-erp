@@ -1,5 +1,6 @@
 import React from 'react'
 import { Button } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import AppPagination, { renderPaginationStatus } from '@/common/components/pagination/AppPagination'
 import { WORK_CENTER_PAGE_SIZE_OPTIONS } from '../../utils/workCenterPagination.mjs'
 import './workflowTaskPagination.css'
@@ -25,7 +26,7 @@ export default function WorkflowTaskPagination({
       {retainingPosition ? (
         <div className="erp-task-pagination__recovery">
           <span role="status">{statusText || `原第 ${retainedPage} 页位置，当前筛选共 ${total} ${unit}`}</span>
-          <Button disabled={loading} onClick={() => onChange(availablePages, pageSize)}>查看当前待办列表</Button>
+          <Button className="erp-icon-action" icon={recordActionIcons.collaborate} disabled={loading} onClick={() => onChange(availablePages, pageSize)}>查看当前待办列表</Button>
         </div>
       ) : (
         <AppPagination

@@ -1,11 +1,15 @@
 import React from 'react'
+import { ApartmentOutlined, ScheduleOutlined } from '@ant-design/icons'
 import { createPortal } from 'react-dom'
 import {
   Alert,
   Button,
   Spin,
 } from 'antd'
+import WorkSectionHeading from '../WorkSectionHeading.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import SplitLayout from '@/common/components/layout/SplitLayout.jsx'
+import BusinessCard from '@/common/components/layout/BusinessCard.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import Pagination from '@/common/components/pagination/AppPagination'
 import { isReadAccessDenied } from '@/common/consts/errorCodes'
@@ -38,6 +42,8 @@ import useWorkflowTaskAssignees from '../../hooks/useWorkflowTaskAssignees'
 import MobileScrollEdge from '../../mobile/components/MobileScrollEdge.jsx'
 import { usePageLoadFeedback } from '../PageLoadFeedback.jsx'
 import {
+  ExceptionDistribution,
+  ExceptionDwell,
   exceptionDisposition,
   exceptionOrderNumbers,
   exceptionReason,
@@ -67,7 +73,8 @@ export default function WorkflowExceptionPanel({
   initialQuery = {},
   onQueryChange,
   scrollContainerRef,
-  continuous = Boolean(scrollContainerRef),
+  mobile,
+  continuous = mobile ?? Boolean(scrollContainerRef),
   searchTarget,
   renderRefreshControl,
   trackingRef,
@@ -225,6 +232,8 @@ export default function WorkflowExceptionPanel({
     <div key={task.id} className="workflow-exceptions__task">
       {onOpenTask ? (
         <Button
+          className="erp-icon-action"
+          icon={recordActionIcons.openSource}
           type="link"
           loading={activeOpening && opening?.id === task.id}
           aria-pressed={inlineTasks ? readingTask === task.id : undefined}
@@ -248,10 +257,11 @@ export default function WorkflowExceptionPanel({
     const pending = pendingExceptionTasks(item)
     const processed = item.tasks.filter((task) => !pending.includes(task))
     return (
-      <article className="workflow-exceptions__item" key={item.key}>
+      <BusinessCard as="article" mobile={mobile} className="workflow-exceptions__item" key={item.key}>
         <div className="workflow-exceptions__heading">
           <strong><SearchMatch>{item.number}</SearchMatch></strong>
           <WorkflowExceptionStatusTag value={item.state} />
+          <ExceptionDwell item={item} />
         </div>
         <p>
           <SearchMatch>{exceptionOrderNumbers(item)}</SearchMatch>
@@ -266,13 +276,13 @@ export default function WorkflowExceptionPanel({
           <>
             {pending.length ? (
               <div className="workflow-exceptions__pending">
-                <span>当前待办</span>
+                <WorkSectionHeading flat icon={ScheduleOutlined} title="当前待办" />
                 {pending.map((task) => renderTask(task, false))}
               </div>
             ) : null}
             {processed.length > 0 || item.task_ids.length > item.tasks.length ? (
               <section className="workflow-exceptions__tasks">
-                <h3>其他关联任务</h3>
+                <WorkSectionHeading flat icon={ApartmentOutlined} title="其他关联任务" />
                 {processed.map((task) => renderTask(task))}
                 {item.task_ids.length > item.tasks.length ? (
                   <p>
@@ -285,7 +295,7 @@ export default function WorkflowExceptionPanel({
           </>
         ) : null}
         <WorkflowExceptionPhotos sources={item.quality_photo_sources} />
-      </article>
+      </BusinessCard>
     )
   }
   const filterControls = (
@@ -333,7 +343,7 @@ export default function WorkflowExceptionPanel({
     total: current?.data?.view_total ?? 0,
     onChange: changePage,
   }
-  const stateOptions = workflowExceptionStateOptions(summaryData)
+  const stateOptions = workflowExceptionStateOptions(summaryData, compact)
   const stateFilters = (
     <HorizontalScroll className="workflow-exceptions__states" role="group" aria-label="异常处理状态">
       {stateOptions.map(({ label, value, count }) => (
@@ -401,7 +411,14 @@ export default function WorkflowExceptionPanel({
       ) : (
         <BusinessOperationPanel
           compact
-          commandSummary={<>{stateFilters}{filterControls}</>}
+          commandSummary={(
+            <>
+              <ExceptionDistribution data={summaryData} state={state} onSelect={selectState}>
+                {stateFilters}
+              </ExceptionDistribution>
+              {filterControls}
+            </>
+          )}
           filters={(
             <BusinessSearchInput
               {...search}
@@ -423,7 +440,7 @@ export default function WorkflowExceptionPanel({
       {actionError ? (
         <Alert type="error" showIcon message={actionError} />
         ) : null}
-      {loadFeedback.visible && (current.error || current.refreshError) ? <Alert type="error" showIcon message={current.error || current.refreshError} description={current.refreshError ? '已保留上次结果。' : undefined} action={<Button loading={loading || loadFeedback.retrying} onClick={loadFeedback.retry}>重试</Button>} /> : null}
+      {loadFeedback.visible && (current.error || current.refreshError) ? <Alert type="error" showIcon message={current.error || current.refreshError} description={current.refreshError ? '已保留上次结果。' : undefined} action={<Button className="erp-icon-action" icon={recordActionIcons.reload} loading={loading || loadFeedback.retrying} onClick={loadFeedback.retry}>重试</Button>} /> : null}
       {!current ? (
         <Spin tip="正在读取异常跟踪信息">
           <div className="workflow-exceptions__loading" />
@@ -481,7 +498,7 @@ export default function WorkflowExceptionPanel({
             ) : compact ? (
               <div className="workflow-exceptions__more">
                 {current.data.items.length ? <span role="status">{current.hasMore ? `已显示 ${current.data.items.length} / 共 ${current.data.view_total} 条` : `已显示全部 ${current.data.view_total} 条`}</span> : null}
-                {current.appendError ? loadFeedback.visible && !current.refreshError ? <><p role="alert">{current.appendError}，已加载记录仍保留。</p><Button loading={loading || loadFeedback.retrying} onClick={loadFeedback.retry}>重新读取更多</Button></> : null : loading ? <Spin size="small" /> : current.hasMore ? <Button onClick={() => load({ append: true })}>加载更多</Button> : null}
+                {current.appendError ? loadFeedback.visible && !current.refreshError ? <><p role="alert">{current.appendError}，已加载记录仍保留。</p><Button className="erp-icon-action" icon={recordActionIcons.reload} loading={loading || loadFeedback.retrying} onClick={loadFeedback.retry}>重新读取更多</Button></> : null : loading ? <Spin size="small" /> : current.hasMore ? <Button className="erp-icon-action" icon={recordActionIcons.more} onClick={() => load({ append: true })}>加载更多</Button> : null}
               </div>
             ) : !desktop ? <Pagination {...createWorkCenterTablePagination(pagination)} /> : null}
           </>

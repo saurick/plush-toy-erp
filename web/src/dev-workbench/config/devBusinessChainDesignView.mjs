@@ -8,7 +8,8 @@ import { chainMark } from './devChainSymbols.mjs'
 // Presentation only: every condensed path retains its original draft edges.
 export const CHAIN_DISPLAY_OPTIONS = {
   overview: { label: '链路概览', description: '每条链路一张卡', notation: 'dependency' },
-  mainline: { label: '业务步骤', description: '看办理顺序和参与岗位', notation: 'bpmn' },
+  mainline: { label: '主干步骤', description: '只看主干办理和必要交接', notation: 'bpmn' },
+  exception: { label: '含异常步骤', description: '加看驳回、纠正、回接和终止', notation: 'bpmn' },
   all: { label: '节点明细', description: '进一步显示单据、记录和结果', notation: 'bpmn' },
 }
 export const CHAIN_LAYOUT_OPTIONS = {

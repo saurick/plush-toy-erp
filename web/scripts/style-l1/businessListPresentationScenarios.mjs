@@ -61,7 +61,7 @@ export function createBusinessRecordNavigationScenarios(deps) {
         await gotoScenarioPath(page, '/erp/warehouse/shipments', {
           waitUntil: 'domcontentloaded',
         })
-        await expectHeading(page, '出货单')
+        await expectHeading(page, '成品出货')
         await expectText(page, 'SHIP-STYLE-L1')
         await verifyBusinessRowDoubleClickModal(page, {
           rowText: 'SHIP-STYLE-L1',

@@ -1,8 +1,10 @@
 import React, { useId } from 'react'
 import { Button, Tag } from 'antd'
 import { ArrowRightOutlined, BarChartOutlined, FlagOutlined } from '@ant-design/icons'
+import WorkSectionHeading from '../WorkSectionHeading.jsx'
 import { loadDocumentGalleryProducts } from '../../api/documentProductGalleryApi.mjs'
 import {
+  missingProgressDate,
   progressDelivery,
   progressIdentityPresentation,
   progressMetricDetails,
@@ -11,8 +13,7 @@ import {
   progressTaskStatus,
 } from '../../utils/businessProgress.mjs'
 import {
-  ProgressAttention,
-  ProgressDocumentNumber,
+  ProgressDelivery,
   ProgressOrderDelivery,
   ProgressProductIdentity,
 } from './ProgressCompactContent.jsx'
@@ -25,77 +26,59 @@ export function ProgressBadges({ row }) {
   return (
     <span className="erp-progress-badges">
       <Tag>{progressStatusLabel(row.status)}</Tag>
+      {row.view === 'production' && row.unlinked && <Tag color="blue">独立备库</Tag>}
       {row.overdue && <Tag color="red">已逾期</Tag>}
       {row.due_soon && <Tag color="orange">7 天内到期</Tag>}
     </span>
   )
 }
 
-export function BusinessProgressHeader({
-  row,
-  access,
-  headingRef,
-  mobile = false,
-  showOrderConcerns = false,
-}) {
+export function BusinessProgressHeader({ row, mobile = false, inStatistics = false }) {
   const identity = progressIdentityPresentation(row)
   return (
-    <header className="erp-progress-detail-header" aria-label="单据摘要">
+    <header className="erp-progress-detail-header" aria-label="单据摘要" data-statistics={inStatistics || undefined}>
       <div className="erp-progress-overview-identity">
-        {mobile && (
-          <h2 ref={headingRef} tabIndex={-1} aria-label={identity.reference}>
-            <ProgressDocumentNumber number={row.order_no} view={row.view}>{identity.reference}</ProgressDocumentNumber>
-          </h2>
-        )}
         <div className="erp-progress-overview-product">
           <ProgressProductIdentity row={row} loadGalleryProducts={loadDocumentGalleryProducts}>
-            <ProgressHint
-              className="erp-progress-product-copy"
-              label={`查看产品摘要：${identity.product}`}
-              content={
-                <div className="erp-progress-attention-hint">
-                  {identity.product}
-                  <br />
-                  {identity.customer}
-                </div>
-              }
-            >
-              <strong>{identity.product}</strong>
-              <span>{identity.customer}</span>
-            </ProgressHint>
+            {mobile ? (
+              <span className="mobile-progress-product-info">
+                <strong>{identity.product}</strong>
+                <span>{identity.customer}</span>
+              </span>
+            ) : (
+              <ProgressHint
+                className="erp-progress-product-copy"
+                label={`查看产品摘要：${identity.product}`}
+                content={
+                  <div className="erp-progress-attention-hint">
+                    {identity.product}
+                    <br />
+                    {identity.customer}
+                  </div>
+                }
+              >
+                <strong>{identity.product}</strong>
+                {!inStatistics && <span>{identity.customer}</span>}
+              </ProgressHint>
+            )}
           </ProgressProductIdentity>
         </div>
         <div className="erp-progress-header-meta">
-          <ProgressBadges row={row} />
-          <span className={row.overdue ? 'erp-progress-danger' : ''}>
-            {row.view === 'orders' ? '交期' : '计划结束'}{' '}
-            {row.due_date || '尚未确定'}
-          </span>
+          {!mobile && <ProgressBadges row={row} />}
+          {!inStatistics && (
+            <span className={row.overdue ? 'erp-progress-danger' : ''}>
+              {row.view === 'production' ? '计划结束 ' : row.due_date ? '交期 ' : ''}
+              {row.due_date || missingProgressDate(row.view)}
+            </span>
+          )}
         </div>
       </div>
-      {showOrderConcerns ? (
-        !mobile && (
-          <div className="erp-progress-detail-delivery" aria-label="交付进度">
-            <ProgressOrderDelivery row={row} />
-          </div>
-        )
-      ) : (
-        <section
-          className="erp-progress-overview-attention"
-          aria-label="当前关注"
-        >
-          <ProgressHint
-            className="erp-progress-attention-summary"
-            label="查看完整当前关注"
-            content={
-              <div className="erp-progress-attention-hint">
-                <ProgressAttention row={row} access={access} />
-              </div>
-            }
-          >
-            <ProgressAttention row={row} access={access} />
-          </ProgressHint>
-        </section>
+      {!mobile && (
+        <div className="erp-progress-detail-delivery" aria-label={row.view === 'orders' ? '交付进度' : '完工进度'}>
+          {row.view === 'orders'
+            ? <ProgressOrderDelivery row={row} remainingOnly={inStatistics} />
+            : <ProgressDelivery row={row} showProgress />}
+        </div>
       )}
     </header>
   )
@@ -105,12 +88,11 @@ function OrderConcerns({ access, tasks, onSelectSection }) {
   const pending = access.tasks ? tasks.filter((task) => progressTaskStatus(task).pending) : []
   return (
     <section className="erp-progress-concerns" aria-label="本单卡点">
-      <header className="erp-progress-concerns-heading">
-        <h3><FlagOutlined aria-hidden="true" /> 当前关注</h3>
+      <WorkSectionHeading icon={FlagOutlined} title="当前关注">
         {pending.length > 0 && onSelectSection && (
           <Button type="link" size="small" onClick={() => onSelectSection('tasks')}>查看任务<ArrowRightOutlined /></Button>
         )}
-      </header>
+      </WorkSectionHeading>
       {pending.length > 0 ? (
         <div className="erp-progress-concern-list">
           {pending.map((task) => {
@@ -145,7 +127,7 @@ function OrderConcerns({ access, tasks, onSelectSection }) {
 function ProgressStages({ row, access, sections, onSelectSection, id }) {
   return (
     <section className="erp-progress-overview-stages" id={id} aria-label="阶段进度">
-      <h3><BarChartOutlined aria-hidden="true" /> 阶段进度</h3>
+      <WorkSectionHeading icon={BarChartOutlined} title="阶段进度" />
       {progressStages(row, access).map((stage) => {
         const disabled =
           stage.disabled ||
@@ -231,16 +213,6 @@ export default function BusinessProgressSummary({
           <div>
             <dt>{delivery.label}</dt>
             <dd>{delivery.text}</dd>
-          </div>
-          <div>
-            <dt>当前工序</dt>
-            <dd>
-              {!access.wip
-                ? '无查看权限'
-                : row.current_operation
-                  ? `${row.current_operation}${row.operation_count > 1 ? ` 等 ${row.operation_count} 道并行工序` : ''}`
-                  : '暂无工序记录'}
-            </dd>
           </div>
         </dl>
       )}

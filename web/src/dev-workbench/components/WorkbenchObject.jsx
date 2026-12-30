@@ -29,6 +29,7 @@ export default function WorkbenchObject({ label, heading, summary, actions, cont
       {controls ? (
         <Area {...(embedded ? { className: 'erp-workbench-stack' } : { kind: 'operations' })}>
           {controls}
+          {!embedded && bar && <span className="erp-workbench-object__divider" aria-hidden="true" />}
           {bar}
         </Area>
       ) : bar}

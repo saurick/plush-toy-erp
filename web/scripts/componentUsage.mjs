@@ -173,5 +173,5 @@ export function scanComponentUsage(root, cache = new Map()) {
     }
   }
   for (const name of external) collect('antd', name, name)
-  return { components, unused, sampleLabels: buildSampleLabels(modules, catalog), registered: modules.get(catalog)?.registered ?? new Set() }
+  return { components, unused, scopes, sampleLabels: buildSampleLabels(modules, catalog), registered: modules.get(catalog)?.registered ?? new Set() }
 }

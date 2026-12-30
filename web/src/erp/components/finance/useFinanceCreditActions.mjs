@@ -22,7 +22,6 @@ export default function useFinanceCreditActions({
   customerKey,
   currentCredit,
   setCurrentCredit,
-  financeFacts,
   setLoading,
   attemptsRef,
   loadFinanceFactReferences,
@@ -33,16 +32,14 @@ export default function useFinanceCreditActions({
 
   const [creditForm] = Form.useForm()
 
-  const submitCredit = async (reverse = false) => {
+  const executeCredit = async (reverse) => {
     let values
     try {
       values = await creditForm.validateFields()
     } catch {
       return
     }
-    const source = financeFacts.find(
-      (fact) => Number(fact.id) === Number(values.finance_fact_id)
-    )
+    let source
     let command
     try {
       const scope = reverse
@@ -58,6 +55,7 @@ export default function useFinanceCreditActions({
         }
         command = { action: reverse ? 'reverse' : 'create', scope, payload: pending.params }
       } else {
+        if (!reverse) source = await loadFinanceFactReferences(Number(values.finance_fact_id))
         command = buildFinanceCreditCommand({
           reverse,
           values,
@@ -113,12 +111,19 @@ export default function useFinanceCreditActions({
     }
   }
 
-  const openCredit = async (reverse = false) => {
-    const pending = attemptsRef.current.peek(reverse ? `reverse-credit:${currentCredit?.id}` : pendingCreateScope.current)
-    if (!reverse) {
-      const rows = await loadFinanceFactReferences()
-      if (rows === null && !pending) return
+  const submitting = useRef(false)
+  const submitCredit = async (reverse = false) => {
+    if (submitting.current) return
+    submitting.current = true
+    try {
+      await executeCredit(reverse)
+    } finally {
+      submitting.current = false
     }
+  }
+
+  const openCredit = (reverse = false) => {
+    const pending = attemptsRef.current.peek(reverse ? `reverse-credit:${currentCredit?.id}` : pendingCreateScope.current)
     creditForm.resetFields()
     creditForm.setFieldsValue(pending ? pendingCreditFormValues(pending.params) : {
       credit_note_no: sourceBusinessActionNo(

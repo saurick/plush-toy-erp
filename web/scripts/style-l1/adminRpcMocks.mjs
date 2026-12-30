@@ -14,17 +14,16 @@ import { fulfillStyleRpc, styleRpcResult, unsupportedRpcMethod } from './rpcMock
 const mockPdf = '%PDF-1.4\n%plush-style-l1\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n'
 
 const mockMenuPermissionRequirements = Object.freeze({
-  'global-dashboard': ['erp.workbench.read'],
+  'global-dashboard': ['erp.workbench.read', 'erp.business_dashboard.read'],
+  'business-dashboard': ['sales_order.read', 'erp.business_dashboard.read'],
   'task-board': ['workflow.task.read'],
-  'business-dashboard': ['erp.business_dashboard.read'],
   customers: ['customer.read'],
   'sales-orders': ['sales_order.read'],
   'material-bom': ['bom.read'],
   'production-orders': ['production.wip.read'],
-  inventory: ['warehouse.inventory.read'],
-  reconciliation: ['finance.reconciliation.read'],
-  payables: ['finance.payable.read'],
-  receivables: ['finance.receivable.read'],
+  inventory: ['warehouse.inventory.read', 'warehouse.adjustment.create', 'warehouse.adjustment.approve', 'warehouse.outbound.read'],
+  payables: ['finance.payable.read', 'finance.reconciliation.read'],
+  receivables: ['finance.receivable.read', 'finance.reconciliation.read'],
   invoices: ['finance.invoice.read'],
   'finance-payments': ['finance.payment.read'],
 })
@@ -33,7 +32,7 @@ const mockPermissionModuleNames = Object.freeze({
   system: '系统管理',
   customer_config: '客户配置',
   process_runtime: '异常流程恢复',
-  erp: '工作概览与通用工具',
+  erp: '业务汇总与通用工具',
   field: '敏感字段',
   masterdata: '基础资料',
   bom: '物料清单（BOM）',
@@ -203,12 +202,12 @@ export async function installAdminRpcMocks(
     },
     {
       permission_key: 'erp.workbench.read',
-      name: '查看工作概览',
+      name: '查看业务汇总',
       module: 'erp',
     },
     {
       permission_key: 'erp.business_dashboard.read',
-      name: '查看进度看板',
+      name: '查看交付进度',
       module: 'erp',
     },
     {

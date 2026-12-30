@@ -49,17 +49,22 @@ export function NodeFlow({ node, row, ports, role }) {
   )
 }
 
-export function NodeReferences({ uses }) {
+export function NodeReferences({ uses, renderReference }) {
   if (!uses.length) return null
   return (
     <section className="erp-node-references" aria-label="场景与履约引用">
       <strong className="erp-node-references__heading">场景与履约引用 · {uses.length} 处</strong>
-      {uses.map(({ scene, stage, at, fulfillment, substep, action, label }) => (
-        <div key={scene ? `${scene}:${stage}:${at}` : `${fulfillment}:${substep}:${action}`}>
-          <span className="erp-node-references__type">{scene ? '场景' : '履约'}</span>
-          <span>{label}</span>
-        </div>
-      ))}
+      {uses.map((use) => {
+        const { scene, stage, at, fulfillment, substep, action, label } = use
+        return (
+          <div key={scene ? `${scene}:${stage}:${at}` : `${fulfillment}:${substep}:${action}`}>
+            <span className="erp-node-references__type">
+              {renderReference ? (scene ? 'L1 阶段路线' : 'L0 订单履约全景') : (scene ? '场景' : '履约')}
+            </span>
+            {renderReference ? renderReference(use) : <span>{label}</span>}
+          </div>
+        )
+      })}
     </section>
   )
 }
@@ -132,6 +137,7 @@ export function NodeRelations({ library, node, context }) {
       notation="lineage"
       title="任务与单据"
       label="任务与单据关系图"
+      viewerLabel="任务与单据关联"
       connectionScope={`node-relations:${node.id}`}
       flow={flow}
       detailed

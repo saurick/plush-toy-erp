@@ -393,6 +393,23 @@ export function sceneResultSection(scene, section, action, composition) {
   return scene.routes.find((route) => route !== section && route.sources.includes(target))
 }
 
+// 同一动作可在正常入库和补制入库等不同环节复用。没有唯一落点时只展示关系。
+export function sceneActionTarget(scene, section, id, composition) {
+  const local = section.rows.find((action) => action.id === id)
+  if (local) return { section, row: local }
+  const uses = composition.get(id).uses.filter((use) => use.scene === scene.key)
+  if (uses.length) {
+    if (uses.length !== 1) return null
+    const target = scene.sections.find((item) => item.key === uses[0].stage)
+    return { section: target, row: target.rows.find((action) => action.id === uses[0].at) }
+  }
+  // 分组内的原子动作只能定位到分组，不能把整个分组当成该动作。
+  const groups = scene.sections.flatMap((item) => item.rows
+    .filter((action) => composition.get(action.nodeID)?.node.splitInto?.includes(id))
+    .map((row) => ({ section: item, row, grouped: true })))
+  return groups.length === 1 ? groups[0] : null
+}
+
 export function planReviewActions(section) {
   if (section.key !== 'replan' || section.check) return null
   const [submit, review, approved, declined] = section.rows
@@ -515,9 +532,10 @@ export function sceneHandoff(row, stages) {
   return matches.length === 1 ? matches[0] : null
 }
 
-export function fulfillmentTarget(stage, substep) {
+export function fulfillmentTarget(stage, substep, action) {
   const url = new URLSearchParams({ workspace: 'atlas', flow_stage: stage })
   if (substep) url.set('flow_substep', substep)
+  if (substep && action) url.set('flow_action', action)
   return `${DEV_FLOW_EXPLORER_ROUTE}?${url}`
 }
 

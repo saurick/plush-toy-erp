@@ -390,6 +390,11 @@ func TestBusinessProgressCompletionReworkAndWIPPermission(t *testing.T) {
 	if err != nil || detail.Row.CompletedQuantity == nil || *detail.Row.CompletedQuantity != "6" || len(detail.Sections.Batches) == 0 {
 		t.Fatalf("completion=%+v err=%v", detail, err)
 	}
+	for _, b := range detail.Sections.Batches {
+		if b.StepNo <= 0 || b.StartDate == "" {
+			t.Fatalf("batch must expose operation step_no and start_date: %+v", b)
+		}
+	}
 	f.client.InventoryLot.UpdateOneID(*completion.LotID).SetStatus(biz.InventoryLotRejected).SaveX(ctx)
 	rework, err := factUC.CreateProductionReworkFromCompletion(ctx, &biz.ProductionReworkFromCompletionCreate{FactNo: "PROGRESS-REWORK", SourceCompletionFactID: completion.ID, Quantity: decimal.NewFromInt(4), Reason: "抽检返工", IdempotencyKey: "progress-rework"})
 	if err != nil {

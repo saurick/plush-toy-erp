@@ -4,12 +4,10 @@ import { OperationalFactStatus } from '../../common/consts/statuses.generated.mj
 import { formatLocalDateTimeInputValue } from './dateRange.mjs'
 import {
   positiveUnitsText,
-  addNumeric20Scale6Units,
   compareNumeric20Scale6Units,
   isPositiveNumeric20Scale6Units,
   normalizePositiveNumeric20Scale6,
   numeric20Scale6Units,
-  subtractNumeric20Scale6Units,
 } from './numeric20Scale6.mjs'
 
 const MAX_FACT_NO_LENGTH = 64
@@ -65,37 +63,17 @@ export function isPostedProductionCompletion(fact = {}) {
   )
 }
 
-export function productionReworkQuantitySummary(source = {}, facts = []) {
-  const completed = quantityUnits(source?.quantity)
-  const postedRework = (Array.isArray(facts) ? facts : []).reduce(
-    (total, fact) => {
-      if (
-        normalizedUpperText(fact?.fact_type) !== 'REWORK' ||
-        normalizedUpperText(fact?.status) !== OperationalFactStatus.POSTED ||
-        normalizedUpperText(fact?.source_type) !== 'PRODUCTION_FACT' ||
-        positiveID(fact?.source_id) !== positiveID(source?.id)
-      ) {
-        return total
-      }
-      return addNumeric20Scale6Units(total, quantityUnits(fact?.quantity))
-    },
-    '0'
-  )
-  const remaining = subtractNumeric20Scale6Units(completed, postedRework)
+export function productionReworkQuantitySummary(source) {
   return {
-    completed: positiveUnitsText(completed) || '0',
-    postedRework: positiveUnitsText(postedRework) || '0',
-    remaining: positiveUnitsText(remaining) || '0',
+    completed: positiveUnitsText(quantityUnits(source?.quantity)) || '0',
+    postedRework: positiveUnitsText(quantityUnits(source?.posted_rework_quantity)) || '0',
+    remaining: positiveUnitsText(quantityUnits(source?.remaining_rework_quantity)) || '0',
   }
 }
 
-export function isProductionReworkEligible(source = {}, facts = []) {
-  return (
-    isPostedProductionCompletion(source) &&
-    isPositiveNumeric20Scale6Units(
-      quantityUnits(productionReworkQuantitySummary(source, facts).remaining)
-    )
-  )
+export function isProductionReworkEligible(source) {
+  return isPostedProductionCompletion(source) && source.can_rework === true &&
+    isPositiveNumeric20Scale6Units(quantityUnits(source.remaining_rework_quantity))
 }
 
 export function suggestedProductionReworkNo(source = {}) {
@@ -105,13 +83,12 @@ export function suggestedProductionReworkNo(source = {}) {
 
 export function buildProductionReworkPayload(
   values = {},
-  source = {},
-  facts = []
+  source = {}
 ) {
-  if (!isPostedProductionCompletion(source)) {
+  if (!isProductionReworkEligible(source)) {
     throw new Error('仅已过账且来源完整的成品入库记录可以发起返工')
   }
-  const summary = productionReworkQuantitySummary(source, facts)
+  const summary = productionReworkQuantitySummary(source)
   const quantity = normalizePositiveNumeric20Scale6(values.quantity)
   if (!quantity) throw new Error('返工数量必须大于 0')
   if (

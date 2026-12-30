@@ -37,17 +37,25 @@ func (r *purchaseOrderRepo) ListPurchaseFollowups(ctx context.Context, q biz.Pur
 		return query
 	}
 
-	counts, err := snapshot.sqlTx.QueryContext(ctx, querySQL(cte+` SELECT kind,COUNT(*) FROM scoped GROUP BY kind`), args...)
+	counts, err := snapshot.sqlTx.QueryContext(ctx, querySQL(cte+` SELECT kind,price_status,COUNT(*) FROM scoped GROUP BY kind,price_status`), args...)
 	if err != nil {
 		return nil, err
 	}
 	for counts.Next() {
-		var kind string
+		var kind, price string
 		var n int
-		if err = counts.Scan(&kind, &n); err != nil {
+		if err = counts.Scan(&kind, &price, &n); err != nil {
 			break
 		}
-		out.Counts[kind] = n
+		out.Counts[kind] += n
+		if !q.ReceiptScope() {
+			out.Counts["po_stage"] += n
+			if price == "missing" {
+				out.Counts["missing_price"] += n
+			}
+		} else if kind != "unsettled" {
+			out.Counts["pr_stage"] += n
+		}
 	}
 	if err == nil {
 		err = counts.Err()
@@ -84,15 +92,15 @@ func (r *purchaseOrderRepo) ListPurchaseFollowups(ctx context.Context, q biz.Pur
 		return nil, err
 	}
 	pageArgs := append(append([]any{}, args...), q.Limit, q.Offset)
-	rows, err := snapshot.sqlTx.QueryContext(ctx, querySQL(cte+` SELECT kind,source_type,source_id,source_no,order_id,order_no,line_id,line_no,supplier_id,supplier_name,material_code,material_name,unit_name,CAST(quantity AS TEXT),COALESCE(CAST(due_date AS TEXT),''),date_source FROM scoped WHERE `+condition+fmt.Sprintf(` ORDER BY CASE kind WHEN 'rejected' THEN 0 WHEN 'overdue' THEN 1 WHEN 'pending_inspection' THEN 2 WHEN 'ready_inbound' THEN 3 WHEN 'missing_price' THEN 4 ELSE 5 END,CASE WHEN due_date IS NULL THEN 1 ELSE 0 END,due_date,source_id,line_id,kind LIMIT $%d OFFSET $%d`, len(pageArgs)-1, len(pageArgs))), pageArgs...)
+	rows, err := snapshot.sqlTx.QueryContext(ctx, querySQL(cte+` SELECT kind,source_type,source_id,source_no,order_id,order_no,line_id,line_no,supplier_id,supplier_name,material_code,material_name,unit_name,CAST(quantity AS TEXT),COALESCE(CAST(due_date AS TEXT),''),date_source,CAST(purchased_qty AS TEXT),price_status FROM scoped WHERE `+condition+fmt.Sprintf(` ORDER BY CASE kind WHEN 'rejected' THEN 0 WHEN 'overdue' THEN 1 WHEN 'pending_inspection' THEN 2 WHEN 'ready_inbound' THEN 3 WHEN 'not_due' THEN 4 ELSE 5 END,CASE WHEN due_date IS NULL THEN 1 ELSE 0 END,due_date,source_id,line_id,kind LIMIT $%d OFFSET $%d`, len(pageArgs)-1, len(pageArgs))), pageArgs...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		row := &biz.PurchaseFollowupRow{}
-		var qty sql.NullString
-		if err = rows.Scan(&row.Kind, &row.SourceType, &row.SourceID, &row.SourceNo, &row.OrderID, &row.OrderNo, &row.LineID, &row.LineNo, &row.SupplierID, &row.SupplierName, &row.MaterialCode, &row.MaterialName, &row.UnitName, &qty, &row.DueDate, &row.DateSource); err != nil {
+		var qty, purchased sql.NullString
+		if err = rows.Scan(&row.Kind, &row.SourceType, &row.SourceID, &row.SourceNo, &row.OrderID, &row.OrderNo, &row.LineID, &row.LineNo, &row.SupplierID, &row.SupplierName, &row.MaterialCode, &row.MaterialName, &row.UnitName, &qty, &row.DueDate, &row.DateSource, &purchased, &row.PriceStatus); err != nil {
 			return nil, err
 		}
 		if qty.Valid {
@@ -102,7 +110,14 @@ func (r *purchaseOrderRepo) ListPurchaseFollowups(ctx context.Context, q biz.Pur
 			}
 			row.Quantity = n.String()
 		}
-		row.Key = fmt.Sprintf("%s:%s:%d:%d", row.Kind, row.SourceType, row.SourceID, row.LineID)
+		if purchased.Valid {
+			amount, err := decimal.NewFromString(purchased.String)
+			if err != nil {
+				return nil, err
+			}
+			row.PurchasedQuantity = amount.String()
+		}
+		row.Key = fmt.Sprintf("%s:%d:%d", row.SourceType, row.SourceID, row.LineID)
 		out.Rows = append(out.Rows, row)
 	}
 	if err = rows.Err(); err != nil {
@@ -117,7 +132,7 @@ func (r *purchaseOrderRepo) ListPurchaseFollowups(ctx context.Context, q biz.Pur
 	return out, nil
 }
 
-// A dated order line may also produce a price task. Only the arrival task belongs on the calendar.
+// 同一采购行的缺价与交期正交，日历只计算仍需到货的行。
 const purchaseArrivalScope = "source_type='purchase_order' AND kind IN ('overdue','due_soon','scheduled') AND due_date IS NOT NULL"
 
 func purchaseFollowupCondition(q biz.PurchaseFollowupQuery) string {
@@ -127,7 +142,9 @@ func purchaseFollowupCondition(q biz.PurchaseFollowupQuery) string {
 	case "po_stage":
 		return "source_type='purchase_order'"
 	case "pr_stage":
-		return "source_type='purchase_receipt'"
+		return "source_type='purchase_receipt' AND line_id<>0"
+	case "missing_price":
+		return "price_status='missing'"
 	case "period":
 		return purchaseArrivalScope + " AND due_date >= (SELECT starts_on FROM followup_window) AND due_date <= (SELECT ends_on FROM followup_window)"
 	case "date":
@@ -169,6 +186,10 @@ func purchaseFollowupQuery(q biz.PurchaseFollowupQuery, sqlDialect string) (stri
 		supplierName = "COALESCE(NULLIF(json_extract(p.supplier_snapshot,'$.name'),''),s.name,'')"
 	}
 	due := "CAST(" + progressDateSQL("COALESCE(i.expected_arrival_date,p.supplier_confirmed_arrival_date,p.expected_arrival_date)", sqlDialect) + " AS TEXT)"
+	lineOrder, receiptOrder := "COALESCE(i.purchase_order_id,0),COALESCE(p.purchase_order_no,'')", "COALESCE(MIN(i.purchase_order_id),0),COALESCE(MIN(p.purchase_order_no),'')"
+	if q.HideOrder {
+		lineOrder, receiptOrder = "0,''", "0,''"
+	}
 	cte := `WITH followup_window AS (
  SELECT CAST($1 AS TEXT) AS starts_on,CAST($2 AS TEXT) AS ends_on,CAST($3 AS TEXT) AS selected_on,CAST($4 AS TEXT) AS today,CAST($5 AS TEXT) AS soon_ends_on
 ), posted AS (
@@ -201,42 +222,56 @@ func purchaseFollowupQuery(q biz.PurchaseFollowupQuery, sqlDialect string) (stri
  FROM purchase_order_items i JOIN purchase_orders p ON p.id=i.purchase_order_id JOIN materials m ON m.id=i.material_id JOIN units u ON u.id=i.unit_id
  LEFT JOIN suppliers s ON s.id=p.supplier_id LEFT JOIN received r ON r.purchase_order_item_id=i.id WHERE i.line_status<>'canceled' AND p.lifecycle_status IN ('approved','closed')
 ), candidates AS (
- SELECT CASE WHEN due_date IS NULL THEN 'unscheduled' WHEN due_date<(SELECT today FROM followup_window) THEN 'overdue' WHEN due_date<=(SELECT soon_ends_on FROM followup_window) THEN 'due_soon' ELSE 'scheduled' END AS kind,
- 'purchase_order' AS source_type,purchase_order_id AS source_id,purchase_order_no AS source_no,purchase_order_id AS order_id,purchase_order_no AS order_no,id AS line_id,CAST(line_no AS TEXT) AS line_no,supplier_id,supplier_name,material_code,material_name,unit_name,remaining_quantity AS quantity,due_date,date_source
- FROM order_lines WHERE lifecycle_status='approved' AND line_status='open' AND remaining_quantity>0
+ SELECT CASE WHEN NOT (lifecycle_status='approved' AND line_status='open' AND remaining_quantity>0) THEN 'not_due'
+ WHEN due_date IS NULL THEN 'unscheduled' WHEN due_date<(SELECT today FROM followup_window) THEN 'overdue' WHEN due_date<=(SELECT soon_ends_on FROM followup_window) THEN 'due_soon' ELSE 'scheduled' END AS kind,
+ 'purchase_order' AS source_type,purchase_order_id AS source_id,purchase_order_no AS source_no,purchase_order_id AS order_id,purchase_order_no AS order_no,id AS line_id,CAST(line_no AS TEXT) AS line_no,supplier_id,supplier_name,material_code,material_name,unit_name,
+ CASE WHEN lifecycle_status='approved' AND line_status='open' AND remaining_quantity>0 THEN remaining_quantity ELSE 0 END AS quantity,due_date,date_source,purchased_quantity AS purchased_qty,
+ CASE WHEN NOT ` + fmt.Sprint(q.Access.Commercial) + ` THEN '' WHEN unit_price IS NULL THEN 'missing' ELSE 'priced' END AS price_status
+ FROM order_lines WHERE (lifecycle_status='approved' AND line_status='open' AND remaining_quantity>0) OR (unit_price IS NULL AND ` + fmt.Sprint(q.Access.Commercial) + `)
  UNION ALL
- SELECT 'missing_price','purchase_order',purchase_order_id,purchase_order_no,purchase_order_id,purchase_order_no,id,CAST(line_no AS TEXT),supplier_id,supplier_name,material_code,material_name,unit_name,purchased_quantity,due_date,date_source FROM order_lines WHERE unit_price IS NULL AND ` + fmt.Sprint(q.Access.Commercial) + `
- UNION ALL
- SELECT r.progress,'purchase_receipt',r.receipt_id,r.receipt_no,COALESCE(i.purchase_order_id,0),COALESCE(p.purchase_order_no,''),r.id,COALESCE(r.source_line_no,''),r.supplier_id,r.supplier_name,m.code,m.name,u.name,r.quantity-r.disposed_quantity,NULL,''
+ SELECT r.progress,'purchase_receipt',r.receipt_id,r.receipt_no,` + lineOrder + `,r.id,COALESCE(r.source_line_no,''),r.supplier_id,r.supplier_name,m.code,m.name,u.name,r.quantity-r.disposed_quantity,NULL,'',NULL,''
  FROM receipt_lines r JOIN materials m ON m.id=r.material_id JOIN units u ON u.id=r.unit_id LEFT JOIN purchase_order_items i ON i.id=r.purchase_order_item_id LEFT JOIN purchase_orders p ON p.id=i.purchase_order_id
  WHERE r.progress IN ('pending_inspection','rejected','ready_inbound') AND ` + fmt.Sprint(q.Access.Quality) + ` AND ` + receiptVisible + `
  UNION ALL
- SELECT 'unsettled','purchase_receipt',r.receipt_id,r.receipt_no,COALESCE(MIN(i.purchase_order_id),0),COALESCE(MIN(p.purchase_order_no),''),0,'',r.supplier_id,r.supplier_name,'','','',NULL,NULL,''
+ SELECT 'unsettled','purchase_receipt',r.receipt_id,r.receipt_no,` + receiptOrder + `,0,'',r.supplier_id,r.supplier_name,'','','',NULL,NULL,'',NULL,''
  FROM receipt_lines r LEFT JOIN purchase_order_items i ON i.id=r.purchase_order_item_id LEFT JOIN purchase_orders p ON p.id=i.purchase_order_id
  WHERE r.receipt_status='POSTED' AND ` + fmt.Sprint(q.Access.Finance) + ` AND ` + receiptVisible + ` AND NOT EXISTS (SELECT 1 FROM finance_facts f WHERE f.source_type='PURCHASE_RECEIPT' AND f.source_id=r.receipt_id AND f.fact_type='PAYABLE' AND f.status<>'CANCELLED')
  GROUP BY r.receipt_id,r.receipt_no,r.supplier_id,r.supplier_name HAVING SUM(CASE WHEN r.progress='posted' THEN 1 ELSE 0 END)>0 AND SUM(CASE WHEN r.progress NOT IN ('posted','disposed') THEN 1 ELSE 0 END)=0
 ), scoped AS (SELECT * FROM candidates WHERE `
-	conditions := []string{"1=1"}
+	conditions := []string{"source_type='purchase_order'"}
+	if q.ReceiptScope() {
+		conditions = []string{"source_type='purchase_receipt'"}
+	}
 	if q.SupplierID > 0 {
 		conditions = append(conditions, "supplier_id="+bind(q.SupplierID))
 	}
 	if q.OrderID > 0 {
 		conditions = append(conditions, "order_id="+bind(q.OrderID))
 	}
+	// 整单应付涵盖全部收货行，不能用第一笔关联把混单或无来源行归给某张销售单。
+	salesScope := func(id string) string {
+		return `(candidates.line_id<>0 OR NOT EXISTS (
+ SELECT 1 FROM purchase_receipt_items ri LEFT JOIN purchase_order_items pi ON pi.id=ri.purchase_order_item_id
+ LEFT JOIN purchase_orders p ON p.id=pi.purchase_order_id LEFT JOIN engineering_material_requests m ON m.id=p.engineering_material_request_id
+ WHERE ri.receipt_id=candidates.source_id AND (m.sales_order_id IS NULL OR m.sales_order_id<>` + id + `)))`
+	}
 	if q.SalesOrderID > 0 {
 		salesID := bind(q.SalesOrderID)
 		conditions = append(conditions, `order_id IN (SELECT p.id FROM purchase_orders p
- JOIN engineering_material_requests m ON m.id=p.engineering_material_request_id WHERE m.sales_order_id=`+salesID+`)`,
-			// A receipt-level payable reminder covers every line. Never attribute
-			// a mixed or unlinked receipt to the first order in its aggregate.
-			`(source_type<>'purchase_receipt' OR line_id<>0 OR NOT EXISTS (
- SELECT 1 FROM purchase_receipt_items ri LEFT JOIN purchase_order_items pi ON pi.id=ri.purchase_order_item_id
- LEFT JOIN purchase_orders po ON po.id=pi.purchase_order_id LEFT JOIN engineering_material_requests em ON em.id=po.engineering_material_request_id
- WHERE ri.receipt_id=candidates.source_id AND (em.sales_order_id IS NULL OR em.sales_order_id<>`+salesID+`)))`)
+ JOIN engineering_material_requests m ON m.id=p.engineering_material_request_id WHERE m.sales_order_id=`+salesID+`)`, salesScope(salesID))
 	}
 	if q.Keyword != "" {
 		param := bind("%" + strings.ToLower(strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(q.Keyword)) + "%")
-		conditions = append(conditions, "LOWER(source_no || ' ' || order_no || ' ' || supplier_name || ' ' || material_code || ' ' || material_name) LIKE "+param+" ESCAPE '\\'")
+		match := "LOWER(source_no || ' ' || order_no || ' ' || supplier_name || ' ' || material_code || ' ' || material_name) LIKE " + param + " ESCAPE '\\'"
+		if q.SearchSales {
+			// 整单核对仅在所有收货行同属这张销售单时参与匹配。
+			match = "(" + match + ` OR EXISTS (
+ SELECT 1 FROM purchase_orders po JOIN engineering_material_requests em ON em.id=po.engineering_material_request_id
+ JOIN sales_orders so ON so.id=em.sales_order_id
+ WHERE po.id=candidates.order_id AND LOWER(so.order_no) LIKE ` + param + ` ESCAPE '\'
+ AND ` + salesScope("so.id") + "))"
+		}
+		conditions = append(conditions, match)
 	}
 	switch q.Confirmation {
 	case "confirmed":

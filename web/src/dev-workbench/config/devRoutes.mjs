@@ -50,9 +50,20 @@ export function devERPFrontendURL(requestURL, port) {
   return url.href
 }
 
-export function devFlowExplorerChainURL(chainKey, nodeKey) {
+// 独立控制台仅在本地配置了 ERP 端口时提供业务入口。
+export function resolveErpPageHref(path, env = import.meta.env, origin = typeof window !== 'undefined' ? window.location.origin : '') {
+  if (!path?.startsWith('/erp/')) return null
+  const url = new URL(path, origin || 'http://localhost')
+  if (!url.pathname.startsWith('/erp/')) return null
+  const port = env?.PLUSH_LOCAL_ERP_WEB_PORT
+  if (port && origin) return devERPFrontendURL(url, port)
+  return env?.PLUSH_STANDALONE_WORKBENCH ? null : path
+}
+
+export function devFlowExplorerChainURL(chainKey, nodeKey, mode) {
   const params = new URLSearchParams({ chain: chainKey })
   if (nodeKey) params.set('node', nodeKey)
+  if (mode) params.set('mode', mode)
   return `${DEV_FLOW_EXPLORER_ROUTE}?${params}`
 }
 
@@ -241,17 +252,17 @@ export const DEV_SECONDARY_NAV_ITEMS = Object.freeze([
   }),
 ])
 
+// 工作区视图只引用路由登记键。带查询参数的测试报告复用同一条测试路由。
+export const DEV_VIEW_SOURCES = Object.freeze([
+  ...DEV_WORKSPACE_NAV_ITEMS,
+  ...DEV_SECONDARY_NAV_ITEMS,
+  ...DEV_TESTING_NAV_ITEMS.filter((entry) => entry.search),
+  { key: 'version-guide', label: '发布指引', route: DEV_VERSION_GUIDE_ROUTE },
+])
+
 export const DEV_PAGE_TITLE_BY_ROUTE = Object.freeze({
   [DEV_HUB_ROUTE]: '研发控制台',
-  [DEV_VERSION_GUIDE_ROUTE]: '发布指引',
-  ...Object.fromEntries(
-    DEV_WORKSPACE_NAV_ITEMS.map(
-      (item) => [item.route, item.label]
-    )
-  ),
-  ...Object.fromEntries(
-    DEV_SECONDARY_NAV_ITEMS.map((item) => [item.route, item.label])
-  ),
+  ...Object.fromEntries(DEV_VIEW_SOURCES.filter((item) => !item.search).map((item) => [item.route, item.label])),
 })
 
 function normalizeDevPathname(pathname = '') {

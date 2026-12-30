@@ -2,6 +2,11 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { Alert, Button, Popover } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
+import PercentageStackBar from '@/common/components/diagram/PercentageStackBar.jsx'
+import { openWorkflowTaskRow } from '../../utils/workflowTaskEntry.mjs'
+import { relatedDocumentRoute } from '../../utils/relatedDocumentNavigation.mjs'
 import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
@@ -59,7 +64,7 @@ const sourceStatus = (key) => (key === 'unknown_due' ? 'undated' : key)
 const groupValue = (group, key) =>
   key === 'pending_not_late' ? group.pending - group.overdue : group[key]
 
-function StatisticsChart({ groups, report, currency, onDrill }) {
+export function StatisticsChart({ groups, report, currency, onDrill, scale, onScale }) {
   const [inspection, setInspection] = useState(null)
   const touchPointer = useRef(false)
   const ages = report === 'receivables'
@@ -94,11 +99,7 @@ function StatisticsChart({ groups, report, currency, onDrill }) {
     ages ? group.balance : String(group.count)
   )
   // Pixel ratios are approximate; labels and table values retain exact decimals.
-  const maximum = values.reduce(
-    (result, value) =>
-      result === '0' || statisticsRatio(value, result) > 100 ? value : result,
-    '0'
-  )
+  const maximum = Math.max(0, ...values.map(Number))
   return (
     <div
       role="region"
@@ -107,6 +108,15 @@ function StatisticsChart({ groups, report, currency, onDrill }) {
     >
       <div className="erp-statistics-legend">
         <span>当前页 · {ages ? `未结金额（${currency}）` : '订单数（单）'}</span>
+        <Segmented
+          aria-label="图表口径"
+          value={scale}
+          options={[{ label: '总量', value: 'total' }, { label: '占比（100%）', value: 'share' }]}
+          onChange={(value) => {
+            setInspection(null)
+            onScale(value)
+          }}
+        />
         {segments.map(([key, label]) => (
           <span key={key}>
             <i className={`erp-statistics-tone-${key}`} />
@@ -115,110 +125,139 @@ function StatisticsChart({ groups, report, currency, onDrill }) {
         ))}
       </div>
       <div className="erp-statistics-plot">
-        {groups.map((group) => (
-          <div className="erp-statistics-column" key={group.key}>
-            <Button
-              type="link"
-              className="erp-statistics-chart-name"
-              data-statistics-group={group.key}
-              title={group.name}
-              onClick={() => onDrill(group)}
-            >
-              {group.name}
-            </Button>
-            <div className="erp-statistics-bar-track">
-              <div
-                className="erp-statistics-stack"
-                style={{
-                  width: `${statisticsRatio(ages ? group.balance : String(group.count), maximum)}%`,
-                }}
+        {groups.map((group) => {
+          const total = ages ? group.balance : String(group.count)
+          const parts = segments.map(([key, label]) => {
+            const value = ages ? group[key] : groupValue(group, key)
+            return {
+              key,
+              label,
+              value,
+              text: number(value, ages),
+              tone: `erp-statistics-tone-${key}`,
+              percent: statisticsRatio(String(value), total),
+            }
+          }).filter(({ value }) => Number(value) > 0)
+          return (
+            <div className="erp-statistics-column" key={group.key}>
+              <Button
+                icon={recordActionIcons.view}
+                type="link"
+                className="erp-icon-action erp-statistics-chart-name"
+                data-statistics-group={group.key}
+                title={group.name}
+                onClick={() => onDrill(group)}
               >
-                {segments.map(([key, label]) => {
-                  const value = ages ? group[key] : groupValue(group, key)
-                  const total = ages ? group.balance : String(group.count)
-                  const share = statisticsRatio(String(value), total)
-                  const segmentKey = `${group.key}:${key}`
-                  const pinned = inspection?.key === segmentKey && inspection.anchor
-                  const openSources = () => {
-                    setInspection(null)
-                    onDrill(group, sourceStatus(key))
-                  }
-                  return share > 0 ? (
-                    <Popover
-                      key={key}
-                      trigger={['hover', 'focus']}
-                      placement="top"
-                      classNames={{ root: 'erp-statistics-chart-tooltip' }}
-                      destroyOnHidden
-                      open={inspection?.key === segmentKey}
-                      onOpenChange={(open) =>
-                        setInspection((current) =>
-                          current?.anchor
-                            ? current
-                            : open
-                              ? { key: segmentKey }
-                              : current?.key === segmentKey
-                                ? null
-                                : current
-                        )
-                      }
-                      content={
-                        <div className="erp-statistics-chart-tooltip-content">
-                          <strong className="erp-statistics-chart-tooltip-name">
-                            {group.name}
-                          </strong>
-                          <div className="erp-statistics-chart-tooltip-value">
-                            <span>{label}</span>
-                            <strong>
-                              {number(value, ages)} {ages ? currency : '单'}
-                            </strong>
-                          </div>
-                          <span className="erp-statistics-chart-tooltip-total">
-                            当前筛选{ages ? '未结' : '共'} {number(total, ages)}{' '}
-                            {ages ? currency : '单'} · 占本行 {number(share)}%
-                          </span>
-                          {pinned ? (
-                            <Button size="small" onClick={openSources}>
-                              {ages ? '查看来源应收' : '查看来源订单'}
-                            </Button>
-                          ) : (
-                            <span className="erp-statistics-chart-tooltip-action">
-                              {ages ? '点击查看来源应收' : `点击查看这 ${number(value)} 单`}
-                            </span>
-                          )}
-                        </div>
-                      }
+                {group.name}
+              </Button>
+              {scale === 'share' ? (
+                <PercentageStackBar
+                  name={group.name}
+                  total={number(ages ? group.balance : group.count, ages)}
+                  unit={ages ? currency : '单'}
+                  parts={parts}
+                  onSelect={(key) => onDrill(group, sourceStatus(key))}
+                />
+              ) : (
+                <div className="erp-statistics-total">
+                  <div className="erp-statistics-bar-track">
+                    <div
+                      className="erp-statistics-stack"
+                      style={{
+                        width: `${maximum ? Number(total) / maximum * 100 : 0}%`,
+                      }}
                     >
-                      <button
-                        type="button"
-                        className={`erp-statistics-tone-${key}`}
-                        style={{ width: `${share}%` }}
-                        aria-label={`${group.name} · ${label} ${number(value, ages)} ${ages ? currency : '单'}`}
-                        onPointerDown={(event) => {
-                          touchPointer.current = event.pointerType === 'touch'
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Escape') setInspection(null)
-                        }}
-                        onClick={(event) => {
-                          if (event.detail > 0 && touchPointer.current) {
-                            const anchor = event.currentTarget
-                            setInspection(pinned ? null : { key: segmentKey, anchor })
-                          } else {
-                            openSources()
-                          }
-                        }}
-                      />
-                    </Popover>
-                  ) : null
-                })}
-              </div>
+                      {parts.map(({ key, label, value, percent: share }) => {
+                        const segmentKey = `${group.key}:${key}`
+                        const pinned = inspection?.key === segmentKey && inspection.anchor
+                        const openSources = () => {
+                          setInspection(null)
+                          onDrill(group, sourceStatus(key))
+                        }
+                        return (
+                          <Popover
+                            key={key}
+                            trigger={['hover', 'focus']}
+                            placement="top"
+                            classNames={{ root: 'erp-statistics-chart-tooltip' }}
+                            destroyOnHidden
+                            open={inspection?.key === segmentKey}
+                            onOpenChange={(open) =>
+                              setInspection((current) =>
+                                current?.anchor
+                                  ? current
+                                  : open
+                                    ? { key: segmentKey }
+                                    : current?.key === segmentKey
+                                      ? null
+                                      : current
+                              )
+                            }
+                            content={
+                              <div className="erp-statistics-chart-tooltip-content">
+                                <strong className="erp-statistics-chart-tooltip-name">
+                                  {group.name}
+                                </strong>
+                                <div className="erp-statistics-chart-tooltip-value">
+                                  <span>{label}</span>
+                                  <strong>
+                                    {number(value, ages)} {ages ? currency : '单'}
+                                  </strong>
+                                </div>
+                                <span className="erp-statistics-chart-tooltip-total">
+                                  当前筛选{ages ? '未结' : '共'} {number(total, ages)}{' '}
+                                  {ages ? currency : '单'} · 占本行 {share ? `${share}%` : '<0.01%'}
+                                </span>
+                                {pinned ? (
+                                  <Button className="erp-icon-action" icon={recordActionIcons.view} size="small" onClick={openSources}>
+                                    {ages ? '查看来源应收' : '查看来源订单'}
+                                  </Button>
+                                ) : (
+                                  <span className="erp-statistics-chart-tooltip-action">
+                                    {ages ? '点击查看来源应收' : `点击查看这 ${number(value)} 单`}
+                                  </span>
+                                )}
+                              </div>
+                            }
+                          >
+                            <button
+                              type="button"
+                              className={`erp-statistics-tone-${key}`}
+                              style={{ width: `${Number(value) / Number(total) * 100}%` }}
+                              aria-label={`${group.name} · ${label} ${number(value, ages)} ${ages ? currency : '单'}`}
+                              onPointerDown={(event) => {
+                                touchPointer.current = event.pointerType === 'touch'
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Escape') setInspection(null)
+                              }}
+                              onClick={(event) => {
+                                if (event.detail > 0 && touchPointer.current) {
+                                  const anchor = event.currentTarget
+                                  setInspection(pinned ? null : { key: segmentKey, anchor })
+                                } else {
+                                  openSources()
+                                }
+                              }}
+                            />
+                          </Popover>
+                        )
+                      })}
+                    </div>
+                  </div>
+                  {parts.filter(({ value }) => Number(value) < maximum * 0.02).map(({ key, label, text, tone, percent }) => (
+                    <button type="button" key={key} className="erp-statistics-small-part" onClick={() => onDrill(group, sourceStatus(key))}>
+                      <i className={tone} aria-hidden="true" />{label} {text} {ages ? currency : '单'}（{percent ? `${percent}%` : '<0.01%'}）
+                    </button>
+                  ))}
+                </div>
+              )}
+              <span className="erp-statistics-chart-number">
+                {number(ages ? group.balance : group.count, ages)}
+              </span>
             </div>
-            <span className="erp-statistics-chart-number">
-              {number(ages ? group.balance : group.count, ages)}
-            </span>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </div>
   )
@@ -313,17 +352,18 @@ export default function useBusinessStatistics({
     ages || hasActionPermission(adminProfile, PermissionCode.FIELD_SALES_COMMERCIAL_READ)
   const update = useCallback(
     (changes, { resetPage = true, replace = false } = {}) => {
-      const next = new URLSearchParams(window.location.search)
-      const fields = typeof changes === 'function' ? changes(next) : changes
-      if (resetPage) {
-        next.delete('stats_page')
-        next.delete('source_page')
-      }
-      for (const [key, value] of Object.entries(fields)) {
-        if (value == null || value === '') next.delete(key)
-        else next.set(key, String(value))
-      }
-      setParams(next, { replace })
+      setParams((next) => {
+        const fields = typeof changes === 'function' ? changes(next) : changes
+        if (resetPage) {
+          next.delete('stats_page')
+          next.delete('source_page')
+        }
+        for (const [key, value] of Object.entries(fields)) {
+          if (value == null || value === '') next.delete(key)
+          else next.set(key, String(value))
+        }
+        return next
+      }, { replace })
     },
     [setParams]
   )
@@ -650,8 +690,10 @@ export default function useBusinessStatistics({
     if (!(Number(row[key]) > 0)) return <span className="erp-statistics-inactive-value">{text}</span>
     return (
       <Button
+        data-business-cell-interaction="report-drilldown"
+        icon={recordActionIcons.view}
         type="link"
-        className={`erp-statistics-value${key === 'overdue' ? ' erp-statistics-danger' : ''}`}
+        className={`erp-icon-action erp-statistics-value${key === 'overdue' ? ' erp-statistics-danger' : ''}`}
         onClick={() => drill(row, ['count', 'balance'].includes(key) ? 'all' : sourceStatus(key))}
       >
         {text}
@@ -666,8 +708,10 @@ export default function useBusinessStatistics({
       width: 260,
       render: (_, row) => (
         <Button
+          data-business-cell-interaction="report-drilldown"
+          icon={recordActionIcons.view}
           type="link"
-          className="erp-statistics-name"
+          className="erp-icon-action erp-statistics-name"
           data-statistics-group={row.key}
           title={row.name}
           onClick={() => drill(row)}
@@ -748,24 +792,40 @@ width: 112,
       )
     }
   }
+  const canOpenSource = (row) => allowed && Number.isSafeInteger(row.id) && row.id > 0
+  const openSource = (row) => {
+    if (ages) {
+      navigate(relatedDocumentRoute('/erp/finance/receivables', {
+        fact_id: row.id, source_type: row.source_type || undefined, source_id: row.source_id || undefined,
+      }, { keyword: row.number, source: 'finance-fact' }))
+    } else {
+      onOpenOrder({ id: row.id, view: 'orders', order_no: row.number })
+    }
+  }
+  const sourceRow = (row) => canOpenSource(row) ? {
+    onClick: (event) => openWorkflowTaskRow(event, () => openSource(row)),
+  } : {}
   const sourceColumns = [
     {
       title: ages ? '应收编号' : '销售单号',
       key: 'number',
       width: 190,
-      render: (_, row) =>
-        ages ? (
-          row.number
-        ) : (
-          <Button
-            type="link"
-            onClick={() =>
-              onOpenOrder({ id: row.id, view: 'orders', order_no: row.number })
-            }
-          >
-            {row.number}
-          </Button>
-        ),
+      render: (_, row) => (
+        <BusinessCopyField label={ages ? '应收编号' : '销售单号'} value={row.number}>
+          {!canOpenSource(row) ? row.number : (
+            <Button
+              data-business-cell-interaction="identity"
+              className="erp-icon-action"
+              icon={recordActionIcons.view}
+              type="link"
+              data-task-entry
+              onClick={() => openSource(row)}
+            >
+              {row.number}
+            </Button>
+          )}
+        </BusinessCopyField>
+      ),
     },
     { title: '客户', dataIndex: 'customer', width: 190 },
     ...(!ages
@@ -798,7 +858,7 @@ width: 112,
                 : `${number(row.shipped_quantity)} ${row.unit}`,
           },
         ]
-      : [{ title: '来源出货', dataIndex: 'source_number', width: 180 }]),
+      : [{ title: '来源出货', dataIndex: 'source_number', width: 180, render: (value) => <BusinessCopyField label="来源出货" value={value} /> }]),
     {
       title: ages ? '到期日' : '订单交期',
       key: 'due_date',
@@ -834,20 +894,6 @@ width: 112,
       : []),
     ...(!ages ? [{ title: '业务负责人', dataIndex: 'owner', width: 130 }] : []),
   ]
-  if (ages && canOpen('/erp/finance/receivables')) {
-    sourceColumns[0].render = (_, row) => (
-      <Button
-        type="link"
-        onClick={() =>
-          navigate(
-            `/erp/finance/receivables?link_keyword=${encodeURIComponent(row.number)}`
-          )
-        }
-      >
-        {row.number}
-      </Button>
-    )
-  }
   const statusOptions = (
     ages
       ? [
@@ -905,76 +951,77 @@ width: 112,
     />
   ) : null
   const content = (
-    <>
-      <BusinessViewSurface
-        className="erp-statistics-results"
-        activeView={`statistics:${query.report}:${groupKey || query.group_by}:${display}`}
-        loading={loading}
-      >
-        <div className="erp-statistics-toolbar">
-          {groupKey ? (
-            <>
-              <div className="erp-statistics-result-head">
-                <Button
-                  className="erp-statistics-source-back"
-                  ref={backRef}
-                  icon={<ArrowLeftOutlined aria-hidden="true" />}
-                  onClick={() => update(clearGroup, { resetPage: false })}
-                >
-                  返回汇总
-                </Button>
-                <strong className="erp-statistics-source-title">
-                  {sourceTitle}
-                </strong>
-                <FilterChipGroup
-                  allowClear
-                  className="erp-statistics-source-filter"
-                  label="来源状态"
-                  aria-label="来源状态"
-                  emptyValue="all"
-                  value={sourceFilter}
-                  options={statusOptions}
-                  onChange={changeSourceStatus}
+    <BusinessViewSurface
+      className="erp-statistics-results"
+      activeView={`statistics:${query.report}:${groupKey || query.group_by}:${display}`}
+      loading={loading}
+    >
+      <div className="erp-statistics-toolbar" data-toolbar-surface="">
+        {groupKey ? (
+          <>
+            <div className="erp-statistics-result-head">
+              <Button
+                className="erp-statistics-source-back"
+                ref={backRef}
+                icon={<ArrowLeftOutlined aria-hidden="true" />}
+                onClick={() => update(clearGroup, { resetPage: false })}
+              >
+                返回汇总
+              </Button>
+              <strong className="erp-statistics-source-title">
+                {sourceTitle}
+              </strong>
+              <FilterChipGroup
+                allowClear
+                className="erp-statistics-source-filter"
+                label="来源状态"
+                aria-label="来源状态"
+                emptyValue="all"
+                value={sourceFilter}
+                options={statusOptions}
+                onChange={changeSourceStatus}
+              />
+            </div>
+            {contextLine(sourceScope)}
+          </>
+        ) : (
+          <>
+            <div
+              className="erp-statistics-summary-head"
+              data-report={query.report}
+              data-custom-period={!ages && query.period === 'custom' ? '' : undefined}
+            >
+              <div className="erp-statistics-report-picker">
+                {reportOptions.length > 1 ? (
+                  <WorkCenterSecondaryTabs
+                    aria-label="统计内容"
+                    value={query.report}
+                    options={reportOptions}
+                    onChange={switchReport}
+                  />
+                ) : (
+                  <strong>{reportOptions[0]?.label || '经营统计'}</strong>
+                )}
+                {scopeHelp}
+              </div>
+              {allowed && filters}
+              <div className="erp-business-visual-switch">
+                <Segmented
+                  aria-label="页面展示方式"
+                  value={display}
+                  options={displayOptions}
+                  onChange={(value) =>
+                    update({ display: value === 'chart' ? value : '' }, { resetPage: false })
+                  }
                 />
               </div>
-              {contextLine(sourceScope)}
-            </>
-          ) : (
-            <>
-              <div
-                className="erp-statistics-summary-head"
-                data-report={query.report}
-                data-custom-period={!ages && query.period === 'custom' ? '' : undefined}
-              >
-                <div className="erp-statistics-report-picker">
-                  {reportOptions.length > 1 ? (
-                    <WorkCenterSecondaryTabs
-                      aria-label="统计内容"
-                      value={query.report}
-                      options={reportOptions}
-                      onChange={switchReport}
-                    />
-                  ) : (
-                    <strong>{reportOptions[0]?.label || '经营统计'}</strong>
-                  )}
-                  {scopeHelp}
-                </div>
-                {allowed && filters}
-                <div className="erp-business-visual-switch">
-                  <Segmented
-                    aria-label="页面展示方式"
-                    value={display}
-                    options={displayOptions}
-                    onChange={(value) =>
-                      update({ display: value === 'chart' ? value : '' }, { resetPage: false })
-                    }
-                  />
-                </div>
-              </div>
-              {allowed && metrics}
-            </>
-          )}
-        </div>
+            </div>
+            {allowed && metrics}
+          </>
+        )}
+        <span data-table-scroll-toolbar />
+      </div>
+      <div className="erp-statistics-content">
         <div className="erp-statistics-body" ref={bodyRef} aria-busy={loading}>
           {!allowed ? (
             <Empty state="denied" description="当前账号没有此统计的来源查看权限" detail="请联系管理员核对权限。" />
@@ -984,7 +1031,7 @@ width: 112,
               showIcon
               message={error}
               description="请重试或调整筛选。"
-              action={<Button onClick={load}>重试</Button>}
+              action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={load}>重试</Button>}
             />
           ) : loading || !data ? (
             <div className="erp-statistics-state" role="status">
@@ -996,11 +1043,13 @@ width: 112,
             <>
               {(groupKey || display === 'table') && (
                 <Table
+                  scrollToolbar
                   sticky={tableSticky}
                   className="erp-statistics-table"
                   size="small"
                   bordered
                   rowKey={groupKey ? 'id' : 'key'}
+                  onRow={groupKey ? sourceRow : undefined}
                   columns={groupKey ? sourceColumns : applyBusinessServerColumnSorters(summaryColumns, sortFields, tableSort)}
                   onChange={(_page, _filters, sorter) => {
                     sortHeaderIndex.current = document.activeElement?.closest('.erp-statistics-table th')?.cellIndex ?? null
@@ -1039,6 +1088,8 @@ width: 112,
                   report={query.report}
                   currency={query.currency}
                   onDrill={drill}
+                  scale={params.get('scale') === 'share' ? 'share' : 'total'}
+                  onScale={(value) => update({ scale: value === 'share' ? value : '' }, { resetPage: false })}
                 />
               )}
               {!groupKey && display === 'table' &&
@@ -1055,11 +1106,13 @@ width: 112,
             </>
           )}
         </div>
-      </BusinessViewSurface>
-      {pagination}
-    </>
+        {pagination}
+      </div>
+    </BusinessViewSurface>
   )
-  return { canUse: canSales || canFinance, content }
+  // 只有按客户下钻才包含整张订单，按产品下钻的数量可能只覆盖部分明细。
+  const sourceOrders = groupKey && !ages && !product && !loading && !error ? data?.rows : null
+  return { canUse: canSales || canFinance, content, sourceOrders }
 }
 function statisticsTotalValue(row, { key }) {
   return ['ordered', 'shipped', 'remaining'].includes(key)

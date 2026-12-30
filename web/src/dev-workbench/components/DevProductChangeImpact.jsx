@@ -6,7 +6,7 @@ import { DEV_FLOW_STATE_CATALOG } from '../config/devFlowStateCatalog.mjs'
 import { chainStepAuditURL } from '../config/devBusinessChainVerification.mjs'
 import {
   changeReference,
-  PRODUCT_CAPABILITY_LEDGER,
+  PRODUCT_CAPABILITY_EVIDENCE,
 } from '../config/devProductCoreRelations.mjs'
 import { devFlowExplorerChainURL } from '../config/devRoutes.mjs'
 import { DevDocumentReferenceLink, DevReadingLink } from './DevReadingNavigation.jsx'
@@ -61,7 +61,7 @@ export default function DevProductChangeImpact({ record, captureSourceContext })
     >
       {model.graph ? (
         <>
-          <p>按能力台账和一跳下游交接查影响。验收以变更决定和同范围的执行回执为准。</p>
+          <p>按关联能力和直接下游交接查影响。验收以变更决定和同范围的执行回执为准。</p>
           <DiagramViewer
             notation="dependency"
             responsive
@@ -85,7 +85,7 @@ export default function DevProductChangeImpact({ record, captureSourceContext })
           <Space wrap>
             {jump(devFlowExplorerChainURL(selectedChain), '查看链路图')}
             {jump(chainStepAuditURL(selectedChain, ''), '链路实测报告')}
-            {model.capability ? <DevDocumentReferenceLink buttonType="default" {...PRODUCT_CAPABILITY_LEDGER} fromLabel="需求变更" captureSourceContext={captureImpact}>打开能力台账</DevDocumentReferenceLink> : null}
+            {model.capability ? <DevDocumentReferenceLink buttonType="default" {...PRODUCT_CAPABILITY_EVIDENCE} fromLabel="需求变更" captureSourceContext={captureImpact}>查看能力核验依据</DevDocumentReferenceLink> : null}
           </Space>
         </>
       ) : <p>这条变更还没有指向已登记的产品能力或业务链路。可从详情核对来源与验收范围。</p>}

@@ -481,7 +481,7 @@ export async function login(browser, options, role, report) {
   // Wait for the lazy landing route to mount before navigating away. An
   // earlier networkidle can belong to the login document, before its first reads.
   if (!options.mobile && new URL(page.url()).pathname === "/erp/dashboard") {
-    const home = page.getByRole("region", { name: "工作概览", exact: true });
+    const home = page.getByRole("region", { name: "业务汇总", exact: true });
     // Roles without a dashboard are redirected to their task board.
     await expect.poll(async () => new URL(page.url()).pathname !== "/erp/dashboard" || await home.isVisible()).toBe(true);
     if (await home.isVisible()) await expect(home.locator(".ant-spin-spinning:visible")).toHaveCount(0);

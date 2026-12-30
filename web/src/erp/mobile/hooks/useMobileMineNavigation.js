@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-function readView(state, scope) {
-  return state?.mobileMine?.scope === scope ? state.mobileMine.view : ''
-}
+const pages = new Set(['display', 'password', 'about', 'account', 'phone', 'devices'])
+const childPages = { account: ['phone', 'password', 'devices'] }
+const views = new Set([...pages, 'roles', 'desktop', 'logout', 'revoke'])
 
-const pages = new Set(['display', 'password', 'about', 'account', 'phone', 'devices', 'feedback'])
-const childPages = { account: ['phone', 'password', 'devices'], about: ['feedback'] }
+function readView(state, scope) {
+  const mine = state?.mobileMine
+  return mine?.scope === scope && views.has(mine?.view) ? mine.view : ''
+}
 
 export default function useMobileMineNavigation(active, scope) {
   const [view, setView] = useState(() => active ? readView(window.history.state, scope) : '')
@@ -76,7 +78,7 @@ export default function useMobileMineNavigation(active, scope) {
       if (busy.current || (view && !confirm && !childPages[view]?.includes(next))) return
       if (!view) trigger.current = event.currentTarget
       if (page && !confirm) detailScroll.current = detailRef.current?.scrollTop || 0
-      // 保存页面层级，改密、反馈和登录列表只保留在组件内。
+      // 保存页面层级，改密表单和登录列表只保留在组件内。
       window.history.pushState({ ...window.history.state, mobileMine: { view: next, scope, parent: confirm ? parent : page } }, '')
       setView(next)
     },

@@ -6,10 +6,11 @@ import {
   LogoutOutlined, SafetyCertificateOutlined, ShopOutlined,
   ShoppingCartOutlined, SolutionOutlined, ToolOutlined, WalletOutlined,
 } from '@ant-design/icons'
+import { recordActionIcons } from '../../components/business-list/recordActionIcons.jsx'
 import { useERPTheme } from '@/common/theme/erpTheme'
 import { ERP_THEME_MODE_LABELS } from '@/common/theme/erpThemeMode.mjs'
 import { MobileAccountActions, MobileAccountProfile, MobileLoginPhone, MobileLoginDevices } from './MobileAccountPages.jsx'
-import MobileSystemInfo, { MobileFeedback, MobileFeedbackEntry } from './MobileSystemInfo.jsx'
+import MobileSystemInfo from './MobileSystemInfo.jsx'
 import ERPThemeToggle, { ERPAppearanceIcon } from '@/common/components/theme/ERPThemeToggle'
 import AccountIdentity from '../../components/AccountIdentity.jsx'
 import { AccountPasswordForm } from '../../components/AccountPasswordModal.jsx'
@@ -45,7 +46,6 @@ const pageTitles = {
   display: '显示设置',
   password: '修改密码',
   about: '关于系统',
-  feedback: '问题反馈',
 }
 
 export function MobileMinePage({ navigation, identity, adminProfile, logins, handleLogout }) {
@@ -62,7 +62,7 @@ export function MobileMinePage({ navigation, identity, adminProfile, logins, han
           <MobileSubPage {...props} busy={saving}>
             <div className="mobile-mine-card mobile-password-form">
               {fields}
-              <Button type="primary" block size="large" onClick={submit} loading={saving}>修改并重新登录</Button>
+              <Button className="erp-icon-action" icon={recordActionIcons.resetPassword} type="primary" block size="large" onClick={submit} loading={saving}>修改并重新登录</Button>
             </div>
           </MobileSubPage>
         )}
@@ -74,8 +74,7 @@ export function MobileMinePage({ navigation, identity, adminProfile, logins, han
     account: <MobileAccountProfile adminProfile={adminProfile} navigation={navigation} logins={logins} />,
     phone: <MobileLoginPhone adminProfile={adminProfile} />,
     devices: <MobileLoginDevices navigation={navigation} logins={logins} />,
-    about: <MobileSystemInfo navigation={navigation} identity={identity} />,
-    feedback: <MobileFeedback identity={identity} />,
+    about: <MobileSystemInfo identity={identity} />,
   }
   return (
     <MobileSubPage {...props} busy={navigation.view === 'revoke' || logins.saving}>
@@ -150,7 +149,6 @@ export default function MobileMinePanel({
           warning={warning}
           onClick={open('about')}
         />
-        <MobileFeedbackEntry navigation={navigation} />
       </section>
       <section className="mobile-mine-card mobile-mine-actions" aria-label="登录与工作入口">
         {canEnterDesktop && (
@@ -177,10 +175,10 @@ export default function MobileMinePanel({
           title={exit ? '退出登录？' : '切换至电脑版？'}
           onCancel={back}
           okText={exit ? '退出登录' : '切换'}
-          okButtonProps={{ danger: exit }}
+          okButtonProps={{ danger: exit, icon: exit ? recordActionIcons.logout : recordActionIcons.transfer }}
           confirmLoading={loggingOut}
           onOk={exit ? () => navigation.confirmLogout(handleLogout) : handleSwitchEntry}
-          cancelButtonProps={{ disabled: loggingOut }}
+          cancelButtonProps={{ disabled: loggingOut, icon: recordActionIcons.close }}
           maskClosable={!loggingOut}
           keyboard={!loggingOut}
           closable={!loggingOut}

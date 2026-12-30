@@ -7,7 +7,6 @@ import SlidingTabs from '@/common/components/navigation/SlidingTabs'
 import AppTable from '@/common/components/table/AppTable'
 import { DEV_UI_DESIGN_ROUTE, DEV_VISUALIZATION_ROUTE } from '../config/devRoutes.mjs'
 import { toolbarRows, toolbarViews } from '../config/devToolbarExample.mjs'
-import { buildDevDocsLocation } from '../pages/devDocsNavigation.mjs'
 import DevUIDesignCallouts from './DevUIDesignCallouts.jsx'
 
 const sample = (control) => `${DEV_UI_DESIGN_ROUTE}?page=controls&control=${control}`
@@ -36,7 +35,7 @@ const AREAS = [
   {
     key: 'tabs',
     title: '页签',
-    description: '主页签靠近标题，点选后直接显示内容，保持原来一排。子项多时使用收起的选择框。已有页签可以直接切回时，不再增加返回按钮。订单列表和采购跟进共用一批采购单，切换入口放在查询区左侧。',
+    description: '采购管理与委外管理分别从侧栏进入。订单列表和采购跟进共用一批采购单，仅用一排主下划线页签切换。页头已有主导航时，查询区的二级视图用带框页签，字段和状态条件放入筛选区。',
     example: sample('navigation'),
     exampleLabel: '页签与视图样例',
     rule: toolbarRule,
@@ -72,7 +71,7 @@ const AREAS = [
   {
     key: 'table',
     title: '结果表格',
-    description: '表格铺到卡片内边缘，标题和查询栏只缩进一次，单元格与分页各自留白。按列比较单号、供应商和状态，选中行与上方操作栏指向同一笔记录。有多页结果时，分页跟在表格下面。',
+    description: '标题、操作、表格各占独立区域。表头贴合表格区上沿，单元格与分页各自留白。按列比较单号、供应商和状态，选中行与上方操作栏指向同一笔记录。有多页结果时，分页跟在表格下面。',
     example: sample('table'),
     exampleLabel: '数据表格样例',
     rule: specification('list-table-width'),
@@ -81,11 +80,11 @@ const AREAS = [
   {
     key: 'chart',
     title: '可视化',
-    description: '想比较各状态各有几笔订单时，把数量图放在同一批明细旁或下方。只需逐笔查单时，保留表格即可。',
+    description: '图表共用所属区域的底色。按阶段筛选时，把占比条放进操作区，用筛选项作图例。比较订单数量时，图和同批明细放在内容区。查单笔进度时，图随详情展示。',
     example: DEV_VISUALIZATION_ROUTE,
     exampleLabel: '控制台图形目录',
-    rule: buildDevDocsLocation({ path: 'docs/design/可视化表达规范.md', headingId: 'visualization-choices' }),
-    ruleLabel: '选择图或表的依据',
+    rule: specification('page-shell-dimensions'),
+    ruleLabel: '列表图表的放置位置',
   },
   {
     key: 'help',
@@ -159,7 +158,8 @@ export default function DevUIPageLayoutGuide({ active = true }) {
                     <strong>业务导航</strong>
                     <span className="erp-design-layout-menu">销售管理</span>
                     <b className="erp-design-layout-menu">采购管理</b>
-                    <span className="erp-design-layout-menu">仓储管理</span>
+                    <span className="erp-design-layout-menu">委外管理</span>
+                    <span className="erp-design-layout-menu">仓储与发运</span>
                     <span className="erp-design-layout-account">账号 · 外观设置</span>
                   </div>
                 ))}
@@ -182,14 +182,14 @@ export default function DevUIPageLayoutGuide({ active = true }) {
                       <Button type="primary" icon={<PlusOutlined />}>新建采购订单</Button>
                     </div>
                   ))}
-                </div>
-                <div className="erp-design-layout-result">
                   {point('record', (
                     <div className="erp-design-layout-controls">
                       <strong>已选 {orders[0].number}</strong>
                       <span inert=""><Button>编辑</Button> <Button>查看</Button></span>
                     </div>
                   ))}
+                </div>
+                <div className="erp-design-layout-result">
                   {point('table', (
                     <AppTable
                       size="small"

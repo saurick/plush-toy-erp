@@ -15,6 +15,8 @@ import {
 } from 'antd'
 
 import { BranchesOutlined, ReloadOutlined } from '@ant-design/icons'
+import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import Empty from '@/common/components/empty/AppEmpty.jsx'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
@@ -59,6 +61,7 @@ import {
   positiveSafeInteger,
   productionWipBatchForOperation,
   productionWipBatchLabel,
+  productionWipBatchNumber,
   productionWipBatchLineageMeta,
   productionWipCompletionEligibility,
   productionWipFabricMaterialRequirements,
@@ -649,12 +652,12 @@ onCancel: () => resolve(false),
         const lineage = productionWipBatchLineageMeta(batch)
         return (
           <Space size={4} wrap>
-            <span>
+            <BusinessCopyField label="在制批次号" value={productionWipBatchNumber(batch)}>
               {productionWipBatchLabel(
                 batch,
                 productionWipOrderItem(aggregate, batch)
               )}
-            </span>
+            </BusinessCopyField>
             {lineage ? <Tag color={lineage.color}>{lineage.label}</Tag> : null}
           </Space>
         )
@@ -814,6 +817,8 @@ onCancel: () => resolve(false),
                 {outsourcingNotice}
                 {canAssign && canReadOutsourcingContracts ? (
                   <Button
+                    className="erp-icon-action"
+                    icon={recordActionIcons.create}
                     disabled={saving || !selectedBatch}
                     onClick={() => setPrepareOutsourcingOpen(true)}
                   >
@@ -832,6 +837,8 @@ onCancel: () => resolve(false),
                     message={outsourcingLoadError}
                     action={
                       <Button
+                        className="erp-icon-action"
+                        icon={recordActionIcons.reload}
                         onClick={() => loadOutsourcingSources({ force: true })}
                       >
                         重新读取
@@ -1181,10 +1188,12 @@ onCancel: () => resolve(false),
 
         {!outlet?.taskBusiness ? (
           <Space wrap>
-            <Button type="primary" aria-label="确认办理" loading={saving} onClick={submitAction}>
+            <Button className="erp-icon-action" icon={recordActionIcons.confirm} type="primary" aria-label="确认办理" loading={saving} onClick={submitAction}>
               确认办理
             </Button>
             <Button
+              className="erp-icon-action"
+              icon={recordActionIcons.back}
               disabled={saving}
               onClick={async () => {
               if (!(await confirmLeave())) return
@@ -1232,13 +1241,13 @@ onCancel: () => resolve(false),
           ? '只为当前返工任务关联的在制批次选择生产方式。'
           : undefined
       }
-      icon={<BranchesOutlined />}
+      icon={<BranchesOutlined aria-hidden="true" />}
       footer={
         <Space>
-          <Button disabled={saving} onClick={close}>{sourceTask && handling ? '返回原任务' : outlet?.taskBusiness ? '返回办理' : '关闭'}</Button>
-          {outlet?.taskBusiness && activeAction && !readOnly ? <Button type="primary" aria-label="确认办理" loading={saving} onClick={submitAction}>确认办理</Button> : null}
-          {taskNavigation?.businessReceipt ? <Button type="primary" onClick={outlet?.taskBusiness?.viewResult || returnToTask}>{outlet?.taskBusiness ? '查看办理结果' : '办完返回原任务'}</Button> : null}
-          {!handling && onReturnToExecution ? <Button type={entrySaved ? 'primary' : 'default'} disabled={saving} onClick={async () => { if (await confirmLeave()) onReturnToExecution() }}>{entrySaved ? '办完返回生产执行' : '返回生产执行'}</Button> : null}
+          <Button className="erp-icon-action" icon={outlet?.taskBusiness ? recordActionIcons.back : recordActionIcons.close} disabled={saving} onClick={close}>{sourceTask && handling ? '返回原任务' : outlet?.taskBusiness ? '返回办理' : '关闭'}</Button>
+          {outlet?.taskBusiness && activeAction && !readOnly ? <Button className="erp-icon-action" icon={recordActionIcons.confirm} type="primary" aria-label="确认办理" loading={saving} onClick={submitAction}>确认办理</Button> : null}
+          {taskNavigation?.businessReceipt ? <Button className="erp-icon-action" icon={recordActionIcons.view} type="primary" onClick={outlet?.taskBusiness?.viewResult || returnToTask}>{outlet?.taskBusiness ? '查看办理结果' : '办完返回原任务'}</Button> : null}
+          {!handling && onReturnToExecution ? <Button className="erp-icon-action" icon={recordActionIcons.back} type={entrySaved ? 'primary' : 'default'} disabled={saving} onClick={async () => { if (await confirmLeave()) onReturnToExecution() }}>{entrySaved ? '办完返回生产执行' : '返回生产执行'}</Button> : null}
         </Space>
       }
       maskClosable={!saving}
@@ -1305,7 +1314,11 @@ onCancel: () => resolve(false),
                 {
                   key: 'batch',
                   label: '当前在制批次',
-                  children: selectedBatch ? productionWipBatchLabel(selectedBatch, selectedOrderItem) : '尚未选择',
+                  children: selectedBatch ? (
+                    <BusinessCopyField label="在制批次号" value={productionWipBatchNumber(selectedBatch)}>
+                      {productionWipBatchLabel(selectedBatch, selectedOrderItem)}
+                    </BusinessCopyField>
+                  ) : '尚未选择',
                 },
                 ...(selectedBatch?.finished_goods_receipt_id ? [{ key: 'finished-goods-receipt', label: '成品入库单', children: aggregate?.finishedGoodsReceipts?.find((receipt) => Number(receipt.id) === Number(selectedBatch.finished_goods_receipt_id))?.fact_no || '收仓来源待核对' }] : []),
               ]
@@ -1339,7 +1352,7 @@ onCancel: () => resolve(false),
           message={loadError}
           action={
             <Button
-              icon={<ReloadOutlined />}
+              icon={<ReloadOutlined aria-hidden="true" />}
               onClick={() => loadCurrentRoute()}
             >
               重新加载
@@ -1455,6 +1468,8 @@ onCancel: () => resolve(false),
                 <Space wrap>
                   {canReceiveFinishedGoods ? (
                     <Button
+                      className="erp-icon-action"
+                      icon={recordActionIcons.receive}
                       type="primary"
                       loading={completionLoading}
                       disabled={saving || loading || completionLoading}
@@ -1467,6 +1482,8 @@ onCancel: () => resolve(false),
                     <>
                       {actionVisible(PRODUCTION_WIP_ACTION.SPLIT_BATCH) ? (
                         <Button
+                          className="erp-icon-action"
+                          icon={recordActionIcons.route}
                           disabled={
                             saving ||
                             !actionButtonEnabled(
@@ -1488,6 +1505,8 @@ onCancel: () => resolve(false),
                       ) : null}
                       {actionVisible(PRODUCTION_WIP_ACTION.ASSIGN_EXECUTION) ? (
                         <Button
+                          className="erp-icon-action"
+                          icon={recordActionIcons.route}
                           type="primary"
                           disabled={
                             saving ||
@@ -1510,6 +1529,8 @@ onCancel: () => resolve(false),
                       ) : null}
                       {actionVisible(PRODUCTION_WIP_ACTION.CANCEL_BATCH) ? (
                         <Button
+                          className="erp-icon-action"
+                          icon={recordActionIcons.cancel}
                           danger
                           disabled={
                             saving ||
@@ -1536,6 +1557,8 @@ onCancel: () => resolve(false),
                     <>
                       {actionVisible(PRODUCTION_WIP_ACTION.START_OPERATION) ? (
                         <Button
+                          className="erp-icon-action"
+                          icon={recordActionIcons.resume}
                           disabled={
                             saving ||
                             !actionButtonEnabled(
@@ -1557,6 +1580,8 @@ onCancel: () => resolve(false),
                       ) : null}
                       {actionVisible(completionAction) ? (
                         <Button
+                          className="erp-icon-action"
+                          icon={recordActionIcons.confirm}
                           disabled={
                             saving ||
                             !actionButtonEnabled(
@@ -1578,6 +1603,8 @@ onCancel: () => resolve(false),
                         PRODUCTION_WIP_ACTION.TRANSFER_TO_NEXT_OPERATION
                       ) ? (
                         <Button
+                          className="erp-icon-action"
+                          icon={recordActionIcons.handover}
                           type="primary"
                           disabled={
                             saving ||
@@ -1606,6 +1633,8 @@ onCancel: () => resolve(false),
                     PRODUCTION_WIP_ACTION.CONFIRM_PACKAGING_MATERIAL
                   ) ? (
                     <Button
+                      className="erp-icon-action"
+                      icon={recordActionIcons.confirm}
                       disabled={
                         saving ||
                         !actionButtonEnabled(

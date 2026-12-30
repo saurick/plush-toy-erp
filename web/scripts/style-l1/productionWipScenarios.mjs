@@ -209,7 +209,7 @@ result: styleRpcResult(stylePaginatedRpcData([
         })
       },
       verify: async (page) => {
-        await expectHeading(page, '生产订单（MO）')
+        await expectHeading(page, '生产订单')
         await releaseProductionOrder(page, expectText)
         await clickVisibleAction(page, '工序办理')
         const routeModal = page
@@ -267,7 +267,7 @@ result: styleRpcResult(stylePaginatedRpcData([
       },
       effectiveSession,
       verify: async (page) => {
-        await expectHeading(page, '生产订单（MO）')
+        await expectHeading(page, '生产订单')
         await releaseProductionOrder(page, expectText)
         await clickVisibleAction(page, '工序办理')
 

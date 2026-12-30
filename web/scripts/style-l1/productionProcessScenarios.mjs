@@ -5,6 +5,13 @@ import { assertBusinessViewMotion } from './businessViewDetailAssertions.mjs'
 import { styleRpcResult } from './rpcMockResult.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
+// 查询栏在工作区共用工具栏中，表格在当前视图中。
+export function productionExecutionWorkspace(page) {
+  return page.locator('.erp-production-record-workspace:visible').filter({
+    has: page.getByRole('region', { name: '生产执行', exact: true }),
+  })
+}
+
 export function createProductionProcessScenarios({
   common,
   outputDir,
@@ -22,30 +29,33 @@ export function createProductionProcessScenarios({
   return [
     ...[false, true].map((onlyClosed) => ({
       ...base,
-      name: onlyClosed ? 'production-execution-closed-orders-no-default' : 'production-execution-prefers-current-order',
+      name: onlyClosed ? 'production-execution-closed-orders-no-default' : 'production-execution-all-active-orders',
       beforeNavigate: async (page) => {
-        await page.route('**/rpc/production_order', async (route) => {
-          const { id, method, params = {} } = route.request().postDataJSON()
-          if (method !== 'list_production_orders') return route.fallback()
-          const orders = [
-            { id: 72, version: 1, item_count: 1, order_no: 'MO-CLOSED-RECENT', status: 'CLOSED' },
-            ...(!onlyClosed ? [{ id: 71, version: 1, item_count: 1, order_no: 'MO-ACTIVE-EARLIER', status: 'RELEASED' }] : []),
-          ]
-          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ production_orders: orders, total: orders.length, limit: Number(params.limit || 50), offset: Number(params.offset || 0) }) } })
+        if (!onlyClosed) return
+        await page.route('**/rpc/production_wip', async (route) => {
+          const { id, method } = route.request().postDataJSON()
+          if (method !== 'list_production_wip') return route.fallback()
+          return route.fulfill({ json: { jsonrpc: '2.0', id, result: styleRpcResult({ orders: [], has_more: false }) } })
         })
       },
       verify: async (page) => {
-        const panel = page.getByRole('region', { name: '生产执行', exact: true })
+        const panel = productionExecutionWorkspace(page)
         const picker = panel.locator('.erp-production-process__order-picker')
         if (onlyClosed) {
-          await panel.getByText('请选择可查看的生产订单', { exact: true }).waitFor()
+          await panel.getByText('生产中 0 单', { exact: true }).waitFor()
+          await panel.getByText('当前筛选暂无数据', { exact: true }).waitFor()
           assert.equal(await picker.locator('.ant-select-selection-item').count(), 0)
           assert.equal(await panel.getByRole('button', { name: '打开生产订单', exact: true }).count(), 0)
         } else {
-          await picker.getByText('MO-ACTIVE-EARLIER · 生产中', { exact: true }).waitFor()
+          await panel.getByText('生产中 1 单', { exact: true }).waitFor()
+          assert.equal(await picker.locator('.ant-select-selection-item').count(), 0)
+          await panel.getByRole('columnheader', { name: '生产单号' }).waitFor()
           await panel.getByRole('table', { name: '当前生产事项' }).waitFor()
           const query = panel.getByRole('textbox', { name: '搜索生产产品或规格' })
           const context = await panel.locator('.erp-production-process__order-context').elementHandle()
+          await query.fill('MO-STYLE-L1-20260713')
+          await query.press('Enter')
+          await panel.getByRole('button', { name: '全部产品，共 22 条', exact: true }).waitFor()
           await query.fill('不存在的产品')
           await query.press('Enter')
           await panel.getByRole('button', { name: '全部产品，共 0 条', exact: true }).waitFor()
@@ -60,6 +70,7 @@ export function createProductionProcessScenarios({
     {
       ...base,
       name: 'production-process-stage-names-and-batch-results',
+      path: `${base.path}&source_type=PRODUCTION_ORDER&source_id=71`,
       beforeNavigate: async (page) => {
         aggregateResponse = page.waitForResponse((response) =>
           response.url().endsWith('/rpc/production_wip') &&
@@ -67,7 +78,7 @@ export function createProductionProcessScenarios({
         )
       },
       verify: async (page) => {
-        const panel = page.getByRole('region', { name: '生产执行', exact: true })
+        const panel = productionExecutionWorkspace(page)
         await panel.getByRole('table', { name: '当前生产事项' }).waitFor()
         const envelope = await (await aggregateResponse).json()
         const data = structuredClone(envelope.result.data)
@@ -149,10 +160,7 @@ result: 'REJECT',
       ...base,
       name: 'production-toolbar-inline-geometry',
       verify: async (page) => {
-        const panel = page.getByRole('region', {
-          name: '生产执行',
-          exact: true,
-        })
+        const panel = productionExecutionWorkspace(page)
         await panel.getByRole('table', { name: '当前生产事项' }).waitFor()
         const query = panel.getByRole('textbox', { name: '搜索生产产品或规格' })
         await query.fill('SKU-STYLE-L1-LONG')
@@ -209,7 +217,7 @@ result: 'REJECT',
               }
             }
             return {
-              panelWidth: element.closest('.erp-production-process')
+              panelWidth: element.closest('.erp-production-record-workspace')
                 .clientWidth,
               toolbar: box(element),
               controls: [...element.querySelector('.erp-business-operation-panel__command').children, element.querySelector('.erp-production-process__order-context')].map((target) => ({
@@ -283,21 +291,22 @@ result: 'REJECT',
       name,
       path: `${base.path}${source}`,
       verify: async (page) => {
-        const panel = page.getByRole('region', {
-          name: '生产执行',
-          exact: true,
-        })
+        const panel = productionExecutionWorkspace(page)
         const table = panel.getByRole('table', { name: '当前生产事项' })
         await table.waitFor()
         const picker = panel.locator('.erp-production-process__order-picker')
         const search = picker.getByRole('combobox', { name: '选择生产订单' })
+        if (!source) {
+          await search.click()
+          await page.locator('.ant-select-dropdown:visible .ant-select-item-option').filter({ hasText: 'MO-STYLE' }).click()
+          await table.waitFor()
+        }
         const selected = await picker
           .locator('.ant-select-selection-item')
           .innerText()
         await search.fill('不存在的生产订单')
-        await search.press('Enter')
         await page
-          .locator('.ant-select-dropdown:visible .ant-empty-description')
+          .locator('.ant-select-dropdown:visible').getByText('清除搜索', { exact: true })
           .waitFor()
         await picker.hover()
         await page.waitForFunction(() => {
@@ -311,10 +320,12 @@ result: 'REJECT',
           scale: 'device',
         })
         await picker.locator('.ant-select-clear').click()
-        const empty = panel.getByText('请选择可查看的生产订单', { exact: true })
-        await empty.waitFor()
+        const all = panel.getByText('生产中 1 单', { exact: true })
+        await all.waitFor()
         assert.equal(await search.inputValue(), '')
-        assert.equal(await table.count(), 0, '清空订单后不保留原订单生产事项')
+        await table.waitFor()
+        assert.equal(new URL(page.url()).searchParams.has('source_id'), false)
+        assert.equal(await picker.locator('.ant-select-selection-item').count(), 0)
         assert.equal(
           await panel
             .getByRole('button', { name: '打开生产订单', exact: true })
@@ -323,9 +334,8 @@ result: 'REJECT',
         )
         const refreshed = page.waitForResponse(
           (response) =>
-            response.url().endsWith('/rpc/production_order') &&
-            response.request().postDataJSON()?.method ===
-              'list_production_orders'
+            response.url().endsWith('/rpc/production_wip') &&
+            response.request().postDataJSON()?.method === 'list_production_wip'
         )
         await page
           .getByRole('button', { name: '刷新当前页', exact: true })
@@ -335,7 +345,7 @@ result: 'REJECT',
           () =>
             !document.querySelector('.erp-production-process[aria-busy="true"]')
         )
-        await empty.waitFor()
+        await all.waitFor()
         assert.equal(
           await picker.locator('.ant-select-selection-item').count(),
           0,
@@ -350,7 +360,7 @@ result: 'REJECT',
           '',
           '未选订单时也可清空搜索文字'
         )
-        await empty.waitFor()
+        await all.waitFor()
         await search.click()
         await search.fill('MO-STYLE')
         await waitForFiniteAnimations(page)
@@ -381,10 +391,7 @@ result: 'REJECT',
       ...base,
       name: 'production-current-items-drawer-and-recovery',
       verify: async (page) => {
-        const panel = page.getByRole('region', {
-          name: '生产执行',
-          exact: true,
-        })
+        const panel = productionExecutionWorkspace(page)
         const table = panel.getByRole('table', { name: '当前生产事项' })
         await table.waitFor()
         assert.equal(
@@ -398,10 +405,8 @@ result: 'REJECT',
         await query.fill('SKU-STYLE-L1-LONG')
         await query.press('Enter')
         await table.waitFor()
-        await table
-          .locator('[data-product-id="7102"]')
-          .getByRole('button', { name: /生产进度$/u })
-          .click()
+        await table.locator('[data-product-id="7102"]').getByRole('radio').check()
+        await panel.getByRole('button', { name: '查看进度', exact: true }).click()
         const drawer = page
           .getByRole('dialog')
           .filter({ has: page.getByRole('heading', { name: '本工序批次' }) })
@@ -464,10 +469,8 @@ result: 'REJECT',
         }
         await page.setViewportSize({ width: 1440, height: 1000 })
         await clickERPThemeOption(page, '暗色')
-        await table
-          .locator('[data-product-id="7102"]')
-          .getByRole('button', { name: /生产进度$/u })
-          .click()
+        await table.locator('[data-product-id="7102"]').getByRole('radio').check()
+        await panel.getByRole('button', { name: '查看进度', exact: true }).click()
         await drawer.waitFor()
         const bounds = await drawer.evaluate((element) => ({
           width: element.clientWidth,
@@ -487,10 +490,7 @@ result: 'REJECT',
       ...base,
       name: 'production-current-direct-batch-form',
       verify: async (page) => {
-        const panel = page.getByRole('region', {
-          name: '生产执行',
-          exact: true,
-        })
+        const panel = productionExecutionWorkspace(page)
         const row = panel.locator('[data-product-id="7101"]')
         await row.waitFor()
         const origin = page.url()
@@ -499,7 +499,8 @@ result: 'REJECT',
           .fill('SKU-STYLE-L1-LONG')
         await panel
           .getByRole('textbox', { name: '搜索生产产品或规格' }).press('Enter')
-        await row.getByRole('button', { name: '安排生产', exact: true }).click()
+        await row.getByRole('radio').check()
+        await panel.getByRole('button', { name: '安排生产', exact: true }).click()
         await page.waitForURL(
           (url) =>
             url.searchParams.get('wip_action') === 'ASSIGN_EXECUTION' &&
@@ -526,6 +527,7 @@ result: 'REJECT',
           .getByRole('button', { name: '确认办理', exact: true })
           .click()
         const payload = (await request).postDataJSON().params
+        assert.equal(payload.production_order_id, 71)
         assert.equal(payload.production_wip_batch_id, 91012)
         assert.equal(payload.action, 'ASSIGN_EXECUTION')
         assert.equal(payload.execution_mode, 'IN_HOUSE')
@@ -575,7 +577,7 @@ result: 'REJECT',
         let failures = 0
         await page.route('**/rpc/production_wip', async (route) => {
           const { id, method } = route.request().postDataJSON()
-          if (method !== 'get_production_wip' || failures > 0)
+          if (method !== 'list_production_wip' || failures > 0)
             { return route.fallback() }
           failures += 1
           return route.fulfill({
@@ -588,10 +590,7 @@ result: 'REJECT',
         })
       },
       verify: async (page) => {
-        const panel = page.getByRole('region', {
-          name: '生产执行',
-          exact: true,
-        })
+        const panel = productionExecutionWorkspace(page)
         await panel.getByRole('alert').waitFor()
         await panel
           .getByRole('button', { name: '重新加载', exact: true })
@@ -604,7 +603,9 @@ result: 'REJECT',
             .count(),
           0
         )
-        await row.getByRole('button', { name: '查看进度', exact: true }).click()
+        await row.getByRole('radio').check()
+        assert.equal(await panel.getByRole('button', { name: '安排生产', exact: true }).count(), 0)
+        await panel.getByRole('button', { name: '查看进度', exact: true }).click()
         const drawer = page.getByRole('dialog')
         await drawer
           .getByText('当前事项由生产安排岗位办理。', { exact: true })
@@ -617,7 +618,8 @@ result: 'REJECT',
         )
         await drawer.getByRole('button', { name: '返回列表', exact: true }).click()
         await drawer.waitFor({ state: 'hidden' })
-        await panel.locator('[data-product-id="7100"]').getByRole('button', { name: '查看进度', exact: true }).click()
+        await panel.locator('[data-product-id="7100"]').getByRole('radio').check()
+        await panel.getByRole('button', { name: '查看进度', exact: true }).click()
         await drawer.getByText('QI-STYLE-3', { exact: true }).waitFor()
         assert.equal(await drawer.getByRole('button', { name: /^查看检验结果/u }).count(), 0)
       },

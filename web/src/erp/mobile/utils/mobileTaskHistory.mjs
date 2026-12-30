@@ -34,7 +34,6 @@ const MOBILE_TASK_DRAFT_STORAGE_PREFIX = 'plush-toy-erp:mobile-task-draft:v1:'
 
 export const MOBILE_TASK_HISTORY_SCREENS = new Set([
   'detail',
-  'task-data',
   'action',
   'receipt',
 ])

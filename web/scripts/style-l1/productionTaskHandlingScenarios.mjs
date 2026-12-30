@@ -1,5 +1,5 @@
-import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import path from 'node:path'
+import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { buildWorkflowTaskBoardMock } from '../../src/mocks/workflowTaskBoardMock.mjs'
 import { readWorkflowTaskBoardFiltersFromSearch } from '../../src/erp/utils/workflowTaskBoard.mjs'
 import { stylePaginatedRpcData, styleRpcResult } from './rpcMockResult.mjs'
@@ -69,10 +69,10 @@ export function createProductionTaskHandlingScenarios(deps) {
       const originalOffset = tail ? null : await visibleOffset(neighbor)
       await row.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
       const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
-      await steps.getByRole('tab', { name: /任务办理/u }).click()
+      await steps.getByRole('tab', { name: /任务详情/u }).click()
       const field = page.getByLabel('包装版本', { exact: true })
       const confirm = page.getByRole('button', { name: '确认办理', exact: true })
-      const receiptTab = steps.getByRole('tab', { name: /结果回执/u })
+      const receipt = page.getByTestId('workflow-task-action-receipt')
       await field.waitFor()
       assert.equal(await page.getByLabel('生产管理页面', { exact: true }).count(), 0)
       await field.fill('彩盒与唛头已核对')
@@ -80,18 +80,17 @@ export function createProductionTaskHandlingScenarios(deps) {
       await page.waitForFunction(() => !document.querySelector('.ant-btn-loading'))
       assert.equal(attempts, 1)
       assert.equal(await field.inputValue(), '彩盒与唛头已核对')
-      assert.equal(await receiptTab.isEnabled(), false)
+      assert.equal(await receipt.count(), 0)
       await page.getByRole('button', { name: '返回原任务', exact: true }).click()
       await page.getByRole('button', { name: '继续填写', exact: true }).click()
       assert.equal(await field.inputValue(), '彩盒与唛头已核对')
       await confirm.click()
-      await receiptTab.click()
-      const receipt = page.getByTestId('workflow-task-action-receipt')
+      await receipt.waitFor()
       await receipt.getByText('已完成', { exact: true }).waitFor()
       await receipt.getByText(task.task_name, { exact: true }).waitFor()
       assert.equal(saved, true)
       assert.equal(attempts, 2)
-      await steps.getByRole('tab', { name: /任务信息/u }).click()
+      await steps.getByRole('tab', { name: /任务详情/u }).click()
       await page.getByRole('heading', { name: task.task_name, exact: true }).waitFor()
       await page.getByRole('dialog').getByRole('button', { name: '返回列表', exact: true }).click()
       await page.getByRole('dialog').waitFor({ state: 'hidden' })
@@ -296,11 +295,12 @@ result: styleRpcResult({ task_id: task.id,
       })
     },
     verify: async (page) => {
-      const rowEntry = page.getByRole('button', { name: '查看进度：SO-0001', exact: true })
+      const rowEntry = page.getByRole('button', { name: '查看交付详情', exact: true })
       const progress = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'SO-0001', exact: true }) })
       const stages = progress.getByRole('region', { name: '阶段进度', exact: true })
       const linkedTasks = progress.getByRole('tabpanel', { name: '本单任务', exact: true })
       if (shipment) {
+        await page.locator('tr[data-progress-order-id="1"]').getByRole('radio').check()
         await rowEntry.click()
         await progress.getByText('· 订单进度', { exact: false }).first().waitFor()
         await stages.locator('[data-progress-stage]').first().waitFor()
@@ -317,13 +317,13 @@ result: styleRpcResult({ task_id: task.id,
         await progress.getByRole('tab', { name: '本单任务', exact: true, selected: true }).waitFor()
         await progress.getByRole('button', { name: '关闭订单进度', exact: true }).click()
         await progress.waitFor({ state: 'hidden' })
-        await page.getByRole('button', { name: '2 项待办（SO-0001）', exact: true }).click()
+        await page.getByRole('button', { name: '查看关联任务', exact: true }).click()
         await linkedTasks.getByRole('button', { name: `打开任务详情 ${qualityNumber}`, exact: true }).click()
         await page.waitForURL((url) => url.pathname === '/erp/task-board' && url.searchParams.get('task_id') === String(task.id))
       } else {
         await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
       }
-      await page.getByRole('tablist', { name: '任务处理步骤' }).getByRole('tab', { name: /任务办理/ }).click()
+      await page.getByRole('tablist', { name: '任务处理步骤' }).getByRole('tab', { name: /任务详情/ }).click()
       const focus = page.getByRole('region', { name: '办理本次质检', exact: true })
       await focus.getByText(inspection.inspection_no, { exact: true }).waitFor()
       if (shipment) {
@@ -351,13 +351,14 @@ result: styleRpcResult({ task_id: task.id,
         await progress.getByRole('tab', { name: '本单任务', exact: true, selected: true }).waitFor()
         await progress.getByRole('button', { name: '关闭订单进度', exact: true }).click()
         await progress.waitFor({ state: 'hidden' })
-        await page.getByRole('button', { name: '确认采购单价（SO-0001）', exact: true }).waitFor()
-        deps.assert.equal(await page.getByRole('button', { name: '2 项待办（SO-0001）', exact: true }).count(), 0)
+        await page.locator('.erp-progress-attention-cell').getByText('确认采购单价', { exact: true }).waitFor()
+        deps.assert.equal(await page.locator('.erp-progress-attention-cell').getByText(/2 项待办/u).count(), 0)
+        await page.locator('tr[data-progress-order-id="1"]').getByRole('radio').check()
         await rowEntry.click()
         await progress.getByRole('tab', { name: '本单任务', exact: true }).click()
         await linkedTasks.getByText('应付结算', { exact: true }).waitFor()
         deps.assert.equal(await linkedTasks.getByText('出货放行', { exact: true }).count(), 0)
-        await progress.locator('.erp-progress-detail-delivery').getByText(/已出\s*400/u).waitFor()
+        await page.locator('[data-progress-order-id="1"] .erp-progress-order-delivery').getByText(/已出\s*400/u).waitFor()
         await linkedTasks.getByRole('button', { name: '已结束', exact: true }).click()
         await linkedTasks.getByText('质量检验已判定合格', { exact: true }).waitFor()
         await linkedTasks.getByText('已完成', { exact: true }).waitFor()
@@ -366,7 +367,7 @@ result: styleRpcResult({ task_id: task.id,
         await progress.waitFor({ state: 'hidden' })
         await rowEntry.waitFor()
         deps.assert.equal(new URL(page.url()).searchParams.get('q'), 'SO-0001')
-        await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '查看进度：SO-0001')
+        await page.waitForFunction(() => document.activeElement?.dataset.businessActionKey === 'progress-details')
         await deps.assertNoHorizontalOverflow(page, 'shipment-quality-task-progress-entry')
         return
       }
@@ -486,17 +487,17 @@ actions: permissions,
       })
       deps.assert.equal(stockLabel, 1, '仓库与批次的组合标签保持完整')
       await returnFromTaskData(page)
-      deps.assert.equal(await tabs.nth(0).getAttribute('aria-selected'), 'true')
+      deps.assert.equal(await tabs.last().getAttribute('aria-selected'), 'true')
       deps.assert.equal(await page.getByRole('dialog').filter({ visible: true }).count(), mobile ? 0 : 1, '任务信息预加载不能打开第二层抽屉')
       const review = page.locator('[data-business-form-page][aria-label="核对本次生产记录"]')
       deps.assert.equal(await review.isVisible(), false)
-      await tabs.nth(1).click()
+      await tabs.first().click()
       await review.getByText('PROD-FACT-L1', { exact: true }).waitFor()
       await review.getByRole('img', { name: /无图片读取权限/u }).waitFor()
       const instance = await review.elementHandle()
-      await tabs.nth(0).click()
+      await tabs.last().click()
       deps.assert.equal(await review.isVisible(), false)
-      await tabs.nth(1).click()
+      await tabs.first().click()
       deps.assert.equal(await review.evaluate((node, previous) => node === previous, instance), true, '步骤往返保留核对组件实例')
       deps.assert.equal(await page.getByRole('dialog').filter({ visible: true }).count(), mobile ? 0 : 1, '任务办理复用外层工作区')
       deps.assert.equal(page.url(), originURL, '办理保留原任务路由')
@@ -516,9 +517,8 @@ actions: permissions,
       deps.assert.equal(posts, 1)
       deps.assert.equal(attempts, 2)
       await page.waitForURL(originURL)
-      await page.getByRole('button', { name: '查看办理结果', exact: true }).filter({ visible: true }).click()
-      await tabs.nth(2).waitFor()
-      deps.assert.equal(await tabs.nth(2).getAttribute('aria-selected'), 'true')
+      await tabs.first().waitFor()
+      deps.assert.equal(await tabs.first().getAttribute('aria-selected'), 'true')
       const receipt = page.getByTestId('workflow-task-action-receipt').filter({ visible: true })
       await receipt.getByText('已完成', { exact: true }).waitFor()
       await receipt.locator('dl > div').filter({ has: page.getByText('业务状态', { exact: true }) }).getByText('已过账', { exact: true }).waitFor()
@@ -543,9 +543,9 @@ roles: [{ role_key: 'production', name: '生产' }],
 permissions,
 menus: [
       { key: 'task-board', path: '/erp/task-board', required_any: ['workflow.task.read'] },
-      { key: 'production-exceptions', path: '/erp/production/exceptions', required_any: ['production.fact.read'] },
+      { key: 'production-progress', path: '/erp/production/progress', required_any: ['production.fact.read'] },
     ] },
-    effectiveSession: { ...base.effectiveSession, pages: ['task-board', 'production-exceptions'], actions: permissions, workflow_visible_owner_role_keys_by_capability: { 'workflow.task.read': ['production'] } },
+    effectiveSession: { ...base.effectiveSession, pages: ['task-board', 'production-progress'], actions: permissions, workflow_visible_owner_role_keys_by_capability: { 'workflow.task.read': ['production'] } },
     beforeNavigate: async (page) => {
       await page.route('**/rpc/operational_fact', async (route) => {
         const { id, method } = route.request().postDataJSON()
@@ -573,13 +573,13 @@ menus: [
       await information.locator('[data-field-key="approved_quantity"]').getByText('20', { exact: true }).waitFor()
       deps.assert.equal(await page.getByRole('dialog').filter({ visible: true }).count(), 1, '异常详情不得随任务来源预加载自动弹出')
       await returnFromTaskData(page)
-      await tabs.nth(1).click()
+      await tabs.first().click()
       await page.getByRole('button', { name: '确认执行', exact: true }).click()
       const form = page.locator('[data-business-form-page][aria-label="确认生产异常处置"]')
       await form.getByLabel('执行原因', { exact: true }).fill('按本次批准方案执行')
       deps.assert.equal(await page.getByRole('dialog').filter({ visible: true }).count(), 1)
-      await tabs.nth(0).click()
-      await tabs.nth(1).click()
+      await tabs.last().click()
+      await tabs.first().click()
       deps.assert.equal(await form.getByLabel('执行原因', { exact: true }).inputValue(), '按本次批准方案执行')
       await form.getByText(`审批意见：${record.decision_reason}`, { exact: true }).waitFor()
       const closeTask = page.getByRole('button', { name: '返回列表', exact: true }).first()
@@ -590,7 +590,7 @@ menus: [
       await closeTask.click()
       await discard.getByRole('button', { name: '放弃修改', exact: true }).click()
       await page.getByRole('button', { name: `查看${task.task_name}详情`, exact: true }).click()
-      await tabs.nth(1).click()
+      await tabs.first().click()
       await page.getByRole('button', { name: '确认执行', exact: true }).click()
       deps.assert.equal(await form.getByLabel('执行原因', { exact: true }).inputValue(), '')
       await deps.assertNoHorizontalOverflow(page, 'production-exception-task-inline')

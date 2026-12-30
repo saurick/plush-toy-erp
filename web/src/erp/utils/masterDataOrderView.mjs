@@ -401,48 +401,6 @@ export function inferProductDefaultUnitID(records = [], unitOptions = []) {
     : inferDefaultUnitID(records, options)
 }
 
-function draftCodeDateKey(now = new Date()) {
-  const date =
-    now instanceof Date && !Number.isNaN(now.valueOf()) ? now : new Date()
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0'),
-  ].join('')
-}
-
-export function buildSequentialDraftCode(
-  records = [],
-  { prefix = '', field = 'code', now = new Date(), sequenceWidth = 3 } = {}
-) {
-  const normalizedPrefix = trimOptional(prefix)
-  if (!normalizedPrefix) {
-    return ''
-  }
-  const dateKey = draftCodeDateKey(now)
-  const codePrefix = `${normalizedPrefix}-${dateKey}-`
-  const maxSequence = (Array.isArray(records) ? records : []).reduce(
-    (max, record) => {
-      const code = String(record?.[field] || '')
-      if (!code.startsWith(codePrefix)) {
-        return max
-      }
-      const sequence = Number(code.slice(codePrefix.length))
-      return Number.isFinite(sequence) ? Math.max(max, sequence) : max
-    },
-    0
-  )
-  return `${codePrefix}${String(maxSequence + 1).padStart(sequenceWidth, '0')}`
-}
-
-export function buildMaterialDraftCode(records = [], now = new Date()) {
-  return buildSequentialDraftCode(records, {
-    prefix: 'MAT',
-    field: 'code',
-    now,
-  })
-}
-
 export function formatUnixDate(value, { emptyText = '-' } = {}) {
   const timestamp = Number(value || 0)
   if (!Number.isFinite(timestamp) || timestamp <= 0) {

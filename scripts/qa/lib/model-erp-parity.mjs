@@ -1,4 +1,8 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { goDeclarations } from './model-go-sources.mjs'
+import { indexBusinessTests, verifyBusinessTests } from './business-test-symbols.mjs'
+import { BUSINESS_RULES } from './business-rule-catalog.mjs'
+import { existsSync, readFileSync } from 'node:fs'
 import { verifyDesktopRoutes } from '../../../web/scripts/test/erpRoutes.mjs'
 import { auditBusinessFormulasAgainstDoc } from '../../../web/src/dev-workbench/config/devBusinessFormulas.mjs'
 import { registeredCommandRequests } from '../../../web/src/dev-workbench/config/devBusinessCommandBindings.mjs'
@@ -10,40 +14,10 @@ import {
 const root = new URL('../../../', import.meta.url)
 const read = (path) => readFileSync(new URL(path, root), 'utf8')
 
-// 分发层可能通过匿名嵌入获得方法。只认实际接收者或其嵌入链，排除测试替身和同名方法。
-function goDeclarations() {
-  const methods = new Map()
-  const embedded = new Map()
-  const dir = 'server/internal/biz/'
-  for (const file of readdirSync(new URL(dir, root), { recursive: true })) {
-    if (!file.endsWith('.go') || file.endsWith('_test.go')) continue
-    const source = read(dir + file).replace(/\/\*[\s\S]*?\*\/|\x60[^\x60]*\x60/g, '')
-    for (const [, receiver, method] of source.matchAll(/^func \(\w+ \*?(\w+Usecase)\) (\w+)\(/gm)) {
-      methods.set(`${receiver}.${method}`, dir + file)
-    }
-    for (const [, receiver, body] of source.matchAll(/^type (\w+Usecase) struct \{([^}]*)\}/gm)) {
-      embedded.set(
-        receiver,
-        [...body.matchAll(/^\s*\*?(\w+Usecase)\s*$/gm)].map((m) => m[1])
-      )
-    }
-  }
-  function resolve(target, seen = new Set()) {
-    if (methods.has(target)) return methods.get(target)
-    if (seen.has(target)) return null
-    seen.add(target)
-    const [receiver, method] = target.split('.')
-    const matches = (embedded.get(receiver) || [])
-      .map((type) => resolve(`${type}.${method}`, seen))
-      .filter(Boolean)
-    return matches.length === 1 ? matches[0] : null
-  }
-  return resolve
-}
-
 export async function verifyErpSources({ bindings, chains, reverse }) {
-  const problems = []
-  const resolve = goDeclarations()
+  const { problems, verified } = verifyBusinessTests(await indexBusinessTests())
+  const ids = new Set(BUSINESS_RULES.map((rule) => rule.id))
+  const resolve = goDeclarations(fileURLToPath(root))
   const targets = new Set(registeredCommandRequests().map((r) => r.target))
   const references = new Map(bindings.map((b) => [b.id, new Set(bindingReferences(b))]))
   const keys = new Set(chains.map((chain) => `chain:${chain.key}`))
@@ -57,6 +31,7 @@ export async function verifyErpSources({ bindings, chains, reverse }) {
   const pages = new Set(chains.map((chain) => chain.erpEntry?.path))
   const sourceRefs = new Set()
   for (const b of bindings) {
+    for (const id of b.verification.ruleIds) if (!ids.has(id)) problems.push(`失效测试规则：${b.id} → ${id}`)
     for (const item of b.erpEntry) pages.add(item?.path)
     for (const ref of b.sourceRefs) sourceRefs.add(ref)
     for (const method of b.goTarget) targets.add(method)
@@ -82,7 +57,7 @@ export async function verifyErpSources({ bindings, chains, reverse }) {
     goSources[target] = resolve(target)
     if (!goSources[target]) problems.push(`未找到 Go 方法：${target}`)
   }
-  return { problems: [...new Set(problems)], goSources, routes: pages.size, schemas: schemas.size }
+  return { problems: [...new Set(problems)], namedTestsVerified: verified.size, goSources, routes: pages.size, schemas: schemas.size }
 }
 
 export async function auditModelErpParity(catalog, library, composition) {

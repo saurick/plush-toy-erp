@@ -187,6 +187,8 @@ export function progressFixtureData(
             label: '手工缝制',
             status: 'WAITING_QUALITY',
             quantity: '200',
+            step_no: 30,
+            start_date: '2026-09-21',
             note: '',
             parent_id: 10,
           },

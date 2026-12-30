@@ -10,13 +10,13 @@ import { chromium } from 'playwright'
 import { loadDevPorts, resolveDevAuxPort } from '../../scripts/dev-ports.mjs'
 import { yoyoosunMenuConfig } from '../../config/customers/yoyoosun/menuConfig.mjs'
 import { yoyoosunRoleFlowMatrix } from '../../config/customers/yoyoosun/roleFlowMatrix.mjs'
-import { businessModuleDefinitions } from '../src/erp/config/businessModules.mjs'
+import { businessModuleDefinitions, ORDER_TITLES } from '../src/erp/config/businessModules.mjs'
 import { MAX_ROLE_PRIMARY_LIMIT } from '../src/erp/config/roleGuidedNavigation.mjs'
 import { navigationItemRegistry } from '../src/erp/config/seedData.mjs'
+import { filterWorkCenterSections } from '../src/erp/utils/currentNavigationEntry.mjs'
 import { getRoleDisplayName } from '../src/erp/utils/roleKeys.mjs'
 import { getBusinessModuleGroup } from '../src/erp/utils/businessModuleGroups.mjs'
 import { BUSINESS_SEARCH_SCOPES } from '../src/erp/utils/businessSearchScopes.mjs'
-import { getHistoryCenterSources } from '../src/erp/utils/historyRecordCatalog.mjs'
 import {
   buildYoyoosunLocalEntryAudit,
   defaultYoyoosunEntryAuditPorts,
@@ -76,6 +76,12 @@ const MAX_PAGE_READY_MS = 5_000
 
 const oldEntryLabels = [
   '工作概览',
+  '采购与委外',
+  '出货管理',
+  '业务历史查询',
+  '排产确认',
+  '月末检查',
+  '对账管理',
   '任务看板',
   '进度看板',
   '客户/供应商',
@@ -111,9 +117,6 @@ const pageDefinitionByKey = new Map([
   ...Object.values(navigationItemRegistry).map((item) => [item.key, item]),
   ...businessModuleDefinitions.map((item) => [item.key, item]),
 ])
-const menuLabelByPath = new Map(
-  [...pageDefinitionByKey.values()].map((item) => [item.path, item.label])
-)
 const routeOnlyCustomerMenuKeys = new Set(
   yoyoosunMenuConfig.desktopMenu?.routeOnlyItemKeys || []
 )
@@ -124,20 +127,26 @@ const authenticatedMenuLabels = Object.values(navigationItemRegistry)
   .filter((item) => item.access === 'authenticated')
   .map((item) => item.label)
 
+function accessibleRolePages({ roleKey, menuSurfaces: pages, capabilityKeys: actions }) {
+  const items = pages.map((key) => pageDefinitionByKey.get(key))
+  const profile = {
+    roles: [{ role_key: roleKey }],
+    permissions: actions,
+    effective_session: { roles: [roleKey], pages, actions },
+  }
+  return filterWorkCenterSections([{ items }], profile, items.map(({ path }) => path))
+    .flatMap((section) => section.items.map(({ key }) => key))
+}
+
 function expectedMenusForRole(roleKey) {
   const profile = yoyoosunRoleFlowMatrix.roles.find(
     (item) => item.roleKey === roleKey
   )
   assert(profile, `missing yoyoosun role projection: ${roleKey}`)
-  const labels = profile.menuSurfaces
+  const labels = accessibleRolePages(profile)
     .filter((pageKey) => !routeOnlyCustomerMenuKeys.has(pageKey))
     .map((pageKey) => menuLabelByKey.get(pageKey))
     .filter(Boolean)
-  const history = getHistoryCenterSources({
-    visibleMenuPaths: profile.menuSurfaces.map((key) => pageDefinitionByKey.get(key)?.path).filter(Boolean),
-    canReadPermission: (key) => profile.capabilityKeys.includes(key),
-  })
-  if (history.length) labels.push(navigationItemRegistry['history-records'].label)
   return labels
 }
 
@@ -250,18 +259,17 @@ function pageRouteTarget(pageKey) {
     sidebarVisible: !routeOnlyCustomerMenuKeys.has(pageKey),
     sidebarLabel:
       getBusinessModuleGroup(definition.path)?.label ||
-      menuLabelByPath.get(definition.sidebarParentPath) ||
       definition.label,
   }
 }
 
 function buildRoleRouteAccessPlan() {
   return yoyoosunRoleFlowMatrix.roles.map((profile) => {
-    const allowedKeySet = new Set(profile.menuSurfaces)
+    const allowedKeySet = new Set(accessibleRolePages(profile))
     return {
       roleKey: profile.roleKey,
       username: `demo_${profile.roleKey}`,
-      allowedPages: profile.menuSurfaces.map(pageRouteTarget),
+      allowedPages: [...allowedKeySet].map(pageRouteTarget),
       forbiddenPages: formalCustomerPageKeys
         .filter((pageKey) => !allowedKeySet.has(pageKey))
         .map(pageRouteTarget),
@@ -447,7 +455,7 @@ function buildRouteAccessPlanSummary() {
       forbiddenPages: entry.forbiddenPages.map((page) => ({ ...page })),
     })),
     boundary:
-      'Every allowed sidebar page is opened through its visible menu item. Allowed route-only pages are opened directly and must keep their visible parent selected. Every other formal yoyoosun customer page is requested directly and must redirect to an allowed role page or the authenticated help page before it can be used.',
+      'Each role page is loaded independently and must keep its sidebar group selected. Every other formal customer page must redirect to an allowed role page.',
   }
 }
 
@@ -500,15 +508,18 @@ function buildMenuProjectionCoverage(plan = buildMenuProjectionPlan()) {
     ),
     coversFormalCustomerPageProjection:
       plan.customerHiddenMenuLabels.length === 2 &&
-      ['排产确认', '异常处理'].every((label) =>
+      ['月度成本', '发票管理'].every((label) =>
         plan.customerHiddenMenuLabels.includes(label)
       ) &&
+      bossDesktop?.visibleExpectedMenus.includes(navigationItemRegistry['global-dashboard'].label) &&
       bossDesktop?.visibleExpectedMenus.includes(navigationItemRegistry['business-dashboard'].label) &&
+      productionDesktop?.visibleExpectedMenus.includes(menuLabelByKey.get('processing-contracts')) &&
+      !productionDesktop?.visibleExpectedMenus.includes(menuLabelByKey.get('accessories-purchase')) &&
       warehouseDesktop?.visibleExpectedMenus.includes(menuLabelByKey.get('shipments')) &&
       financeDesktop?.visibleExpectedMenus.includes(menuLabelByKey.get('shipments')) &&
-      productionDesktop?.visibleExpectedMenus.includes('生产记录') &&
+      productionDesktop?.visibleExpectedMenus.includes('生产执行与异常') &&
       !productionDesktop?.visibleExpectedMenus.includes('异常处理') &&
-      [navigationItemRegistry['business-dashboard'].label, menuLabelByKey.get('shipments'), '出货放行', '排产确认', '异常处理'].every((label) =>
+      [navigationItemRegistry['global-dashboard'].label, menuLabelByKey.get('shipments'), '出货放行', '排产确认', '异常处理'].every((label) =>
         adminDesktop?.forbiddenMenus.includes(label)
       ),
     coversLegacyMenuCleanup:
@@ -1351,12 +1362,6 @@ async function verifyDesktopAccount(browser, account) {
         requestTracker
       )
       await verifyForbiddenRolePages(page, routeAccess)
-      if (account.expectedMenus.includes(navigationItemRegistry['history-records'].label)) {
-        pagePerformance.push(...await verifyAllowedRolePages(page, {
-          username: account.username,
-          allowedPages: [pageRouteTarget('history-records')],
-        }, requestTracker))
-      }
     }
     const diagnostic = await verifyEffectiveSessionDiagnostic(page, {
       username: account.username,
@@ -1453,7 +1458,10 @@ async function verifyAllowedRolePages(page, routeAccess, requestTracker) {
     await page.getByRole('main').waitFor({ state: 'visible', timeout: 15_000 })
     // 数据采样从目标页标题及内容出现后开始，不把 URL 加载当成页面就绪。
     const group = getBusinessModuleGroup(target.path)
-    const pageTitle = group?.tabs.length > 1 ? group.label : target.title
+    const visibleTabs = group?.tabs.filter((tab) => routeAccess.allowedPages.some(({ path }) => tab.path === path))
+    const pageTitle = target.key === 'accessories-purchase' ? ORDER_TITLES.purchase_order
+      : target.key === 'processing-contracts' ? group.label
+      : visibleTabs?.length > 1 ? group.label : visibleTabs?.[0]?.label || target.title
     const main = page.getByRole('main')
     await main
       .getByRole('heading', { name: pageTitle, exact: true })
@@ -1461,12 +1469,15 @@ async function verifyAllowedRolePages(page, routeAccess, requestTracker) {
       .first()
       .waitFor({ state: 'visible', timeout: 15_000 })
     if (target.key === 'production-progress') {
-      // Records and exceptions keep the same workspace header mounted.
-      await main
-        .getByPlaceholder(BUSINESS_SEARCH_SCOPES.production_fact.placeholder, {
-          exact: true,
-        })
+      const profile = yoyoosunRoleFlowMatrix.roles.find(({ roleKey }) => roleKey === routeAccess.roleKey)
+      const records = profile.capabilityKeys.includes('production.fact.read')
+      const expectedView = records ? '生产记录' : '生产执行'
+      await main.getByRole('tab', { name: expectedView, exact: true, selected: true })
         .waitFor({ state: 'visible', timeout: 15_000 })
+      await main.getByPlaceholder(
+        records ? BUSINESS_SEARCH_SCOPES.production_fact.placeholder : '搜生产单号、产品或规格',
+        { exact: true }
+      ).waitFor({ state: 'visible', timeout: 15_000 })
     }
     await page.waitForLoadState('networkidle', { timeout: 15_000 })
     await page

@@ -64,6 +64,7 @@ type ProductionExceptionSourceIdentity struct {
 	SubjectType                  string
 	SubjectID                    int
 	Name, Code, SKUCode, BatchNo string
+	UnitName                     string
 }
 
 type ProductionExceptionSubmit struct {

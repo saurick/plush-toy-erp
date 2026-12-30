@@ -1,5 +1,43 @@
 import assert from 'node:assert/strict'
 
+// 只量有明确分组的独立按钮。连体控件、输入框、分段选择等会中断相邻关系。
+export async function readButtonGroupSpacing(scope) {
+  const selector = [
+    '.erp-business-operation-panel__actions', '.erp-business-operation-panel__primary',
+    '.erp-business-selection-action-bar__group-actions',
+    '.erp-workbench-toolbar__actions', '.erp-workbench-toolbar__tools',
+    '.erp-workbench-section__actions', '.erp-workbench-section__tools',
+  ].join(',')
+  const measurements = await scope.locator(selector).evaluateAll((groups) => groups.flatMap((group) => {
+    if (!group.closest('.erp-business-operation-panel, .erp-business-selection-action-bar, [data-workbench-area="operations"], [data-demo-workbench-area="operations"]')) return []
+    const result = []
+    const compact = Boolean(group.closest('.erp-business-operation-panel--compact, [data-compact-canvas]'))
+    let previous
+    function visit(item) {
+      const box = item.getBoundingClientRect()
+      const style = getComputedStyle(item)
+      if (style.display !== 'contents' && (!box.width || !box.height || style.visibility === 'hidden')) return
+      if (item.matches('.ant-space, .ant-space-item, [data-selection-action-index], .erp-business-action-tooltip-anchor, [data-toolbar-part]')) {
+        for (const child of item.children) visit(child)
+        return
+      }
+      if (!item.matches('button, a.ant-btn')) {
+        previous = null
+        return
+      }
+      if (previous && previous.bottom > box.top && box.bottom > previous.top) {
+        result.push({ gap: box.left - previous.right, compact })
+      }
+      previous = box
+    }
+    for (const child of group.children) visit(child)
+    return result
+  }))
+  const errors = measurements.flatMap(({ gap, compact }, i) => gap < (compact ? 5.5 : 7.5) || gap > 8.5
+    ? [`同组按钮 #${i + 1} 外缘间距 ${gap}px，应为 ${compact ? '6–8' : '8'}px`] : [])
+  return { gaps: measurements.map(({ gap }) => gap), errors }
+}
+
 async function measureButtons(locator) {
   return locator.evaluateAll((buttons) =>
     buttons
@@ -95,7 +133,7 @@ export async function readButtonSpacing(root, route) {
   const metrics = await measureButtons(root.locator(
     '.ant-btn:not(.ant-btn-block,.ant-btn-link,.ant-btn-text,.ant-btn-circle,.erp-filter-date-trigger)'
   ))
-  const errors = []
+  const { errors } = await readButtonGroupSpacing(root)
   const buttons = []
   let measuredFilter = false
   for (const { text, ...metric } of metrics) {
@@ -143,7 +181,37 @@ export async function verifyButtonSpacingGuards(page) {
     const tight = await measure('padding-inline:8px')
     assert.match(tight.errors[0], /左右内边距/u)
     assert.deepEqual(await measure(''), valid)
-    return { normal: valid.buttons, stretched: wide.buttons[0], tight: tight.buttons[0] }
+    await fixture.setContent(`<main class="erp-business-operation-panel">
+      <div class="erp-business-operation-panel__actions" style="display:flex;gap:8px;width:260px;flex-wrap:wrap">
+        <button>导入</button><button hidden>编辑</button><button disabled>导出</button>
+        <div class="ant-space-compact"><button>左</button><button>右</button></div>
+      </div>
+    </main>`)
+    const group = root.locator('div').first()
+    const measureGroup = async (gap, width, margin) => {
+      await group.evaluate((node, style) => {
+        node.style.gap = style.gap
+        node.style.width = style.width
+        node.querySelector('button:disabled').style.marginLeft = style.margin
+      }, { gap, width, margin })
+      return readButtonGroupSpacing(root)
+    }
+    const normal = await readButtonGroupSpacing(root)
+    assert.deepEqual(normal, { gaps: [8], errors: [] })
+    const optional = group.locator('button[hidden]')
+    await optional.evaluate((button) => { button.hidden = false })
+    assert.deepEqual(await readButtonGroupSpacing(root), { gaps: [8, 8], errors: [] })
+    await group.locator('button').nth(1).evaluate((button) => button.remove())
+    assert.deepEqual(await readButtonGroupSpacing(root), normal)
+    const stretched = await measureGroup('8px', '260px', 'auto')
+    assert.equal(stretched.errors.length, 1)
+    const close = await measureGroup('4px', '260px', '0')
+    assert.equal(close.errors.length, 1)
+    assert.deepEqual(await measureGroup('6px', '60px', '0'), { gaps: [], errors: [] })
+    assert.equal((await measureGroup('6px', '260px', '0')).errors.length, 1)
+    await fixture.locator('main').evaluate((node) => node.classList.add('erp-business-operation-panel--compact'))
+    assert.deepEqual(await measureGroup('6px', '260px', '0'), { gaps: [6], errors: [] })
+    return { normal: valid.buttons, stretched: wide.buttons[0], tight: tight.buttons[0], groups: { normal, stretched, close } }
   } finally {
     await fixture.close()
   }

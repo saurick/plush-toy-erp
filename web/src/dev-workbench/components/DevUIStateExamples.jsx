@@ -22,7 +22,6 @@ import BusinessTextArea from '@/erp/components/business-list/BusinessTextArea.js
 import WorkflowTaskStepNavigation, {
   workflowTaskStepPanelId,
 } from '@/erp/components/workflow/WorkflowTaskStepNavigation.jsx'
-import { getWorkflowTaskActionStepAvailability } from '@/erp/utils/workflowTaskActionFlow.mjs'
 import {
   cannotEdit,
   filterMaterials,
@@ -436,6 +435,14 @@ function MaterialList({ sample, change, narrow, existing, locked, confirm, cance
           />
         </div>
       )}
+      {picker && sample.exhausted && (
+        <Feedback
+          type="info"
+          title="所有可用材料均已带入"
+          text="返回业务表单移除一行后可重新选择，也可以重置演示。"
+          action={<Button onClick={cancel}>返回业务表单</Button>}
+        />
+      )}
       {state === '已停用' && <Feedback title="已停用的材料不能添加" text="清空搜索后可以选择其他规格。" />}
       {locked && <Feedback type="info" title="草稿目前不可编辑" text="返回业务表单，切换到可编辑状态后再带入。" />}
       {picker ? (
@@ -473,14 +480,11 @@ function Approval({ sample, change }) {
   const unknown = state === '待确认'
   const failed = state === '提交失败'
   const returning = decision === '退回'
-  const availability = getWorkflowTaskActionStepAvailability({
-    canHandle: !readonly, canRelate: true,
-  })
   const go = (value) => change({ step: value })
   const handle = (value) => change({ decision: value, review: true, warn: false })
   const receipt = {
     state: returning ? '已退回' : '已通过',
-    step: 'action',
+    step: 'context',
     review: false,
   }
   const submit = () => {
@@ -496,36 +500,96 @@ function Approval({ sample, change }) {
       hidden: step !== value,
     }
   }
+  const result = finished && (
+    <>
+      <Feedback
+        type={returning ? 'warning' : 'success'}
+        title={`材料申请${state}`}
+        text={returning ? '已交回工程部补充资料。' : '审批已完成，尚未生成采购或入库记录。'}
+      />
+      <dl className="erp-sim-receipt">
+        <dt>申请单</dt>
+        <dd>SQ-1221-06</dd>
+        <dt>办理人</dt>
+        <dd>采购主管（演示）</dd>
+        <dt>{returning ? '退回原因' : '审批意见'}</dt>
+        <dd>{note || '未填写'}</dd>
+      </dl>
+    </>
+  )
   return (
     <>
       <SampleHeading title="工程材料申请审批" detail="SQ-1221-06 · 采购主管" />
       <WorkflowTaskStepNavigation
         value={step}
         panelPrefix={prefix}
-        availability={availability}
         busy={busy}
         onChange={go}
       />
 
-      {finished && (
-        <>
-          <Feedback
-            type={returning ? 'warning' : 'success'}
-            title={`材料申请${state}`}
-            text={returning ? '已交回工程部补充资料。' : '审批已完成，尚未生成采购或入库记录。'}
-          />
-          <dl className="erp-sim-receipt">
-            <dt>申请单</dt>
-            <dd>SQ-1221-06</dd>
-            <dt>办理人</dt>
-            <dd>采购主管（演示）</dd>
-            <dt>{returning ? '退回原因' : '审批意见'}</dt>
-            <dd>{note || '未填写'}</dd>
-          </dl>
-        </>
-      )}
       <section {...panel('context')}>
+        {step === 'context' && result}
         <SampleHeading title="坐姿小熊 · 首批用料" detail="工程部申请" />
+        {!readonly && !finished && (
+          <>
+            {busy && <Feedback type="info" title="正在提交审批意见…" text="请等待回执，勿重复提交。" />}
+            {unknown && (
+            <Feedback
+              title="提交结果待确认"
+              text="暂未收到回执，请先核对本次结果。"
+              action={<Button onClick={() => change(receipt)}>查询结果</Button>}
+            />
+        )}
+            {failed && <Feedback type="error" title="提交失败，审批意见已保留" text="未提交成功，可以重试。" />}
+            {review && (
+            <Feedback
+              title={`确认${decision}这份材料申请？`}
+              text={returning ? '退回后由申请人补充资料。' : '确认后记录审批意见，后续采购单独办理。'}
+            />
+        )}
+            <label className="erp-sim-field">
+              {returning ? '退回原因（必填）' : '审批意见'}
+              <BusinessTextArea
+                aria-label="处理意见"
+                disabled={busy || unknown || finished || (review && !returning)}
+                minRows={2}
+                placeholder={returning ? '请填写需要补充的内容' : '填写审批意见（选填）'}
+                value={note}
+                status={warn ? 'error' : undefined}
+                onChange={(event) => change({ note: event.target.value, warn: false })}
+              />
+              {warn && (
+              <span role="alert" className="erp-control-example-validation">
+                请填写退回原因
+              </span>
+          )}
+            </label>
+            <footer className="erp-sim-footer">
+              <span>{review ? '核对后再提交' : state}</span>
+              {review && (
+              <>
+                <Button onClick={() => change({ review: false, decision: '通过', warn: false })}>返回修改</Button>
+                <Button type="primary" onClick={submit}>
+                  确认{decision}
+                </Button>
+              </>
+          )}
+              {failed && (
+              <Button type="primary" onClick={submit}>
+                重试提交
+              </Button>
+          )}
+              {state === '待审批' && !review && (
+              <>
+                <Button onClick={() => handle('退回')}>退回</Button>
+                <Button type="primary" icon={<CheckOutlined aria-hidden />} onClick={() => handle('通过')}>
+                  通过
+                </Button>
+              </>
+          )}
+            </footer>
+          </>
+        )}
         <AppTable
           rowKey="code"
           dataSource={requestItems}
@@ -542,79 +606,10 @@ function Approval({ sample, change }) {
           ]}
         />
         <p>交期要求 12 月 24 日</p>
-        {readonly && <Feedback type="info" title="仅可查阅申请资料" text="当前账号没有审批权限。" />}
-      </section>
-      <section {...panel('action')}>
-        <SampleHeading title="坐姿小熊 · 首批用料" detail={`共 ${requestItems.length} 种材料`} />
-        <div className="erp-sim-quantities">
-          {requestItems.map((row) => (
-            <span key={row.code}>
-              {row.name}{' '}
-              <strong>
-                {row.qty} {row.unit}
-              </strong>
-            </span>
-          ))}
-        </div>
-        {busy && <Feedback type="info" title="正在提交审批意见…" text="请等待回执，勿重复提交。" />}
-        {unknown && (
-          <Feedback
-            title="提交结果待确认"
-            text="暂未收到回执，请先核对本次结果。"
-            action={<Button onClick={() => change(receipt)}>查询结果</Button>}
-          />
-        )}
-        {failed && <Feedback type="error" title="提交失败，审批意见已保留" text="未提交成功，可以重试。" />}
-        {review && (
-          <Feedback
-            title={`确认${decision}这份材料申请？`}
-            text={returning ? '退回后由申请人补充资料。' : '确认后记录审批意见，后续采购单独办理。'}
-          />
-        )}
-        <label className="erp-sim-field">
-          {returning ? '退回原因（必填）' : '审批意见'}
-          <BusinessTextArea
-            aria-label="处理意见"
-            disabled={busy || unknown || finished || (review && !returning)}
-            minRows={2}
-            placeholder={returning ? '请填写需要补充的内容' : '填写审批意见（选填）'}
-            value={note}
-            status={warn ? 'error' : undefined}
-            onChange={(event) => change({ note: event.target.value, warn: false })}
-          />
-          {warn && (
-            <span role="alert" className="erp-control-example-validation">
-              请填写退回原因
-            </span>
-          )}
-        </label>
-        <footer className="erp-sim-footer">
-          <span>{review ? '核对后再提交' : state}</span>
-          {review && (
-            <>
-              <Button onClick={() => change({ review: false, decision: '通过', warn: false })}>返回修改</Button>
-              <Button type="primary" onClick={submit}>
-                确认{decision}
-              </Button>
-            </>
-          )}
-          {failed && (
-            <Button type="primary" onClick={submit}>
-              重试提交
-            </Button>
-          )}
-          {state === '待审批' && !review && (
-            <>
-              <Button onClick={() => handle('退回')}>退回</Button>
-              <Button type="primary" icon={<CheckOutlined aria-hidden />} onClick={() => handle('通过')}>
-                通过
-              </Button>
-            </>
-          )}
-        </footer>
+        {readonly && <span>只读资料</span>}
       </section>
       <section {...panel('related')}>同单工程用料申请 SQ-1221-06</section>
-      <section {...panel('history')}>{finished ? state : '尚未审批'}</section>
+      <section {...panel('history')}>{step === 'history' && (result || '尚未审批')}</section>
     </>
   )
 }

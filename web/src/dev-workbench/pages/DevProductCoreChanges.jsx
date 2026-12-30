@@ -25,7 +25,7 @@ import DecisionVersions, { DECISION_FIELDS, changeContent } from '../components/
 import DevProductCoreTrace, { ChangeEvidence } from '../components/DevProductCoreTrace.jsx'
 import DevProductChangeImpact from '../components/DevProductChangeImpact.jsx'
 import DevTimestamp from '../components/DevTimestamp.jsx'
-import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar, useWorkbenchListGroups } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchFacts, WorkbenchNotice, WorkbenchSection, WorkbenchToolbar, workbenchListGroups } from '../components/WorkbenchPattern.jsx'
 import {
   PRODUCT_CHANGE_AREAS,
   PRODUCT_CHANGE_FIELDS,
@@ -546,7 +546,6 @@ export default function DevProductCoreChanges({ traceId }) {
   const editOpener = useRef(null)
   const search = useRef(null)
   const layout = useRef(null)
-  useWorkbenchListGroups(layout)
   const detailHeading = useRef(null)
   const compact = useCompactList(layout)
   const preview = useRecordDetailLayout('plush_dev_change_detail_width')
@@ -787,19 +786,21 @@ export default function DevProductCoreChanges({ traceId }) {
         ) : (
           <>
             <BusinessOperationPanel
+              toolbarProps={workbenchListGroups}
               compact
-              commandSummary={compact ? (
-                <FixedFilterPicker
-                  label="处理状态"
-                  value={filters.status || 'all'}
-                  options={statuses.map(({ value, label, count }) => ({ value, label: `${label} ${count}` }))}
-                  onChange={changeStatus}
-                />
-              ) : (
-                <FilterChipGroup aria-label="处理状态" value={filters.status || 'all'} options={statuses} onChange={changeStatus} />
-              )}
               filters={(
                 <>
+                  {compact ? (
+                    <FixedFilterPicker
+                      inline
+                      label="处理状态"
+                      value={filters.status || 'all'}
+                      options={statuses.map(({ value, label, count }) => ({ value, label: `${label} ${count}` }))}
+                      onChange={changeStatus}
+                    />
+                  ) : (
+                    <FilterChipGroup inline aria-label="处理状态" value={filters.status || 'all'} options={statuses} onChange={changeStatus} />
+                  )}
                   <BusinessSearchInput inputRef={search} value={filters.query} onSearch={(value) => filter('query', value.trim())} placeholder="搜事项、规则或来源" aria-label="搜索需求变更" />
                   <SelectFilter label="模块" aria-label="筛选模块" placeholder="全部模块" value={filters.area} options={AREA_OPTIONS} onChange={(value) => filter('area', value)} />
                   <SelectFilter label="类型" aria-label="筛选类型" placeholder="全部类型" value={filters.type} options={TYPE_OPTIONS} onChange={(value) => filter('type', value)} />

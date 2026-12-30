@@ -96,7 +96,8 @@ export function useOverlayContainer(open, explicitContainer, preRender = false) 
   // 预渲染的面板先选定宿主，避免首次打开时从默认节点搬家并重新挂载内容。
   if (!previous.current.open && (open || (preRender && previous.current.target === undefined))) {
     const scoped = scope && (scope.portalScoped || scope.enabled || !scope.visible)
-    previous.current.target = scoped ? scope.host : scope ? document.body : undefined
+    // 浏览器全屏只展示当前元素的子树，图内新开的对话框也要挂在该元素内。
+    previous.current.target = scoped ? scope.host : document.fullscreenElement ?? (scope ? document.body : undefined)
     previous.current.scoped = Boolean(scoped)
   }
   previous.current.open = Boolean(open)

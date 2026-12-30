@@ -75,3 +75,20 @@ func auditTimeBound(value time.Time, lower bool) predicate.RuntimeAuditEvent {
 		}))
 	}
 }
+
+// Exclude server correlation fields before keyword matching, including counts.
+func auditBusinessPayloadContains(keyword string) predicate.RuntimeAuditEvent {
+	pattern := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(strings.ToLower(keyword))
+	return func(s *sql.Selector) {
+		col := s.C(runtimeauditevent.FieldPayload)
+		s.Where(sql.P(func(b *sql.Builder) {
+			b.WriteString("LOWER(")
+			if b.Dialect() == dialect.Postgres {
+				b.WriteString("CAST(CAST(").Ident(col).WriteString(" AS jsonb) - 'request_id' - 'trace_id' AS text)")
+			} else {
+				b.WriteString("CASE WHEN json_valid(").Ident(col).WriteString(") THEN json_remove(").Ident(col).WriteString(", '$.request_id', '$.trace_id') END")
+			}
+			b.WriteString(") LIKE ").Arg("%" + pattern + "%").WriteString(" ESCAPE '\\'")
+		}))
+	}
+}

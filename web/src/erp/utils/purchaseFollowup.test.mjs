@@ -3,8 +3,7 @@ import test from 'node:test'
 import {
   purchaseFollowupPageChange,
   purchaseFollowupParams,
-  purchaseFollowupStages,
-  purchaseFollowupFocus,
+  purchaseReviewFilters, purchaseDetailState, purchaseTermAvailability,
   arrivalCalendarOpen,
   showsArrivalCalendar,
 } from './purchaseFollowup.mjs'
@@ -81,15 +80,17 @@ test('calendar paging retains the selected range until a filter change', () => {
   }
 })
 
-test('采购阶段仅显示获准类别，隐藏空的收货阶段', () => {
-  assert.deepEqual(purchaseFollowupStages().map(({ kinds }) => kinds), [
-    ['overdue', 'due_soon', 'scheduled', 'unscheduled'],
-  ])
-  assert.deepEqual(purchaseFollowupStages({ quality: true, commercial: true, finance: true }).map(({ kinds }) => kinds), [
-    ['overdue', 'due_soon', 'scheduled', 'unscheduled', 'missing_price'],
-    ['rejected', 'pending_inspection', 'ready_inbound', 'unsettled'],
-  ])
-  assert.deepEqual(purchaseFollowupStages({ quality: true })[1].kinds, ['rejected', 'pending_inspection', 'ready_inbound'])
+test('采购与收货按权限隔离，旧收货筛选不进入采购明细', () => {
+  const access = { quality: true, commercial: true, finance: true }
+  assert.deepEqual(purchaseReviewFilters(access), ['po_stage', 'overdue', 'due_soon', 'scheduled', 'unscheduled', 'missing_price'])
+  assert.deepEqual(purchaseReviewFilters(access, true), ['pr_stage', 'pending_inspection', 'rejected', 'ready_inbound', 'unsettled'])
+  assert.deepEqual(purchaseReviewFilters({}, true), [])
+  assert.equal(purchaseReviewFilters().includes('missing_price'), false)
+  for (const filter of [...purchaseReviewFilters(access, true), 'missing_price']) {
+    assert.deepEqual(purchaseDetailState({ filter, page: 7, pageSize: 50 }, false), { pageSize: 50 })
+  }
+  assert.deepEqual(purchaseTermAvailability({ lifecycle_status: 'closed' }, true), { delivery: false, terms: true })
+  assert.deepEqual(purchaseTermAvailability({ lifecycle_status: 'draft' }, true), { delivery: false, terms: false })
 })
 
 test('非排程类别和旧缓存均不带交期来源，返回排程保留窗口与分页规格', () => {
@@ -113,20 +114,13 @@ test('非排程类别和旧缓存均不带交期来源，返回排程保留窗�
 })
 
 test('一级阶段和细分条件共享分页范围，收起日历保留日期，离开排程清空残值', () => {
-  const stages = purchaseFollowupStages({ quality: true, commercial: true })
-  assert.equal(purchaseFollowupFocus('all', stages), undefined)
-  assert.equal(purchaseFollowupFocus('pr_stage', purchaseFollowupStages()), undefined)
-  assert.equal(arrivalCalendarOpen({}), false)
-  for (const stage of stages) {
-    for (const filter of [stage.key, ...stage.kinds]) {
-      assert.equal(purchaseFollowupFocus(filter, stages), stage)
-      assert.equal(purchaseFollowupParams({ filter }).kind, filter)
-    }
+  for (const filter of purchaseReviewFilters({ commercial: true })) {
+    assert.equal(purchaseFollowupParams({ filter }).kind, filter)
   }
+  assert.equal(arrivalCalendarOpen({}), false)
   const date = purchaseFollowupPageChange({ filter: 'po_stage', confirmation: 'confirmed', page: 3 },
     { filter: 'date', selectedDate: '2026-12-31' })
   assert.equal(arrivalCalendarOpen(date), true)
-  assert.equal(purchaseFollowupFocus(date.filter, stages).key, 'po_stage')
   assert.equal(arrivalCalendarOpen({ ...date, calendarOpen: false }), false)
   assert.deepEqual(purchaseFollowupParams({ ...date, calendarOpen: false }), purchaseFollowupParams(date))
   const pr = purchaseFollowupPageChange(date, { filter: 'pr_stage' })

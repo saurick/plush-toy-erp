@@ -16,6 +16,13 @@ export function normalizeUnitPrecision(value) {
     : undefined
 }
 
+export function quantityUnitName(source, options = []) {
+  const snapshot = source?.unit_name?.trim()
+  if (snapshot) return snapshot
+  const label = source?.unit_id && options.find((option) => Number(option.value) === Number(source.unit_id))?.label
+  return label && label !== '单位已关联' ? label : '待核对'
+}
+
 export function unitPrecisionFromOptions(options, unitID) {
   const id = Number(unitID)
   if (!Number.isSafeInteger(id) || id <= 0) return undefined

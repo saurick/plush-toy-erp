@@ -245,7 +245,8 @@ test('Skill 文件增改删只通知快照失效，忽略相邻目录并在服�
   const messages = []
   watcher.add = (file) => watched.push(file)
   createDevProjectSkillsPlugin({ projectRoot: root }).configureServer({
-    watcher, httpServer,
+    watcher,
+    httpServer,
     ws: { send: (message) => messages.push(message) },
     middlewares: { use() {} },
   })
@@ -304,4 +305,28 @@ test('dev middleware hot-loads updated parser modules through Vite ssrLoadModule
   version = 2
   const second = await call()
   assert.equal(second.body.skills.find((s) => s.name === 'plush-chat-collaboration').agentRoles.model, 'v2')
+})
+
+test('Skill 快照复用同一解析结果，原地更新会重新读取', async (t) => {
+  const { root } = fixture(t)
+  let handler
+  let parses = 0
+  const parser = { inspectProjectSkillExecutionGuides() { parses++; return { topics: [], errors: [] } } }
+  createDevProjectSkillsPlugin({ projectRoot: root }).configureServer({
+    middlewares: { use(value) { handler = value } },
+    ssrLoadModule: async () => parser,
+  })
+  const call = () => handler({
+    url: '/__dev/api/project-skills',
+    method: 'GET',
+    socket: { remoteAddress: '127.0.0.1' },
+    headers: { host: '127.0.0.1:15202' },
+  }, { writeHead(code) { assert.equal(code, 200) }, end() {} }, assert.fail)
+  await Promise.all([call(), call()])
+  assert.equal(parses, 2)
+  await call()
+  assert.equal(parses, 2)
+  fs.appendFileSync(path.join(root, '.agents/skills/plush-one/SKILL.md'), '\n变化\n')
+  await call()
+  assert.equal(parses, 4)
 })

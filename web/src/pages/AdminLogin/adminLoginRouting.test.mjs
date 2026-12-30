@@ -58,7 +58,6 @@ test('adminLoginRouting: demo_boss 从老板任务端选择电脑端后进入工
       permissions: ['mobile.boss.access', 'erp.workbench.read'],
       menus: [
         { key: 'global-dashboard', path: '/erp/dashboard' },
-        { key: 'business-dashboard', path: '/erp/business-dashboard' },
       ],
     },
     entryTarget: ENTRY_TARGET.DESKTOP,

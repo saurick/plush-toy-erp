@@ -6,7 +6,6 @@ import test from 'node:test'
 import { businessModuleDefinitions } from './businessModules.mjs'
 import { commandCenterViews } from './commandCenter.mjs'
 import { navigationItemRegistry } from './seedData.mjs'
-import { auditSources } from '../utils/auditActionFilters.mjs'
 import {
   BUSINESS_HELP_TYPES,
   BUSINESS_USABILITY_CATALOG,
@@ -32,7 +31,7 @@ test('business page presentation projects only canonical titles and paths', () =
   for (const key of ['', 'unregistered-page', 'help-center', '/erp/task-board', 'constructor', '__proto__', null]) {
     assert.equal(getBusinessPagePresentation(key), null)
   }
-  for (const key of ['history-records', 'system-audit-logs']) {
+  for (const key of ['system-audit-logs']) {
     const entry = navigationItemRegistry[key]
     const presentation = getBusinessPagePresentation(key)
     assert.deepEqual(presentation, { title: entry.label, path: entry.path })
@@ -43,7 +42,7 @@ test('business page presentation projects only canonical titles and paths', () =
 const targetPageSources = Object.freeze({
   'sales-orders': 'web/src/erp/pages/SalesOrdersPage.jsx',
   'material-bom': 'web/src/erp/pages/BOMVersionsPage.jsx',
-  'accessories-purchase': 'web/src/erp/pages/PurchaseOrdersPage.jsx',
+  'accessories-purchase': 'web/src/erp/components/purchase-orders/PurchaseOrderOperationPanel.jsx',
   inbound: 'web/src/erp/pages/PurchaseReceiptsPage.jsx',
   'quality-inspections': 'web/src/erp/pages/QualityInspectionsPage.jsx',
   inventory: 'web/src/erp/pages/InventoryLedgerPage.jsx',
@@ -52,21 +51,10 @@ const targetPageSources = Object.freeze({
   shipments: 'web/src/erp/pages/ShipmentsPage.jsx',
 })
 
-test('操作审计日志说明与实际来源一致，查询示例不改变业务模块清单', () => {
-  const help = getBusinessUsabilityEntry('system-audit-logs')
-  assert.equal(help.hasPageHelp, true)
-  assert.equal(help.title, navigationItemRegistry['system-audit-logs'].label)
-  assert.deepEqual(help.lookup.sources.map(([label]) => label), [
-    ...Object.values(auditSources).map(({ label }) => label), '业务单据',
-  ])
-  assert.match(help.flowSteps.join(''), /业务单据.*完整单号.*点选记录.*查看该单全部操作/u)
-  assert.match(help.task, /权限/u)
-  assert.match(help.boundary, /未记录/u)
-  assert.deepEqual(help.lookup.changes, [
-    ['手工取消销售订单', '已生效', '已取消'],
-    ['停用员工账号', '正常使用', '已停用'],
-  ])
-  assert.equal(getBusinessUsabilityTargetPageKeys().includes(help.key), false)
+test('操作审计使用导航目录，不生成虚构业务来源或页面指南', () => {
+  assert.equal(getBusinessUsabilityEntry('system-audit-logs'), null)
+  assert.equal(getBusinessUsabilityTargetPageKeys().includes('system-audit-logs'), false)
+  assert.doesNotMatch(read('web/src/erp/pages/AuditLogsPage.jsx'), /helpKey=|lineage=/u)
 })
 
 test('businessUsabilityCatalog: 从正式页面目录派生并覆盖现有业务页面', () => {
@@ -87,7 +75,6 @@ test('businessUsabilityCatalog: 从正式页面目录派生并覆盖现有业务
     assert(entry, key)
     const moduleItem = businessModuleDefinitions.find((item) => item.key === key)
     assert(moduleItem.description || moduleItem.boundary, key)
-    assert.equal(entry.hasPageHelp, true, key)
     assert(entry.completion, key)
     assert(entry.handoff, key)
     assert(entry.flowSteps.length >= 3, key)
@@ -109,19 +96,19 @@ test('businessUsabilityCatalog: 新页完成条件不把审批、预留或业务
     BUSINESS_USABILITY_CATALOG.find((item) => item.key === key)
   assert.match(entry('production-progress').completion, /仓库确认入库/u)
   assert.match(
-    entry('production-exceptions').flowSteps[2],
+    entry('production-progress').flowSteps.join(' '),
     /审批通过不等于已执行/u
   )
   assert.match(entry('shipments').flowSteps.join(' '), /任务管理的待我审批/u)
   const outbound = entry('outbound')
-  for (const kind of ['销售出货', '生产领料', '委外发料', '库存预留']) {
+  for (const kind of ['生产领料', '委外发料']) {
     assert(outbound.task.includes(kind), `出库帮助应覆盖${kind}`)
   }
-  assert.match(outbound.completion, /审批放行不代表已出库/u)
-  assert.match(outbound.completion, /实际发货或发料过账后才减少账面库存/u)
-  assert.match(outbound.boundary, /审批放行、库存预留和释放不增减账面库存/u)
-  assert.match(outbound.flowSteps.join(' '), /释放预留不产生出库/u)
-  assert.match(entry('reconciliation').completion, /不表示已收款或付款/u)
+  assert.match(outbound.completion, /发料过账后才减少账面库存/u)
+  assert.doesNotMatch(outbound.task, /销售出货|库存预留/u)
+  assert.match(entry('inventory').flowSteps.join(' '), /释放预留不产生出库/u)
+  assert.match(entry('receivables').completion, /不表示已收款或付款/u)
+  assert.match(entry('payables').completion, /不表示已收款或付款/u)
   assert.match(entry('invoices').completion, /实际开票结果另行核实/u)
   for (const key of ['receivables', 'payables']) {
     const item = getBusinessHelpItem(key, 'payment-term')
@@ -171,37 +158,16 @@ test('businessUsabilityCatalog: 公式说明带来源和例子且金额统一使
   })
 })
 
-test('businessUsabilityCatalog: 专属与共享页面都接入同一页内帮助触发器', () => {
-  Object.entries(targetPageSources).forEach(([key, sourcePath]) => {
-    assert.match(read(sourcePath), new RegExp(`helpKey=["']${key}["']`, 'u'))
-  })
-
-  const layoutSource = read(
-    'web/src/erp/components/business-list/BusinessListLayout.jsx'
-  )
-  assert.match(layoutSource, /BusinessPageHelpTrigger/u)
-  assert.match(layoutSource, /helpKey = ''/u)
-  assert.match(layoutSource, /pageKey=\{helpKey\}/u)
-  assert.match(
-    read('web/src/erp/pages/MasterDataPage.jsx'),
-    /helpKey=\{isProductCatalogPage \? 'products' : moduleKey\}/u
-  )
-  assert.match(
-    read('web/src/erp/pages/OperationalFactsPage.jsx'),
-    /helpKey=\{toolbarModuleKey\}/u
-  )
-  assert.match(
-    read('web/src/erp/pages/WorkflowBusinessModulePage.jsx'),
-    /helpKey=\{moduleKey\}/u
-  )
-  assert.match(
-    read('web/src/erp/pages/FinancePaymentsPage.jsx'),
-    /<FinanceWorkspace moduleKey="finance-payments"/u
-  )
-  assert.match(
-    read('web/src/erp/components/finance/FinanceWorkspace.jsx'),
-    /helpKey=\{moduleKey\}/u
-  )
+test('有上游的专属和共享列表使用数据来源按钮，页头不再挂载指南', () => {
+  for (const [key, sourcePath] of Object.entries(targetPageSources)) {
+    assert.ok(read(sourcePath).includes(`lineage={{ pageKey: '${key}'`), key)
+  }
+  const layout = read('web/src/erp/components/business-list/BusinessListLayout.jsx')
+  assert.match(layout, /useBusinessLineage/u)
+  assert.doesNotMatch(layout, /BusinessPageHelpTrigger|helpKey|BusinessLineageBar/u)
+  assert.doesNotMatch(read('web/src/erp/pages/MasterDataPage.jsx'), /lineage=|helpKey=/u)
+  assert.match(read('web/src/erp/pages/OperationalFactsPage.jsx'), /pageKey: toolbarModuleKey, viewKey: lineageView/u)
+  assert.match(read('web/src/erp/pages/FinancePaymentsPage.jsx'), /pageKey: 'finance-payments'/u)
   const productionLayout = read(
     'web/src/erp/components/production-records/ProductionRecordsLayout.jsx'
   )
@@ -211,7 +177,7 @@ test('businessUsabilityCatalog: 专属与共享页面都接入同一页内帮助
   assert.match(router, /path="production\/progress"[\s\S]*?<OperationalFactPage moduleKey="production-progress"/u)
 })
 
-test('businessUsabilityCatalog: 关键字段说明复用共享气泡且页面帮助保留完整弹窗', () => {
+test('businessUsabilityCatalog: 关键字段说明和公式独立于已撤掉的页面弹窗', () => {
   const componentSource = read(
     'web/src/erp/components/help/BusinessContextHelp.jsx'
   )
@@ -220,19 +186,8 @@ test('businessUsabilityCatalog: 关键字段说明复用共享气泡且页面帮
   assert.match(sharedHelp, /trigger="hover"/u)
   assert.match(sharedHelp, /onFocus=/u)
   assert.match(componentSource, /aria-label=\{`查看\$\{label\}说明`\}/u)
-  assert.match(componentSource, /focusTriggerAfterClose/u)
-  assert.match(componentSource, /keyboard/u)
-  assert.match(componentSource, /<BusinessModal/u)
-  assert.match(
-    componentSource,
-    /<section className="erp-business-page-help__boundary">/u
-  )
-  assert.match(componentSource, /<h3>使用限制<\/h3>/u)
-  assert.match(
-    componentSource,
-    /<section className="erp-business-page-help__item" key=\{item.key\}>/u
-  )
-  assert.match(componentSource, /showHeading=\{false\}/u)
+  assert.doesNotMatch(componentSource, /BusinessModal|PageGuideContent|BusinessPageHelpTrigger/u)
+  assert.match(componentSource, /<ExplanationDetails item=/u)
   assert.doesNotMatch(componentSource, /<details[^>]*\bopen(?:=|\s|>)/u)
   assert.doesNotMatch(componentSource, /<Alert|showIcon/u)
 
@@ -278,8 +233,8 @@ test('订单帮助说明页签和标题里的缩写，保留单据中文名称',
 
 test('派生页与子视图使用正式页面键和同源上下游，未定义视图保持原帮助', () => {
   const entry = getBusinessUsabilityEntry
-  for (const key of ['receivables', 'payables', 'invoices', 'reconciliation', 'finance-month-end-check',
-    'inbound', 'inventory', 'production-scheduling', 'production-progress', 'production-exceptions', 'production-monthly-cost']) {
+  for (const key of ['receivables', 'payables', 'invoices', 'finance-payments',
+    'inbound', 'inventory', 'production-progress', 'production-monthly-cost']) {
     assert.ok(entry(key).sourceHint, key)
     assert.ok(entry(key).upstreamPageKeys.length, key)
     assert.equal(entry(key, 'constructor'), entry(key))
@@ -294,8 +249,15 @@ test('派生页与子视图使用正式页面键和同源上下游，未定义�
     }
   }
   const followup = entry('accessories-purchase', 'followup')
-  assert.match(followup.sourceHint, /采购单.*待到货.*缺价.*收货单.*待检.*拒收.*待入库.*待核对应付/u)
+  assert.match(followup.sourceHint, /采购单.*待到货.*缺价/u)
+  assert.doesNotMatch(followup.sourceHint, /待核对应付/u)
+  assert.match(entry('inbound', 'receipt-review').sourceHint, /收货单.*待检.*拒收.*待入库.*待核对应付/u)
   assert.equal(followup.parentLabel, '订单列表')
+  assert.deepEqual(entry('processing-contracts', 'items').downstreamPageKeys, [])
+  assert.deepEqual(Object.keys(entry('finance-payments').views), [])
+  for (const key of ['receivables', 'payables']) {
+    assert.deepEqual(entry(key, 'credits').upstreamPageKeys, [key])
+  }
   assert.equal(entry('processing-contracts', 'items').parentLabel, '委外订单')
   assert.equal(entry('inbound', 'purchase').key, 'inbound')
   assert.equal(new Set(['balances', 'lots', 'txns'].map((view) => entry('inventory', view).sourceHint)).size, 3)
@@ -305,12 +267,13 @@ test('派生视图准确指向上游业务，不用出库或财务主视图代�
   for (const [page, view, keys] of [
     ['outbound', 'material-issue', ['production-orders']],
     ['outbound', 'outsourcing-issue', ['processing-contracts']],
-    ['outbound', 'reservations', ['sales-orders']],
+    ['inventory', 'reservations', ['sales-orders']],
     ['inbound', 'outsourcing-return', ['processing-contracts']],
     ['inbound', 'completion', ['production-progress']],
-    ['inbound', 'process-return', ['production-progress']],
-    ['reconciliation', 'invoice-checks', ['accessories-purchase', 'inbound', 'payables']],
-    ['reconciliation', 'statement', ['receivables', 'payables', 'finance-payments']],
+    ['production-progress', 'process-return', ['processing-contracts', 'production-orders']],
+    ['payables', 'invoice-checks', ['accessories-purchase', 'inbound', 'payables']],
+    ['receivables', 'statement', ['receivables', 'finance-payments']],
+    ['payables', 'statement', ['payables', 'finance-payments']],
     ['payables', 'source-adjustments', ['inbound']],
   ]) {
     const entry = getBusinessUsabilityEntry(page, view)

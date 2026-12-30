@@ -8,6 +8,7 @@ import {
   requireProgressBoard,
   requireProgressDetail,
   progressQueryFromURL,
+  resolveProgressSort,
   progressDelivery,
   progressMetricDetails,
   progressDeliveryDetails,
@@ -69,6 +70,28 @@ test('生产产品行展示计划量与销售关联，不补造出货或交期',
   assert.deepEqual(progressProductLine(line), {
     name: '云朵小熊', status: '', quantity: '计划 2.5 套', note: line.note, date: '',
   })
+})
+
+test('逐款表头连续回车按本栏最后写入的方向排序，换列从升序开始', () => {
+  let params = new URLSearchParams('view=orders&display=lines')
+  const rendered = progressQueryFromURL(params)
+  const asc = { sort_by: 'order_no', sort_direction: 'asc' }
+  const press = (request) => {
+    const next = resolveProgressSort(rendered, progressQueryFromURL(params), request)
+    params = withProgressFilters(params, next || { sort_by: '', sort_direction: '' })
+    return progressQueryFromURL(params)
+  }
+  const first = press(asc)
+  assert.equal(first.sort_direction, 'asc')
+  assert.equal(progressFixtureData(first).rows[0].id, 101)
+  const second = press(asc)
+  assert.equal(second.sort_direction, 'desc')
+  assert.equal(progressFixtureData(second).rows[0].id, 123)
+  assert.equal(press(asc).sort_by, undefined)
+  assert.equal(params.has('sort_direction'), false)
+  assert.deepEqual(resolveProgressSort(second, first, null), { sort_by: 'order_no', sort_direction: 'desc' })
+  assert.deepEqual(resolveProgressSort(rendered, second, { sort_by: 'product', sort_direction: 'asc' }),
+    { sort_by: 'product', sort_direction: 'asc' })
 })
 
 test('进度表排序随视图和方向校验，清除或切换成不适用的视图后移除整组参数', () => {
@@ -382,6 +405,9 @@ test('stage summaries preserve independent facts, missing values and permission 
     production.find((stage) => stage.key === 'production').percent,
     70
   )
+  const parallel = { ...progressFixtureRow(0, 'production'), operation_count: 3 }
+  assert.equal(progressStages(parallel, access).find((stage) => stage.key === 'production').text, '车缝 等 3 道并行工序')
+  assert.equal(progressStages(parallel, { wip: false }).find((stage) => stage.key === 'production').text, '无权限')
   const mixed = progressStages(progressFixtureRow(2), access)
   assert.equal(
     mixed.find((stage) => stage.key === 'shipment').percent,
@@ -443,4 +469,12 @@ test('单据血缘拒绝越权段、无权金额、错单与截断计数失配',
     patch(invalid)
     assert.throws(() => requireProgressDetail(invalid), /进度数据暂不可用/u)
   }
+})
+
+test('在制批次和核销沿用各自状态，未知核销不能推断为已冲正', () => {
+  assert.equal(progressStatusLabel('REJECTED', 'wip_batch'), '不合格')
+  assert.equal(progressStatusLabel('SPLIT', 'wip_batch'), '已拆分')
+  assert.equal(progressStatusLabel('POSTED', 'allocation'), '已核销')
+  assert.equal(progressStatusLabel('REVERSED', 'allocation'), '已冲正')
+  assert.equal(progressStatusLabel('CANCELLED', 'allocation'), '待核对')
 })

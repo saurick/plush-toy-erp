@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Form, Radio, Space, Spin, Tag } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
 import DocumentStatusHistory from '../business-list/DocumentStatusHistory.jsx'
 import { BusinessTextPolicy } from '../../../common/consts/policies.generated.mjs'
 import { MaterialRequestStatus, SalesOrderStatus } from '../../../common/consts/statuses.generated.mjs'
@@ -11,7 +13,7 @@ import {
 } from '../../api/masterDataOrderApi.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { message } from '@/common/utils/antdApp'
-import EngineeringMaterialSummarySheet from './EngineeringMaterialSummarySheet.jsx'
+import EngineeringMaterialSummarySheet, { EngineeringMaterialBasis } from './EngineeringMaterialSummarySheet.jsx'
 import { materialNoteFits } from '../../utils/engineeringMaterialSummary.mjs'
 import { engineeringMaterialStatusLabel } from '../../utils/engineeringMaterialTask.mjs'
 import './EngineeringMaterialRequest.css'
@@ -23,6 +25,7 @@ export default function EngineeringMaterialRequestForm({
   workflowTask,
   mobile = false,
   readOnly = false,
+  details = false,
   preview = false,
   permissions,
   onCancel,
@@ -243,6 +246,8 @@ export default function EngineeringMaterialRequestForm({
     <div className="erp-material-task-action__footer">
       {canBoss || canFinance ? (
         <Button
+          className="erp-icon-action"
+          icon={decision === 'reject' ? recordActionIcons.reject : recordActionIcons.confirm}
           type="primary"
           danger={decision === 'reject'}
           loading={saving}
@@ -256,11 +261,13 @@ export default function EngineeringMaterialRequestForm({
   ) : readOnly ? null : (
     <div className="erp-material-summary-footer">
       <Space wrap className="erp-material-summary-actions">
-        <Button disabled={saving} onClick={() => discardThen(onCancel)}>
+        <Button className="erp-icon-action" icon={recordActionIcons.close} disabled={saving} onClick={() => discardThen(onCancel)}>
           关闭
         </Button>
         {!mobile ? (
           <Button
+            className="erp-icon-action"
+            icon={recordActionIcons.reload}
             disabled={saving || loading}
             onClick={() =>
               discardThen(() =>
@@ -272,12 +279,14 @@ export default function EngineeringMaterialRequestForm({
           </Button>
         ) : null}
         {canBoss || canFinance ? (
-          <Button danger disabled={saving} onClick={() => act('REJECT')}>
+          <Button className="erp-icon-action" icon={recordActionIcons.reject} danger disabled={saving} onClick={() => act('REJECT')}>
             退回工程
           </Button>
         ) : null}
         {canBoss ? (
           <Button
+            className="erp-icon-action"
+            icon={recordActionIcons.confirm}
             type="primary"
             loading={saving}
             onClick={() => act('BOSS_APPROVE')}
@@ -287,6 +296,8 @@ export default function EngineeringMaterialRequestForm({
         ) : null}
         {canFinance ? (
           <Button
+            className="erp-icon-action"
+            icon={recordActionIcons.approve}
             type="primary"
             loading={saving}
             onClick={() => act('FINANCE_APPROVE')}
@@ -296,6 +307,86 @@ export default function EngineeringMaterialRequestForm({
         ) : null}
       </Space>
     </div>
+  )
+  const summary = request && (
+    <>
+      {(!mobile && !details) || orderClosed || dirty ? (
+        <Space wrap>
+          {!details && <Tag>{engineeringMaterialStatusLabel(request.status)}</Tag>}
+          {orderClosed ? <Tag>订单已结束，仅供查看</Tag> : null}
+          {dirty ? <Tag color="orange">审核意见尚未保存</Tag> : null}
+        </Space>
+      ) : null}
+      {request.status === 'PREVIEW' ? (
+        <p className="erp-material-summary-hint">
+          根据订单与 BOM 自动统计；完成工程资料且订单生效后自动送审。
+        </p>
+      ) : null}
+      {request.issues.length ? (
+        <Alert
+          type="warning"
+          message="待补齐资料"
+          description={
+            <ul>
+              {[...new Set(request.issues)].map((issue) => (
+                <li key={issue}>{issue}</li>
+              ))}
+            </ul>
+          }
+        />
+      ) : null}
+      {taskProcessing && (canBoss || canFinance) ? (
+        <Form.Item
+          className="erp-material-task-action__field"
+          label="处理方式"
+          help={decision ? undefined : '用料已更新，请核对后重新选择处理方式。'}
+        >
+          <Radio.Group
+            value={decision}
+            disabled={saving}
+            onChange={(event) => {
+              setDecision(event.target.value)
+              saveDraft(event.target.value)
+            }}
+            options={[
+              {
+                value: 'approve',
+                label: '审批通过',
+              },
+              { value: 'reject', label: '退回工程' },
+            ]}
+          />
+        </Form.Item>
+      ) : null}
+      <EngineeringMaterialSummarySheet
+        request={request}
+        onReload={() =>
+          discardThen(() =>
+            setReload({ key: reload.key + 1, preview: reload.preview })
+          )
+        }
+        mobile={mobile}
+        details={details}
+        saving={saving}
+      />
+      {!taskProcessing &&
+      request.status === MaterialRequestStatus.REJECTED &&
+      request.review_note ? (
+        <p>审批备注：{request.review_note}</p>
+      ) : null}
+      {!taskProcessing && request.boss_reviewed_at ? (
+        <p>
+          老板审核：{request.boss_reviewed_at.slice(0, 10)}{' '}
+          {request.boss_review_note || ''}
+        </p>
+      ) : null}
+      {!taskProcessing && request.finance_reviewed_at ? (
+        <p>
+          财务批准：{request.finance_reviewed_at.slice(0, 10)}{' '}
+          {request.finance_review_note || ''}
+        </p>
+      ) : null}
+    </>
   )
   const content = (
     <Spin spinning={loading}>
@@ -316,6 +407,8 @@ export default function EngineeringMaterialRequestForm({
             message={error}
             action={
               <Button
+                className="erp-icon-action"
+                icon={recordActionIcons.reload}
                 disabled={loading}
                 onClick={() =>
                   discardThen(() =>
@@ -330,81 +423,10 @@ export default function EngineeringMaterialRequestForm({
         ) : null}
         {request ? (
           <>
-            {!mobile || orderClosed || dirty ? (
-              <Space wrap>
-                <Tag>{engineeringMaterialStatusLabel(request.status)}</Tag>
-                {orderClosed ? <Tag>订单已结束，仅供查看</Tag> : null}
-                {dirty ? <Tag color="orange">审核意见尚未保存</Tag> : null}
-              </Space>
-            ) : null}
-            {request.status === 'PREVIEW' ? (
-              <p className="erp-material-summary-hint">
-                根据订单与 BOM 自动统计；完成工程资料且订单生效后自动送审。
-              </p>
-            ) : null}
-            {request.issues.length ? (
-              <Alert
-                type="warning"
-                message="待补齐资料"
-                description={
-                  <ul>
-                    {[...new Set(request.issues)].map((issue) => (
-                      <li key={issue}>{issue}</li>
-                    ))}
-                  </ul>
-                }
-              />
-            ) : null}
-            {taskProcessing && (canBoss || canFinance) ? (
-              <Form.Item
-                className="erp-material-task-action__field"
-                label="处理方式"
-                help={decision ? undefined : '用料已更新，请核对后重新选择处理方式。'}
-              >
-                <Radio.Group
-                  value={decision}
-                  disabled={saving}
-                  onChange={(event) => {
-                    setDecision(event.target.value)
-                    saveDraft(event.target.value)
-                  }}
-                  options={[
-                    {
-                      value: 'approve',
-                      label: '审批通过',
-                    },
-                    { value: 'reject', label: '退回工程' },
-                  ]}
-                />
-              </Form.Item>
-            ) : null}
-            <EngineeringMaterialSummarySheet
-              request={request}
-              onReload={() =>
-                discardThen(() =>
-                  setReload({ key: reload.key + 1, preview: reload.preview })
-                )
-              }
-              mobile={mobile}
-              saving={saving}
-            />
-            {!taskProcessing &&
-            request.status === MaterialRequestStatus.REJECTED &&
-            request.review_note ? (
-              <p>审批备注：{request.review_note}</p>
-            ) : null}
-            {!taskProcessing && request.boss_reviewed_at ? (
-              <p>
-                老板审核：{request.boss_reviewed_at.slice(0, 10)}{' '}
-                {request.boss_review_note || ''}
-              </p>
-            ) : null}
-            {!taskProcessing && request.finance_reviewed_at ? (
-              <p>
-                财务批准：{request.finance_reviewed_at.slice(0, 10)}{' '}
-                {request.finance_review_note || ''}
-              </p>
-            ) : null}
+            {details ? (
+              <BusinessFormSection title="材料明细" layout="content">{summary}</BusinessFormSection>
+            ) : summary}
+            {details && <EngineeringMaterialBasis inventory={request.inventory_reference} details />}
             {canBoss || canFinance ? (
               <Form.Item
                 className="erp-material-task-action__field"
@@ -425,10 +447,11 @@ export default function EngineeringMaterialRequestForm({
                 />
               </Form.Item>
             ) : null}
-            {!taskProcessing && request.status !== 'PREVIEW' && !loading && (
+            {!details && !taskProcessing && request.status !== 'PREVIEW' && !loading && (
               <DocumentStatusHistory type="engineering_material_request" id={request.id} inline />
             )}
             <EngineeringMaterialPurchaseOrders
+              details={details}
               request={request}
               canPrint={!mobile && permissions.purchaseRead && !saving}
             />

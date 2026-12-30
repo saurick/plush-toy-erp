@@ -70,7 +70,7 @@ HTTP 路由：
 
 任务管理风险队列、任务管理分类列表、进度看板和流转记录默认每页 20 条，桌面可选 20 / 50 / 100 条。共享默认值与上限来自 `internal/biz/work_center_pagination.go`，Web 消费生成的 `WorkCenterPaginationPolicy`。
 
-电脑端任务管理的“风险任务”以 `workflow.get_workbench(queue_key=risk)` 读取原责任与监督范围内未结束的风险事项，工作概览汇总直接读取获准的销售订单或工程用料接口。
+电脑端任务管理的“风险任务”以 `workflow.get_workbench(queue_key=risk)` 读取原责任与监督范围内未结束的风险事项，交付进度按订单与在制读取权限查阅，业务汇总直接读取获准的汇总和经营统计。
 
 风险响应的 `attention_counts` 按当前已提交关键词给出授权范围内逾期和受阻的独立总数。同一任务可同时计入两项。翻页、排序和切换快捷项时，两个总数继续按同一个关键词计算。已选快捷项的数量等于分页 `total`，`counts.risk` 对应授权内的全部风险任务。
 
@@ -91,6 +91,8 @@ HTTP 路由：
 | `sales_order.list_engineering_material_requests` | `sort_by=order_no / submitted_at` 与 `sort_direction=asc / desc` 成对传入，按提交快照的订单号或提交时间排序。`products` 保留提交时的产品名称；有 `product.read` 时，`product_refs` 返回本次提交中按产品 ID 去重的款式及其提交名称、编号。列表和详情通过产品图片接口读取当前主图与相册，缺少产品 ID 时只展示名称。 |
 
 `workflow.list_tracking` 可传 `record_type=flow` 查流程实例和用料审批，或传 `record_type=task` 查单项跟进。省略时读取两类记录。分类、权限及当前岗位条件先于计数和分页。本次用料审批按申请 ID 汇总，换岗后仍是同一记录，退回并重新送审后按新申请查询。
+
+流程追溯的列表和详情摘要返回 `snapshot_at`（查询时的 Unix 秒）、在办节点 `current_nodes` 和当前任务。节点停留按实际开始时间算，缺少节点记录的独立任务按任务创建时间算。结束节点用实际结束时间，缺时间不补零。重办按实际再次进入的步骤统计，退回后直接结束不计入重办。办理意见只取当前可见的任务事件，分页未读完时不把已加载条数视为全部。
 
 `workflow.get_tracking` 以列表返回的 `kind`、`id` 查实际步骤。用料审批的 `kind` 为 `material_review`，详情提供申请的提交、审核、退回时间和操作人，当前责任与办理入口依据同一申请的在办任务。可追踪范围沿用发起、参与和任务读取范围，查看流程摘要与查看或办理其中的任务分别授权。
 
@@ -350,7 +352,7 @@ HTTP 路由：
 
 **单据详情中的状态记录**
 
-`admin.list_document_history` 只接受已登记的 `document_type`、正整数 `document_id` 和可选的非负 `offset`。每页 10 条，新记录在前。只读当前员工可查的单据，按客户生效配置、岗位、来源、仓库及敏感字段权限收窄。未知类型或额外参数拒绝，缺少类型读取权时拒绝，范围外的单据与没有历史的单据都返回空页。查询不授予系统审计读取权限。
+`admin.list_document_history` 只接受已登记的 `document_type`、正整数 `document_id` 和可选的非负 `offset`。每页 10 条，新记录在前。只读当前员工可查的单据，按客户生效配置、岗位、来源、仓库及敏感字段权限收窄。未知类型或额外参数拒绝，缺少类型读取权时拒绝，范围外的单据与没有历史的单据都返回空页。查询不授予系统审计读取权限。单据历史不接受或返回 `request_id`、`trace_id`。
 
 记录中的 `actor_current` 表示按账号回查的当前身份。缺少历史前后值时只显示初始状态或实际结果，不按当下状态回推。财务放行、实际出货、批准、过账和冲正分别核对。业务页不返回审计事件编号、账号编号、原始命令或配置。
 
@@ -486,7 +488,7 @@ HTTP 路由：
 | `event_key` | string | 可选 | 动作标识，查询业务单据时须在授权动作范围内。 |
 | `event_type` | string | 可选 | 事件类型。查询业务单据时须留空。 |
 | `focus` | string | 可选 | 重点聚焦。空字符串或省略查全部，`security_anomalies` 查登录失败和越权，`sensitive_exports` 查敏感访问，`privilege_control` 查权限与高危操作，`masterdata_changes` 查主数据和付款方式。 |
-| `keyword` | string | 可选 | 搜索操作记录的关键词。 |
+| `keyword` | string | 可选 | 按账号、姓名、单号或操作说明搜索。 |
 | `limit` | integer &#124; null | 可选 | 每页记录数，默认 50。 |
 | `offset` | integer &#124; null | 可选 | 跳过的记录数，默认 0。 |
 | `risk_level` | string | 可选 | 风险等级，可选 `normal`（普通）、`warning`（警告）或 `high`（高风险）。 |
@@ -1081,8 +1083,8 @@ Product Core 登记六个 process key：销售、采购和 Shipment 三条可配
 | `create_reconciliation_from_finance_fact` | 从往来事实创建对账 | 从往来事实创建对账，保留对应来源关系供追溯。 |
 | `get_finance_credit_note` | 查看财务贷项 | 读取财务贷项详情，供业务核对。 |
 | `get_finance_payment` | 查看收付款 | 读取收付款详情，供业务核对。 |
-| `list_finance_credit_notes` | 查询财务贷项 | 读取财务贷项，可按调整单号或同币种内的金额排序。 |
-| `list_finance_facts` | 查询往来事实 | 读取往来事实，供列表查询、引用和追溯。 |
+| `list_finance_credit_notes` | 查询财务贷项 | 读取财务贷项，可按调整单号或同币种内的金额排序。列表返回跨页冲销关系、可冲销资格与阻断原因。回执核对可按 reversal_of_credit_note_id 精确查冲销单。 |
+| `list_finance_facts` | 查询往来事实 | 读取往来事实，供列表查询、引用和追溯。可按 id 精确读取。due_filter 在授权范围和筛选条件内按到期顺序分页并统计分类，credit_eligible 限已过账且余额为正的应收应付，可按币种过滤。 |
 | `get_finance_fact` | 读取单笔往来事实 | 按编号读取；按应收、应付、发票、对账各自权限校验，供财务关联追溯。 |
 | `list_finance_payment_allocation_candidates` | 查询收付款核销候选 | 读取收付款核销候选，供列表查询、引用和追溯。 |
 | `list_finance_payments` | 查询收付款 | 按状态、方向、用途、币种、往来方、发生日期、账户 / 凭据及账款关联查询；账款关联包含已冲回核销，须同时具备该账款读取权限；可按收付款单号、同币种内的金额或发生时间排序；汇总按币种、方向和状态分组，分页不改变汇总。 |
@@ -1115,8 +1117,8 @@ Product Core 登记六个 process key：销售、采购和 Shipment 三条可配
 | `create_outsourcing_return_disposition` | 创建委外退货处置 | 登记委外退货处置，供后续业务办理和追溯。 |
 | `create_outsourcing_return_receipt_from_order` | 从委外单创建收货 | 从委外单创建收货，保留对应来源关系供追溯。 |
 | `get_outsourcing_return_disposition` | 查看委外退货处置 | 读取委外退货处置详情，供业务核对。 |
-| `list_outsourcing_facts` | 查询委外事实 | 按可查看仓库读取委外事实、已关联批次号和对应订单行的存货名称、编号，供列表查询、引用和追溯。 |
-| `list_outsourcing_return_dispositions` | 查询委外退货处置 | 读取委外退货处置，供列表查询、引用和追溯。 |
+| `list_outsourcing_facts` | 查询委外事实 | 按可查看仓库读取委外事实、已关联批次号和对应订单行的存货名称、编号，供列表查询、引用和追溯。支持仓库权限内 id 精确过滤。 |
+| `list_outsourcing_return_dispositions` | 查询委外退货处置 | 读取委外退货处置，供列表查询、引用和追溯。在仓库授权与质检或回货来源内分页。 |
 | `post_outsourcing_fact` | 过账委外事实 | 对委外事实执行领域过账，结果以业务回执及事实记录为准。 |
 | `post_outsourcing_return_disposition` | 过账委外退货处置 | 对委外退货处置执行领域过账，结果以业务回执及事实记录为准。 |
 | `save_outsourcing_material_issue_draft` | 保存委外发料草稿 | 保存委外发料草稿的当前编辑内容，由正式入口检查业务约束。 |
@@ -1124,7 +1126,7 @@ Product Core 登记六个 process key：销售、采购和 Shipment 三条可配
 
 **生产**
 
-生产异常记录的 `source_identity` 是只读投影。产品处置沿同一生产单下的在制批次和订单行带出产品、冻结款号 / 规格和批次；超领只带本次用料需求的材料，无产品图。无法确认来源时返回 null。查看图片继续使用产品图片权限。
+生产异常记录的 `source_identity` 是只读投影。产品处置沿同一生产单下的在制批次和订单行带出产品、冻结款号 / 规格和批次；超领只带本次用料需求的材料，无产品图。数量单位 `unit_name` 取对应订单行或用料需求的冻结快照，缺值返回空串并提示待核对。无法确认来源时返回 null。查看图片继续使用产品图片权限。
 
 | 方法 | 中文名称 | 用途 |
 | --- | --- | --- |
@@ -1132,12 +1134,12 @@ Product Core 登记六个 process key：销售、采购和 Shipment 三条可配
 | `cancel_production_fact` | 取消生产事实 | 按当前状态和关联约束取消生产事实，保留业务追溯。 |
 | `create_production_completion_from_order` | 从生产订单登记完工 | 从生产订单登记完工，保留对应来源关系供追溯。 |
 | `create_production_material_issue_from_order` | 从生产订单登记领料 | 从生产订单登记领料，保留对应来源关系供追溯。 |
-| `create_production_material_return` | 登记生产余料退仓 | 按原过账领料登记实退数量，生成待仓库确认的退仓草稿。 |
+| `create_production_material_return` | 登记生产余料退仓 | 按原过账领料登记实退数量，生成待仓库确认的退仓草稿。省略 fact_no 时由服务端在事务内分配 PRT 日期流水号，同一意图回放返回原号。 |
 | `create_production_rework_from_completion` | 从完工登记返工 | 从完工登记返工，保留对应来源关系供追溯。 |
 | `get_production_exception` | 查看生产异常 | 读取处置状态和对应的产品、批次或材料，供核对和执行。 |
 | `get_production_exception_context` | 查看生产异常处理上下文 | 读取生产异常处理上下文详情，供业务核对。 |
 | `list_production_exceptions` | 查询生产异常 | 分页读取处置记录及对应的产品、批次或材料。 |
-| `list_production_facts` | 查询生产事实 | 读取生产事实，供列表查询、引用和追溯。 |
+| `list_production_facts` | 查询生产事实 | 读取生产事实，供列表查询、引用和追溯。支持 id 精确过滤。成品收仓行返回已过账返工量、扣除包装占用后的剩余量与资格，办理时仍实时校验。 |
 | `list_production_order_material_requirements` | 查询生产订单用料需求 | 读取生产订单用料需求，供列表查询、引用和追溯。 |
 | `confirm_production_rework_handover` | 核对返工退库实物 | 仓库按原仓、批号、实点数量和版本核对返工草稿。核对不扣库存。 |
 | `post_production_fact` | 过账生产事实 | 对生产事实执行领域过账，结果以业务回执及事实记录为准。 |
@@ -1161,7 +1163,7 @@ Product Core 登记六个 process key：销售、采购和 Shipment 三条可配
 | `create_shipment_with_items` | 创建出货单与明细 | 登记出货单与明细，供后续业务办理和追溯。 |
 | `create_stock_reservation_from_sales_order` | 从销售订单创建库存预留 | 从销售订单创建库存预留，保留对应来源关系供追溯。 |
 | `get_shipment` | 查看出货单 | 读取出货单详情，供业务核对。 |
-| `list_shipment_source_candidates` | 查询出货来源候选 | 读取出货来源候选，供列表查询、引用和追溯。 |
+| `list_shipment_source_candidates` | 查询出货来源候选 | 读取出货来源候选，供列表查询、引用和追溯。明细翻页传 include_source_orders=false，跳过订单与客户选项扫描。 |
 | `list_shipments` | 查询出货单 | 读取出货单，可按总净重排序，缺值排最后。 |
 | `list_stock_reservations` | 查询库存预留 | 读取库存预留，供列表查询、引用和追溯。 |
 | `release_stock_reservation` | 释放库存预留 | 释放库存预留，用于业务事实的对应办理或核对。 |
@@ -1174,7 +1176,7 @@ Product Core 登记六个 process key：销售、采购和 Shipment 三条可配
 
 **出货详情、质检与取消**
 
-用途：查询可出货销售订单行、创建出货草稿、确认真实出货、取消草稿或已出货单，以及按 ID 精确读取或列表查询出货单。`list_shipment_source_candidates` 要求 `shipment.create` 或 `shipment.update`，并同时具备 `sales_order.read + sales_order_item.read`；绑定销售订单或订单行的 `create_shipment_with_items` 要求 `shipment.create + sales_order.read + sales_order_item.read`。 返回的 `source_orders` 是完整资格范围内去重的订单及客户选项，复用与明细相同的资格判定，不受关键词、客户、订单、分页筛选影响；页面在客户范围内筛选订单选项。它只提供筛选标签，不替代订单快照。
+用途：查询可出货销售订单行、创建出货草稿、确认真实出货、取消草稿或已出货单，以及按 ID 精确读取或列表查询出货单。`list_shipment_source_candidates` 要求 `shipment.create` 或 `shipment.update`，并同时具备 `sales_order.read + sales_order_item.read`；绑定销售订单或订单行的 `create_shipment_with_items` 要求 `shipment.create + sales_order.read + sales_order_item.read`。 默认返回的 `source_orders` 是完整资格范围内去重的订单及客户选项，复用与明细相同的资格判定，不受关键词、客户、订单、分页筛选影响；页面在客户范围内筛选订单选项。它只提供筛选标签，不替代订单快照。
 
 `get_shipment` 与 `list_shipments` 均只读且要求 `shipment.read`。公开 `submit_shipment_release` 已退出；正式页面使用 `customer_config.start_finished_goods_delivery_process` 启动 active revision。
 
@@ -1275,6 +1277,7 @@ API 存在不代表正式 Web UI 可达。销售与采购正式页面分别只�
 | 方法 | 中文名称 | 用途 |
 | --- | --- | --- |
 | `execute_production_wip_action` | 办理在制生产动作 | 办理在制生产动作，用于在制生产的对应办理或核对。 |
+| `list_production_wip` | 跨单查看生产执行 | 仅查询生产中订单，按订单 ID 降序每批最多 50 单。 |
 | `get_production_wip` | 查看在制生产 | 读取在制生产详情，供业务核对。 |
 | `list_warehouse_production_work` | 查询仓库生产办理记录 | 分页查询工序回货或成品收仓的来源、数量、质量与包装进度，可按同单位内的本次数量排序；只读，不代替入库或工序动作。 |
 | `prepare_production_outsourcing_order` | 准备生产委外单 | 准备生产委外单，用于在制生产的对应办理或核对。 |
@@ -1283,7 +1286,9 @@ API 存在不代表正式 Web UI 可达。销售与采购正式页面分别只�
 
 该域承载固定 `PLUSH_SEW_HAND_V1` v1 的路线快照、WIP 批次和工序动作：
 
-`get_production_wip` 需要 `production.wip.read`；生产订单的 `get_production_order` / `list_production_orders` 同时接受 `pmc.plan.read` 或 `production.wip.read`，但新建、编辑、发布、关闭、取消和引用选项仍只属于 PMC 计划权限。这样业务岗位可进入生产订单页只读核对路线并办理包材确认，不会获得生产计划维护权。
+跨单查询首批 `before_id` 为 0，返回 `orders` 中每单沿用单单工序详情合同与仓库可见范围。`has_more` 为真时传上一批最后一单的 ID。每批在独立只读快照内核对。客户端收齐后按产品行统计、筛选和分页。指定单号和已关闭订单沿用单单查询。
+
+`list_production_wip` 和 `get_production_wip` 需要 `production.wip.read`；生产订单的 `get_production_order` / `list_production_orders` 同时接受 `pmc.plan.read` 或 `production.wip.read`，但新建、编辑、发布、关闭、取消和引用选项仍只属于 PMC 计划权限。这样业务岗位可进入生产订单页只读核对路线并办理包材确认，不会获得生产计划维护权。
 
 `list_warehouse_production_work` 的 `kind=RETURN` 使用 `production.wip.read` 查询未绑定库存仓的工序回货，`kind=RECEIPT` 使用 `production.fact.read` 查询成品收仓并应用仓库数据范围。两类都只读，按 `keyword / stage` 筛选后分页，`counts` 统计同关键词及可读范围内的全部阶段，空字符串键表示全部。结果按确切收仓记录投影待检、待包装数量及下一步工序动作。工序回货的 `product_id` 来自批次对应的生产订单行，成品收仓来自收仓事实的成品对象，客户端用该关联读取产品图。正式写入继续走原过账和 WIP 接口；不返回财务字段。包装批次的本厂安排使用 `warehouse.packaging.execute`，其他工序安排、批次拆分和取消继续要求 `production.wip.assign`。
 
@@ -1332,7 +1337,7 @@ API 存在不代表正式 Web UI 可达。销售与采购正式页面分别只�
 
 **在制批次的变更与材料约束**
 
-`production_wip` JSON-RPC 域提供 `get_production_wip / execute_production_wip_action / prepare_production_outsourcing_order`。
+`production_wip` JSON-RPC 域提供 `list_production_wip / get_production_wip / execute_production_wip_action / prepare_production_outsourcing_order`。
 
 写动作使用精确 allowlist，包括 `SPLIT_BATCH / ASSIGN_EXECUTION / CANCEL_BATCH / START_OPERATION / COMPLETE_OPERATION / RECEIVE_OUTSOURCING_RETURN / TRANSFER_TO_NEXT_OPERATION / CONFIRM_PACKAGING_MATERIAL`，并通过 `expected_version + idempotency_key +` 服务端 intent hash 守住 CAS 和精确重放。
 
@@ -1376,7 +1381,7 @@ API 存在不代表正式 Web UI 可达。销售与采购正式页面分别只�
 
 `list_quality_worklist` 要求质检读取权限，按四个来源列表的读取权限、模块及仓库范围取交集。必填 `inspection_group` 取 ALL（全部可读）、INCOMING（来料）、OUTSOURCING_RETURN（委外回货）、PROCESS（裁片和皮套）、FINAL（成品、抽检、客户验货及原历史关口）、FINISHED_GOODS（按约客户出货验货，含历史出货检验）。只有制程和成品可按本类有效 `gate_code` 筛选。入库单和材料仅来料适用，仓库和库存批次仅来料、委外回货及出货适用。草稿和已提交排在前面，同组按创建时间、ID 倒序。请求 `include_status_counts` 时，`status_counts` 按当前分类和除状态外的条件分组，`pending_counts` 只返回有权查看的分类及总数，统计各分类当前未替代的草稿和已提交，不随局部筛选变化。未请求时二者为空对象。
 
-各类列表接口共用 `include_superseded` 布尔筛选，默认 `false`，排除 `superseded_at` 非空的旧判定；`total`、`status_counts` 与导出遵循同一筛选。精确 `get_quality_inspection` 仍可读取历史单。返回 `inspector_name`、`correction_of_inspection_no`、`corrected_inspection_id / corrected_inspection_no` 只读展示投影；`superseded_by` 保持更正操作者含义，不是替代单 ID。列表批量解析姓名和更正关系，不逐行查询。
+各类列表接口共用 `include_superseded` 布尔筛选，默认 `false`，排除 `superseded_at` 非空的旧判定；`total`、`status_counts` 与导出遵循同一筛选。精确 `get_quality_inspection` 仍可读取历史单。返回 `inspector_name`、`correction_of_inspection_no`、`corrected_inspection_id / corrected_inspection_no` 只读展示投影；`superseded_by` 保持更正操作者含义，不是替代单 ID。列表批量解析姓名和更正关系，不逐行查询。生产分段质检的列表与详情从在制批次关联的生产订单读取 `production_order_id` 和 `production_order_no`，缺少关联时返回空值。`source_id` 仍指向在制批次。
 
 `pass_quality_inspection / reject_quality_inspection` 不接收 `inspector_id`；由已认证管理员身份赋值。四类新判定均须有 `check_items`，检查要求与实际情况、检查范围等沿用统一校验；`REJECT / CONCESSION` 必须提供异常项及非空 `decision_note`。`finished_goods_quality.decide` 领域命令使用相同 `check_items` 合同并将规范化证据纳入幂等意图。历史已完成判定不会因新增必填项被改写。
 
@@ -1466,7 +1471,7 @@ API 存在不代表正式 Web UI 可达。销售与采购正式页面分别只�
 | `cancel_purchase_rejection_disposition` | 取消采购不合格处置 | 按当前状态和关联约束取消采购不合格处置，保留业务追溯。 |
 | `create_purchase_rejection_disposition` | 创建采购不合格处置 | 登记采购不合格处置，供后续业务办理和追溯。 |
 | `get_purchase_rejection_disposition` | 查看采购不合格处置 | 读取采购不合格处置详情，供业务核对。 |
-| `list_purchase_rejection_dispositions` | 查询采购不合格处置 | 读取采购不合格处置，供列表查询、引用和追溯。 |
+| `list_purchase_rejection_dispositions` | 查询采购不合格处置 | 读取采购不合格处置，供列表查询、引用和追溯。按质检或收货来源分页；有效笔数与数量排除已取消处置，取消笔数单列。 |
 | `post_purchase_rejection_disposition` | 过账采购不合格处置 | 对采购不合格处置执行领域过账，结果以业务回执及事实记录为准。 |
 
 **收货来源与质检**
@@ -1560,7 +1565,7 @@ ProcessRuntime 入库命令只在上述来源交接全部完成后记录 durable
 | `list_progress` | 查询业务进度列表 | 读取业务进度列表，供列表查询、引用和追溯。 |
 | `list_progress_owner_options` | 查询进度负责人名单 | 列出当前视图有权查看的业务负责人和待办处理人。 |
 | `list_progress_tasks` | 查询本单关联任务 | 按当前账号、单据、任务状态和负责岗位分页查询。 |
-| `list_receivable_statistics_sources` | 查询应收统计来源 | 读取应收统计来源，供列表查询、引用和追溯。 |
+| `list_receivable_statistics_sources` | 查询应收统计来源 | 读取应收统计来源，供列表查询、引用和追溯。按事实 ID 与来源类型、来源 ID 下钻。 |
 
 全局整单、生产、负责人名单、详情与经营统计继续要求 `erp.business_dashboard.read`，并检查来源模块、数据和字段权限。普通销售读取者可用 `list_progress` 的 `view=orders, display=lines` 查看逐款交付，要求销售模块可读及订单、明细读取权限。此范围只返回交付明细，拒绝负责人条件、受阻及未关联筛选；本单详情调用 `sales_order.get_delivery_progress`。
 
@@ -1573,6 +1578,12 @@ ProcessRuntime 入库命令只在上述来源交接全部完成后记录 durable
 | `list_progress_owner_options` | 按 `view=orders/production` 返回该视图有权查看的业务负责人和未结束待办处理人姓名，跨全部结果去重。名单先限定单据来源和任务可见范围。 |
 | `list_progress_tasks` | `view=orders/production`、本单 `id`、`task_status=all/open/ended`、可选 `owner_role_key`、`limit/offset`（默认 20 / 0，单次最多 100）。要求对应单据和任务查看权限。返回 `rows/total`，先限定正式来源和责任可见范围，再筛选与分页；任务 `number` 为公开任务号，`id` 用于打开准确任务。 |
 
+整单订单交付在 `scope=active/all` 下还可用 `due_status=overdue_blocked/buffer_warning/change_pending`，分别按逾期或阻断、缓冲预警和待审改期筛选。按当前权限在分页前判断。未结束单先看逾期、可见受阻任务和不合格批次，再看待审、余量复核、出货错联和到达参考日仍未完成的前置环节。已结束、无日期且无异常时省略健康态。逐款展示只判本行交期和改期风险。
+
+`original_due_date` 与 `due_date` 对照同一条最早待交明细。最新改期的行号、原因、状态与申请日独立取自 `sales_order_delivery_changes`，待审不覆盖当前交期。`delivery_change_pending` 表示有待审行。客户包 `deliveryMilestones` 按生效快照覆盖默认值，按北京时间自然日从现交期减去提前天数。`sales_order / procurement / production / quality_inbound / shipment / finance` 默认依次为 21、14、5、2、0、−7，按序不递增，出货为 0。负数表示交期后。`warningHours / blockedHours` 默认 24 / 72，小于一小时记为 0，未记录进入时间省略。阶段停留取本次可见节点中最长的在途时间。批次 `transitions` 只列真实变更的时间与状态。三单差异只按最近一次有权读取的核对快照标注。
+
+`lineage.nodes` 与 `stages[].documents` 共用 `node_key`。`edges` 只连接本次可见节点，`from_key / to_key` 表示流转方向，`relation` 标明关系，`is_loop` 标记返工、退回和纠正，分摊数量按单位分组。`restricted` 表示查看受限，`truncated` 表示超出阶段上限。整单采购按已过账入库及退货、调整核对，生产和入库按净完工事实核对，发货按实发明细核对，财务展示有据的开票与核销。销售确认是来源单状态，办理任务不能证明已经过账，不额外设置针检或重复出货厂检。
+
 销售订单的 `lineage.stages` 按订单、用料与采购、生产与委外、质检与入库、出货、财务排列。每段按持久化时间倒序、记录 ID 倒序、类型排序，最多 50 条。`document_count` 为权限内总记录数，`truncated` 表示仍有未展示记录。`readable=false` 代表无权读取，不能推断没有业务发生。无财务权限时 `finance_visible=false` 并完全省略结算段。预收、应收、发票和核销各查正式来源，核销行按分摊记录计数。已核销金额与调整按冲正方向计算。单价、金额及未结余额使用含币种的文本，字段未授权或缺值时省略。用料申请按持久化记录 ID 区分轮次，不生成不存在的单号。收货单要求全部明细均在仓库范围内，仓库相关质检、领退料、成品入库、委外回货在计数前按仓库过滤。无仓库的在制质检沿用工序批次读取范围。单价只在所有有效行同单位、同价且已核价时提供，混单委外不返回整单商业字段。
 
 订单视图传 `display=lines` 时，每行是一条销售明细，`rows[].id` 为明细标识，`rows[].line.sales_order_id` 用于打开同一单的完整进度。明细沿用所选订单范围，每行使用自身交期，缺失时采用单头交期。快捷筛选改用 `delivery_status=all/overdue/closed/due_soon/undated/unknown/delivered`，`counts` 和 `total` 按明细计数；`counts.delivery` 补充关闭未交完、待核对和已交付的条数。7 天内包含当天。关联待核对或已取消时，剩余待交不显示为零。此展示参数只用于列表，不传入 `get_progress`。
@@ -1584,6 +1595,10 @@ ProcessRuntime 入库命令只在上述来源交接全部完成后记录 durable
 老板与 PMC 的客户配置模板均包含这项只读能力，不授予生产执行、返工或事实过账；已启用环境需通过正常客户配置更新采用当前模板。没有销售读取能力时，生产视图不投影客户与业务负责人。关联任务复用任务看板的 RBAC、stored revision、岗位、assignee 与监督范围，不能通过查询参数扩大权限。`access=false` 展示无权限，不展示为真实零；异常整次失败，不拼接部分成功。
 
 `counts` 按搜索、记录范围、处理人和交期条件在数据库分页前汇总，风险可重叠；`total` 另应用所选风险。列表、数量和明细分别在各自的只读一致性事务中返回。交期统一按北京时间自然日计算；销售使用最早未交明细交期，明细缺失时采用单头交期，已结束单据不进入逾期或任务阻塞计数。
+
+委外汇总与明细的 `outsourcing_flow`、生产进度列表行和生产详情的 `outsourcing` 共用发回投影。需合同、事实及完整仓库范围，批次和质检按对应权限裁剪。材料行列已过账发料，产品行按合同数量减已过账净回货，扣除已过账退厂，良品只计有效合格判定。工序外发按批次核对在途和停留，整批回货不等于验收。同一批次关联多行时，按批次去重。普通合同未回行以本合同首笔有效发料过账时间作为等待起点，不主张单件对应。不同单位和材料不得相减，缺值不表示零。
+
+有在制读取权时，`get_progress` 的 `sections.batches[]` 按 `step_no` 标明工序。`started_at` 和 `completed_at` 为实际开工和完工时间（RFC 3339），缺失时省略。`start_date` 为开工日，未开工时取创建日。`date` 始终是更新日，不能推断完工。图表按中国日期对齐，完工与验收分别显示。
 
 领料按生产需求行逐项核对。`get_progress` 的 `sections.materials[]` 仅在可读生产时返回，无记录为空数组。每行的 `id` 是需求标识，`parent_id` 是生产单标识，`number/label` 为生效料号和名称，`material_replaced` 标明换料。`original_quantity` 保留原计划，`quantity` 表示调量后的生效计划，未调整时等于原计划。`issued_quantity` 合计该行已过账的生产领料与正常流程委外发料。三项数量均为十进制字符串，单位取 `unit`。已领少于生效计划时为 `PENDING`，其余为 `ISSUED`。待领优先，同状态按需求标识排序。`row.material_total/material_pending` 统计本单全部可见需求项和未领齐项，明细超过 100 项时 `has_more.materials` 为真。不同需求不互抵，批准超领额度不增加计划量。
 
@@ -1803,6 +1818,7 @@ PMC / 老板 / super admin 的催办能力不等于附件写权。其它 owner �
 | `get_customer` | 查看客户 | 读取客户详情，供业务核对。 |
 | `get_supplier` | 查看供应商 | 读取供应商详情，供业务核对。 |
 | `list_contacts_by_owner` | 查询归属对象联系人 | 读取归属对象联系人，供列表查询、引用和追溯。 |
+| `suggest_business_number` | 查询业务建议号 | 按 kind 对应模块的新建权限查询全生命周期当日建议号，不占号。支持 customers、suppliers、materials、processes、products、product_skus、purchase_orders、outsourcing_orders、quality_inspections。并发冲突以保存校验为准。 |
 | `list_customers` | 查询客户 | 读取客户，供列表查询、引用和追溯。 |
 | `list_payment_methods` | 查询付款方式候选 | 查询公司共用目录中的启用项，供搜索并选择。 |
 | `list_payment_method_options` | 查询付款方式目录 | 按启用或停用查询公司共用选项，支持搜索与分批读取。 |
@@ -2005,7 +2021,7 @@ SKU 使用 `create_product_sku / update_product_sku / get_product_sku / list_pro
 
 **明细导出的筛选、快照与上限**
 
-`export_sales_orders` 是销售订单列表与「业务历史查询」中销售订单“导出筛选结果”的正式入口。「业务历史查询」保留 `lifecycle_scope=history` 的原有范围。
+`export_sales_orders` 是销售订单列表“导出筛选结果”的正式入口。历史状态筛选保留 `lifecycle_scope=history` 的原有范围。
 
 筛选模式复用列表的 `keyword / customer_id / bom_id / lifecycle_status / lifecycle_scope / date_field / date_from / date_to / sort_by / sort_direction`，不接受 `limit / offset`；也可仅传正整数 `id` 导出指定单据，包含已关闭或取消的历史单据。
 
@@ -2040,7 +2056,7 @@ SKU 使用 `create_product_sku / update_product_sku / get_product_sku / list_pro
 
 `list_sales_order_summary` 的可选 `customer_id` 按客户身份精确筛选（省略或 `0` 表示不过滤），与订单列表一致；独立的 `customer` 字符串用于客户名称快照文字搜索，两者同时提供时取交集。客户更名、同名或旧快照缺失不影响 `customer_id` 的结果。
 
-销售订单汇总选择跟单人时传 `sales_owner_name`，按订单记录的完整姓名精确匹配，原有 `sales_owner` 文字查询仍按包含匹配。筛选名单沿用汇总的工作概览、销售单、明细读取权限及销售模块开关，客户按身份去重，可按现名、编码或订单上的旧名查找，覆盖已停用客户。跟单人只取已有明细订单上的非空姓名。
+销售订单汇总选择跟单人时传 `sales_owner_name`，按订单记录的完整姓名精确匹配，原有 `sales_owner` 文字查询仍按包含匹配。筛选名单沿用业务汇总、销售单、明细读取权限及销售模块开关，客户按身份去重，可按现名、编码或订单上的旧名查找，覆盖已停用客户。跟单人只取已有明细订单上的非空姓名。
 
 正式提交只走 `sales_order_acceptance` 的 `sales_order.submit` 命令，并要求 repo 在同一事务写 Source 生命周期与 durable ProcessRuntime result，缺少该合同会失败关闭，不降级到普通 submit。
 
@@ -2056,7 +2072,7 @@ approval 完成后自动执行 `sales_order.activate_after_approval`，在同一
 | `cancel_purchase_order` | 取消采购订单 | 按当前状态和关联约束取消采购订单，保留业务追溯。 |
 | `close_purchase_order` | 关闭采购订单 | 关闭采购订单，用于采购订单的对应办理或核对。 |
 | `update_purchase_order_delivery` | 维护采购交期 | 独立维护已审核订单的整单及明细交期，无需补齐价格。 |
-| `list_purchase_followups` | 查询采购跟进 | 按实际到货、质检与入库事实分页查询统一的采购跟进事项，返回同范围计数与日历。 |
+| `list_purchase_followups` | 查询采购跟进 | 分范围查询采购明细、收货明细或整单应付核对，返回同范围计数与采购到货日历。 |
 | `complete_purchase_order_terms` | 补齐采购订单条款 | 补齐采购订单条款，用于采购订单的对应办理或核对。 |
 | `get_purchase_order` | 查看采购订单 | 读取采购订单详情，供业务核对。 |
 | `get_purchase_order_receipt_progress` | 查看采购订单收货进度 | 读取采购订单收货进度详情，供业务核对。 |
@@ -2091,13 +2107,13 @@ approval 完成后自动执行 `sales_order.activate_after_approval`，在同一
 
 **采购交期、提醒与跟进**
 
-`list_purchase_followups` 要求采购订单读取及收货读取（或仓库入库读取）权限，相关模块须可读。参数为 `kind`、`keyword`、`supplier_id`、`order_id`、`sales_order_id`（需销售单读取权限，按工程用料来源限定采购单，计数、日历及分页同范围）、`confirmation=all|confirmed|unconfirmed`、`start_date`、`selected_date`、`limit`（默认 25，最多 200）和 `offset`。日历日期使用 `YYYY-MM-DD`，以服务端上海业务日判定逾期和含今天的七天窗口。`kind` 可为 `all / po_stage / pr_stage / overdue / due_soon / unscheduled / scheduled / period / date / pending_inspection / rejected / ready_inbound / missing_price / unsettled`。`po_stage` 按采购单筛选交期及有权查看的缺价事项，`pr_stage` 按收货单筛选已授权的质检、拒收、入库和应付核对事项，无可读收货类别时拒绝请求。两个阶段均在分页前筛选，分类计数仍覆盖同范围所有可见事项。`period` 为 `start_date` 起 14 天，`date` 必须提供 `selected_date`。
+`list_purchase_followups` 按类别验权。采购明细要求采购订单读取，收货核对要求收货或仓库入库读取及质检读取，相关模块须可读。无采购读取时不返回采购身份，拒绝按采购或销售单定位。具备采购与销售单读取权限时关键词也匹配关联销售单号，整单须全部关联同一销售单。参数为 `kind`、`keyword`、`supplier_id`、`order_id`、`sales_order_id`（需销售单读取权限，按工程用料来源限定采购单，计数、日历及分页同范围）、`confirmation=all|confirmed|unconfirmed`、`start_date`、`selected_date`、`limit`（默认 25，最多 200）和 `offset`。日历日期使用 `YYYY-MM-DD`，以服务端上海业务日判定逾期和含今天的七天窗口。`kind` 可为 `all / po_stage / pr_stage / overdue / due_soon / unscheduled / scheduled / period / date / pending_inspection / rejected / ready_inbound / missing_price / unsettled`。`all` 和 `po_stage` 返回采购行，`pr_stage` 返回收货行，`unsettled` 单独返回收货整单。分类在分页前筛选，计数限定于当前来源。`period` 为 `start_date` 起 14 天，`date` 必须提供 `selected_date`。
 
-返回 `rows / total / counts / days / as_of_date / access / limit / offset`。计数、日历和分页在同一只读快照内完成；`counts` 是相同查询范围、未应用 `kind` 筛选的事项数，`total` 为当前筛选总数，日历按采购明细计数。指定交期来源只保留有日期的采购待到货事项（逾期、七天内、后续），排除未排交期、缺价和全部收货事项。`confirmed` 对应供应商确认，`unconfirmed` 对应明细或整单预计。明细交期优先，其次供应商确认交期、整单预计日期。只有已审核、未关闭且尚需到货的明细参与提醒，已入库数量（含有效数量调整）和未入库但仍占用收货额度的登记数量均扣除；草稿、取消、已关闭及全部到货不产生逾期。退货不自动重开采购额度，拒收处置后的剩余采购额度沿用收货进度规则。
+返回 `rows / total / counts / days / as_of_date / access / limit / offset`。计数、日历和分页在同一只读快照内完成；`counts` 是相同查询范围、未应用 `kind` 筛选的事项数，`total` 为当前筛选总数，日历按采购明细计数。指定交期来源只保留有日期的采购待到货事项（逾期、七天内、后续），排除未排交期、仅缺价和全部收货事项。`confirmed` 对应供应商确认，`unconfirmed` 对应明细或整单预计。明细交期优先，其次供应商确认交期、整单预计日期。只有已审核、未关闭且尚需到货的明细参与提醒，已入库数量（含有效数量调整）和未入库但仍占用收货额度的登记数量均扣除；草稿、取消、已关闭及全部到货不产生逾期。退货不自动重开采购额度，拒收处置后的剩余采购额度沿用收货进度规则。
 
 提醒在页面打开、筛选或刷新时查询，不另建提醒表、定时任务或消息推送。列表按服务端筛选后分页，导出复用完整分页读取并检查重复、缺页和总数变化；分页限制返回量，不表示汇总只扫描当前页，也不承诺多次导出请求之间的同一快照。
 
-采购跟进在同一查询中包含逾期、近期到货、后续到货、未排交期、待检、拒收待处理、待入库、缺价和待核对应付；不再按到货与异常拆分视图。日历只计尚需到货的明细，其他岗位进度不计入到货日期数量。同一明细可有多项待办，不跨单位相加。质检类须有质检读取权限；缺价须有采购商业字段权限；应付核对还须有应付读取权限及财务模块可读。收货事项沿用整单仓库范围校验，混合可见/不可见仓库的收货整单隐藏；无权类别不返回计数，显式筛选拒绝。`unsettled` 只表示入库/拒收处置已完成且无有效应付，办理时仍由原结算入口核对价格、付款条件和可结算金额。
+采购行按来源和明细 ID 去重，`purchased_quantity` 是采购数量，`quantity` 是待收数量（收货行为待核对数量）。`kind` 表示到货状态，只有缺价且无需到货时为 `not_due`。`price_status` 为 `missing` 或 `priced`，未获商业字段权限或非采购行时为空。缺价计数可与到货重叠，采购总行数取 `counts.po_stage`，日历只计有交期的待到货行。收货明细数取 `counts.pr_stage`。质检类须有质检读取权限；缺价须有采购商业字段权限；应付核对还须有应付读取权限及财务模块可读。收货事项沿用整单仓库范围校验，混合可见/不可见仓库的收货整单隐藏；无权类别不返回计数，显式筛选拒绝。`unsettled` 只表示入库/拒收处置已完成且无有效应付，办理时仍由原结算入口核对价格、付款条件和可结算金额。
 
 **单据保存、提交与审批**
 
@@ -2170,7 +2186,7 @@ start、submit command 和审批对账都是可重试的持久步骤；任一步
 | `save_production_cost_review` | 保存工单成本核对 | 需要 finance.cost.confirm，按北京时间，未来月份只可试算。首次保存次月核对（含待核、暂估）即锁定上月，后续调整在最新月份办理。按来源指纹及修订号检查，重复键仅重放同一意图。 |
 | `get_production_order_preparation` | 查询物料齐套 | 查询已发布生产单的当前计划需求、已发、还需领、可见仓库的可领量及缺口。 |
 | `list_production_order_reference_options` | 查询生产订单引用选项 | 查询生产计划可使用的产品、单位、销售来源与 BOM 引用。 |
-| `list_production_orders` | 查询生产订单列表 | 按过滤条件读取生产订单及状态计数。 |
+| `list_production_orders` | 查询生产订单列表 | 按过滤条件读取生产订单及状态计数。process_only 限已发布和已关闭的工序候选，先过滤再分页。 |
 | `release_production_order` | 发布生产订单 | 按来源和领域规则发布生产订单，并建立相应生产办理入口。 |
 | `save_production_order` | 保存生产订单 | 保存草稿明细，并按读取版本和业务意图检查并发更新。 |
 
@@ -3050,6 +3066,7 @@ start、submit command 和审批对账都是可重试的持久步骤；任一步
 | `lifecycle_scope` | string | 可选 | 按通用生命周期合同选择 current / history / all，并与 status 相容。 |
 | `limit` | integer | 可选 | 解析器 `productionOrderOptionalNonNegativeInt`；调用 `productionOrderOptionalNonNegativeInt(pm, "limit", biz.BusinessListDefaultLimit)`。 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderFilterFromParams`。 |
 | `offset` | integer | 可选 | 解析器 `productionOrderOptionalNonNegativeInt`；调用 `productionOrderOptionalNonNegativeInt(pm, "offset", 0)`。 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderFilterFromParams`。 |
+| `process_only` | boolean | 可选 | 解析器 `productionOrderOptionalBool`；调用 `productionOrderOptionalBool(pm, "process_only", false)`。 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderFilterFromParams`。 |
 | `sort_by` | string | 可选 | 解析器 `productionOrderOptionalExactString`；调用 `productionOrderOptionalExactString(pm, "sort_by")`。 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderFilterFromParams`。 |
 | `sort_direction` | string | 可选 | 解析器 `productionOrderOptionalExactString`；调用 `productionOrderOptionalExactString(pm, "sort_direction")`。 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderFilterFromParams`。 |
 | `status` | string | 可选 | DRAFT / RELEASED / CLOSED / CANCELLED；省略或空串不按状态限制。 |
@@ -4313,6 +4330,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 任务响应 `discovery` 返回完整中文路径、模块、链路、环节和实际办理人名称；岗位候选人不作为实际办理人。看板 `assignees` 仅取当前可见任务的已指派人员。岗位分页游标绑定上述条件。
 
+异常跟踪按同一可见范围的待定方案、执行与复检中、已处理完合计计算阶段占比，保留原有分页与状态筛选。`occurred_unix` 与 `occurred_at` 同源，`snapshot_at` 是读取时刻。任务摘要带创建与结束时间（Unix 秒）。`awaiting_recheck` 和 `recheck_failures` 来自返工批次与有效补货检验记录。待办完成不能代替处置闭环。未闭环时满 24 小时提醒关注，满 72 小时提醒阻塞，均不改写业务状态。
+
 `workflow.list_exceptions` 复用 `workflow.task.read` 和既有任务可见性，支持上述分类条件、`owner_role_key`、`keyword`、`state`（空为全部，`open` 为未处理完，`pending_plan` 为待定方案，`executing` 为执行与复检中，`closed` 包含已处理完和检验更正后合格）、`view`（空为异常事件 / `tasks` 为待处理关联任务 / `orders` 为受影响订单）、`limit`（1–100）和 `offset`。
 
 返回 `items`、`total`、`open`、`pending_plan`、`executing`、`closed`、`pending_tasks`、`affected_orders`、`limit`、`offset`。状态数量按相同搜索、办理人及可见范围在状态筛选和分页前计算，`open` 等于 `pending_plan + executing`，`total` 是当前状态筛选后的事件数。每个事件包含真实身份、单号、原因、处置类型、状态、批次、发生时间、关联任务和可见关联订单。
@@ -4686,20 +4705,6 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "pages": [
           {
             "effective": true,
-            "key": "global-dashboard",
-            "label": "工作概览",
-            "missing_all": [],
-            "missing_any": [],
-            "path": "/erp/dashboard",
-            "rbac_granted": true,
-            "reasons": [],
-            "required_all": [],
-            "required_any": [
-              "erp.workbench.read"
-            ]
-          },
-          {
-            "effective": true,
             "key": "task-board",
             "label": "任务管理",
             "missing_all": [],
@@ -4715,11 +4720,9 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           {
             "effective": false,
             "key": "business-dashboard",
-            "label": "进度看板",
+            "label": "交付进度",
             "missing_all": [],
-            "missing_any": [
-              "erp.business_dashboard.read"
-            ],
+            "missing_any": [],
             "path": "/erp/business-dashboard",
             "rbac_granted": false,
             "reasons": [
@@ -4730,6 +4733,22 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
             ],
             "required_all": [],
             "required_any": [
+              "sales_order.read",
+              "erp.business_dashboard.read"
+            ]
+          },
+          {
+            "effective": true,
+            "key": "global-dashboard",
+            "label": "业务汇总",
+            "missing_all": [],
+            "missing_any": [],
+            "path": "/erp/dashboard",
+            "rbac_granted": true,
+            "reasons": [],
+            "required_all": [],
+            "required_any": [
+              "erp.workbench.read",
               "erp.business_dashboard.read"
             ]
           },
@@ -4793,7 +4812,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           {
             "effective": true,
             "key": "processes",
-            "label": "工序档案",
+            "label": "加工环节",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/engineering/processes",
@@ -4821,7 +4840,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           {
             "effective": false,
             "key": "material-bom",
-            "label": "BOM 管理",
+            "label": "物料清单（BOM）",
             "missing_all": [],
             "missing_any": [
               "bom.read"
@@ -4856,7 +4875,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           {
             "effective": true,
             "key": "inbound",
-            "label": "入库办理",
+            "label": "收货入库",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/warehouse/inbound",
@@ -4864,8 +4883,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
             "reasons": [],
             "required_all": [],
             "required_any": [
-              "warehouse.inbound.read",
               "purchase.receipt.read",
+              "warehouse.inbound.read",
               "production.fact.read",
               "outsourcing.fact.read"
             ]
@@ -4873,7 +4892,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           {
             "effective": true,
             "key": "quality-inspections",
-            "label": "质量检验",
+            "label": "质量检验记录",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/production/quality-inspections",
@@ -4887,7 +4906,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           {
             "effective": true,
             "key": "inventory",
-            "label": "库存查询",
+            "label": "库存台账",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/warehouse/inventory",
@@ -4895,13 +4914,16 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
             "reasons": [],
             "required_all": [],
             "required_any": [
-              "warehouse.inventory.read"
+              "warehouse.inventory.read",
+              "warehouse.adjustment.create",
+              "warehouse.adjustment.approve",
+              "warehouse.outbound.read"
             ]
           },
           {
             "effective": true,
             "key": "processing-contracts",
-            "label": "委外订单",
+            "label": "委外加工单",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/purchase/processing-contracts",
@@ -4929,55 +4951,18 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           },
           {
             "effective": true,
-            "key": "production-scheduling",
-            "label": "排产确认",
-            "missing_all": [],
-            "missing_any": [],
-            "path": "/erp/production/scheduling",
-            "rbac_granted": true,
-            "reasons": [],
-            "required_all": [
-              "workflow.task.read"
-            ],
-            "required_any": [
-              "pmc.plan.read"
-            ]
-          },
-          {
-            "effective": false,
             "key": "production-progress",
-            "label": "生产记录",
-            "missing_all": [],
-            "missing_any": [
-              "production.fact.read"
-            ],
-            "path": "/erp/production/progress",
-            "rbac_granted": false,
-            "reasons": [
-              {
-                "code": "missing_rbac_permission",
-                "label": "岗位基础权限不足"
-              }
-            ],
-            "required_all": [],
-            "required_any": [
-              "production.fact.read"
-            ]
-          },
-          {
-            "effective": true,
-            "key": "production-exceptions",
-            "label": "异常处理",
+            "label": "生产执行与异常",
             "missing_all": [],
             "missing_any": [],
-            "path": "/erp/production/exceptions",
+            "path": "/erp/production/progress",
             "rbac_granted": true,
             "reasons": [],
             "required_all": [],
             "required_any": [
-              "workflow.task.read",
-              "pmc.risk.read",
+              "production.wip.read",
               "production.fact.read",
+              "pmc.risk.read",
               "production.exception.submit",
               "production.over_issue.submit",
               "production.exception.approve"
@@ -4985,8 +4970,25 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           },
           {
             "effective": true,
+            "key": "production-monthly-cost",
+            "label": "月度成本",
+            "missing_all": [],
+            "missing_any": [],
+            "path": "/erp/production/monthly-cost",
+            "rbac_granted": true,
+            "reasons": [],
+            "required_all": [
+              "finance.report.read"
+            ],
+            "required_any": [
+              "pmc.plan.read",
+              "production.wip.read"
+            ]
+          },
+          {
+            "effective": true,
             "key": "outbound",
-            "label": "出库办理",
+            "label": "发料领用",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/warehouse/outbound",
@@ -4994,8 +4996,6 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
             "reasons": [],
             "required_all": [],
             "required_any": [
-              "warehouse.outbound.read",
-              "shipment.read",
               "production.fact.read",
               "outsourcing.fact.read"
             ]
@@ -5003,7 +5003,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           {
             "effective": true,
             "key": "shipments",
-            "label": "出货单",
+            "label": "成品出货",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/warehouse/shipments",
@@ -5016,22 +5016,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           },
           {
             "effective": true,
-            "key": "reconciliation",
-            "label": "对账管理",
-            "missing_all": [],
-            "missing_any": [],
-            "path": "/erp/finance/reconciliation",
-            "rbac_granted": true,
-            "reasons": [],
-            "required_all": [],
-            "required_any": [
-              "finance.reconciliation.read"
-            ]
-          },
-          {
-            "effective": true,
             "key": "receivables",
-            "label": "应收管理",
+            "label": "应收与对账",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/finance/receivables",
@@ -5039,13 +5025,14 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
             "reasons": [],
             "required_all": [],
             "required_any": [
-              "finance.receivable.read"
+              "finance.receivable.read",
+              "finance.reconciliation.read"
             ]
           },
           {
             "effective": true,
             "key": "payables",
-            "label": "应付管理",
+            "label": "应付与对账",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/finance/payables",
@@ -5053,13 +5040,14 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
             "reasons": [],
             "required_all": [],
             "required_any": [
-              "finance.payable.read"
+              "finance.payable.read",
+              "finance.reconciliation.read"
             ]
           },
           {
             "effective": true,
             "key": "finance-payments",
-            "label": "收付款核销",
+            "label": "收付款",
             "missing_all": [],
             "missing_any": [],
             "path": "/erp/finance/payments",
@@ -6316,11 +6304,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
       "menus": [
         {
           "key": "global-dashboard",
-          "label": "工作概览",
+          "label": "业务汇总",
           "path": "/erp/dashboard",
           "required_all": [],
           "required_any": [
-            "erp.workbench.read"
+            "erp.workbench.read",
+            "erp.business_dashboard.read"
           ]
         }
       ],
@@ -8833,11 +8822,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
       "menus": [
         {
           "key": "global-dashboard",
-          "label": "工作概览",
+          "label": "业务汇总",
           "path": "/erp/dashboard",
           "required_all": [],
           "required_any": [
-            "erp.workbench.read"
+            "erp.workbench.read",
+            "erp.business_dashboard.read"
           ]
         }
       ],
@@ -9544,11 +9534,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
       "menus": [
         {
           "key": "global-dashboard",
-          "label": "工作概览",
+          "label": "业务汇总",
           "path": "/erp/dashboard",
           "required_all": [],
           "required_any": [
-            "erp.workbench.read"
+            "erp.workbench.read",
+            "erp.business_dashboard.read"
           ]
         }
       ],
@@ -10960,8 +10951,76 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.lineage.edges` | array &#124; null | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineage.Edges`。 |
+| `result.data.lineage.edges[]` | object | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineage.Edges`。 |
+
+**`lineage.edges[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.lineage.edges[].from_key` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageEdge.From`。 |
+| `result.data.lineage.edges[].is_loop` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageEdge.Loop`。 |
+| `result.data.lineage.edges[].quantity` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageEdge.Quantity`。 |
+| `result.data.lineage.edges[].relation` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageEdge.Relation`。 |
+| `result.data.lineage.edges[].to_key` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageEdge.To`。 |
+| `result.data.lineage.edges[].unit` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageEdge.Unit`。 |
+
+**`lineage`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.lineage.finance_visible` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineage.Finance`。 |
+| `result.data.lineage.nodes` | array &#124; null | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineage.Nodes`。 |
+| `result.data.lineage.nodes[]` | object | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineage.Nodes`。 |
+
+**`lineage.nodes[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.lineage.nodes[].amount_text` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Amount`。 |
+| `result.data.lineage.nodes[].balance_text` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Balance`。 |
+| `result.data.lineage.nodes[].business_date` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Date`。 |
+| `result.data.lineage.nodes[].customer_inspection` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.CustomerInspection`。 |
+| `result.data.lineage.nodes[].detail` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Detail`。 |
+| `result.data.lineage.nodes[].document_type` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Type`。 |
+| `result.data.lineage.nodes[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.lineage.nodes[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
+| `result.data.lineage.nodes[].id` | integer | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.ID`。 |
+| `result.data.lineage.nodes[].invoice_difference` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.InvoiceDifference`。 |
+| `result.data.lineage.nodes[].node_key` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.NodeKey`。 |
+| `result.data.lineage.nodes[].number` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Number`。 |
+| `result.data.lineage.nodes[].quantity` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Quantity`。 |
+| `result.data.lineage.nodes[].stage_key` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.StageKey`。 |
+| `result.data.lineage.nodes[].status` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Status`。 |
+| `result.data.lineage.nodes[].transitions` | array &#124; null | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Transitions`。 |
+
+**`lineage.nodes[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.lineage.nodes[].transitions[]` | object | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Transitions`。 |
+
+**`lineage.nodes[].transitions[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.lineage.nodes[].transitions[].at` | integer | 依据：`server/internal/biz/business_progress_lineage.go#BatchTransition.At`。 |
+| `result.data.lineage.nodes[].transitions[].status` | string | 依据：`server/internal/biz/business_progress_lineage.go#BatchTransition.Status`。 |
+
+**`lineage.nodes[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.lineage.nodes[].unit` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Unit`。 |
+| `result.data.lineage.nodes[].unit_price_text` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.UnitPrice`。 |
+| `result.data.lineage.nodes[].upstream_number` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Upstream`。 |
+
+**`lineage`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.lineage.procurement_amounts_visible` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineage.Commercial`。 |
+| `result.data.lineage.restricted` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineage.Restricted`。 |
 | `result.data.lineage.sales_amounts_visible` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineage.SalesAmount`。 |
 | `result.data.lineage.settlement_amounts_visible` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineage.Settlement`。 |
 | `result.data.lineage.stages` | array &#124; null | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineage.Stages`。 |
@@ -10971,6 +11030,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.lineage.stages[].actual_state` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageStage.Actual`。 |
 | `result.data.lineage.stages[].document_count` | integer | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageStage.Count`。 |
 | `result.data.lineage.stages[].documents` | array &#124; null | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageStage.Documents`。 |
 | `result.data.lineage.stages[].documents[]` | object | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageStage.Documents`。 |
@@ -10982,12 +11042,37 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.lineage.stages[].documents[].amount_text` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Amount`。 |
 | `result.data.lineage.stages[].documents[].balance_text` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Balance`。 |
 | `result.data.lineage.stages[].documents[].business_date` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Date`。 |
+| `result.data.lineage.stages[].documents[].customer_inspection` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.CustomerInspection`。 |
 | `result.data.lineage.stages[].documents[].detail` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Detail`。 |
 | `result.data.lineage.stages[].documents[].document_type` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Type`。 |
+| `result.data.lineage.stages[].documents[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.lineage.stages[].documents[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
 | `result.data.lineage.stages[].documents[].id` | integer | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.ID`。 |
+| `result.data.lineage.stages[].documents[].invoice_difference` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.InvoiceDifference`。 |
+| `result.data.lineage.stages[].documents[].node_key` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.NodeKey`。 |
 | `result.data.lineage.stages[].documents[].number` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Number`。 |
 | `result.data.lineage.stages[].documents[].quantity` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Quantity`。 |
+| `result.data.lineage.stages[].documents[].stage_key` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.StageKey`。 |
 | `result.data.lineage.stages[].documents[].status` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Status`。 |
+| `result.data.lineage.stages[].documents[].transitions` | array &#124; null | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Transitions`。 |
+
+**`lineage.stages[].documents[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.lineage.stages[].documents[].transitions[]` | object | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Transitions`。 |
+
+**`lineage.stages[].documents[].transitions[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.lineage.stages[].documents[].transitions[].at` | integer | 依据：`server/internal/biz/business_progress_lineage.go#BatchTransition.At`。 |
+| `result.data.lineage.stages[].documents[].transitions[].status` | string | 依据：`server/internal/biz/business_progress_lineage.go#BatchTransition.Status`。 |
+
+**`lineage.stages[].documents[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.lineage.stages[].documents[].unit` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Unit`。 |
 | `result.data.lineage.stages[].documents[].unit_price_text` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.UnitPrice`。 |
 | `result.data.lineage.stages[].documents[].upstream_number` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageDocument.Upstream`。 |
@@ -10996,9 +11081,44 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.lineage.stages[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.lineage.stages[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
+| `result.data.lineage.stages[].planned_date` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageStage.PlannedDate`。 |
 | `result.data.lineage.stages[].readable` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageStage.Readable`。 |
+| `result.data.lineage.stages[].restricted` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageStage.Restricted`。 |
 | `result.data.lineage.stages[].stage_key` | string | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageStage.Key`。 |
 | `result.data.lineage.stages[].truncated` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineageStage.Truncated`。 |
+
+**`lineage`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.lineage.truncated` | boolean | 依据：`server/internal/biz/business_progress_lineage.go#BusinessLineage.Truncated`。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.outsourcing` | array &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressDetail.Outsourcing`。 |
+| `result.data.outsourcing[]` | object | 依据：`server/internal/biz/business_progress.go#BusinessProgressDetail.Outsourcing`。 |
+
+**`outsourcing[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.outsourcing[].batch_no` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Batch`。 |
+| `result.data.outsourcing[].batch_unit` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.BatchUnit`。 |
+| `result.data.outsourcing[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.outsourcing[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
+| `result.data.outsourcing[].good_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Good`。 |
+| `result.data.outsourcing[].in_transit_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Transit`。 |
+| `result.data.outsourcing[].issued_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Issued`。 |
+| `result.data.outsourcing[].item_id` | integer | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.ItemID`。 |
+| `result.data.outsourcing[].line_no` | integer | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Line`。 |
+| `result.data.outsourcing[].order_no` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Number`。 |
+| `result.data.outsourcing[].outstanding_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Remaining`。 |
+| `result.data.outsourcing[].returned_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Returned`。 |
+| `result.data.outsourcing[].unit` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Unit`。 |
 
 **顶层字段**
 
@@ -11022,18 +11142,24 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.row.current_operation` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.CurrentOperation`。 |
 | `result.data.row.customer` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Customer`。 |
 | `result.data.row.delivered_line_count` | integer &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DeliveredLineCount`。 |
+| `result.data.row.delivery_change_pending` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangePending`。 |
+| `result.data.row.delivery_health` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DeliveryHealth`。 |
 | `result.data.row.delivery_known` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DeliveryKnown`。 |
 | `result.data.row.due_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DueDate`。 |
-| `result.data.row.due_soon` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DueSoon`。 |
-| `result.data.row.engineering_ready` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.EngineeringReady`。 |
 
 **`row`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.row.due_soon` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DueSoon`。 |
+| `result.data.row.engineering_ready` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.EngineeringReady`。 |
 | `result.data.row.engineering_total` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.EngineeringTotal`。 |
 | `result.data.row.id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ID`。 |
 | `result.data.row.in_progress_batches` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.InProgressBatches`。 |
+| `result.data.row.latest_delivery_change_line` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangeLine`。 |
+| `result.data.row.latest_delivery_change_reason` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangeReason`。 |
+| `result.data.row.latest_delivery_change_status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangeStatus`。 |
+| `result.data.row.latest_requested_due_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangeDate`。 |
 | `result.data.row.line` | object &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Line`。 |
 
 **`row.line`**
@@ -11060,7 +11186,33 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.row.operation_count` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OperationCount`。 |
 | `result.data.row.order_no` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OrderNo`。 |
 | `result.data.row.ordered_quantity` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OrderedQuantity`。 |
+| `result.data.row.original_due_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OriginalDueDate`。 |
 | `result.data.row.outsourced_batches` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OutsourcedBatches`。 |
+| `result.data.row.outsourcing` | array &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Outsourcing`。 |
+| `result.data.row.outsourcing[]` | object | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Outsourcing`。 |
+
+**`row.outsourcing[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.row.outsourcing[].batch_no` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Batch`。 |
+| `result.data.row.outsourcing[].batch_unit` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.BatchUnit`。 |
+| `result.data.row.outsourcing[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.row.outsourcing[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
+| `result.data.row.outsourcing[].good_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Good`。 |
+| `result.data.row.outsourcing[].in_transit_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Transit`。 |
+| `result.data.row.outsourcing[].issued_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Issued`。 |
+| `result.data.row.outsourcing[].item_id` | integer | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.ItemID`。 |
+| `result.data.row.outsourcing[].line_no` | integer | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Line`。 |
+| `result.data.row.outsourcing[].order_no` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Number`。 |
+| `result.data.row.outsourcing[].outstanding_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Remaining`。 |
+| `result.data.row.outsourcing[].returned_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Returned`。 |
+| `result.data.row.outsourcing[].unit` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Unit`。 |
+
+**`row`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.row.overdue` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Overdue`。 |
 | `result.data.row.planned_batches` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.PlannedBatches`。 |
 | `result.data.row.product` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Product`。 |
@@ -11069,17 +11221,19 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.row.product_match_count` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductMatchCount`。 |
 | `result.data.row.product_type_count` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductTypeCount`。 |
 | `result.data.row.production_closed` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductionClosed`。 |
-
-**`row`（续）**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
 | `result.data.row.production_orders` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductionOrders`。 |
+| `result.data.row.production_ready` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductionReady`。 |
+| `result.data.row.purchase_ready` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.PurchaseReady`。 |
 | `result.data.row.rejected_batches` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.RejectedBatches`。 |
 | `result.data.row.remaining_quantity` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.RemainingQuantity`。 |
 | `result.data.row.sales_owner` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.SalesOwner`。 |
 | `result.data.row.shipped_quantity` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ShippedQuantity`。 |
 | `result.data.row.status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Status`。 |
+
+**`row`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.row.unassigned_tasks` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.UnassignedTasks`。 |
 | `result.data.row.unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Unit`。 |
 | `result.data.row.unlinked` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Unlinked`。 |
@@ -11104,7 +11258,10 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.sections.batches[].completed_at` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.CompletedAt`。 |
 | `result.data.sections.batches[].date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Date`。 |
+| `result.data.sections.batches[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.sections.batches[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
 | `result.data.sections.batches[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ID`。 |
 | `result.data.sections.batches[].kind` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Kind`。 |
 | `result.data.sections.batches[].label` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Label`。 |
@@ -11117,7 +11274,15 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.sections.batches[].quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Quantity`。 |
 | `result.data.sections.batches[].role` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Role`。 |
 | `result.data.sections.batches[].sample_quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.SampleQuantity`。 |
+
+**`sections.batches[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.batches[].start_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StartDate`。 |
+| `result.data.sections.batches[].started_at` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StartedAt`。 |
 | `result.data.sections.batches[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Status`。 |
+| `result.data.sections.batches[].step_no` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StepNo`。 |
 | `result.data.sections.batches[].task_group` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.TaskGroup`。 |
 | `result.data.sections.batches[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Unit`。 |
 
@@ -11132,7 +11297,10 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.sections.lines[].completed_at` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.CompletedAt`。 |
 | `result.data.sections.lines[].date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Date`。 |
+| `result.data.sections.lines[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.sections.lines[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
 | `result.data.sections.lines[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ID`。 |
 | `result.data.sections.lines[].kind` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Kind`。 |
 | `result.data.sections.lines[].label` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Label`。 |
@@ -11145,7 +11313,15 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.sections.lines[].quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Quantity`。 |
 | `result.data.sections.lines[].role` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Role`。 |
 | `result.data.sections.lines[].sample_quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.SampleQuantity`。 |
+
+**`sections.lines[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.lines[].start_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StartDate`。 |
+| `result.data.sections.lines[].started_at` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StartedAt`。 |
 | `result.data.sections.lines[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Status`。 |
+| `result.data.sections.lines[].step_no` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StepNo`。 |
 | `result.data.sections.lines[].task_group` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.TaskGroup`。 |
 | `result.data.sections.lines[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Unit`。 |
 
@@ -11160,7 +11336,10 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.sections.materials[].completed_at` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.CompletedAt`。 |
 | `result.data.sections.materials[].date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Date`。 |
+| `result.data.sections.materials[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.sections.materials[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
 | `result.data.sections.materials[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ID`。 |
 | `result.data.sections.materials[].issued_quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressMaterial.IssuedQuantity`。 |
 | `result.data.sections.materials[].kind` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Kind`。 |
@@ -11173,15 +11352,18 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.sections.materials[].parent_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ParentID`。 |
 | `result.data.sections.materials[].product_id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ProductID`。 |
 | `result.data.sections.materials[].production_base` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ProductionBase`。 |
-| `result.data.sections.materials[].quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Quantity`。 |
-| `result.data.sections.materials[].role` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Role`。 |
-| `result.data.sections.materials[].sample_quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.SampleQuantity`。 |
 
 **`sections.materials[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.sections.materials[].quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Quantity`。 |
+| `result.data.sections.materials[].role` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Role`。 |
+| `result.data.sections.materials[].sample_quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.SampleQuantity`。 |
+| `result.data.sections.materials[].start_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StartDate`。 |
+| `result.data.sections.materials[].started_at` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StartedAt`。 |
 | `result.data.sections.materials[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Status`。 |
+| `result.data.sections.materials[].step_no` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StepNo`。 |
 | `result.data.sections.materials[].task_group` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.TaskGroup`。 |
 | `result.data.sections.materials[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Unit`。 |
 
@@ -11196,7 +11378,10 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.sections.production[].completed_at` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.CompletedAt`。 |
 | `result.data.sections.production[].date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Date`。 |
+| `result.data.sections.production[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.sections.production[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
 | `result.data.sections.production[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ID`。 |
 | `result.data.sections.production[].kind` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Kind`。 |
 | `result.data.sections.production[].label` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Label`。 |
@@ -11209,7 +11394,15 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.sections.production[].quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Quantity`。 |
 | `result.data.sections.production[].role` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Role`。 |
 | `result.data.sections.production[].sample_quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.SampleQuantity`。 |
+
+**`sections.production[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.production[].start_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StartDate`。 |
+| `result.data.sections.production[].started_at` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StartedAt`。 |
 | `result.data.sections.production[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Status`。 |
+| `result.data.sections.production[].step_no` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StepNo`。 |
 | `result.data.sections.production[].task_group` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.TaskGroup`。 |
 | `result.data.sections.production[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Unit`。 |
 
@@ -11224,7 +11417,10 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.sections.tasks[].completed_at` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.CompletedAt`。 |
 | `result.data.sections.tasks[].date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Date`。 |
+| `result.data.sections.tasks[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.sections.tasks[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
 | `result.data.sections.tasks[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ID`。 |
 | `result.data.sections.tasks[].kind` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Kind`。 |
 | `result.data.sections.tasks[].label` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Label`。 |
@@ -11237,7 +11433,15 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.sections.tasks[].quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Quantity`。 |
 | `result.data.sections.tasks[].role` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Role`。 |
 | `result.data.sections.tasks[].sample_quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.SampleQuantity`。 |
+
+**`sections.tasks[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.sections.tasks[].start_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StartDate`。 |
+| `result.data.sections.tasks[].started_at` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StartedAt`。 |
 | `result.data.sections.tasks[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Status`。 |
+| `result.data.sections.tasks[].step_no` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StepNo`。 |
 | `result.data.sections.tasks[].task_group` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.TaskGroup`。 |
 | `result.data.sections.tasks[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Unit`。 |
 
@@ -11260,16 +11464,130 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "production": true,
         "sales": true,
         "tasks": false,
-        "wip": false
+        "wip": true
       },
       "has_more": {},
       "lineage": {
+        "edges": [
+          {
+            "from_key": "sales_order:2",
+            "is_loop": false,
+            "relation": "purchases",
+            "to_key": "purchase_order:2"
+          },
+          {
+            "from_key": "sales_order:2",
+            "is_loop": false,
+            "relation": "produces",
+            "to_key": "production_order:2"
+          },
+          {
+            "from_key": "production_order:2",
+            "is_loop": false,
+            "relation": "inbound",
+            "to_key": "finished_goods_receipt:2"
+          },
+          {
+            "from_key": "sales_order:2",
+            "is_loop": false,
+            "relation": "ships",
+            "to_key": "shipment:2"
+          },
+          {
+            "from_key": "shipment:2",
+            "is_loop": false,
+            "relation": "receivable",
+            "to_key": "receivable:2"
+          }
+        ],
         "finance_visible": true,
+        "nodes": [
+          {
+            "business_date": "2026-10-19",
+            "detail": "明细 1 款",
+            "document_type": "sales_order",
+            "id": 2,
+            "node_key": "sales_order:2",
+            "number": "SO-DEMO-02",
+            "stage_key": "sales_order",
+            "status": "active",
+            "upstream_number": ""
+          },
+          {
+            "amount_text": "CNY 10",
+            "business_date": "2026-10-19",
+            "detail": "",
+            "document_type": "purchase_order",
+            "id": 2,
+            "node_key": "purchase_order:2",
+            "number": "PO-DEMO-02",
+            "stage_key": "procurement",
+            "status": "approved",
+            "unit_price_text": "CNY 2",
+            "upstream_number": "SO-DEMO-02"
+          },
+          {
+            "business_date": "2026-10-19",
+            "detail": "",
+            "document_type": "production_order",
+            "dwell_hours": 4,
+            "dwell_level": "normal",
+            "id": 2,
+            "node_key": "production_order:2",
+            "number": "MO-DEMO-02",
+            "quantity": "11",
+            "stage_key": "production",
+            "status": "RELEASED",
+            "unit": "个",
+            "upstream_number": "SO-DEMO-02"
+          },
+          {
+            "business_date": "2026-10-19",
+            "detail": "",
+            "document_type": "finished_goods_receipt",
+            "id": 2,
+            "node_key": "finished_goods_receipt:2",
+            "number": "INB-DEMO-02",
+            "quantity": "3",
+            "stage_key": "quality_inbound",
+            "status": "POSTED",
+            "unit": "个",
+            "upstream_number": "MO-DEMO-02"
+          },
+          {
+            "business_date": "2026-10-19",
+            "detail": "APPROVED",
+            "document_type": "shipment",
+            "id": 2,
+            "node_key": "shipment:2",
+            "number": "SHP-DEMO-02",
+            "quantity": "3",
+            "stage_key": "shipment",
+            "status": "SHIPPED",
+            "unit": "个",
+            "upstream_number": "SO-DEMO-02"
+          },
+          {
+            "amount_text": "CNY 60",
+            "balance_text": "CNY 60",
+            "business_date": "2026-10-19",
+            "detail": "",
+            "document_type": "receivable",
+            "id": 2,
+            "node_key": "receivable:2",
+            "number": "AR-DEMO-02",
+            "stage_key": "finance",
+            "status": "POSTED",
+            "upstream_number": "SHP-DEMO-02"
+          }
+        ],
         "procurement_amounts_visible": true,
+        "restricted": false,
         "sales_amounts_visible": false,
         "settlement_amounts_visible": true,
         "stages": [
           {
+            "actual_state": "confirmed",
             "document_count": 1,
             "documents": [
               {
@@ -11277,12 +11595,16 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
                 "detail": "明细 1 款",
                 "document_type": "sales_order",
                 "id": 2,
+                "node_key": "sales_order:2",
                 "number": "SO-DEMO-02",
+                "stage_key": "sales_order",
                 "status": "active",
                 "upstream_number": ""
               }
             ],
+            "planned_date": "2026-11-04",
             "readable": true,
+            "restricted": false,
             "stage_key": "sales_order",
             "truncated": false
           },
@@ -11295,13 +11617,16 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
                 "detail": "",
                 "document_type": "purchase_order",
                 "id": 2,
+                "node_key": "purchase_order:2",
                 "number": "PO-DEMO-02",
+                "stage_key": "procurement",
                 "status": "approved",
                 "unit_price_text": "CNY 2",
                 "upstream_number": "SO-DEMO-02"
               }
             ],
             "readable": true,
+            "restricted": false,
             "stage_key": "procurement",
             "truncated": false
           },
@@ -11312,15 +11637,22 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
                 "business_date": "2026-10-19",
                 "detail": "",
                 "document_type": "production_order",
+                "dwell_hours": 4,
+                "dwell_level": "normal",
                 "id": 2,
+                "node_key": "production_order:2",
                 "number": "MO-DEMO-02",
                 "quantity": "11",
+                "stage_key": "production",
                 "status": "RELEASED",
                 "unit": "个",
                 "upstream_number": "SO-DEMO-02"
               }
             ],
+            "dwell_hours": 4,
+            "dwell_level": "normal",
             "readable": true,
+            "restricted": false,
             "stage_key": "production",
             "truncated": false
           },
@@ -11332,14 +11664,17 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
                 "detail": "",
                 "document_type": "finished_goods_receipt",
                 "id": 2,
+                "node_key": "finished_goods_receipt:2",
                 "number": "INB-DEMO-02",
                 "quantity": "3",
+                "stage_key": "quality_inbound",
                 "status": "POSTED",
                 "unit": "个",
                 "upstream_number": "MO-DEMO-02"
               }
             ],
             "readable": true,
+            "restricted": false,
             "stage_key": "quality_inbound",
             "truncated": false
           },
@@ -11351,14 +11686,17 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
                 "detail": "APPROVED",
                 "document_type": "shipment",
                 "id": 2,
+                "node_key": "shipment:2",
                 "number": "SHP-DEMO-02",
                 "quantity": "3",
+                "stage_key": "shipment",
                 "status": "SHIPPED",
                 "unit": "个",
                 "upstream_number": "SO-DEMO-02"
               }
             ],
             "readable": true,
+            "restricted": false,
             "stage_key": "shipment",
             "truncated": false
           },
@@ -11372,16 +11710,20 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
                 "detail": "",
                 "document_type": "receivable",
                 "id": 2,
+                "node_key": "receivable:2",
                 "number": "AR-DEMO-02",
+                "stage_key": "finance",
                 "status": "POSTED",
                 "upstream_number": "SHP-DEMO-02"
               }
             ],
             "readable": true,
+            "restricted": false,
             "stage_key": "finance",
             "truncated": false
           }
-        ]
+        ],
+        "truncated": false
       },
       "row": {
         "active": true,
@@ -11395,6 +11737,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "completed_quantity": null,
         "current_operation": "",
         "customer": "示例客户",
+        "delivery_health": "on_track",
         "delivery_known": true,
         "due_date": "2026-11-25",
         "due_soon": false,
@@ -11402,6 +11745,10 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "engineering_total": 1,
         "id": 2,
         "in_progress_batches": 0,
+        "latest_delivery_change_line": 1,
+        "latest_delivery_change_reason": "交付窗口调整",
+        "latest_delivery_change_status": "confirmed",
+        "latest_requested_due_date": "2026-11-25",
         "linked_product_count": 1,
         "material_pending": 1,
         "material_total": 1,
@@ -11409,6 +11756,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "operation_count": 0,
         "order_no": "SO-DEMO-02",
         "ordered_quantity": "10",
+        "original_due_date": "2026-11-23",
         "outsourced_batches": 0,
         "overdue": false,
         "planned_batches": 0,
@@ -11432,6 +11780,27 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "waiting_batches": 0
       },
       "sections": {
+        "batches": [
+          {
+            "completed_at": "2026-10-16T16:45:00+08:00",
+            "date": "2026-10-18",
+            "id": 4,
+            "kind": "batch",
+            "label": "车缝",
+            "note": "",
+            "number": "WIP-DEMO-04",
+            "owner": "",
+            "parent_id": 2,
+            "product_id": 1,
+            "quantity": "11",
+            "role": "",
+            "start_date": "2026-10-14",
+            "started_at": "2026-10-14T08:15:00+08:00",
+            "status": "ACCEPTED",
+            "step_no": 2,
+            "unit": "个"
+          }
+        ],
         "lines": [
           {
             "date": "",
@@ -11850,7 +12219,9 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.rows[].product` | string | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.Product`。 |
 | `result.data.rows[].product_count` | integer | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.ProductCount`。 |
 | `result.data.rows[].shipped_quantity` | string &#124; null | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.ShippedQuantity`。 |
+| `result.data.rows[].source_id` | integer | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.SourceID`。 |
 | `result.data.rows[].source_number` | string | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.SourceNumber`。 |
+| `result.data.rows[].source_type` | string | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.SourceType`。 |
 | `result.data.rows[].status` | string | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.Status`。 |
 | `result.data.rows[].unit` | string | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.Unit`。 |
 
@@ -12015,18 +12386,24 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.rows[].current_operation` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.CurrentOperation`。 |
 | `result.data.rows[].customer` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Customer`。 |
 | `result.data.rows[].delivered_line_count` | integer &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DeliveredLineCount`。 |
+| `result.data.rows[].delivery_change_pending` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangePending`。 |
+| `result.data.rows[].delivery_health` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DeliveryHealth`。 |
 | `result.data.rows[].delivery_known` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DeliveryKnown`。 |
 | `result.data.rows[].due_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DueDate`。 |
-| `result.data.rows[].due_soon` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DueSoon`。 |
-| `result.data.rows[].engineering_ready` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.EngineeringReady`。 |
 
 **`rows[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.rows[].due_soon` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DueSoon`。 |
+| `result.data.rows[].engineering_ready` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.EngineeringReady`。 |
 | `result.data.rows[].engineering_total` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.EngineeringTotal`。 |
 | `result.data.rows[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ID`。 |
 | `result.data.rows[].in_progress_batches` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.InProgressBatches`。 |
+| `result.data.rows[].latest_delivery_change_line` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangeLine`。 |
+| `result.data.rows[].latest_delivery_change_reason` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangeReason`。 |
+| `result.data.rows[].latest_delivery_change_status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangeStatus`。 |
+| `result.data.rows[].latest_requested_due_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangeDate`。 |
 | `result.data.rows[].line` | object &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Line`。 |
 
 **`rows[].line`**
@@ -12053,7 +12430,33 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.rows[].operation_count` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OperationCount`。 |
 | `result.data.rows[].order_no` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OrderNo`。 |
 | `result.data.rows[].ordered_quantity` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OrderedQuantity`。 |
+| `result.data.rows[].original_due_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OriginalDueDate`。 |
 | `result.data.rows[].outsourced_batches` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OutsourcedBatches`。 |
+| `result.data.rows[].outsourcing` | array &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Outsourcing`。 |
+| `result.data.rows[].outsourcing[]` | object | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Outsourcing`。 |
+
+**`rows[].outsourcing[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.rows[].outsourcing[].batch_no` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Batch`。 |
+| `result.data.rows[].outsourcing[].batch_unit` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.BatchUnit`。 |
+| `result.data.rows[].outsourcing[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.rows[].outsourcing[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
+| `result.data.rows[].outsourcing[].good_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Good`。 |
+| `result.data.rows[].outsourcing[].in_transit_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Transit`。 |
+| `result.data.rows[].outsourcing[].issued_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Issued`。 |
+| `result.data.rows[].outsourcing[].item_id` | integer | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.ItemID`。 |
+| `result.data.rows[].outsourcing[].line_no` | integer | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Line`。 |
+| `result.data.rows[].outsourcing[].order_no` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Number`。 |
+| `result.data.rows[].outsourcing[].outstanding_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Remaining`。 |
+| `result.data.rows[].outsourcing[].returned_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Returned`。 |
+| `result.data.rows[].outsourcing[].unit` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Unit`。 |
+
+**`rows[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.rows[].overdue` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Overdue`。 |
 | `result.data.rows[].planned_batches` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.PlannedBatches`。 |
 | `result.data.rows[].product` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Product`。 |
@@ -12062,17 +12465,19 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.rows[].product_match_count` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductMatchCount`。 |
 | `result.data.rows[].product_type_count` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductTypeCount`。 |
 | `result.data.rows[].production_closed` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductionClosed`。 |
-
-**`rows[]`（续）**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
 | `result.data.rows[].production_orders` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductionOrders`。 |
+| `result.data.rows[].production_ready` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductionReady`。 |
+| `result.data.rows[].purchase_ready` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.PurchaseReady`。 |
 | `result.data.rows[].rejected_batches` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.RejectedBatches`。 |
 | `result.data.rows[].remaining_quantity` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.RemainingQuantity`。 |
 | `result.data.rows[].sales_owner` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.SalesOwner`。 |
 | `result.data.rows[].shipped_quantity` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ShippedQuantity`。 |
 | `result.data.rows[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Status`。 |
+
+**`rows[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.rows[].unassigned_tasks` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.UnassignedTasks`。 |
 | `result.data.rows[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Unit`。 |
 | `result.data.rows[].unlinked` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Unlinked`。 |
@@ -12127,6 +12532,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "completed_quantity": null,
           "current_operation": "",
           "customer": "模拟客户",
+          "delivery_health": "overdue_blocked",
           "delivery_known": true,
           "due_date": "2026-10-17",
           "due_soon": false,
@@ -12147,6 +12553,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "operation_count": 0,
           "order_no": "SO-DEMO-0031",
           "ordered_quantity": "120",
+          "original_due_date": "2026-10-17",
           "outsourced_batches": 0,
           "overdue": true,
           "planned_batches": 0,
@@ -12284,7 +12691,10 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.rows[].completed_at` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.CompletedAt`。 |
 | `result.data.rows[].date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Date`。 |
+| `result.data.rows[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.rows[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
 | `result.data.rows[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.ID`。 |
 | `result.data.rows[].kind` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Kind`。 |
 | `result.data.rows[].label` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Label`。 |
@@ -12297,7 +12707,15 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.rows[].quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Quantity`。 |
 | `result.data.rows[].role` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Role`。 |
 | `result.data.rows[].sample_quantity` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.SampleQuantity`。 |
+
+**`rows[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.rows[].start_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StartDate`。 |
+| `result.data.rows[].started_at` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StartedAt`。 |
 | `result.data.rows[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Status`。 |
+| `result.data.rows[].step_no` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.StepNo`。 |
 | `result.data.rows[].task_group` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.TaskGroup`。 |
 | `result.data.rows[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRecord.Unit`。 |
 
@@ -12420,7 +12838,9 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.rows[].product` | string | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.Product`。 |
 | `result.data.rows[].product_count` | integer | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.ProductCount`。 |
 | `result.data.rows[].shipped_quantity` | string &#124; null | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.ShippedQuantity`。 |
+| `result.data.rows[].source_id` | integer | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.SourceID`。 |
 | `result.data.rows[].source_number` | string | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.SourceNumber`。 |
+| `result.data.rows[].source_type` | string | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.SourceType`。 |
 | `result.data.rows[].status` | string | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.Status`。 |
 | `result.data.rows[].unit` | string | 依据：`server/internal/biz/business_statistics.go#BusinessStatisticsSource.Unit`。 |
 
@@ -12447,7 +12867,15 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
       "date_from": "",
       "date_to": "",
       "group_name": "DEMO",
-      "rows": [],
+      "rows": [
+        {
+          "id": 11,
+          "number": "AR-1",
+          "source_id": 21,
+          "source_number": "SH-1",
+          "source_type": "SHIPMENT"
+        }
+      ],
       "snapshot_at": "2026-10-19T07:16:23.192414Z",
       "total": 1
     }
@@ -13580,6 +14008,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.source_readback.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.source_readback.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`source_readback`**
 
@@ -14495,6 +14924,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.source_readback.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.source_readback.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`source_readback`**
 
@@ -15411,6 +15841,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.source_readback.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.source_readback.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`source_readback`**
 
@@ -16673,6 +17104,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.source_readback.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.source_readback.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`source_readback`**
 
@@ -18395,6 +18827,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.source_readback.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.source_readback.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`source_readback`**
 
@@ -19250,6 +19683,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.source_readback.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.source_readback.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`source_readback`**
 
@@ -20648,6 +21082,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.source_readback.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.source_readback.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`source_readback`**
 
@@ -25957,6 +26392,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.source_readback.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.source_readback.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`source_readback`**
 
@@ -27335,6 +27771,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.source_readback.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.source_readback.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`source_readback`**
 
@@ -28726,6 +29163,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.source_readback.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.source_readback.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.source_readback.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`source_readback`**
 
@@ -38718,6 +39156,59 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
 
+#### 查询业务建议号 `masterdata.suggest_business_number`
+
+##### 请求参数
+
+**顶层字段**
+
+| 字段 | 类型 | 必填条件 | 说明 |
+| --- | --- | --- | --- |
+| `kind` | string | 必填 | 解析器 `BusinessNumberAccess`；调用 `biz.BusinessNumberAccess(kind)`。 拒绝条件：“!ok &#124;&#124; permission == ""”。 依据：`server/internal/service/jsonrpc_masterdata.go#jsonrpcDispatcher.handleMasterData`。 |
+
+对象引用、权限、状态和并发版本由后端校验。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "suggest_business_number",
+  "params": {
+    "kind": "materials"
+  },
+  "id": "rpc-demo-masterdata.suggest_business_number"
+}
+```
+
+##### 返回结果
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.code` | integer | 成功为 0；错误复用正式码表。 |
+| `result.message` | string | 业务结果提示。 |
+| `result.data` | object / null | 当前方法的返回内容。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.suggested_no` | string | 依据：`server/internal/service/jsonrpc_masterdata.go#jsonrpcDispatcher.handleMasterData`。 |
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "rpc-demo-masterdata.suggest_business_number",
+  "result": {
+    "code": 0,
+    "message": "OK",
+    "data": {
+      "suggested_no": "MAT-20261230-002"
+    }
+  }
+}
+```
+
+样例依据：当前参数解析、DTO 与成功返回映射；业务执行仍需有效引用、当前版本及所属状态条件。
+
 #### 修改联系人 `masterdata.update_contact`
 
 ##### 请求参数
@@ -40458,6 +40949,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_exception.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.production_exception.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.production_exception.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.production_exception.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`production_exception`**
 
@@ -40560,6 +41052,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.can_rework` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancel_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -40575,33 +41068,35 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_fact.lot_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.note` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.occurred_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.posted_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.remaining_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.sku_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_line_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -40888,6 +41383,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.can_rework` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancel_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -40903,33 +41399,35 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_fact.lot_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.note` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.occurred_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.posted_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.remaining_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.sku_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_line_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -41048,6 +41546,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | --- | --- | --- |
 | `result.data.credit_note.amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.balance_direction` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_note.can_reverse` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.credit_note_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.currency` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.finance_fact_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
@@ -41055,10 +41554,17 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.credit_note.finance_fact_original_amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.finance_fact_outstanding_amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.finance_fact_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_note.has_reversal` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.reason` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_note.reversal_block_reason` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.reversal_of_credit_note_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+
+**`credit_note`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.credit_note.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 
@@ -41338,6 +41844,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | --- | --- | --- |
 | `result.data.credit_note.amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.balance_direction` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_note.can_reverse` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.credit_note_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.currency` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.finance_fact_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
@@ -41345,10 +41852,17 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.credit_note.finance_fact_original_amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.finance_fact_outstanding_amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.finance_fact_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_note.has_reversal` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.reason` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_note.reversal_block_reason` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.reversal_of_credit_note_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+
+**`credit_note`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.credit_note.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 
@@ -42442,6 +42956,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.can_rework` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancel_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -42457,33 +42972,35 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_fact.lot_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.note` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.occurred_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.posted_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.remaining_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.sku_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_line_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -42605,6 +43122,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.can_rework` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancel_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -42620,33 +43138,35 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_fact.lot_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.note` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.occurred_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.posted_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.remaining_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.sku_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_line_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -42720,7 +43240,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | 字段 | 类型 | 必填条件 | 说明 |
 | --- | --- | --- | --- |
 | `customer_key` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "customer_key")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_production.go#jsonrpcDispatcher.handleOperationalFactProduction`。 |
-| `fact_no` | string | 必填 | 解析器 `productionOrderRequiredString`；调用 `productionOrderRequiredString(pm, "fact_no", 64)`。 拒绝条件：“!issueOK &#124;&#124; !quantityOK &#124;&#124; !factOK &#124;&#124; !reasonOK &#124;&#124; !keyOK &#124;&#124; !timeOK”。 依据：`server/internal/service/jsonrpc_production_material_return.go#productionMaterialReturnFromParams`。 |
+| `fact_no` | string &#124; null | 可选 | 解析器 `productionOrderOptionalString`；调用 `productionOrderOptionalString(pm, "fact_no", 64)`。 依据：`server/internal/service/jsonrpc_production_material_return.go#productionMaterialReturnFromParams`。 |
 | `idempotency_key` | string | 必填 | 解析器 `productionOrderRequiredString`；调用 `productionOrderRequiredString(pm, "idempotency_key", 128)`。 拒绝条件：“!issueOK &#124;&#124; !quantityOK &#124;&#124; !factOK &#124;&#124; !reasonOK &#124;&#124; !keyOK &#124;&#124; !timeOK”。 依据：`server/internal/service/jsonrpc_production_material_return.go#productionMaterialReturnFromParams`。 |
 | `occurred_at` | integer &#124; null | 可选 | 解析器 `productionOrderOptionalUnixTime`；调用 `productionOrderOptionalUnixTime(pm, "occurred_at")`。 依据：`server/internal/service/jsonrpc_production_material_return.go#productionMaterialReturnFromParams`。 |
 | `quantity` | string | 必填 | 解析器 `getRequiredJSONRPCNumeric20Scale6`；调用 `getRequiredJSONRPCNumeric20Scale6(pm, "quantity")`。 十进制字符串，保留精度；不以 JSON 浮点数代替。 拒绝条件：“!issueOK &#124;&#124; !quantityOK &#124;&#124; !factOK &#124;&#124; !reasonOK &#124;&#124; !keyOK &#124;&#124; !timeOK”。 依据：`server/internal/service/jsonrpc_production_material_return.go#productionMaterialReturnFromParams`。 |
@@ -42734,7 +43254,6 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
   "jsonrpc": "2.0",
   "method": "create_production_material_return",
   "params": {
-    "fact_no": "PRT-DEMO-01",
     "idempotency_key": "PRT-DEMO-01",
     "quantity": "2",
     "reason": "完工后退回未用面料",
@@ -42762,6 +43281,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.can_rework` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancel_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -42777,33 +43297,35 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_fact.lot_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.note` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.occurred_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.posted_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.remaining_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.sku_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_line_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -42827,7 +43349,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "cancelled_by": null,
         "cancelled_by_name": null,
         "created_at": 1792394184,
-        "fact_no": "PRT-DEMO-01",
+        "fact_no": "PRT-20261230-001",
         "fact_type": "MATERIAL_RETURN",
         "id": 502,
         "idempotency_key": "PRT-DEMO-01",
@@ -42919,6 +43441,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.can_rework` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancel_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -42934,33 +43457,35 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_fact.lot_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.note` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.occurred_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.posted_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.remaining_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.sku_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_line_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -43696,6 +44221,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | --- | --- | --- |
 | `result.data.credit_note.amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.balance_direction` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_note.can_reverse` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.credit_note_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.currency` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.finance_fact_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
@@ -43703,10 +44229,17 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.credit_note.finance_fact_original_amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.finance_fact_outstanding_amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.finance_fact_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_note.has_reversal` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.reason` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_note.reversal_block_reason` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.reversal_of_credit_note_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+
+**`credit_note`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.credit_note.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 
@@ -44554,6 +45087,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_exception.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.production_exception.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.production_exception.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.production_exception.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`production_exception`**
 
@@ -44603,7 +45137,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "name": "模拟小熊",
           "sku_code": "SKU-7",
           "subject_id": 7,
-          "subject_type": "PRODUCT"
+          "subject_type": "PRODUCT",
+          "unit_name": "件"
         },
         "status": "APPROVED",
         "stock_disposition_required": false,
@@ -44893,6 +45428,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `keyword` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "keyword")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#jsonrpcDispatcher.handleFinancePayment`。 |
 | `limit` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "limit", biz.BusinessListDefaultLimit)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_params.go#normalizedBusinessListLimit`。 |
 | `offset` | integer &#124; null | 可选 | 解析器 `getInt`；调用 `getInt(pm, "offset", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#jsonrpcDispatcher.handleFinancePayment`。 |
+| `reversal_of_credit_note_id` | integer | 可选 | 解析器 `productionOrderOptionalNonNegativeInt`；调用 `productionOrderOptionalNonNegativeInt(pm, "reversal_of_credit_note_id", 0)`。 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#jsonrpcDispatcher.handleFinancePayment`。 |
 | `sort_by` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "sort_by")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#jsonrpcDispatcher.handleFinancePayment`。 |
 | `sort_direction` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "sort_direction")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#jsonrpcDispatcher.handleFinancePayment`。 |
 | `status` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "status")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#jsonrpcDispatcher.handleFinancePayment`。 |
@@ -44936,6 +45472,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | --- | --- | --- |
 | `result.data.credit_notes[].amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_notes[].balance_direction` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_notes[].can_reverse` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_notes[].credit_note_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_notes[].currency` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_notes[].finance_fact_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
@@ -44943,10 +45480,17 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.credit_notes[].finance_fact_original_amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_notes[].finance_fact_outstanding_amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_notes[].finance_fact_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_notes[].has_reversal` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_notes[].id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_notes[].reason` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_notes[].reversal_block_reason` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_notes[].reversal_of_credit_note_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_notes[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+
+**`credit_notes[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.credit_notes[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_notes[].status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 
@@ -44971,6 +45515,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         {
           "amount": "10",
           "balance_direction": "DECREASE",
+          "can_reverse": true,
           "credit_note_no": "CN-RPC-1",
           "currency": "CNY",
           "finance_fact_id": 0,
@@ -44978,8 +45523,10 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "finance_fact_original_amount": "0",
           "finance_fact_outstanding_amount": "0",
           "finance_fact_type": "",
+          "has_reversal": false,
           "id": 1,
           "reason": "",
+          "reversal_block_reason": "",
           "reversal_of_credit_note_id": null,
           "source_id": null,
           "source_type": null,
@@ -45005,26 +45552,30 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | 字段 | 类型 | 必填条件 | 说明 |
 | --- | --- | --- | --- |
 | `counterparty_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "counterparty_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
+| `credit_eligible` | boolean | 可选 | 解析器 `productionOrderOptionalBool`；调用 `productionOrderOptionalBool(pm, "credit_eligible", false)`。 依据：`server/internal/service/jsonrpc_operational_fact_finance.go#jsonrpcDispatcher.handleOperationalFactFinance`。 |
+| `currency` | string | 可选 | 解析器 `productionOrderOptionalExactString`；调用 `productionOrderOptionalExactString(pm, "currency")`。 依据：`server/internal/service/jsonrpc_operational_fact_finance.go#jsonrpcDispatcher.handleOperationalFactFinance`。 |
 | `customer_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "customer_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `date_field` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "date_field")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `date_from` | integer &#124; string &#124; null | 可选 | 解析器 `getOptionalJSONRPCDateFilter`；调用 `getOptionalJSONRPCDateFilter(pm, "date_from")`。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `date_to` | integer &#124; string &#124; null | 可选 | 解析器 `getOptionalJSONRPCDateFilter`；调用 `getOptionalJSONRPCDateFilter(pm, "date_to")`。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
+| `due_filter` | string | 可选 | 解析器 `productionOrderOptionalExactString`；调用 `productionOrderOptionalExactString(pm, "due_filter")`。 依据：`server/internal/service/jsonrpc_operational_fact_finance.go#jsonrpcDispatcher.handleOperationalFactFinance`。 |
 | `fact_type` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "fact_type")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
+| `id` | integer &#124; null | 可选 | 解析器 `getOptionalJSONRPCPositiveInt`；调用 `getOptionalJSONRPCPositiveInt(pm, "id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 依据：`server/internal/service/jsonrpc_operational_fact_finance.go#jsonrpcDispatcher.handleOperationalFactFinance`。 |
 | `include_status_counts` | boolean &#124; null | 可选 | 解析器 `getOptionalJSONRPCBool`；调用 `getOptionalJSONRPCBool(params, "include_status_counts")`。 依据：`server/internal/service/jsonrpc_business_status_counts.go#requestedBusinessStatusCounts`。 |
 | `keyword` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "keyword")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `limit` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "limit", biz.BusinessListDefaultLimit)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_params.go#normalizedBusinessListLimit`。 |
 | `lot_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "lot_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `offset` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "offset", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_params.go#normalizedOffset`。 |
 | `product_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "product_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
-| `product_sku_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "product_sku_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
-| `source_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "source_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
-| `source_type` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "source_type")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
-| `status` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "status")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 
 **顶层字段（续）**
 
 | 字段 | 类型 | 必填条件 | 说明 |
 | --- | --- | --- | --- |
+| `product_sku_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "product_sku_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
+| `source_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "source_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
+| `source_type` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "source_type")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
+| `status` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "status")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `subject_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "subject_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `subject_type` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "subject_type")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `warehouse_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "warehouse_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
@@ -45036,6 +45587,9 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
   "jsonrpc": "2.0",
   "method": "list_finance_facts",
   "params": {
+    "currency": "CNY",
+    "due_filter": "all",
+    "fact_type": "RECEIVABLE",
     "limit": 20
   },
   "id": "rpc-demo-operational_fact.list_finance_facts"
@@ -45049,6 +45603,23 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.code` | integer | 成功为 0；错误复用正式码表。 |
 | `result.message` | string | 业务结果提示。 |
 | `result.data` | object / null | 当前方法的返回内容。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.due_counts` | object | 依据：`server/internal/service/jsonrpc_operational_fact_finance.go#jsonrpcDispatcher.handleOperationalFactFinance`。 |
+
+**`due_counts`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.due_counts.dueSoon` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance.go#jsonrpcDispatcher.handleOperationalFactFinance`。 |
+| `result.data.due_counts.overdue` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance.go#jsonrpcDispatcher.handleOperationalFactFinance`。 |
+| `result.data.due_counts.settled` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance.go#jsonrpcDispatcher.handleOperationalFactFinance`。 |
+| `result.data.due_counts.total` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance.go#jsonrpcDispatcher.handleOperationalFactFinance`。 |
+| `result.data.due_counts.unknown` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance.go#jsonrpcDispatcher.handleOperationalFactFinance`。 |
+| `result.data.due_counts.unscheduled` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance.go#jsonrpcDispatcher.handleOperationalFactFinance`。 |
 
 **顶层字段**
 
@@ -45124,6 +45695,14 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
     "code": 0,
     "message": "OK",
     "data": {
+      "due_counts": {
+        "dueSoon": 0,
+        "overdue": 0,
+        "settled": 0,
+        "total": 0,
+        "unknown": 0,
+        "unscheduled": 0
+      },
       "finance_facts": [],
       "limit": 20,
       "offset": 0,
@@ -45542,6 +46121,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `date_from` | integer &#124; string &#124; null | 可选 | 解析器 `getOptionalJSONRPCDateFilter`；调用 `getOptionalJSONRPCDateFilter(pm, "date_from")`。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `date_to` | integer &#124; string &#124; null | 可选 | 解析器 `getOptionalJSONRPCDateFilter`；调用 `getOptionalJSONRPCDateFilter(pm, "date_to")`。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `fact_type` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "fact_type")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
+| `id` | integer &#124; null | 可选 | 解析器 `getOptionalJSONRPCPositiveInt`；调用 `getOptionalJSONRPCPositiveInt(pm, "id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 依据：`server/internal/service/jsonrpc_operational_fact_outsourcing.go#jsonrpcDispatcher.handleOperationalFactOutsourcing`。 |
 | `keyword` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "keyword")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `limit` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "limit", biz.BusinessListDefaultLimit)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_params.go#normalizedBusinessListLimit`。 |
 | `lot_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "lot_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
@@ -45551,12 +46131,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `source_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "source_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `source_type` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "source_type")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `status` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "status")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
-| `subject_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "subject_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 
 **顶层字段（续）**
 
 | 字段 | 类型 | 必填条件 | 说明 |
 | --- | --- | --- | --- |
+| `subject_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "subject_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `subject_type` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "subject_type")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `warehouse_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "warehouse_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 
@@ -45567,6 +46147,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
   "jsonrpc": "2.0",
   "method": "list_outsourcing_facts",
   "params": {
+    "id": 42,
     "limit": 20
   },
   "id": "rpc-demo-operational_fact.list_outsourcing_facts"
@@ -45688,7 +46269,11 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 {
   "jsonrpc": "2.0",
   "method": "list_outsourcing_return_dispositions",
-  "params": {},
+  "params": {
+    "limit": 50,
+    "offset": 0,
+    "quality_inspection_id": 21
+  },
   "id": "rpc-demo-operational_fact.list_outsourcing_return_dispositions"
 }
 ```
@@ -45705,6 +46290,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.limit` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#jsonrpcDispatcher.handleOutsourcingReturnDisposition`。 |
+| `result.data.offset` | number | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#jsonrpcDispatcher.handleOutsourcingReturnDisposition`。 |
 | `result.data.outsourcing_return_dispositions` | array | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#jsonrpcDispatcher.handleOutsourcingReturnDisposition`。 |
 | `result.data.outsourcing_return_dispositions[]` | object &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#outsourcingDispositionToAny`。 |
 
@@ -45749,8 +46336,10 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
     "code": 0,
     "message": "OK",
     "data": {
+      "limit": 50,
+      "offset": 0,
       "outsourcing_return_dispositions": [],
-      "total": 1
+      "total": 0
     }
   }
 }
@@ -45852,6 +46441,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_exceptions[].source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.production_exceptions[].source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.production_exceptions[].source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.production_exceptions[].source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`production_exceptions[]`**
 
@@ -45904,6 +46494,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `date_from` | integer &#124; string &#124; null | 可选 | 解析器 `getOptionalJSONRPCDateFilter`；调用 `getOptionalJSONRPCDateFilter(pm, "date_from")`。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `date_to` | integer &#124; string &#124; null | 可选 | 解析器 `getOptionalJSONRPCDateFilter`；调用 `getOptionalJSONRPCDateFilter(pm, "date_to")`。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `fact_type` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "fact_type")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
+| `id` | integer &#124; null | 可选 | 解析器 `getOptionalJSONRPCPositiveInt`；调用 `getOptionalJSONRPCPositiveInt(pm, "id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 依据：`server/internal/service/jsonrpc_operational_fact_production.go#jsonrpcDispatcher.handleOperationalFactProduction`。 |
 | `include_status_counts` | boolean &#124; null | 可选 | 解析器 `getOptionalJSONRPCBool`；调用 `getOptionalJSONRPCBool(params, "include_status_counts")`。 依据：`server/internal/service/jsonrpc_business_status_counts.go#requestedBusinessStatusCounts`。 |
 | `keyword` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "keyword")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `limit` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "limit", biz.BusinessListDefaultLimit)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_params.go#normalizedBusinessListLimit`。 |
@@ -45913,12 +46504,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `product_sku_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "product_sku_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `source_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "source_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `source_type` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "source_type")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
-| `status` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "status")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 
 **顶层字段（续）**
 
 | 字段 | 类型 | 必填条件 | 说明 |
 | --- | --- | --- | --- |
+| `status` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "status")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `subject_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "subject_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `subject_type` | string &#124; null | 按业务条件 | 解析器 `getString`；调用 `getString(pm, "subject_type")`。 缺失或 null 读取为空字符串；非字符串沿当前解析器转换，业务必填与枚举在调用链校验。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
 | `warehouse_id` | integer &#124; null | 按业务条件 | 解析器 `getInt`；调用 `getInt(pm, "warehouse_id", 0)`。 缺失、null 或非数值使用调用处默认值；JSON 数值沿当前整数读取规则处理。 依据：`server/internal/service/jsonrpc_operational_fact_shared.go#operationalFactFilterFromParams`。 |
@@ -45958,6 +46549,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_facts[].can_rework` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].cancel_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].cancelled_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].cancelled_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -45973,33 +46565,35 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_facts[].lot_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].note` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].occurred_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_facts[].posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_facts[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_facts[].posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].posted_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].posted_by_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_facts[].posted_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_facts[].remaining_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].sku_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].source_line_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_facts[].subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_facts[].subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_facts[].subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_facts[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_facts[].subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_facts[].subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_facts[].subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].unit_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_facts[].unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -46159,6 +46753,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | 字段 | 类型 | 必填条件 | 说明 |
 | --- | --- | --- | --- |
 | `customer_id` | integer | 条件必填（customer_id 有值） | 解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "customer_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。 依据：`server/internal/service/jsonrpc_operational_fact_shipment.go#shipmentSourceCandidateFilterFromParams`。 |
+| `include_source_orders` | boolean | 可选 | 解析器 `productionOrderOptionalBool`；调用 `productionOrderOptionalBool(pm, "include_source_orders", true)`。 依据：`server/internal/service/jsonrpc_operational_fact_shipment.go#jsonrpcDispatcher.handleOperationalFactShipment`。 |
 | `keyword` | string | 条件必填（keyword 有值） | 拒绝条件：“!ok”。 依据：`server/internal/service/jsonrpc_operational_fact_shipment.go#shipmentSourceCandidateFilterFromParams`。 |
 | `limit` | integer | 条件必填（limit 有值） | 解析器 `getRequiredJSONRPCPositiveInt`；调用 `getRequiredJSONRPCPositiveInt(pm, "limit")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok &#124;&#124; value > 200”。 依据：`server/internal/service/jsonrpc_operational_fact_shipment.go#shipmentSourceCandidateFilterFromParams`。 |
 | `offset` | integer | 条件必填（offset 有值） | 解析器 `getRequiredJSONRPCNonNegativeInt`；调用 `getRequiredJSONRPCNonNegativeInt(pm, "offset")`。 拒绝条件：“!ok”。 依据：`server/internal/service/jsonrpc_operational_fact_shipment.go#shipmentSourceCandidateFilterFromParams`。 |
@@ -46173,6 +46768,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
   "method": "list_shipment_source_candidates",
   "params": {
     "customer_id": 2,
+    "include_source_orders": true,
     "selectable": true
   },
   "id": "rpc-demo-operational_fact.list_shipment_source_candidates"
@@ -47061,6 +47657,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.can_rework` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancel_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -47076,33 +47673,35 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_fact.lot_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.note` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.occurred_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.posted_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.remaining_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.sku_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_line_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -47492,6 +48091,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | --- | --- | --- |
 | `result.data.credit_note.amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.balance_direction` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_note.can_reverse` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.credit_note_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.currency` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.finance_fact_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
@@ -47499,10 +48099,17 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.credit_note.finance_fact_original_amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.finance_fact_outstanding_amount` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.finance_fact_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_note.has_reversal` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.reason` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+| `result.data.credit_note.reversal_block_reason` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.reversal_of_credit_note_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
+
+**`credit_note`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.credit_note.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 | `result.data.credit_note.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_finance_payment.go#financeCreditNoteToMap`。 |
 
@@ -47798,6 +48405,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_exception.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.production_exception.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.production_exception.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.production_exception.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`production_exception`**
 
@@ -48469,6 +49077,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.can_rework` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancel_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -48484,33 +49093,35 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_fact.lot_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.note` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.occurred_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.posted_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.remaining_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.sku_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_line_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -48625,6 +49236,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.can_rework` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancel_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -48640,33 +49252,35 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_fact.lot_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.note` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.occurred_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.posted_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.remaining_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.sku_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_line_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -48781,6 +49395,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.can_rework` | boolean | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancel_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.cancelled_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -48796,33 +49411,35 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_fact.lot_no` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.note` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.occurred_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.posted_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.posted_by_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.posted_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.remaining_rework_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.sku_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_line_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.status` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
-| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 
 **`production_fact`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.production_fact.subject_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
+| `result.data.production_fact.subject_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
 | `result.data.production_fact.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionFactToAny`。 |
@@ -49522,6 +50139,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.production_exception.source_identity.sku_code` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.production_exception.source_identity.subject_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 | `result.data.production_exception.source_identity.subject_type` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
+| `result.data.production_exception.source_identity.unit_name` | string | 依据：`server/internal/service/jsonrpc_operational_fact_exception.go#productionExceptionSourceIdentityToAny`。 |
 
 **`production_exception`**
 
@@ -50102,17 +50720,36 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.outsourcing_order_items[].material_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].material_name_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].note` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow` | object &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
+
+**`outsourcing_order_items[].outsourcing_flow`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.outsourcing_order_items[].outsourcing_flow.batch_no` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.batch_unit` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.dwell_hours` | integer &#124; null | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.dwell_level` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.good_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.in_transit_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.issued_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.item_id` | integer | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.line_no` | integer | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.order_no` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.outstanding_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.returned_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.unit` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+
+**`outsourcing_order_items[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.outsourcing_order_items[].outsourcing_order_id` | integer | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].outsourcing_quantity` | string | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].process_category_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].process_id` | integer | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].process_name_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].processing_item` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
-
-**`outsourcing_order_items[]`（续）**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
 | `result.data.outsourcing_order_items[].product_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].product_name_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].product_no_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
@@ -50123,6 +50760,11 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.outsourcing_order_items[].production_wip_status` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].sku_code_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].subject_type` | string | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
+
+**`outsourcing_order_items[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.outsourcing_order_items[].unit_id` | integer | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].unit_name_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].unit_price` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
@@ -50156,6 +50798,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "material_id": null,
           "material_name_snapshot": null,
           "note": null,
+          "outsourcing_flow": null,
           "outsourcing_order_id": 1,
           "outsourcing_quantity": "12.5",
           "process_category_snapshot": null,
@@ -50247,12 +50890,31 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.items[].material_name_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.items[].note` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.items[].order_date` | integer | 后端返回映射。 |
-| `result.data.items[].outsourcing_order_id` | integer | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
+| `result.data.items[].outsourcing_flow` | object &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 
-**`items[]`（续）**
+**`items[].outsourcing_flow`**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.items[].outsourcing_flow.batch_no` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.items[].outsourcing_flow.batch_unit` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.items[].outsourcing_flow.dwell_hours` | integer &#124; null | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.items[].outsourcing_flow.dwell_level` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.items[].outsourcing_flow.good_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.items[].outsourcing_flow.in_transit_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.items[].outsourcing_flow.issued_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.items[].outsourcing_flow.item_id` | integer | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.items[].outsourcing_flow.line_no` | integer | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.items[].outsourcing_flow.order_no` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.items[].outsourcing_flow.outstanding_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.items[].outsourcing_flow.returned_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.items[].outsourcing_flow.unit` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+
+**`items[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.items[].outsourcing_order_id` | integer | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.items[].outsourcing_order_no` | string | 后端返回映射。 |
 | `result.data.items[].outsourcing_quantity` | string | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.items[].process_category_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
@@ -50268,12 +50930,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.items[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.items[].production_wip_status` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.items[].sku_code_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
-| `result.data.items[].source_order_no` | string &#124; null | 后端返回映射。 |
 
 **`items[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.items[].source_order_no` | string &#124; null | 后端返回映射。 |
 | `result.data.items[].subject_type` | string | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.items[].supplier_id` | integer | 后端返回映射。 |
 | `result.data.items[].supplier_name` | json | 后端返回映射。 |
@@ -50316,6 +50978,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "material_name_snapshot": null,
           "note": null,
           "order_date": 1792394185,
+          "outsourcing_flow": null,
           "outsourcing_order_id": 1,
           "outsourcing_order_no": "OUT-SUM",
           "outsourcing_quantity": "1",
@@ -50620,17 +51283,36 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.outsourcing_order_items[].material_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].material_name_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].note` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow` | object &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
+
+**`outsourcing_order_items[].outsourcing_flow`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.outsourcing_order_items[].outsourcing_flow.batch_no` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.batch_unit` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.dwell_hours` | integer &#124; null | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.dwell_level` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.good_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.in_transit_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.issued_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.item_id` | integer | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.line_no` | integer | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.order_no` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.outstanding_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.returned_quantity` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+| `result.data.outsourcing_order_items[].outsourcing_flow.unit` | string | 依据：`server/internal/service/outsourcing_flow.go#outsourcingFlowMap`。 |
+
+**`outsourcing_order_items[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.outsourcing_order_items[].outsourcing_order_id` | integer | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].outsourcing_quantity` | string | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].process_category_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].process_id` | integer | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].process_name_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].processing_item` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
-
-**`outsourcing_order_items[]`（续）**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
 | `result.data.outsourcing_order_items[].product_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].product_name_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].product_no_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
@@ -50641,6 +51323,11 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.outsourcing_order_items[].production_wip_status` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].sku_code_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].subject_type` | string | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
+
+**`outsourcing_order_items[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.outsourcing_order_items[].unit_id` | integer | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].unit_name_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
 | `result.data.outsourcing_order_items[].unit_price` | string &#124; null | 依据：`server/internal/service/jsonrpc_outsourcing_order_shared.go#outsourcingOrderItemToMap`。 |
@@ -52709,25 +53396,25 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.finished_goods_receipts` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.finished_goods_receipts` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 
 **`finished_goods_receipts[]`**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.finished_goods_receipts[].fact_no` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].production_wip_batch_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].reworked_quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.finished_goods_receipts[].fact_no` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].production_wip_batch_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].reworked_quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 
 **顶层字段**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.material_requirements` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.material_requirements` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.material_requirements[]` | object | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
 
 **`material_requirements[]`**
@@ -52768,7 +53455,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.outsourcing_allocations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.outsourcing_allocations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.outsourcing_allocations[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
 
 **`outsourcing_allocations[]`**
@@ -52789,7 +53476,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.packaging_confirmations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.packaging_confirmations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.packaging_confirmations[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
 
 **`packaging_confirmations[]`**
@@ -52812,7 +53499,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_order` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.production_order` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 
 **`production_order`**
 
@@ -52891,7 +53578,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_order_items` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.production_order_items` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.production_order_items[]` | object | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
 
 **`production_order_items[]`**
@@ -52927,7 +53614,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_order_operations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.production_order_operations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.production_order_operations[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
 
 **`production_order_operations[]`**
@@ -52962,7 +53649,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_wip_batches` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.production_wip_batches` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.production_wip_batches[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 
 **`production_wip_batches[]`**
@@ -53001,7 +53688,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.quality_inspections` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.quality_inspections` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.quality_inspections[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPQualitySummaryToMap`。 |
 
 **`quality_inspections[]`**
@@ -53179,7 +53866,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 字段 | 类型 | 必填条件 | 说明 |
 | --- | --- | --- | --- |
-| `production_order_id` | integer | 必填 | 解析器 `productionOrderRequiredPositiveInt`；调用 `productionOrderRequiredPositiveInt(pm, "production_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok”。 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.getProductionWIP`。 |
+| `production_order_id` | integer | 必填 | 解析器 `productionOrderRequiredPositiveInt`；调用 `productionOrderRequiredPositiveInt(pm, "production_order_id")`。 正 JSON 安全整数；对象存在性和可操作状态由所属业务校验。 拒绝条件：“!ok &#124;&#124; !jsonRPCParamsAllowed(pm, "production_order_id")”。 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.getProductionWIP`。 |
 
 对象引用、权限、状态和并发版本由后端校验。
 
@@ -53206,25 +53893,25 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.finished_goods_receipts` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.finished_goods_receipts` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 
 **`finished_goods_receipts[]`**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.finished_goods_receipts[].fact_no` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].production_wip_batch_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].reworked_quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.finished_goods_receipts[].fact_no` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].production_wip_batch_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].reworked_quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 
 **顶层字段**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.material_requirements` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.material_requirements` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.material_requirements[]` | object | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
 
 **`material_requirements[]`**
@@ -53265,7 +53952,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.outsourcing_allocations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.outsourcing_allocations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.outsourcing_allocations[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
 
 **`outsourcing_allocations[]`**
@@ -53286,7 +53973,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.packaging_confirmations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.packaging_confirmations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.packaging_confirmations[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
 
 **`packaging_confirmations[]`**
@@ -53309,7 +53996,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_order` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.production_order` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 
 **`production_order`**
 
@@ -53388,7 +54075,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_order_items` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.production_order_items` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.production_order_items[]` | object | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
 
 **`production_order_items[]`**
@@ -53424,7 +54111,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_order_operations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.production_order_operations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.production_order_operations[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
 
 **`production_order_operations[]`**
@@ -53459,7 +54146,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_wip_batches` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.production_wip_batches` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.production_wip_batches[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 
 **`production_wip_batches[]`**
@@ -53498,7 +54185,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.quality_inspections` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.quality_inspections` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.quality_inspections[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPQualitySummaryToMap`。 |
 
 **`quality_inspections[]`**
@@ -53667,6 +54354,516 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 ```
 
 样例依据：[TestProductionWIPJSONRPCCanonicalReadCancelAndSplit](../internal/service/jsonrpc_production_wip_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
+
+#### 跨单查看生产执行 `production_wip.list_production_wip`
+
+##### 请求参数
+
+**顶层字段**
+
+| 字段 | 类型 | 必填条件 | 说明 |
+| --- | --- | --- | --- |
+| `before_id` | integer | 可选 | 解析器 `productionOrderOptionalNonNegativeInt`；调用 `productionOrderOptionalNonNegativeInt(pm, "before_id", 0)`。 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.listProductionWIP`。 |
+
+对象引用、权限、状态和并发版本由后端校验。
+
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "list_production_wip",
+  "params": {
+    "before_id": 0
+  },
+  "id": "rpc-demo-production_wip.list_production_wip"
+}
+```
+
+##### 返回结果
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.code` | integer | 成功为 0；错误复用正式码表。 |
+| `result.message` | string | 业务结果提示。 |
+| `result.data` | object / null | 当前方法的返回内容。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.has_more` | boolean | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.listProductionWIP`。 |
+| `result.data.orders` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.listProductionWIP`。 |
+| `result.data.orders[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+
+**`orders[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].finished_goods_receipts` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].finished_goods_receipts[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+
+**`orders[].finished_goods_receipts[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].finished_goods_receipts[].fact_no` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].finished_goods_receipts[].id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].finished_goods_receipts[].production_wip_batch_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].finished_goods_receipts[].quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].finished_goods_receipts[].reworked_quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].finished_goods_receipts[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+
+**`orders[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].material_requirements` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].material_requirements[]` | object | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+
+**`orders[].material_requirements[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].material_requirements[].approved_over_issue_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].bom_header_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].bom_item_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].created_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].effective_limit_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].issued_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].loss_rate_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].material_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].material_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].material_name_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].original_material_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].original_material_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].original_material_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].original_planned_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].planned_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+
+**`orders[].material_requirements[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].material_requirements[].production_order_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].production_order_item_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].remaining_quantity` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].unit_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].unit_id` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].unit_name_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].unit_quantity_snapshot` | string | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+| `result.data.orders[].material_requirements[].updated_at` | integer | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
+
+**`orders[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].outsourcing_allocations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].outsourcing_allocations[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
+
+**`orders[].outsourcing_allocations[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].outsourcing_allocations[].allocated_quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
+| `result.data.orders[].outsourcing_allocations[].created_at` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
+| `result.data.orders[].outsourcing_allocations[].created_by` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
+| `result.data.orders[].outsourcing_allocations[].id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
+| `result.data.orders[].outsourcing_allocations[].outsourcing_order_item_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
+| `result.data.orders[].outsourcing_allocations[].production_order_material_requirement_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
+| `result.data.orders[].outsourcing_allocations[].production_wip_batch_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
+| `result.data.orders[].outsourcing_allocations[].subject_type` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
+| `result.data.orders[].outsourcing_allocations[].unit_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
+
+**`orders[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].packaging_confirmations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].packaging_confirmations[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
+
+**`orders[].packaging_confirmations[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].packaging_confirmations[].confirmed_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
+| `result.data.orders[].packaging_confirmations[].confirmed_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
+| `result.data.orders[].packaging_confirmations[].created_at` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
+| `result.data.orders[].packaging_confirmations[].id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
+| `result.data.orders[].packaging_confirmations[].note` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
+| `result.data.orders[].packaging_confirmations[].packaging_version_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
+| `result.data.orders[].packaging_confirmations[].production_order_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
+| `result.data.orders[].packaging_confirmations[].production_order_item_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
+| `result.data.orders[].packaging_confirmations[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
+| `result.data.orders[].packaging_confirmations[].updated_at` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
+| `result.data.orders[].packaging_confirmations[].version` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
+
+**`orders[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_order` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+
+**`orders[].production_order`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_order.cancel_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.cancelled_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.cancelled_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.close_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.closed_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.closed_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.created_at` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.created_by` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.id` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.item_count` | integer | 后端返回映射。 |
+| `result.data.orders[].production_order.note` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.order_no` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review` | object | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+
+**`orders[].production_order.plan_review`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_order.plan_review.applicant_id` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.committed_quantity` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.completed_quantity` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.decided_at` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.decision` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.decision_by` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.decision_note` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.item_id` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.materials` | array | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.materials[]` | object | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+
+**`orders[].production_order.plan_review.materials[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_order.plan_review.materials[].issued` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.materials[].material_id` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.materials[].material_name` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.materials[].ordered` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.materials[].remaining` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.materials[].required` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.materials[].requirement_id` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.materials[].reserved` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.materials[].unit_name` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+
+**`orders[].production_order.plan_review`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_order.plan_review.old_quantity` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.reason` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.remaining_quantity` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.replacement_id` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.replacement_name` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.requirement_id` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.review_version` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.submitted_at` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.plan_review.target_quantity` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+
+**`orders[].production_order`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_order.planned_end_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.planned_start_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.released_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.released_by` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.status` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.updated_at` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+| `result.data.orders[].production_order.version` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderToMap`。 |
+
+**`orders[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_order_items` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].production_order_items[]` | object | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+
+**`orders[].production_order_items[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_order_items[].bom_header_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].bom_version_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].created_at` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].customer_inspection_required` | boolean | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].id` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].line_no` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].note` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].planned_quantity` | string | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].product_code_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].product_id` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].product_name_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].product_sku_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].production_order_id` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].route_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].sales_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].sku_code_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+
+**`orders[].production_order_items[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_order_items[].unit_id` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].unit_name_snapshot` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+| `result.data.orders[].production_order_items[].updated_at` | integer | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
+
+**`orders[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_order_operations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].production_order_operations[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+
+**`orders[].production_order_operations[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_order_operations[].business_confirmation_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].created_at` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].inhouse_allowed` | boolean | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].operation_code` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].output_code` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].outsourcing_allowed` | boolean | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].planned_quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].process_code_snapshot` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].process_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].process_name_snapshot` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].production_order_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].production_order_item_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].required_quality_gates` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].required_quality_gates[]` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].route_code` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+
+**`orders[].production_order_operations[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_order_operations[].route_version` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+| `result.data.orders[].production_order_operations[].step_no` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
+
+**`orders[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_wip_batches` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].production_wip_batches[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+
+**`orders[].production_wip_batches[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_wip_batches[].batch_no` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].completed_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].created_at` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].created_by` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].execution_mode` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].finished_goods_receipt_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].flow_type` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].origin_exception_decision_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].origin_rework_fact_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].production_order_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].production_order_item_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].production_order_operation_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].receipt_remaining_quantity` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].receipt_scope_limited` | boolean | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+
+**`orders[].production_wip_batches[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].production_wip_batches[].rework_reason` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].source_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].started_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].updated_at` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+| `result.data.orders[].production_wip_batches[].version` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
+
+**`orders[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].quality_inspections` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.orders[].quality_inspections[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPQualitySummaryToMap`。 |
+
+**`orders[].quality_inspections[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.orders[].quality_inspections[].gate_code` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPQualitySummaryToMap`。 |
+| `result.data.orders[].quality_inspections[].id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPQualitySummaryToMap`。 |
+| `result.data.orders[].quality_inspections[].production_wip_batch_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPQualitySummaryToMap`。 |
+| `result.data.orders[].quality_inspections[].result` | string &#124; null | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPQualitySummaryToMap`。 |
+| `result.data.orders[].quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPQualitySummaryToMap`。 |
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": "rpc-demo-production_wip.list_production_wip",
+  "result": {
+    "code": 0,
+    "message": "OK",
+    "data": {
+      "has_more": false,
+      "orders": [
+        {
+          "finished_goods_receipts": [],
+          "material_requirements": [
+            {
+              "approved_over_issue_quantity": "0",
+              "bom_header_id": 61,
+              "bom_item_id": 71,
+              "created_at": 1784246400,
+              "effective_limit_quantity": "0",
+              "id": 51,
+              "issued_quantity": "0",
+              "loss_rate_snapshot": "0",
+              "material_code_snapshot": "FAB-01",
+              "material_id": 81,
+              "material_name_snapshot": "短毛绒",
+              "planned_quantity": "12",
+              "production_order_id": 1,
+              "production_order_item_id": 11,
+              "remaining_quantity": "0",
+              "unit_code_snapshot": "",
+              "unit_id": 31,
+              "unit_name_snapshot": "米",
+              "unit_quantity_snapshot": "0",
+              "updated_at": 1784246400
+            }
+          ],
+          "outsourcing_allocations": [],
+          "packaging_confirmations": [
+            {
+              "confirmed_at": 1784246400,
+              "confirmed_by": 7,
+              "created_at": 1784246400,
+              "id": 301,
+              "note": null,
+              "packaging_version_snapshot": "PKG-V3",
+              "production_order_id": 1,
+              "production_order_item_id": 11,
+              "status": "CONFIRMED",
+              "updated_at": 1784246400,
+              "version": 2
+            }
+          ],
+          "production_order": {
+            "cancel_reason": null,
+            "cancelled_at": null,
+            "cancelled_by": null,
+            "close_reason": null,
+            "closed_at": null,
+            "closed_by": null,
+            "created_at": 1784246400,
+            "created_by": 7,
+            "id": 1,
+            "note": null,
+            "order_no": "MO-WIP-001",
+            "planned_end_at": null,
+            "planned_start_at": null,
+            "released_at": null,
+            "released_by": null,
+            "status": "RELEASED",
+            "updated_at": 1784246400,
+            "version": 2
+          },
+          "production_order_items": [
+            {
+              "bom_header_id": null,
+              "bom_version_snapshot": null,
+              "created_at": 1784246400,
+              "customer_inspection_required": true,
+              "id": 11,
+              "line_no": 1,
+              "note": null,
+              "planned_quantity": "10.5",
+              "product_code_snapshot": null,
+              "product_id": 21,
+              "product_name_snapshot": null,
+              "product_sku_id": null,
+              "production_order_id": 1,
+              "route_code": "PLUSH_SEW_HAND_V1",
+              "sales_order_item_id": null,
+              "sku_code_snapshot": null,
+              "unit_id": 31,
+              "unit_name_snapshot": null,
+              "updated_at": 1784246400
+            }
+          ],
+          "production_order_operations": [
+            {
+              "business_confirmation_code": null,
+              "created_at": 1784246400,
+              "id": 101,
+              "inhouse_allowed": true,
+              "operation_code": "SEWING",
+              "output_code": "SHELL",
+              "outsourcing_allowed": true,
+              "planned_quantity": "10.5",
+              "process_code_snapshot": "SEWING",
+              "process_id": 41,
+              "process_name_snapshot": "车缝",
+              "production_order_id": 1,
+              "production_order_item_id": 11,
+              "required_quality_gates": [
+                "SHELL"
+              ],
+              "route_code": "PLUSH_SEW_HAND_V1",
+              "route_version": 1,
+              "step_no": 20
+            }
+          ],
+          "production_wip_batches": [
+            {
+              "batch_no": "WIP-1-11-20-001",
+              "completed_at": null,
+              "created_at": 1784246400,
+              "created_by": 7,
+              "execution_mode": "IN_HOUSE",
+              "finished_goods_receipt_id": null,
+              "flow_type": "NORMAL",
+              "id": 201,
+              "origin_exception_decision_id": null,
+              "origin_rework_fact_id": 901,
+              "production_order_id": 1,
+              "production_order_item_id": 11,
+              "production_order_operation_id": 101,
+              "quantity": "10.5",
+              "receipt_remaining_quantity": null,
+              "receipt_scope_limited": false,
+              "rework_reason": null,
+              "source_batch_id": null,
+              "started_at": null,
+              "status": "IN_PROGRESS",
+              "updated_at": 1784246400,
+              "version": 3
+            }
+          ],
+          "quality_inspections": [
+            {
+              "gate_code": "SHELL",
+              "id": 401,
+              "production_wip_batch_id": 201,
+              "result": null,
+              "status": "PASSED"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
+```
+
+样例依据：[TestProductionWIPJSONRPCList](../internal/service/jsonrpc_production_wip_test.go) 的隔离夹具成功调用，按当前后端字段结构核对；不代表该接口全部业务条件已验证。
 
 #### 查询仓库生产办理记录 `production_wip.list_warehouse_production_work`
 
@@ -53854,25 +55051,25 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.finished_goods_receipts` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.finished_goods_receipts` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 
 **`finished_goods_receipts[]`**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.finished_goods_receipts[].fact_no` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].production_wip_batch_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].reworked_quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
-| `result.data.finished_goods_receipts[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.finished_goods_receipts[].fact_no` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].production_wip_batch_id` | integer | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].reworked_quantity` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
+| `result.data.finished_goods_receipts[].status` | string | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 
 **顶层字段**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.material_requirements` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.material_requirements` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.material_requirements[]` | object | 依据：`server/internal/service/jsonrpc_operational_fact_production.go#productionOrderMaterialRequirementToAny`。 |
 
 **`material_requirements[]`**
@@ -53913,7 +55110,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.outsourcing_allocations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.outsourcing_allocations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.outsourcing_allocations[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOutsourcingAllocationToMap`。 |
 
 **`outsourcing_allocations[]`**
@@ -53936,7 +55133,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | --- | --- | --- |
 | `result.data.outsourcing_order_id` | integer | 依据：`server/internal/service/jsonrpc_production_outsourcing_prepare.go#jsonrpcDispatcher.prepareProductionOutsourcing`。 |
 | `result.data.outsourcing_order_no` | string | 依据：`server/internal/service/jsonrpc_production_outsourcing_prepare.go#jsonrpcDispatcher.prepareProductionOutsourcing`。 |
-| `result.data.packaging_confirmations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.packaging_confirmations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.packaging_confirmations[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionPackagingConfirmationToMap`。 |
 
 **`packaging_confirmations[]`**
@@ -53959,7 +55156,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_order` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.production_order` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 
 **`production_order`**
 
@@ -54038,7 +55235,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_order_items` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.production_order_items` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.production_order_items[]` | object | 依据：`server/internal/service/jsonrpc_production_order.go#productionOrderItemToMap`。 |
 
 **`production_order_items[]`**
@@ -54074,7 +55271,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_order_operations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.production_order_operations` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.production_order_operations[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPOperationToMap`。 |
 
 **`production_order_operations[]`**
@@ -54109,7 +55306,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.production_wip_batches` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.production_wip_batches` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.production_wip_batches[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPBatchToMap`。 |
 
 **`production_wip_batches[]`**
@@ -54148,7 +55345,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `result.data.quality_inspections` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#jsonrpcDispatcher.productionWIPAggregateResult`。 |
+| `result.data.quality_inspections` | array | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPAggregateToMap`。 |
 | `result.data.quality_inspections[]` | object | 依据：`server/internal/service/jsonrpc_production_wip.go#productionWIPQualitySummaryToMap`。 |
 
 **`quality_inspections[]`**
@@ -54469,6 +55666,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.purchase_receipt.quality_inspections[].original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.purchase_receipt.quality_inspections[].production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -54478,12 +55676,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.purchase_receipt.quality_inspections[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.purchase_receipt.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`purchase_receipt.quality_inspections[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.purchase_receipt.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -54827,6 +56025,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.purchase_receipt.quality_inspections[].original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.purchase_receipt.quality_inspections[].production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -54836,12 +56035,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.purchase_receipt.quality_inspections[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.purchase_receipt.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`purchase_receipt.quality_inspections[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.purchase_receipt.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -55494,6 +56693,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.purchase_receipt.quality_inspections[].original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.purchase_receipt.quality_inspections[].production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -55503,12 +56703,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.purchase_receipt.quality_inspections[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.purchase_receipt.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`purchase_receipt.quality_inspections[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.purchase_receipt.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -55599,6 +56799,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
             "original_lot_status": "HOLD",
             "product_code": null,
             "product_name": null,
+            "production_order_id": null,
             "production_order_item_id": null,
             "production_order_no": null,
             "production_wip_batch_id": null,
@@ -56320,6 +57521,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.purchase_receipt.quality_inspections[].original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.purchase_receipt.quality_inspections[].production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -56329,12 +57531,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.purchase_receipt.quality_inspections[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.purchase_receipt.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`purchase_receipt.quality_inspections[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.purchase_receipt.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -57039,6 +58241,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.purchase_receipts[].quality_inspections[].original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipts[].quality_inspections[].product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipts[].quality_inspections[].product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.purchase_receipts[].quality_inspections[].production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipts[].quality_inspections[].production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipts[].quality_inspections[].production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipts[].quality_inspections[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -57048,12 +58251,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.purchase_receipts[].quality_inspections[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipts[].quality_inspections[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipts[].quality_inspections[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.purchase_receipts[].quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`purchase_receipts[].quality_inspections[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.purchase_receipts[].quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipts[].quality_inspections[].subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipts[].quality_inspections[].subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipts[].quality_inspections[].superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -57126,7 +58329,11 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 {
   "jsonrpc": "2.0",
   "method": "list_purchase_rejection_dispositions",
-  "params": {},
+  "params": {
+    "limit": 50,
+    "offset": 0,
+    "quality_inspection_id": 21
+  },
   "id": "rpc-demo-purchase.list_purchase_rejection_dispositions"
 }
 ```
@@ -57143,6 +58350,11 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.active_count` | integer | 依据：`server/internal/service/jsonrpc_purchase_rejection_disposition.go#jsonrpcDispatcher.handlePurchaseRejectionDisposition`。 |
+| `result.data.active_quantity` | string | 依据：`server/internal/service/jsonrpc_purchase_rejection_disposition.go#jsonrpcDispatcher.handlePurchaseRejectionDisposition`。 |
+| `result.data.cancelled_count` | integer | 依据：`server/internal/service/jsonrpc_purchase_rejection_disposition.go#jsonrpcDispatcher.handlePurchaseRejectionDisposition`。 |
+| `result.data.limit` | integer | 依据：`server/internal/service/jsonrpc_purchase_rejection_disposition.go#jsonrpcDispatcher.handlePurchaseRejectionDisposition`。 |
+| `result.data.offset` | number | 依据：`server/internal/service/jsonrpc_purchase_rejection_disposition.go#jsonrpcDispatcher.handlePurchaseRejectionDisposition`。 |
 | `result.data.purchase_rejection_dispositions` | array | 依据：`server/internal/service/jsonrpc_purchase_rejection_disposition.go#jsonrpcDispatcher.handlePurchaseRejectionDisposition`。 |
 | `result.data.purchase_rejection_dispositions[]` | object | 依据：`server/internal/service/jsonrpc_purchase_rejection_disposition.go#purchaseRejectionToAny`。 |
 
@@ -57188,8 +58400,13 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
     "code": 0,
     "message": "OK",
     "data": {
+      "active_count": 0,
+      "active_quantity": "0",
+      "cancelled_count": 0,
+      "limit": 50,
+      "offset": 0,
       "purchase_rejection_dispositions": [],
-      "total": 1
+      "total": 0
     }
   }
 }
@@ -57489,6 +58706,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.purchase_receipt.quality_inspections[].original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.purchase_receipt.quality_inspections[].production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -57498,12 +58716,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.purchase_receipt.quality_inspections[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.purchase_receipt.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`purchase_receipt.quality_inspections[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.purchase_receipt.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.purchase_receipt.quality_inspections[].superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -58959,17 +60177,19 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.rows[].material_name` | string | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.MaterialName`。 |
 | `result.data.rows[].order_id` | integer | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.OrderID`。 |
 | `result.data.rows[].order_no` | string | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.OrderNo`。 |
+| `result.data.rows[].price_status` | string | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.PriceStatus`。 |
+| `result.data.rows[].purchased_quantity` | string | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.PurchasedQuantity`。 |
 | `result.data.rows[].quantity` | string | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.Quantity`。 |
 | `result.data.rows[].source_id` | integer | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.SourceID`。 |
 | `result.data.rows[].source_no` | string | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.SourceNo`。 |
 | `result.data.rows[].source_type` | string | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.SourceType`。 |
-| `result.data.rows[].supplier_id` | integer | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.SupplierID`。 |
-| `result.data.rows[].supplier_name` | string | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.SupplierName`。 |
 
 **`rows[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.rows[].supplier_id` | integer | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.SupplierID`。 |
+| `result.data.rows[].supplier_name` | string | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.SupplierName`。 |
 | `result.data.rows[].unit_name` | string | 依据：`server/internal/biz/purchase_followup.go#PurchaseFollowupRow.UnitName`。 |
 
 **顶层字段**
@@ -58992,12 +60212,37 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "quality": false
       },
       "as_of_date": "2026-10-26",
-      "counts": {},
+      "counts": {
+        "po_stage": 1,
+        "unscheduled": 1
+      },
       "days": {},
       "limit": 25,
       "offset": 0,
-      "rows": [],
-      "total": 0
+      "rows": [
+        {
+          "date_source": "expected",
+          "due_date": "",
+          "key": "purchase_order:1:2",
+          "kind": "unscheduled",
+          "line_id": 2,
+          "line_no": "1",
+          "material_code": "DEMO",
+          "material_name": "面料",
+          "order_id": 1,
+          "order_no": "PO-DEMO",
+          "price_status": "",
+          "purchased_quantity": "10",
+          "quantity": "6",
+          "source_id": 1,
+          "source_no": "PO-DEMO",
+          "source_type": "purchase_order",
+          "supplier_id": 3,
+          "supplier_name": "示例供应商",
+          "unit_name": "米"
+        }
+      ],
+      "total": 1
     }
   }
 }
@@ -59734,6 +60979,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspection.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -59743,12 +60989,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspection`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -59794,6 +61040,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "original_lot_status": "",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -59915,6 +61162,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspection.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -59924,12 +61172,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspection`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -59975,6 +61223,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "original_lot_status": "REJECTED",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -60102,6 +61351,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspection.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -60111,12 +61361,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspection`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -60162,6 +61412,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "original_lot_status": "",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -60284,6 +61535,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspection.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -60293,12 +61545,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspection`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -60344,6 +61596,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "original_lot_status": "",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -60466,6 +61719,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspection.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -60475,12 +61729,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspection`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -60526,6 +61780,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "original_lot_status": "",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -60642,6 +61897,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspection.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -60651,12 +61907,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspection`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -60702,6 +61958,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "original_lot_status": "",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -60851,6 +62108,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspections[].original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspections[].production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -60860,12 +62118,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspections[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspections[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -60921,6 +62179,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "original_lot_status": "ACTIVE",
           "product_code": null,
           "product_name": null,
+          "production_order_id": null,
           "production_order_item_id": null,
           "production_order_no": null,
           "production_wip_batch_id": null,
@@ -61062,6 +62321,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspections[].original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspections[].production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -61071,12 +62331,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspections[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspections[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -61132,6 +62392,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "original_lot_status": "ACTIVE",
           "product_code": null,
           "product_name": null,
+          "production_order_id": null,
           "production_order_item_id": null,
           "production_order_no": null,
           "production_wip_batch_id": null,
@@ -61264,6 +62525,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspections[].original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspections[].production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -61273,12 +62535,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspections[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspections[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -61441,6 +62703,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspections[].original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspections[].production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -61450,12 +62713,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspections[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspections[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -61520,6 +62783,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "original_lot_status": "ACTIVE",
           "product_code": null,
           "product_name": null,
+          "production_order_id": null,
           "production_order_item_id": null,
           "production_order_no": null,
           "production_wip_batch_id": null,
@@ -61658,6 +62922,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspections[].original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspections[].production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -61667,12 +62932,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspections[].source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspections[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspections[].status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspections[].superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -61841,6 +63106,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspection.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -61850,12 +63116,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspection`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -61910,6 +63176,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "original_lot_status": "ACTIVE",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -62062,6 +63329,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspection.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -62071,12 +63339,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspection`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -62131,6 +63399,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "original_lot_status": "ACTIVE",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -62248,6 +63517,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.original_lot_status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_code` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.product_name` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
+| `result.data.quality_inspection.production_order_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_item_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_order_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.production_wip_batch_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -62257,12 +63527,12 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.quality_inspection.source_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.source_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
-| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 
 **`quality_inspection`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.quality_inspection.status` | string | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.subject_type` | string &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
 | `result.data.quality_inspection.superseded_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_quality.go#qualityInspectionToAny`。 |
@@ -62308,6 +63578,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "original_lot_status": "ACTIVE",
         "product_code": null,
         "product_name": null,
+        "production_order_id": null,
         "production_order_item_id": null,
         "production_order_no": null,
         "production_wip_batch_id": null,
@@ -63390,18 +64661,24 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.lines[].current_operation` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.CurrentOperation`。 |
 | `result.data.lines[].customer` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Customer`。 |
 | `result.data.lines[].delivered_line_count` | integer &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DeliveredLineCount`。 |
+| `result.data.lines[].delivery_change_pending` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangePending`。 |
+| `result.data.lines[].delivery_health` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DeliveryHealth`。 |
 | `result.data.lines[].delivery_known` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DeliveryKnown`。 |
 | `result.data.lines[].due_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DueDate`。 |
-| `result.data.lines[].due_soon` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DueSoon`。 |
-| `result.data.lines[].engineering_ready` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.EngineeringReady`。 |
 
 **`lines[]`（续）**
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.lines[].due_soon` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.DueSoon`。 |
+| `result.data.lines[].engineering_ready` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.EngineeringReady`。 |
 | `result.data.lines[].engineering_total` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.EngineeringTotal`。 |
 | `result.data.lines[].id` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ID`。 |
 | `result.data.lines[].in_progress_batches` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.InProgressBatches`。 |
+| `result.data.lines[].latest_delivery_change_line` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangeLine`。 |
+| `result.data.lines[].latest_delivery_change_reason` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangeReason`。 |
+| `result.data.lines[].latest_delivery_change_status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangeStatus`。 |
+| `result.data.lines[].latest_requested_due_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ChangeDate`。 |
 | `result.data.lines[].line` | object &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Line`。 |
 
 **`lines[].line`**
@@ -63428,7 +64705,33 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.lines[].operation_count` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OperationCount`。 |
 | `result.data.lines[].order_no` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OrderNo`。 |
 | `result.data.lines[].ordered_quantity` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OrderedQuantity`。 |
+| `result.data.lines[].original_due_date` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OriginalDueDate`。 |
 | `result.data.lines[].outsourced_batches` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.OutsourcedBatches`。 |
+| `result.data.lines[].outsourcing` | array &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Outsourcing`。 |
+| `result.data.lines[].outsourcing[]` | object | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Outsourcing`。 |
+
+**`lines[].outsourcing[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.lines[].outsourcing[].batch_no` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Batch`。 |
+| `result.data.lines[].outsourcing[].batch_unit` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.BatchUnit`。 |
+| `result.data.lines[].outsourcing[].dwell_hours` | integer &#124; null | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Hours`。 |
+| `result.data.lines[].outsourcing[].dwell_level` | string | 依据：`server/internal/biz/delivery_schedule.go#ProgressDwell.Level`。 |
+| `result.data.lines[].outsourcing[].good_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Good`。 |
+| `result.data.lines[].outsourcing[].in_transit_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Transit`。 |
+| `result.data.lines[].outsourcing[].issued_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Issued`。 |
+| `result.data.lines[].outsourcing[].item_id` | integer | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.ItemID`。 |
+| `result.data.lines[].outsourcing[].line_no` | integer | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Line`。 |
+| `result.data.lines[].outsourcing[].order_no` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Number`。 |
+| `result.data.lines[].outsourcing[].outstanding_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Remaining`。 |
+| `result.data.lines[].outsourcing[].returned_quantity` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Returned`。 |
+| `result.data.lines[].outsourcing[].unit` | string | 依据：`server/internal/biz/outsourcing_order_summary.go#OutsourcingFlow.Unit`。 |
+
+**`lines[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.lines[].overdue` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Overdue`。 |
 | `result.data.lines[].planned_batches` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.PlannedBatches`。 |
 | `result.data.lines[].product` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Product`。 |
@@ -63437,17 +64740,19 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.lines[].product_match_count` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductMatchCount`。 |
 | `result.data.lines[].product_type_count` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductTypeCount`。 |
 | `result.data.lines[].production_closed` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductionClosed`。 |
-
-**`lines[]`（续）**
-
-| 返回字段 | 类型 | 说明 |
-| --- | --- | --- |
 | `result.data.lines[].production_orders` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductionOrders`。 |
+| `result.data.lines[].production_ready` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ProductionReady`。 |
+| `result.data.lines[].purchase_ready` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.PurchaseReady`。 |
 | `result.data.lines[].rejected_batches` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.RejectedBatches`。 |
 | `result.data.lines[].remaining_quantity` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.RemainingQuantity`。 |
 | `result.data.lines[].sales_owner` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.SalesOwner`。 |
 | `result.data.lines[].shipped_quantity` | string &#124; null | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.ShippedQuantity`。 |
 | `result.data.lines[].status` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Status`。 |
+
+**`lines[]`（续）**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.lines[].unassigned_tasks` | integer | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.UnassignedTasks`。 |
 | `result.data.lines[].unit` | string | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Unit`。 |
 | `result.data.lines[].unlinked` | boolean | 依据：`server/internal/biz/business_progress.go#BusinessProgressRow.Unlinked`。 |
@@ -68386,6 +69691,22 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `result.data.tracking.summary.completed_at` | integer &#124; null | 后端返回映射。 |
+| `result.data.tracking.summary.current_nodes` | array &#124; null | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
+| `result.data.tracking.summary.current_nodes[]` | object | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
+
+**`tracking.summary.current_nodes[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.tracking.summary.current_nodes[].id` | integer | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
+| `result.data.tracking.summary.current_nodes[].node_key` | string | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
+| `result.data.tracking.summary.current_nodes[].started_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
+| `result.data.tracking.summary.current_nodes[].status` | string | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
+
+**`tracking.summary`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.tracking.summary.current_tasks` | array &#124; null | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
 | `result.data.tracking.summary.current_tasks[]` | object | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingTask`。 |
 
@@ -68450,6 +69771,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.tracking.summary.kind` | string | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
 | `result.data.tracking.summary.process_key` | string | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
 | `result.data.tracking.summary.resolution_kind` | string &#124; null | 依据：`server/internal/biz/process_runtime.go#ProcessResolutionSucceeded`。 |
+| `result.data.tracking.summary.snapshot_at` | integer | 后端返回映射。 |
 | `result.data.tracking.summary.source_id` | integer | 后端返回映射。 |
 | `result.data.tracking.summary.source_no` | string &#124; null | 后端返回映射。 |
 | `result.data.tracking.summary.source_type` | string | 依据：`server/internal/biz/engineering_material_workflow.go#WorkflowMaterialRequestSourceType`。 |
@@ -68515,6 +69837,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
         "nodes": [],
         "summary": {
           "completed_at": null,
+          "current_nodes": [],
           "current_tasks": [
             {
               "assignee_name": "",
@@ -68537,6 +69860,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "kind": "material_review",
           "process_key": "",
           "resolution_kind": null,
+          "snapshot_at": 1790384520,
           "source_id": 51,
           "source_no": "SO-MATERIAL-UI",
           "source_type": "engineering_material_request",
@@ -68921,11 +70245,13 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
+| `result.data.items[].awaiting_recheck` | boolean | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.items[].batch_no` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.items[].disposition` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.items[].key` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.items[].number` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.items[].occurred_at` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.items[].occurred_unix` | integer | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.items[].orders` | array | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.items[].orders[]` | object | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 
@@ -68955,11 +70281,44 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `result.data.items[].reason` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.items[].recheck_failures` | integer | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.items[].snapshot_at` | integer | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.items[].state` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.items[].task_ids` | array | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.items[].task_ids[]` | integer | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.items[].tasks` | array | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.items[].tasks[]` | object | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+
+**`items[].tasks[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.items[].tasks[].assignee_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.items[].tasks[].completed_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.items[].tasks[].created_at` | integer | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.items[].tasks[].discovery` | object &#124; null | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+
+**`items[].tasks[].discovery`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.items[].tasks[].discovery.assignee_name` | string | 依据：`server/internal/service/jsonrpc_workflow_shared.go#workflowTaskDiscoveryToMap`。 |
+| `result.data.items[].tasks[].discovery.chain_key` | string | 依据：`server/internal/service/jsonrpc_workflow_shared.go#workflowTaskDiscoveryToMap`。 |
+| `result.data.items[].tasks[].discovery.module_key` | string | 依据：`server/internal/service/jsonrpc_workflow_shared.go#workflowTaskDiscoveryToMap`。 |
+| `result.data.items[].tasks[].discovery.path` | string | 依据：`server/internal/service/jsonrpc_workflow_shared.go#workflowTaskDiscoveryToMap`。 |
+| `result.data.items[].tasks[].discovery.stage_key` | string | 依据：`server/internal/service/jsonrpc_workflow_shared.go#workflowTaskDiscoveryToMap`。 |
+
+**`items[].tasks[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.items[].tasks[].id` | integer | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.items[].tasks[].owner_role_key` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.items[].tasks[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.items[].tasks[].source_type` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.items[].tasks[].task_group` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.items[].tasks[].task_name` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.items[].tasks[].task_status_key` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 
 **顶层字段**
 
@@ -68986,6 +70345,42 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.pending_tasks` | integer | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.tasks` | array | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.tasks[]` | object | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+
+**`tasks[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.tasks[].assignee_id` | integer &#124; null | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.tasks[].completed_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.tasks[].created_at` | integer | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.tasks[].discovery` | object &#124; null | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+
+**`tasks[].discovery`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.tasks[].discovery.assignee_name` | string | 依据：`server/internal/service/jsonrpc_workflow_shared.go#workflowTaskDiscoveryToMap`。 |
+| `result.data.tasks[].discovery.chain_key` | string | 依据：`server/internal/service/jsonrpc_workflow_shared.go#workflowTaskDiscoveryToMap`。 |
+| `result.data.tasks[].discovery.module_key` | string | 依据：`server/internal/service/jsonrpc_workflow_shared.go#workflowTaskDiscoveryToMap`。 |
+| `result.data.tasks[].discovery.path` | string | 依据：`server/internal/service/jsonrpc_workflow_shared.go#workflowTaskDiscoveryToMap`。 |
+| `result.data.tasks[].discovery.stage_key` | string | 依据：`server/internal/service/jsonrpc_workflow_shared.go#workflowTaskDiscoveryToMap`。 |
+
+**`tasks[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.tasks[].id` | integer | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.tasks[].owner_role_key` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.tasks[].source_no` | string &#124; null | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.tasks[].source_type` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.tasks[].task_group` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.tasks[].task_name` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+| `result.data.tasks[].task_status_key` | string | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
+
+**顶层字段**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.total` | integer | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 | `result.data.view_total` | integer | 依据：`server/internal/service/jsonrpc_workflow_exceptions.go#jsonrpcDispatcher.handleWorkflowExceptions`。 |
 
@@ -69002,11 +70397,13 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
       "executing": 0,
       "items": [
         {
+          "awaiting_recheck": false,
           "batch_no": "",
           "disposition": "",
           "key": "quality:1",
           "number": "QI-1",
-          "occurred_at": "",
+          "occurred_at": "2026-09-26T01:00:00Z",
+          "occurred_unix": 1790384400,
           "orders": [
             {
               "id": 2,
@@ -69015,6 +70412,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           ],
           "quality_photo_sources": [],
           "reason": "",
+          "recheck_failures": 0,
+          "snapshot_at": 1790384520,
           "state": "open",
           "task_ids": [
             8
@@ -69022,6 +70421,8 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "tasks": [
             {
               "assignee_id": null,
+              "completed_at": null,
+              "created_at": 1790384460,
               "discovery": {
                 "assignee_name": "检验员",
                 "chain_key": "fulfillment",
@@ -69878,6 +71279,22 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | 返回字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `result.data.items[].completed_at` | integer &#124; null | 后端返回映射。 |
+| `result.data.items[].current_nodes` | array &#124; null | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
+| `result.data.items[].current_nodes[]` | object | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
+
+**`items[].current_nodes[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `result.data.items[].current_nodes[].id` | integer | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
+| `result.data.items[].current_nodes[].node_key` | string | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
+| `result.data.items[].current_nodes[].started_at` | integer &#124; null | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
+| `result.data.items[].current_nodes[].status` | string | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
+
+**`items[]`**
+
+| 返回字段 | 类型 | 说明 |
+| --- | --- | --- |
 | `result.data.items[].current_tasks` | array &#124; null | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
 | `result.data.items[].current_tasks[]` | object | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingTask`。 |
 
@@ -69942,6 +71359,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
 | `result.data.items[].kind` | string | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
 | `result.data.items[].process_key` | string | 依据：`server/internal/service/jsonrpc_workflow_tracking.go#workflowTrackingSummary`。 |
 | `result.data.items[].resolution_kind` | string &#124; null | 依据：`server/internal/biz/process_runtime.go#ProcessResolutionSucceeded`。 |
+| `result.data.items[].snapshot_at` | integer | 后端返回映射。 |
 | `result.data.items[].source_id` | integer | 后端返回映射。 |
 | `result.data.items[].source_no` | string &#124; null | 后端返回映射。 |
 | `result.data.items[].source_type` | string | 依据：`server/internal/biz/engineering_material_workflow.go#WorkflowMaterialRequestSourceType`。 |
@@ -69970,6 +71388,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
       "items": [
         {
           "completed_at": null,
+          "current_nodes": [],
           "current_tasks": [],
           "display_context": null,
           "id": 1,
@@ -69978,6 +71397,7 @@ Web 对受控业务码优先展示经过技术信息过滤的具体中文原因�
           "kind": "process",
           "process_key": "",
           "resolution_kind": null,
+          "snapshot_at": 1792394186,
           "source_id": 0,
           "source_no": null,
           "source_type": "",

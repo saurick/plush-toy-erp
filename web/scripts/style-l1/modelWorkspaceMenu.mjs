@@ -1,5 +1,13 @@
 import { expect } from 'playwright/test'
 import { measureWorkbenchAreas } from './pageLayoutAreas.mjs'
+import { DEV_FLOW_STATE_CATALOG } from '../../src/dev-workbench/config/devFlowStateCatalog.mjs'
+import { composition } from '../../src/dev-workbench/config/devModelIndex.mjs'
+import { modelLibrary } from '../../src/dev-workbench/config/devModelLibrary.mjs'
+import { modelDirectoryCounts } from '../../src/dev-workbench/config/devBusinessComposition.mjs'
+import { archiveDetail } from '../../src/dev-workbench/config/devNodeArchive.mjs'
+import { directoryCanvasLocation, directoryUseURL } from '../../src/dev-workbench/config/devModelWorkspace.mjs'
+import { devFlowExplorerChainURL } from '../../src/dev-workbench/config/devRoutes.mjs'
+import { approvalDefinitionURL, decisionRuleURL, stateRuleURL } from '../../src/dev-workbench/pages/devFlowStateQuery.mjs'
 
 export async function selectModelTool(page, label) {
   const map = ['17 环节履约总图', '11 链跨链交接'].includes(label)
@@ -30,6 +38,26 @@ export async function selectModelTool(page, label) {
   await expect(page.getByRole('dialog', { name: '全部功能' })).toHaveCount(0)
 }
 
+// 按当前登记核对每个实际地址，禁止只到目录、定位相邻对象或跳到 ERP。
+export async function verifyArchiveLinks(root) {
+  await expect(root.locator('[formaction], [role="link"]:not(a), .erp-model-bridge a, .erp-model-binding a')).toHaveCount(0)
+  const id = await root.evaluate((element) => element.closest('[data-selected-node]').dataset.selectedNode)
+  const entry = composition.get(id)
+  const { target, mode } = directoryCanvasLocation(modelLibrary, entry.node, modelDirectoryCounts(modelLibrary))
+  const { approvals, changes, tables, model } = archiveDetail(DEV_FLOW_STATE_CATALOG, modelLibrary, composition, entry)
+  const allowed = new Set([
+    devFlowExplorerChainURL(target.chainKey, target.id, mode),
+    ...entry.uses.map(directoryUseURL),
+    ...approvals.map(({ flow, step }) => approvalDefinitionURL(flow, step.key)),
+    ...tables.map(({ value }) => decisionRuleURL(value.key)),
+    ...changes.map(({ value }) => stateRuleURL(value.flow.key, { transition: value.key })),
+    ...[...model.states.before, ...model.states.after].map((s) => stateRuleURL(s.machineKey, { state: s.stateKey })),
+    ...entry.node.machineKeys.map((key) => stateRuleURL(key)),
+  ])
+  const links = await root.locator('a, [href]').evaluateAll((items) => items.map((item) => item.getAttribute('href')))
+  expect(links.filter((href) => !allowed.has(href)), id).toEqual([])
+}
+
 export async function verifyNodeSlice(root, label) {
   await expect(root.getByRole('group', { name: '节点查阅方式' })).toHaveCount(0)
   await expect(root.locator('[data-graph-status]:not([data-graph-status="rendered"])')).toHaveCount(0)
@@ -45,6 +73,7 @@ export async function verifyNodeRelations(root, label) {
   const relations = views.getByRole('button', { name: '任务与单据', exact: true })
   await relations.click()
   await expect(relations).toHaveAttribute('aria-pressed', 'true')
+  await expect(root.getByRole('region', { name: '任务与单据关系图' })).toHaveCount(1)
   await expect(root.getByRole('region', { name: '任务与单据关系图', exact: true })).toBeVisible()
   await expect(root.locator('[data-business-flow]')).toHaveCount(1)
   await verifyNodeSlice(root, label)

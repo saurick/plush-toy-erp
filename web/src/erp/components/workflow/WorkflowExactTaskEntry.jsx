@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import { taskInfoPanel } from '../../config/sidePanelSizes.mjs'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
@@ -36,7 +37,7 @@ export default function WorkflowExactTaskEntry({ value, profile, onOpen, onClose
         showIcon
         type="error"
         message={id ? error : '任务编号无效'}
-        action={id && <Button onClick={() => setAttempt((n) => n + 1)}>重新读取</Button>}
+        action={id && <Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setAttempt((n) => n + 1)}>重新读取</Button>}
       /> : <Spin aria-label="正在读取任务" />}
     </AppPanel>
   )

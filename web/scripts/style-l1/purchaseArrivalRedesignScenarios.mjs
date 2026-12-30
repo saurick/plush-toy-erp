@@ -61,7 +61,7 @@ export async function verifyMobileTaskPurchaseArrival(page, { task, outputDir })
 
   const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
   const tab = (name) => steps.getByRole('tab', { name: new RegExp(name, 'u') })
-  await tab('任务办理').click()
+  await tab('任务详情').click()
   const form = page.locator('form.erp-purchase-arrival__form')
   await form.getByRole('region', { name: '收货信息', exact: true }).waitFor()
   const quantity = (number) => form.getByRole('spinbutton', { name: `第${number}条实点数量`, exact: true })
@@ -98,8 +98,8 @@ export async function verifyMobileTaskPurchaseArrival(page, { task, outputDir })
   await form.getByRole('textbox', { name: '第2条批次号', exact: true }).fill('ROLL-L1-02')
   assert.equal(await quantity(3).inputValue(), '4', '新增卷包保留另一款材料输入')
 
-  await tab('任务信息').click()
-  await tab('任务办理').click()
+  await tab('处理记录').click()
+  await tab('任务详情').click()
   assert.equal(await quantity(2).inputValue(), '2', '步骤往返保留已填卷包')
   const submissions = []
   await page.route('**/rpc/purchase', (route) => {

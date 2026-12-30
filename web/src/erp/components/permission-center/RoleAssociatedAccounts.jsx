@@ -155,6 +155,7 @@ function RoleAssociatedAccounts({
       render: (_, record) => formatAdminIdentity(record),
     },
     {
+      align: 'center',
       title: '状态',
       dataIndex: 'account_status',
       width: 140,

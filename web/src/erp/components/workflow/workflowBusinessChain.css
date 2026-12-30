@@ -28,7 +28,7 @@
   min-width: 0;
 }
 
-.workflow-task-progress-tree > :not(.workflow-task-progress__row) {
+.workflow-task-progress-tree > :not(.workflow-task-section-heading) {
   margin-inline: 12px;
 }
 

@@ -27,28 +27,16 @@ window.__PLUSH_ERP_CUSTOMER_CONFIG__ = Object.freeze({
   }),
   desktopMenu: Object.freeze({
     presentation: "sectioned",
-    hiddenItemKeys: Object.freeze([]),
-    routeOnlyItemKeys: Object.freeze([
-      "production-scheduling",
-      "production-exceptions",
-    ]),
+    hiddenItemKeys: Object.freeze(["production-monthly-cost", "invoices"]),
+    routeOnlyItemKeys: Object.freeze([]),
     sections: Object.freeze([
       Object.freeze({
         title: "工作中心",
-        items: Object.freeze([
-          "task-board",
-          "business-dashboard",
-          "global-dashboard",
-        ]),
+        items: Object.freeze(["task-board", "business-dashboard", "global-dashboard"]),
       }),
       Object.freeze({
         title: "基础资料",
-        items: Object.freeze([
-          "customers",
-          "suppliers",
-          "products",
-          "materials",
-        ]),
+        items: Object.freeze(["customers", "suppliers", "products", "materials", "processes"]),
       }),
       Object.freeze({
         title: "销售管理",
@@ -56,7 +44,7 @@ window.__PLUSH_ERP_CUSTOMER_CONFIG__ = Object.freeze({
       }),
       Object.freeze({
         title: "产品工程",
-        items: Object.freeze(["material-bom", "processes"]),
+        items: Object.freeze(["material-bom"]),
       }),
       Object.freeze({
         title: "采购管理",
@@ -68,30 +56,19 @@ window.__PLUSH_ERP_CUSTOMER_CONFIG__ = Object.freeze({
       }),
       Object.freeze({
         title: "生产管理",
-        items: Object.freeze(["production-orders", "production-progress", "production-monthly-cost"]),
+        items: Object.freeze(["production-orders", "production-progress"]),
       }),
       Object.freeze({
-        title: "仓储管理",
-        items: Object.freeze(["inventory", "inbound", "outbound"]),
+        title: "仓储与发运",
+        items: Object.freeze(["inventory", "inbound", "outbound", "shipments"]),
       }),
       Object.freeze({
         title: "质检管理",
         items: Object.freeze(["quality-inspections"]),
       }),
       Object.freeze({
-        title: "出货管理",
-        items: Object.freeze(["shipments"]),
-      }),
-      Object.freeze({
         title: "财务管理",
-        items: Object.freeze([
-          "receivables",
-          "payables",
-          "finance-payments",
-          "reconciliation",
-          "invoices",
-          "finance-month-end-check",
-        ]),
+        items: Object.freeze(["receivables", "payables", "finance-payments"]),
       }),
       Object.freeze({
         title: "运营工具",

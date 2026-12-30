@@ -5,7 +5,7 @@ description: 项目跨会话协作（plush-toy-erp）。按预授权或交办用
 
 # Plush Chat 协作 / Chat Collaboration
 
-**先选执行者，再核对能否发送。** 在当前 checkout 用 `git rev-parse --show-toplevel` 确认根目录。[固定版本正式审查](../../../docs/engineering/持续交付设计.md#github-单向镜像与-gpt-review)另走正式流程。
+**先选执行者，再核对能否发送。** 在当前 checkout 用 `git rev-parse --show-toplevel` 确认根目录。[固定版本正式审查](../../../docs/engineering/部署约定.md#github-单向镜像与-gpt-review)另走正式流程。
 
 <a id="chat-entry"></a>
 
@@ -224,7 +224,7 @@ Codex 自答、备稿与获准交给 ChatGPT 时，从读者要做的判断出�
 | 补问、续评或指定历史版本 | 沿用原 `snapshotId`，旧结论留原证。手工网页提问默认读已启用版本 | 刷新失败或身份不符保留本地材料，说明版本缺口 |
 | 整个工作区 | [全量变更评审](#full-change-review) | 同一工作区快照的覆盖回执 |
 | GitLab | 控制台顶栏 GitLab · [GitLab 查证指引](/__dev/project-skills?skill=plush-chat-collaboration&topic=gitlab-evidence) | 同次流水线和作业或 MR 远端头提交与可读差异 |
-| [正式 GPT Review](/__dev/docs?path=docs/engineering/持续交付设计.md#github-单向镜像与-gpt-review) | GitLab 受保护 `main` 的目标完整 SHA 通过 `CI Gate`，再核 GitHub `main` 镜像同一 SHA | 本次推送前后的 `base` 与 `head` SHA |
+| [正式 GPT Review](/__dev/docs?path=docs/engineering/部署约定.md#github-单向镜像与-gpt-review) | GitLab 受保护 `main` 的目标完整 SHA 通过 `CI Gate`，再核 GitHub `main` 镜像同一 SHA | 本次推送前后的 `base` 与 `head` SHA |
 
 刷新在当前 checkout 的 `tools/plush-erp-mcp/` 执行。[首次安装与启动](../../../tools/plush-erp-mcp/README.md)。
 

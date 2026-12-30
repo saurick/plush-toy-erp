@@ -135,7 +135,7 @@ function TreeBranch({ level, parent, nodes, active, onSelect, children }) {
                 data-map-parent={parent}
                 data-map-level={level}
                 data-map-active={selected}
-                onClick={() => onSelect(id)}
+                onClick={(event) => onSelect(id, event.currentTarget)}
               >
                 <span>{title}</span>
                 {description ? <small>{description}</small> : null}
@@ -193,6 +193,16 @@ function downloadProcessTree(sheet, title) {
   copy.inert = true
   copy.style.transform = 'none'
   copy.style.left = '-100000px'
+  // 查阅提示不属于图源，导出副本仅给实际展开的层级分配空间。
+  const hint = copy.querySelector('[data-map-hint]')
+  if (hint) {
+    const graph = hint.parentElement
+    const levels = [TREE_ROOT, ...Array.from(graph.querySelectorAll('[data-map-branch]'), (branch) => branch.dataset.mapBranch)]
+    hint.remove()
+    graph.style.gridTemplateAreas = `"${levels.join(' ')}"`
+    graph.style.gridTemplateColumns = `repeat(${levels.length}, minmax(0, 1fr))`
+    graph.style.gridTemplateRows = 'auto'
+  }
   for (const branch of copy.querySelectorAll('[data-map-branch]')) {
     branch.style.maxBlockSize = 'none'
     branch.style.overflow = 'visible'
@@ -251,6 +261,22 @@ function TreeConnections({ groups, group, process, step }) {
 
 function ProcessTree({ tree, groups, group, process, selection, busy, onGroup, onProcess, onStep, onReset }) {
   const [narrow, setNarrow] = useState(false)
+  const anchor = useRef(null)
+  const selectBranch = (select) => (id, button) => {
+    if (narrow) anchor.current = { button, top: button.getBoundingClientRect().top }
+    select(id)
+  }
+  useLayoutEffect(() => {
+    // 纵向目录换项会收起前面的子树。只在本次切换补偿位移，不在网络返回时拉回滚动位置。
+    const previous = anchor.current
+    anchor.current = null
+    if (!narrow || !previous?.button.isConnected) return
+    const delta = previous.button.getBoundingClientRect().top - previous.top
+    if (Math.abs(delta) < 1) return
+    const area = tree.current.closest('.erp-diagram-canvas')
+    const scroller = area.scrollHeight > area.clientHeight ? area : window
+    scroller.scrollBy({ top: delta, behavior: 'instant' })
+  }, [tree, narrow, selection.group, selection.process])
   useLayoutEffect(() => {
     const graph = tree.current
     const measure = () => setNarrow(graph.clientWidth < TREE_WIDTH)
@@ -280,7 +306,7 @@ function ProcessTree({ tree, groups, group, process, selection, busy, onGroup, o
       parent={nodeKey('group', group.id)}
       nodes={group.processes.map(({ id, label }) => ({ id, title: label }))}
       active={process?.id}
-      onSelect={onProcess}
+      onSelect={selectBranch(onProcess)}
     >
       {narrow ? stepBranch : null}
     </TreeBranch>
@@ -297,12 +323,19 @@ function ProcessTree({ tree, groups, group, process, selection, busy, onGroup, o
         parent={TREE_ROOT}
         nodes={groups.map((entry) => ({ id: entry.id, title: entry.label, description: groupCount(entry) }))}
         active={selection.group}
-        onSelect={onGroup}
+        onSelect={selectBranch(onGroup)}
       >
         {narrow ? processBranch : null}
       </TreeBranch>
       {!narrow ? processBranch : null}
       {!narrow ? stepBranch : null}
+      {narrow && busy && <WorkbenchNotice tone="loading" title="正在读取选中流程" />}
+      {!narrow && !stepBranch && (
+        <div className="erp-dev-testing-process-map__hint" data-map-hint={group ? 'step' : 'process'} role="status">
+          {busy ? '正在读取流程…' : group ? '选择流程或专题，查看验证步骤' :
+            selection.group ? '流程暂时不可用' : '选择验证分类，查看流程和步骤'}
+        </div>
+      )}
     </div>
   )
 }
@@ -403,7 +436,7 @@ export default function DevTestingProcessMap({ navigation: pageTabs, guide, onRe
 
   const selectedContent = (
     <>
-      {groupResult.loading ? <WorkbenchNotice tone="loading" title="正在读取选中流程" /> : null}
+      {groupResult.loading && !directory ? <WorkbenchNotice tone="loading" title="正在读取选中流程" /> : null}
       {groupResult.error ? <WorkbenchNotice tone="error" title={getActionErrorMessage(groupResult.error, '读取所选流程')} action={<Button onClick={groupResult.reload}>重新读取</Button>} /> : null}
       {detail?.id === 'rules' && coverage.label ? (
         <div className="erp-dev-testing-process-map__context" aria-live="polite">

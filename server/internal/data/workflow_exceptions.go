@@ -232,16 +232,32 @@ func (r *workflowRepo) ListWorkflowExceptions(ctx context.Context, q biz.Workflo
 			}
 			return hydrateWorkflowTaskDiscovery(ctx, client, result.Tasks)
 		}
-		rows, err := tx.QueryContext(ctx, cte+fmt.Sprintf(`SELECT event_key,number,reason,state,disposition,batch_no,CAST(occurred_at AS TEXT) FROM selected_events ORDER BY occurred_at DESC,event_key LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2), pageArgs...)
+		rows, err := tx.QueryContext(ctx, cte+fmt.Sprintf(`SELECT event_key,number,reason,state,disposition,batch_no,CAST(e.occurred_at AS TEXT) AS occurred_at_text,e.occurred_at,
+ (SELECT COUNT(*) FROM incident_branch_batches ib JOIN production_wip_batches rb ON rb.id=ib.batch_id
+ WHERE ib.event_key=e.event_key AND rb.status='REJECTED') +
+ (SELECT COUNT(DISTINCT q.id) FROM incident_purchase_receipts p JOIN quality_inspections q ON q.purchase_receipt_id=p.receipt_id
+ WHERE p.event_key=e.event_key AND p.active=1 AND q.status='REJECTED' AND q.superseded_at IS NULL),
+ EXISTS(SELECT 1 FROM incident_branch_batches ib JOIN production_wip_batches rb ON rb.id=ib.batch_id
+ WHERE ib.event_key=e.event_key AND rb.status='WAITING_QUALITY') OR
+ EXISTS(SELECT 1 FROM incident_purchase_receipts p JOIN quality_inspections q ON q.purchase_receipt_id=p.receipt_id
+ WHERE p.event_key=e.event_key AND p.active=1 AND q.status IN ('DRAFT','SUBMITTED'))
+ FROM selected_events e ORDER BY e.occurred_at DESC,e.event_key LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2), pageArgs...)
 		if err != nil {
 			return err
 		}
 		for rows.Next() {
 			var item biz.WorkflowExceptionItem
-			if err = rows.Scan(&item.Key, &item.Number, &item.Reason, &item.State, &item.Disposition, &item.BatchNo, &item.OccurredAt); err != nil {
+			var occurred any
+			if err = rows.Scan(&item.Key, &item.Number, &item.Reason, &item.State, &item.Disposition, &item.BatchNo, &item.OccurredAt, &occurred, &item.RecheckFailures, &item.AwaitingRecheck); err != nil {
 				_ = rows.Close()
 				return err
 			}
+			at, parseErr := auditEventTime(occurred)
+			if parseErr != nil {
+				_ = rows.Close()
+				return parseErr
+			}
+			item.OccurrenceUnix = at.Unix()
 			item.TaskIDs = []int{}
 			item.Orders = []biz.WorkflowExceptionOrder{}
 			result.Items = append(result.Items, item)

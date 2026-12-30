@@ -48,13 +48,16 @@ export function measureTableSpacing(root, route) {
     const bar = panel.querySelector('.erp-business-operation-panel__command')
     required(visible(bar), '列表操作区', '操作栏')
     if (visible(bar)) {
-      const parent = panel.closest('.erp-task-tracking-toolbar')
-      if (parent) padding(parent, 6, 12, '任务跟踪工具栏')
-      inset(panel, bar, '列表操作栏', parent ? 0 : 7, '操作区')
-      padding(bar, parent ? 0 : 5, parent ? 0 : 7, '列表操作栏')
+      inset(panel, bar, '列表操作栏', 12, '操作区')
+      padding(bar, 6, 12, '列表操作栏')
     }
   }
 
+  // 以卡片内沿为准，即使意外插入的说明或按钮没有专用类名，也能发现表格被挤下去。
+  const checkTop = (card, viewport, owner) => {
+    const topGap = viewport.getBoundingClientRect().top - card.getBoundingClientRect().top - card.clientTop
+    check(topGap, 0, `${owner} 表格上沿留白`, 1)
+  }
   const cards = '[data-split-table], .erp-business-data-table-card'
   for (const card of all(root, cards)) {
     const parts = (selector) => all(card, selector).filter((el) => el.closest(cards) === card)
@@ -65,13 +68,9 @@ export function measureTableSpacing(root, route) {
       required(card.matches('.erp-business-data-table-card'), owner, '主表卡片样式')
       required(wrappers.length === 1, owner, '唯一主表容器')
     }
-    const headers = parts('.erp-business-data-table-card__header')
-    if (card.dataset.tableHeader) required(headers.length === 1, owner, '主表顶部')
-    for (const header of headers) {
-      inset(card, header, '主表顶部', 12, owner)
-      padding(header, 10, 12, owner + ' 顶部')
-    }
     for (const wrapper of wrappers) {
+      checkTop(card, wrapper, owner)
+      if (parts('.ant-table-title, .app-table-scroll-top:not(:empty)').length) errors.push(`${owner} 表头前不能插入内容`)
       inset(card, wrapper, '主表外框', 0, owner)
       const small = wrapper.querySelector('.ant-table-small')
       if (shared) required(visible(small), owner, '小号主表')
@@ -107,7 +106,6 @@ export function measureTableSpacing(root, route) {
     required(headerCells, owner, '表头单元格')
     if (row) required(bodyCells, owner, '数据行单元格')
     const wrap = table.closest('.erp-dev-tool-table-wrap')
-    const section = wrap?.parentElement
     const card = table.closest('.erp-workbench-surface, [data-workbench-flush]')
     const flush = card?.matches(flushSelector)
     const record = { owner, type: 'native', headerCells, bodyCells, flush: Boolean(flush), pagers: 0 }
@@ -116,18 +114,7 @@ export function measureTableSpacing(root, route) {
     required(wrap, owner, '表格滚动容器')
     if (!wrap) continue
     inset(card, wrap, '表格外框', 0, owner)
-    const heading = section.querySelector(':scope > [data-workbench-heading], :scope > .erp-workbench-section__heading')
-    const toolbar = section.querySelector(':scope > [data-workbench-toolbar], :scope > .erp-workbench-toolbar')
-    if (visible(heading)) {
-      inset(card, heading, '表格标题', 12, owner)
-      if (heading.matches(':first-child')) check(parseFloat(getComputedStyle(heading).paddingTop), 6, owner + ' 标题上留白')
-      record.heading = true
-    }
-    if (visible(toolbar)) {
-      inset(card, toolbar, '表格查询栏', 12, owner)
-      if (heading?.nextElementSibling === toolbar) check(toolbar.getBoundingClientRect().top - heading.getBoundingClientRect().bottom, 6, owner + ' 标题到查询间隔')
-      record.toolbar = true
-    }
+    checkTop(card, wrap, owner)
     const pager = wrap.nextElementSibling
     if (visible(pager) && pager.matches('.ant-pagination')) {
       checkPager(card, pager, owner)
@@ -154,7 +141,12 @@ export function measureTableSpacing(root, route) {
       if (record) record.toolbar = true
     }
     if (declaration) {
-      required(record?.heading, name, '标题')
+      const heading = panel?.querySelector('#dev-customer-declaration-title')?.closest('[data-workbench-heading]')
+      required(visible(heading), name, '独立操作区标题')
+      if (visible(heading)) {
+        inset(panel, heading, '配置声明标题', 12, name)
+        if (record) record.heading = true
+      }
       required(record?.pagers, name, '分页')
     }
   }
@@ -171,15 +163,14 @@ export async function verifyTableSpacingGuards(page, assert) {
     const measure = async (html) => {
       await fixture.setContent(`<!doctype html><style>
         * { box-sizing: border-box }
-        .title { padding: 10px 12px }
+        table { border-spacing: 0 }
         th, td { padding: 9px 11px }
         .ant-pagination { padding: 8px 10px }
       </style><main>${html}</main>`)
       return fixture.locator('main').evaluate(measureTableSpacing, '/erp/purchase/accessories')
     }
     const main = `<section class="erp-business-data-table-card" data-split-table data-table-rows="1"
-      data-table-header="present" data-table-pagination="enabled">
-      <div class="erp-business-data-table-card__header title">标题</div>
+      data-table-pagination="enabled">
       <div class="ant-table-wrapper"><div class="ant-table-small">
         <table><thead><tr><th>名称</th></tr></thead><tbody><tr data-row-key="1"><td>样例</td></tr></tbody></table>
         <div class="ant-pagination">分页</div>
@@ -194,9 +185,9 @@ export async function verifyTableSpacingGuards(page, assert) {
     assert.deepEqual(good.tables.map(({ headerCells, bodyCells, pagers }) => [headerCells, bodyCells, pagers]),
       [[1, 1, 1], [1, 0, 0], [1, 1, 0]])
     const cases = [
-      ['标题贴边', ' title"', ' title" style="padding:0"', '主表顶部左留白'],
+      ['说明混入表格', '<div class="ant-table-wrapper">', '<p>选中记录</p><div class="ant-table-wrapper">', '表格上沿留白'],
       ['父层重复缩进', 'data-split-table', 'data-split-table style="padding-inline:12px"', '主表外框左留白'],
-      ['标题丢失', 'erp-business-data-table-card__header', 'other', '未测到主表顶部'],
+      ['操作混入表格', '<div class="ant-table-small">', '<div class="ant-table-title"><button>查看</button></div><div class="ant-table-small">', '表头前不能插入内容'],
       ['表头丢失', '<thead>', '<thead hidden>', '未测到表头单元格'],
       ['数据行丢失', 'data-row-key', 'data-other', '未测到数据行单元格'],
       ['表格未命中', 'ant-table-wrapper', 'other', '未测到唯一主表容器'],

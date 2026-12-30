@@ -247,10 +247,13 @@ test('business list request lifecycle: role access preview uses an independent a
 test('business list request lifecycle: BOM detail only applies the latest selection', () => {
   const source = readSource('../pages/BOMVersionsPage.jsx')
   const loaderStart = source.indexOf('const loadDetail = useCallback')
-  const loaderEnd = source.indexOf('const bomListParams = useMemo', loaderStart)
+  const loaderEnd = source.indexOf('const loadVersions = useCallback', loaderStart)
 
   assert.ok(loaderStart >= 0, 'BOMVersionsPage must keep its detail loader')
   assert.ok(loaderEnd > loaderStart, 'BOM detail loader must stay bounded')
+  const view = source.slice(source.indexOf('const openView = async'), source.indexOf('const openEdit = async'))
+  assert.match(view, /const detail = await pending[\s\S]*!detail \|\| detail\.id !== record\.id[\s\S]*intent !== detailIntent\.current[\s\S]*selectedRowKeysRef\.current\[0\] !== record\.id\) return[\s\S]*setHeaderMode\('view'\)/u)
+  assert.match(source, /const applySelectedRowKeys = useCallback[^]*?cancelDetail\(\)[^]*?setSelectedRowKeys\(normalizedKeys\)/u)
   const loaderSource = source.slice(loaderStart, loaderEnd)
 
   assert.match(loaderSource, /const request = beginLatestRequest\('detail'\)/u)

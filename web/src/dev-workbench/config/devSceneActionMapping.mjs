@@ -1,7 +1,7 @@
 import { SourceActionReadPermissions } from '../../common/consts/sourceActionPermissions.generated.mjs'
 import { PermissionCode, PermissionLabel } from '../../common/consts/permissions.generated.mjs'
 import { commandRequest, processStart, purchaseRequest, WIP_ACTION_RPC } from './devBusinessCommandBindings.mjs'
-import { RpcInspection } from './rpcInspection.generated.mjs'
+import { RpcInspection } from './rpcInspection.generated.mjs?model-calls'
 import { RpcMethod } from '../../common/consts/rpcMethods.generated.mjs'
 import { BUSINESS_RULES } from './devBusinessRules.mjs'
 import { businessNodeRuleIds } from './devBusinessComposition.mjs'

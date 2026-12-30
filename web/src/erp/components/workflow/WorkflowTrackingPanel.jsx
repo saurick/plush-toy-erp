@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Alert, Button, Spin } from 'antd'
 import { TableOutlined, VerticalRightOutlined } from '@ant-design/icons'
 import { useSearchParams } from 'react-router-dom'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import SearchMatch from '@/common/components/SearchMatch'
 import SlidingSegmented from '@/common/components/navigation/SlidingSegmented.jsx'
@@ -229,9 +230,11 @@ export default function WorkflowTrackingPanel({ scope, recordType, queryActions,
         )}
         actions={wide || source.source_id ? (
           <>
-            {wide && <ToolbarButton icon={split ? <TableOutlined /> : <VerticalRightOutlined />} onClick={() => setListOnly(split)}>{split ? '清单' : '分栏'}</ToolbarButton>}
+            {wide && <ToolbarButton icon={split ? <TableOutlined aria-hidden="true" /> : <VerticalRightOutlined aria-hidden="true" />} onClick={() => setListOnly(split)}>{split ? '清单' : '分栏'}</ToolbarButton>}
             {source.source_id && (
               <Button
+                className="erp-icon-action"
+                icon={recordActionIcons.close}
                 onClick={() => {
                   const next = clearTrackingSource(searchParams)
                   pageScrollScope.current = filterScope
@@ -255,7 +258,7 @@ export default function WorkflowTrackingPanel({ scope, recordType, queryActions,
       >
         <section id={listID} className="erp-workflow-tracking-list" aria-label={recordLabel} aria-busy={loading}>
           <div className="erp-workflow-tracking-list-body" ref={listRef}>
-            {current?.error ? <Alert type="error" showIcon message={isTask ? '任务进度加载失败' : '流程进度加载失败'} action={<Button onClick={() => setReload((value) => value + 1)}>重新读取</Button>} /> : !page || outOfRange ? (
+            {current?.error ? <Alert type="error" showIcon message={isTask ? '任务进度加载失败' : '流程进度加载失败'} action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setReload((value) => value + 1)}>重新读取</Button>} /> : !page || outOfRange ? (
               <Spin tip="正在读取流转记录"><div className="erp-workflow-tracking-loading" /></Spin>
             ) : page.items.length ? (
               <Table
@@ -287,6 +290,7 @@ export default function WorkflowTrackingPanel({ scope, recordType, queryActions,
                           {imageItem ? <ProductAttachmentThumbnail item={imageItem} /> : null}
                           <div className="erp-workbench-task-cell">
                             <button
+                              data-business-cell-interaction="identity"
                               type="button"
                               className="erp-task-title-entry erp-task-title-entry--compact"
                               data-task-entry
@@ -300,7 +304,7 @@ export default function WorkflowTrackingPanel({ scope, recordType, queryActions,
                                 select(entry)
                               }}
                             >
-                              <span><SearchMatch>{trackingTitle(entry)}</SearchMatch></span>
+                              <span><SearchMatch>{trackingTitle(entry)}</SearchMatch></span>{recordActionIcons.view}
                             </button>
                             <span className="erp-workflow-tracking-subject">
                               <SearchMatch>{[kind, first?.name || first?.code, compactCountLabel].filter(Boolean).join(' · ')}</SearchMatch>

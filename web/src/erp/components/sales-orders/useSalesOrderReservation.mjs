@@ -295,7 +295,7 @@ export function useSalesOrderReservation({
       attemptsRef.current.settle(scope, attempt, null)
       setOpen(false)
       setContext(EMPTY_CONTEXT)
-      message.success('库存预留已创建，可在“相关单据 → 出库 / 预留”查看')
+      message.success('库存预留已创建')
     } catch (error) {
       const retained = attemptsRef.current.settle(scope, attempt, error)
       if (retained) {

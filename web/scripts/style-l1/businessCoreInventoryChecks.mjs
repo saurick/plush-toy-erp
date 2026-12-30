@@ -340,7 +340,7 @@ export async function verifyBusinessCoreInventory(page, deps) {
     scenarioName: 'business-standard-inventory-lots',
   })
 
-  await selectWarehouseView(page, '库存变动记录（库存流水）')
+  await selectWarehouseView(page, '变动流水')
 
   await expectText(page, '撤销调整')
 

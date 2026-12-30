@@ -1,3 +1,4 @@
+import { readToolbarInsets } from './businessTableAssertions.mjs'
 import { measureTableSpacing } from './pageLayoutTables.mjs'
 import { readButtonSpacing } from './buttonSpacingAssertions.mjs'
 
@@ -6,12 +7,14 @@ export async function readPageMetrics(root, selectors, route) {
   const { tables, insets, errors } = await root.evaluate(measureTableSpacing, route)
   const areas = root.locator(`:is(${selectors.join(',')})`)
   const spacing = await readButtonSpacing(areas, route)
+  const toolbars = await readToolbarInsets(root)
   return {
     ...metrics,
     tables,
     insets,
     buttons: spacing.buttons,
-    errors: [...metrics.errors, ...errors, ...spacing.errors],
+    toolbars: toolbars.measurements,
+    errors: [...metrics.errors, ...errors, ...spacing.errors, ...toolbars.errors],
   }
 }
 
@@ -62,6 +65,31 @@ export function measurePageMetrics(root, selectors) {
   const page = padding(shell, '页面', outer, outer, workbench ? 0 : outer)
   const box = title.getBoundingClientRect()
   if (workbench) {
+    const compactCanvas = innerWidth >= 768 && title.hasAttribute('data-compact-canvas')
+    if (compactCanvas) {
+      if (!operations?.hasAttribute('data-compact-canvas')) errors.push('缺少同规格画布操作区')
+      check(box.height, 44, '紧凑画布页头')
+      const bar = operations?.querySelector('.erp-workbench-toolbar')
+      if (!bar) {
+        errors.push('缺少紧凑画布工具栏')
+      } else {
+        const bounds = bar.getBoundingClientRect()
+        const rows = bounds.width >= 1160 ? 1 : 2
+        const items = [...bar.querySelectorAll('[role="tablist"], [role="radiogroup"], .erp-search-input, .erp-anchored-control-trigger, .erp-formula-ref')].filter(visible)
+        const centers = new Set()
+        for (const item of items) {
+          const rect = item.getBoundingClientRect()
+          const center = rect.top - bounds.top + rect.height / 2
+          const index = Math.round((center - 18) / 44)
+          check(center, 18 + index * 44, '画布工具行内居中', 1)
+          centers.add(index)
+          if (rect.left < bounds.left - 1 || rect.right > bounds.right + 1 || rect.bottom > bounds.bottom + 1) errors.push('画布控件越界')
+        }
+        if (bounds.width >= 630) check(centers.size, rows, '画布工具行数')
+        check(operations.getBoundingClientRect().height, 2 * (block + 1) + centers.size * 36 + (centers.size - 1) * 8, '紧凑画布操作区')
+        if ([bar, ...bar.children, ...items].some((node) => node.scrollWidth > node.clientWidth + 1)) errors.push('画布工具栏横向裁切')
+      }
+    }
     const nav = find('.erp-dev-workspace-nav')
     check(box.left - (nav?.getBoundingClientRect().right ?? 0), outer, '侧栏与页头距离', 1)
     check(root.getBoundingClientRect().right - box.right, outer, '页头右边距', 1)
@@ -69,10 +97,15 @@ export function measurePageMetrics(root, selectors) {
     check(parseFloat(getComputedStyle(root).fontSize), text, '正文字号')
     check(parseFloat(getComputedStyle(root).lineHeight), text * 1.5, '正文行高')
     padding(title, '页头', 0, inline)
-    for (const tab of title.querySelectorAll(".erp-dev-workspace-tool-views > [role='tab']")) {
-      check(parseFloat(getComputedStyle(tab).minHeight), 45, '一级页签最小高度')
+    const views = title.querySelector('.erp-dev-workspace-tool-views')
+    if (compactCanvas) {
+      check(views?.getBoundingClientRect().height, 42, '紧凑画布页签条高度')
+      if (views) check(parseFloat(getComputedStyle(views).borderBottomWidth), 1, '紧凑画布页签条底边')
     }
-    check(parseFloat(getComputedStyle(title).minHeight), topbar, '页头最小高度')
+    for (const tab of title.querySelectorAll(".erp-dev-workspace-tool-views > [role='tab']")) {
+      check(parseFloat(getComputedStyle(tab).minHeight), compactCanvas ? 41 : 45, '一级页签最小高度')
+    }
+    check(parseFloat(getComputedStyle(title).minHeight), compactCanvas ? 44 : topbar, '页头最小高度')
   } else {
     const body = title.querySelector(':scope > .ant-card-body')
     if (body) padding(body, '页头', block, inline)

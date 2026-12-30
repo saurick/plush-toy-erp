@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { fileStamp, readThroughCache } from './devReadCache.mjs'
 import { isLocalWorkbenchRequest, isSameOriginRequest, readJsonBody } from './devServerSecurity.mjs'
 import { GEMINI_DELEGATION_API, validDelegation, SUBAGENT_POLICY_API, isSubagentMode, isPolicyRevision, validPolicyPair } from '../src/dev-workbench/config/devSubagentPolicy.mjs'
 
@@ -12,20 +13,39 @@ function validIntent(value) {
   return value.action === 'set' && isSubagentMode(value.mode) && Object.keys(value).length === 4
 }
 
+const statusCache = new Map()
+
 // The browser has no access to the filesystem, SSH destination, or command line.
 async function runInstalledPolicy(script, sourceName, intent) {
   const [installed, source] = await Promise.all([
     readFile(script), readFile(new URL(sourceName, import.meta.url)),
   ])
   if (!installed.equals(source)) throw new Error('subagent policy installation mismatch')
-  const output = await new Promise((resolve, reject) => {
-    const child = execFile('python3', ['-I', script, intent ? 'apply' : 'status'], {
-      timeout: 16000, maxBuffer: 4096,
-    }, (error, stdout) => error ? reject(error) : resolve(stdout))
-    child.stdin.on('error', reject)
-    child.stdin.end(intent ? JSON.stringify(intent) : '')
+  const invoke = async () => {
+    const output = await new Promise((resolve, reject) => {
+      const child = execFile('python3', ['-I', script, intent ? 'apply' : 'status'], {
+        timeout: 16000, maxBuffer: 4096,
+      }, (error, stdout) => error ? reject(error) : resolve(stdout))
+      child.stdin.on('error', reject)
+      child.stdin.end(intent ? JSON.stringify(intent) : '')
+    })
+    return JSON.parse(output)
+  }
+  if (intent) {
+    statusCache.delete(script)
+    try {
+      return await invoke()
+    } finally {
+      statusCache.delete(script)
+    }
+  }
+  const journal = script.replace(/\.py$/u, '.jsonl')
+  const stamps = await Promise.all([script, new URL(sourceName, import.meta.url), journal].map(fileStamp))
+  const day = Math.floor((Date.now() + 8 * 3600000) / 86400000)
+  return readThroughCache(statusCache, script, 5000, invoke, {
+    version: [day, ...stamps].join(':'),
+    cacheable: (value) => !value?.conflict && (sourceName === './codex-subagents.py' ? validPolicyPair(value) : validDelegation(value)),
   })
-  return JSON.parse(output)
 }
 
 export function runSubagentPolicy(intent, home = homedir()) {
@@ -41,8 +61,10 @@ export function createDevSubagentPolicyPlugin({ localWorkbench, run = runSubagen
   const policies = new Map([
     [SUBAGENT_POLICY_API, { run, validIntent, valid: validPolicyPair, result: ({ local, remote }) => ({ local, remote }) }],
     [GEMINI_DELEGATION_API, {
-      run: delegate, validIntent: (value) => validDelegation(value) && Object.keys(value).length === 2,
-      valid: validDelegation, result: ({ enabled, revision }) => ({ enabled, revision }),
+      run: delegate,
+      validIntent: (value) => validDelegation(value) && Object.keys(value).length === 2,
+      valid: validDelegation,
+      result: ({ enabled, revision }) => ({ enabled, revision }),
     }],
   ])
   for (const policy of policies.values()) policy.csrfToken = randomBytes(32).toString('base64url')

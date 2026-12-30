@@ -37,7 +37,7 @@ test('retired help links stay within the mobile task entry', async (t) => {
 
 test('phone document links and object targets return to tasks without exposing document filters', async (t) => {
   const taskNavigation = { taskID: 8, adminID: 1, entryPath: '/m/sales/handle/warehouse/shipments?shipment_id=7', returnPath: '/m/sales/tasks' }
-  const target = { pathname: '/erp/production/progress', search: '?view=exceptions', hash: '#records' }
+  const target = { pathname: '/erp/production/progress', search: '?display=exceptions', hash: '#records' }
   const page = await mount(t, { entries: [{ pathname: '/m/sales/handle/warehouse/shipments', search: '?shipment_id=7', state: { workflowTaskNavigation: taskNavigation } }], target, options: { state: { fromTab: 'shipment' } } })
   assert.equal(page.container.querySelector('a').getAttribute('href'), '/m/sales/tasks')
   await page.click()
@@ -49,10 +49,10 @@ test('phone document links and object targets return to tasks without exposing d
 })
 
 test('desktop business navigation remains desktop and search-only changes stay on the current route', async (t) => {
-  const page = await mount(t, { entries: ['/erp/production/progress'], target: { search: '?view=exceptions' } })
+  const page = await mount(t, { entries: ['/erp/production/progress'], target: { search: '?display=exceptions' } })
   await page.click()
   assert.equal(page.observed().pathname, '/erp/production/progress')
-  assert.equal(page.observed().search, '?view=exceptions')
+  assert.equal(page.observed().search, '?display=exceptions')
 })
 
 test('mobile browser back preserves ordinary phone history', async (t) => {

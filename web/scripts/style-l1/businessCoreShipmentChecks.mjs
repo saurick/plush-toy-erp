@@ -38,7 +38,7 @@ export async function verifyBusinessCoreShipments(page, deps) {
     waitUntil: 'domcontentloaded',
   })
 
-  await expectHeading(page, '出货单')
+  await expectHeading(page, '成品出货')
 
   await expectButton(page, '新建出货单')
 
@@ -267,7 +267,7 @@ export async function verifyBusinessCoreShipments(page, deps) {
 
   await verifyBusinessModuleColumnOrderDialog(page, {
     moduleKey: 'shipments',
-    heading: '出货单',
+    heading: '成品出货',
     headerMenuTargetLabel: '客户',
   })
 

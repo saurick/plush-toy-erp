@@ -64,7 +64,7 @@ export default function BusinessFilterPopover({ open: controlledOpen, onOpenChan
             aria-expanded={open}
           />
           {hasActiveFilters && hasClearFilters ? (
-            <Tooltip title="清空额外条件，保留搜索与快捷筛选">
+            <Tooltip title="清空计入筛选数量的条件，保留搜索词">
               <Button
                 className="erp-business-filter-clear"
                 aria-label="清空筛选"

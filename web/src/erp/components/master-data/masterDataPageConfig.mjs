@@ -72,7 +72,6 @@ export const MASTER_DATA_PAGE_CONFIG = Object.freeze({
       contactPrimary: PermissionCode.CONTACT_SET_PRIMARY,
     },
     entityLabel: '客户',
-    draftCodePrefix: 'CUS',
   },
   suppliers: {
     title: getBusinessDocumentTitle('suppliers'),
@@ -97,7 +96,6 @@ export const MASTER_DATA_PAGE_CONFIG = Object.freeze({
       contactPrimary: PermissionCode.CONTACT_SET_PRIMARY,
     },
     entityLabel: '供应商',
-    draftCodePrefix: 'SUP',
   },
   materials: {
     title: getBusinessDocumentTitle('materials'),
@@ -114,7 +112,6 @@ export const MASTER_DATA_PAGE_CONFIG = Object.freeze({
       disable: PermissionCode.MATERIAL_DISABLE,
     },
     entityLabel: '材料',
-    draftCodePrefix: 'MAT',
   },
   processes: {
     title: getBusinessDocumentTitle('processes'),
@@ -131,7 +128,6 @@ export const MASTER_DATA_PAGE_CONFIG = Object.freeze({
       disable: PermissionCode.PROCESS_DISABLE,
     },
     entityLabel: '加工环节',
-    draftCodePrefix: 'PROC',
     initialValues: {
       outsourcing_enabled: true,
       inhouse_enabled: false,
@@ -153,7 +149,6 @@ export const MASTER_DATA_PAGE_CONFIG = Object.freeze({
     },
     entityLabel: '产品',
     createTitleLabel: '产品',
-    draftCodePrefix: 'PRD',
   },
   product_skus: {
     title: getBusinessDocumentTitle('products'),
@@ -172,7 +167,6 @@ export const MASTER_DATA_PAGE_CONFIG = Object.freeze({
     entityLabel: '产品规格',
     createTitleLabel: '产品规格',
     draftCodeField: 'sku_code',
-    draftCodePrefix: 'SKU',
   },
 })
 

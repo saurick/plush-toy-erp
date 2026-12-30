@@ -15,6 +15,7 @@ test('共用工序读取接口只读，委外备单与工序操作只由 ERP 提
   assert.deepEqual(Object.keys(api).sort(), [
     'executeProductionWipAction',
     'getProductionWip',
+    'listReleasedProductionWip',
     'prepareProductionOutsourcingOrder',
   ])
 })
@@ -146,4 +147,32 @@ test('委外备单需返回有效的草稿编号和单号', async (t) => {
       url,
     })
   )
+})
+
+test('生产执行按订单游标读完全部在产工序，拒绝重复、关闭单和缺失批次', async (t) => {
+  const setResponse = mockRpc(t)
+  const calls = []
+  const { signal } = new AbortController()
+  const first = productionWipFixture()
+  setResponse((method, params, request) => {
+    calls.push([method, params.before_id, request.init.signal === signal])
+    return { data: params.before_id
+      ? { orders: [], has_more: false }
+      : { orders: [first], has_more: true } }
+  })
+  const rows = await api.listReleasedProductionWip({ signal })
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].productionOrder.id, 7)
+  assert.deepEqual(calls, [['list_production_wip', 0, true], ['list_production_wip', 7, true]])
+  for (const data of [
+    { orders: [first], has_more: true },
+    { orders: [first, first], has_more: false },
+    { orders: [{ ...first, production_order_items: [] }], has_more: false },
+    { orders: [], has_more: true },
+    { orders: [] },
+    { orders: [{ ...first, production_order: { ...first.production_order, status: 'CLOSED' } }], has_more: false },
+  ]) {
+    setResponse(() => ({ data }))
+    await assert.rejects(api.listReleasedProductionWip(), { isInvalidResponse: true })
+  }
 })

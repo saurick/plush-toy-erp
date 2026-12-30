@@ -1,3 +1,8 @@
+import {
+  BROWSER_ONLY_READINESS_TARGET_COUNT,
+  MANUAL_ACCEPTANCE_QUERY_TARGET_COUNT,
+  MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT,
+} from "../../config/scenario-generation.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -48,12 +53,19 @@ const RUN_ID_PATTERN = /^[a-z0-9][a-z0-9_]{2,39}$/u;
 const CURRENT_SCENARIO_READBACK_BASELINE = Object.freeze({
   dataVersion: MANUAL_ACCEPTANCE_CORE_CONTRACT.dataVersion,
   runId: MANUAL_ACCEPTANCE_CORE_CONTRACT.runId,
-  catalogReadyCount: 40,
-  catalogTargetCount: 50,
-  browserChecksPending: 10,
+  catalogReadyCount: MANUAL_ACCEPTANCE_QUERY_TARGET_COUNT,
+  catalogTargetCount: MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT,
+  browserChecksPending: BROWSER_ONLY_READINESS_TARGET_COUNT,
 });
 export const DATA_PREPARATION_HISTORICAL_SCENARIO_READBACK_BASELINES =
   Object.freeze([
+    Object.freeze({
+      dataVersion: "2026.12.29-v10",
+      runId: "20261229-V10",
+      catalogReadyCount: 40,
+      catalogTargetCount: 50,
+      browserChecksPending: 10,
+    }),
     Object.freeze({
       dataVersion: "2026.08.15-v6",
       runId: "20260815-V6",
@@ -316,7 +328,7 @@ function validateReadback(
       );
     const matchesHistoricalBaseline =
       allowHistoricalScenarioBaseline &&
-      (legacy || current || remoteCurrent) &&
+      (current || remoteCurrent || (legacy && value.dataVersion !== CURRENT_SCENARIO_READBACK_BASELINE.dataVersion)) &&
       DATA_PREPARATION_HISTORICAL_SCENARIO_READBACK_BASELINES.some((baseline) =>
         matchesScenarioReadbackBaseline(value, baseline),
       );

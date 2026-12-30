@@ -70,7 +70,8 @@ export function createInventoryPresentationScenarios(deps) {
       verify: async (page) => {
         const modes = page.getByRole('tablist', { name: '待办显示方式', exact: true })
         await modes.getByRole('tab', { name: '列表', selected: true }).waitFor()
-        assert.match(await modes.evaluate((root) => getComputedStyle(root, '::before').boxShadow), /-2px/u, '内容导航保留下划线')
+        await expect(modes).toHaveClass(/erp-navigation-tabs--boxed/u)
+        assert.doesNotMatch(await modes.evaluate((root) => getComputedStyle(root, '::before').boxShadow), /-2px/u)
         const all = page.getByRole('group', { name: '任务分类', exact: true })
           .getByRole('button', { name: '全部待办，共 0 项', exact: true })
         await all.waitFor()
@@ -90,7 +91,7 @@ export function createInventoryPresentationScenarios(deps) {
     },
     {
       name: 'warehouse-category-navigation',
-      path: '/erp/warehouse/outbound?warehouse_view=shipment',
+      path: '/erp/warehouse/outbound',
       auth: 'admin',
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 1920, height: 1080 },
@@ -98,27 +99,28 @@ export function createInventoryPresentationScenarios(deps) {
       verify: async (page) => {
         const selector = '.erp-business-module-view-tabs'
         const navigation = page.locator(selector)
-        await navigation.getByRole('tab', { name: '出货单', exact: true, selected: true }).waitFor()
-        assert.deepEqual(await navigation.getByRole('tab').allTextContents(), ['出货单', '生产领料', '委外发料', '库存预留'])
+        await navigation.getByRole('tab', { name: '生产领料', exact: true, selected: true }).waitFor()
+        assert.deepEqual(await navigation.getByRole('tab').allTextContents(), ['生产领料', '委外发料'])
         const style = await navigation.evaluate((root) => {
           const tab = getComputedStyle(root.querySelector('[aria-selected="true"]'))
           return { border: tab.borderTopWidth, background: tab.backgroundColor, marker: getComputedStyle(root, '::before').boxShadow }
         })
-        assert.equal(style.border, '0px')
+        await expect(navigation).toHaveClass(/erp-navigation-tabs--boxed/u)
+        assert.equal(style.border, '1px')
         assert.equal(style.background, 'rgba(0, 0, 0, 0)')
-        assert.match(style.marker, /-2px/u)
+        assert.doesNotMatch(style.marker, /-2px/u)
         const motion = await verifySlidingMotion(page, assert, selector, 1)
         await verifySlidingMotion(page, assert, selector, 0, true)
-        await navigation.getByRole('tab', { name: '出货单', exact: true }).focus()
+        await navigation.getByRole('tab', { name: '生产领料', exact: true }).focus()
         await page.keyboard.press('End')
-        await navigation.getByRole('tab', { name: '库存预留', selected: true }).waitFor()
+        await navigation.getByRole('tab', { name: '委外发料', selected: true }).waitFor()
         await page.keyboard.press('Home')
-        await navigation.getByRole('tab', { name: '出货单', selected: true }).waitFor()
-        await page.keyboard.press('ArrowRight')
         await navigation.getByRole('tab', { name: '生产领料', selected: true }).waitFor()
+        await page.keyboard.press('ArrowRight')
+        await navigation.getByRole('tab', { name: '委外发料', selected: true }).waitFor()
         assert.equal(await navigation.getByRole('tab', { selected: true }).getAttribute('tabindex'), '0')
         assert.equal(await navigation.locator('[role="tab"][tabindex="0"]').count(), 1)
-        await selectWarehouseView(page, '出货单')
+        await selectWarehouseView(page, '生产领料')
         await page.waitForFunction((selector) => {
           const root = document.querySelector(selector)
           const selected = root.querySelector('[aria-selected="true"]')
@@ -130,7 +132,7 @@ export function createInventoryPresentationScenarios(deps) {
         await page.setViewportSize({ width: 390, height: 844 })
         await navigation.getByRole('tab', { name: '生产领料', exact: true }).focus()
         await page.keyboard.press('End')
-        await navigation.getByRole('tab', { name: '库存预留', selected: true }).waitFor()
+        await navigation.getByRole('tab', { name: '委外发料', selected: true }).waitFor()
         const narrow = await navigation.evaluate((root) => {
           const box = root.getBoundingClientRect()
           const buttons = [...root.querySelectorAll('[role="tab"]')]
@@ -160,7 +162,7 @@ export function createInventoryPresentationScenarios(deps) {
       viewport: { width: 1920, height: 900 },
       deviceScaleFactor: 2,
       verify: async (page) => {
-        const tabs = page.getByRole('tablist', { name: '库存查询分类', exact: true })
+        const tabs = page.getByRole('tablist', { name: '库存台账分类', exact: true })
         const tab = (name) => tabs.getByRole('tab', { name, exact: true })
         const rail = page.locator('[data-erp-list-operation-rail]')
         const position = () => tabs.evaluate((node) => node.scrollLeft)
@@ -218,22 +220,23 @@ export function createInventoryPresentationScenarios(deps) {
         await rail.waitFor({ state: 'detached' })
         const narrow = await assertHiddenTrack(true)
         await tab('库存余额').press('End')
-        await expect(tab('库存变动记录（库存流水）')).toHaveAttribute('aria-selected', 'true')
+        await expect(tab('库存预留')).toHaveAttribute('aria-selected', 'true')
         await expect.poll(position).toBeGreaterThan(1)
         await waitForFiniteAnimations(page)
-        const last = await tab('库存变动记录（库存流水）').boundingBox()
+        const last = await tab('库存预留').boundingBox()
         const narrowBox = await tabs.boundingBox()
         assert(last.x >= narrowBox.x - 1 && last.x + last.width <= narrowBox.x + narrowBox.width + 1, '键盘选中项完整滚入可视区')
         await tabs.screenshot({ path: path.join(outputDir, 'warehouse-category-scroll-narrow.png') })
 
         await page.setViewportSize({ width: 1920, height: 900 })
         await page.getByRole('button', { name: '分栏', exact: true }).click()
-        await page.locator('.erp-split-pane--left').getByRole('tablist', { name: '库存查询分类', exact: true }).waitFor()
+        await page.locator('.erp-split-pane--left').getByRole('tablist', { name: '库存台账分类', exact: true }).waitFor()
         await rail.waitFor({ state: 'detached' })
         const split = await assertHiddenTrack(false)
         await page.getByRole('button', { name: '收起分栏', exact: true }).click()
+        await expect(tab('库存预留')).toHaveAttribute('aria-selected', 'true')
+        await tab('库存批次').click()
         await rail.waitFor()
-        await expect(tab('库存变动记录（库存流水）')).toHaveAttribute('aria-selected', 'true')
         await writeFile(path.join(outputDir, 'warehouse-category-scroll.json'), JSON.stringify({ side, narrow, split }, null, 2))
       },
     },
@@ -258,10 +261,13 @@ export function createInventoryPresentationScenarios(deps) {
             const box = (node) => node?.getBoundingClientRect().toJSON()
             const headerBox = box(header)
             const commandBox = box(command)
-            const controls = command ? [...command.children].flatMap((node) => node.classList.contains('erp-business-operation-panel__command-host') ? [...node.children] : [node]).map(box).filter((item) => item.width > 1) : []
+            const children = command ? [...command.children].flatMap((node) => node.classList.contains('erp-business-operation-panel__command-host') ? [...node.children] : [node]) : []
+            const controls = children.map(box).filter((item) => item.width > 1)
             return {
               header: headerBox,
               command: commandBox,
+              quick: box(command?.querySelector('.erp-business-operation-panel__quick')),
+              tools: box(command?.querySelector('.erp-business-operation-panel__tools')),
               panel: box(panel),
               controls,
               gap: commandBox ? box(panel).top - headerBox.bottom : null,
@@ -273,10 +279,15 @@ export function createInventoryPresentationScenarios(deps) {
           assert.ok(metrics.command, `${label} 应复用业务工具栏`)
           assert.equal(metrics.duplicateHeaders, 0, `${label} 不增加独立子页头`)
           assert.equal(metrics.classificationInHeader, false, `${label} 主入口与内容分类分层`)
-          assert.equal(metrics.classificationInToolbar, !label.startsWith('库存作业'), `${label} 内容分类属于查询工具栏`)
+          assert.equal(metrics.classificationInToolbar, true, `${label} 内容分类属于查询工具栏`)
           if (width >= 1366) {
             assert.ok(metrics.header.height <= 56, `${label} 模块入口保持一行: ${JSON.stringify(metrics)}`)
-            assert.ok(metrics.command.height <= (width >= 1920 ? 56 : 100), `${label} 查询工具栏按实际可用宽度紧凑排列: ${JSON.stringify(metrics)}`)
+            const grouped = metrics.quick && metrics.tools && metrics.quick.top >= metrics.tools.bottom
+            if (grouped && width >= 1920) {
+              assert.ok(metrics.controls.reduce((sum, item) => sum + item.width, 0) > metrics.command.width, '放得下的筛选不独占第二行')
+              assert.equal(metrics.quick.left, metrics.controls[0].left, '快捷筛选整组左对齐')
+            }
+            assert.ok(metrics.command.height <= (width >= 1920 && !grouped ? 56 : 100), `${label} 查询工具栏按实际可用宽度紧凑排列: ${JSON.stringify(metrics)}`)
             assert.ok(metrics.gap <= 8, `${label} 只保留一次模块间距`)
           }
           for (const box of metrics.controls) {
@@ -286,13 +297,14 @@ export function createInventoryPresentationScenarios(deps) {
           evidence.push({ label, width, ...metrics })
         }
         for (const [group, views] of [
-          ['库存查询', ['库存余额', '库存批次', '库存变动记录（库存流水）']],
-          ['入库办理', ['采购收货单', '成品入库', '委外回货', '工序回货']],
-          ['出库办理', ['出货单', '生产领料', '委外发料', '库存预留']],
+          ['库存台账', ['库存余额', '库存批次', '变动流水', '库存作业', '库存预留']],
+          ['收货入库', ['采购收货', '收货核对', '成品入库', '委外回货']],
+          ['发料领用', ['生产领料', '委外发料']],
         ]) {
           await primary.getByRole('tab', { name: group, exact: true }).click()
           await primary.getByRole('tab', { name: group, exact: true, selected: true }).waitFor()
           await secondary.getByRole('tab', { name: views[0], exact: true }).waitFor()
+          await expect(secondary).toHaveClass(/erp-navigation-tabs--boxed/u)
           assert.deepEqual(await secondary.getByRole('tab').allTextContents(), views)
           await secondary.evaluate((node) => { window.__warehouseNavigation = node })
           for (const [index, view] of views.entries()) {
@@ -323,9 +335,9 @@ export function createInventoryPresentationScenarios(deps) {
             }
           }
         }
-        await primary.getByRole('tab', { name: '入库办理', exact: true }).click()
-        await primary.getByRole('tab', { name: '入库办理', exact: true, selected: true }).waitFor()
-        await selectWarehouseView(page, '采购收货单')
+        await primary.getByRole('tab', { name: '收货入库', exact: true }).click()
+        await primary.getByRole('tab', { name: '收货入库', exact: true, selected: true }).waitFor()
+        await selectWarehouseView(page, '采购收货')
         const search = page.locator('.erp-business-operation-panel__search input')
         await search.fill('采购核对')
         await search.press('Enter')
@@ -333,11 +345,12 @@ export function createInventoryPresentationScenarios(deps) {
         await page.getByRole('dialog', { name: '筛选条件', exact: true }).waitFor()
         await page.keyboard.press('Escape')
         await selectWarehouseView(page, '成品入库')
-        await selectWarehouseView(page, '采购收货单')
+        await selectWarehouseView(page, '采购收货')
         assert.equal(await search.inputValue(), '采购核对', '往返分类保留所属页面搜索')
-        await primary.getByRole('tab', { name: '库存作业', exact: true }).click()
+        await primary.getByRole('tab', { name: '库存台账', exact: true }).click()
+        await selectWarehouseView(page, '库存作业')
         await page.getByRole('group', { name: '作业类型', exact: true }).waitFor()
-        assert.equal(await secondary.count(), 0, '库存作业不显示库存查询分类')
+        assert.equal(await secondary.count(), 1, '在库存作业可切回余额或预留')
         for (const width of [1920, 1366, 820, 390]) {
           await page.setViewportSize({ width, height: 1080 })
           await inspect('库存作业', width)
@@ -378,7 +391,7 @@ export function createInventoryPresentationScenarios(deps) {
         const right = page.locator('.erp-split-pane--right')
         const picker = right.getByRole('combobox', { name: '选择右栏页面', exact: true })
         await picker.click()
-        await page.locator('.ant-select-dropdown:visible').getByText('出库办理', { exact: true }).click()
+        await page.locator('.ant-select-dropdown:visible').getByText('发料领用', { exact: true }).click()
         await selectWarehouseView(page, '生产领料', right)
         await left.locator('.erp-business-module-view-tabs [role="tab"][aria-selected="true"]').filter({ hasText: '采购收货' }).waitFor()
         const leftSearch = left.locator('.erp-business-operation-panel__search input')
@@ -400,20 +413,30 @@ export function createInventoryPresentationScenarios(deps) {
       viewport: { width: 1920, height: 1080 },
       deviceScaleFactor: 2,
       verify: async (page) => {
-        await expectHeading(page, '库存查询')
-        const command = page.locator('.erp-inventory-ledger-page .erp-business-operation-panel__command')
-        await page.getByRole('tablist', { name: '库存查询分类', exact: true }).waitFor()
+        await expectHeading(page, '库存台账')
+        const command = page.locator('.erp-business-toolbar-workspace .erp-business-operation-panel__command')
+        await page.getByRole('tablist', { name: '库存台账分类', exact: true }).waitFor()
         for (const width of [1920, 1440, 1366, 820, 390]) {
           await page.setViewportSize({ width, height: 1080 })
+          await waitForFiniteAnimations(page)
           const metrics = await command.evaluate((element) => {
             const bounds = element.getBoundingClientRect()
-            const controls = [...element.children].filter((node) => node.getBoundingClientRect().width > 0)
+            const controls = [...element.children]
+              .flatMap((node) => node.classList.contains('erp-business-operation-panel__command-host') ? [...node.children] : [node])
+              .filter((node) => node.getBoundingClientRect().width > 0)
               .map((node) => ({ class: node.className, ...node.getBoundingClientRect().toJSON() }))
             const search = element.querySelector('.erp-business-operation-panel__search')
+            const style = getComputedStyle(element)
+            const available = bounds.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+            const required = controls.reduce((sum, group) => sum + group.width, 0)
+              - search.getBoundingClientRect().width + parseFloat(getComputedStyle(search).flexBasis)
+              + (controls.length - 1) * parseFloat(style.columnGap)
             const moduleHeader = document.querySelector('.erp-business-module-header')
             const headerBounds = moduleHeader.getBoundingClientRect()
             return {
               bounds: bounds.toJSON(),
+              available,
+              required,
               controls,
               searchWidth: search.getBoundingClientRect().width,
               searchMaxWidth: getComputedStyle(search).maxWidth,
@@ -434,9 +457,17 @@ export function createInventoryPresentationScenarios(deps) {
           }
           assert.equal(metrics.searchMaxWidth, 'none', '库存搜索应与共享工具栏一样利用剩余宽度')
           if (width >= 1440) {
-            assert.ok(metrics.bounds.height <= 56, `宽屏库存工具栏应保持单行: ${JSON.stringify(metrics)}`)
+            const fits = metrics.required <= metrics.available
+            if (width === 1920) assert.ok(fits, '宽屏库存工具栏应能容纳全部操作')
+            assert.ok(metrics.bounds.height <= (fits ? 56 : 100), `库存工具栏应按实际宽度排列: ${JSON.stringify(metrics)}`)
             assert.ok(metrics.searchWidth >= 268, `库存搜索框须保持共享的最小可用宽度: ${JSON.stringify(metrics)}`)
-            const centers = metrics.controls.map((box) => box.top + box.height / 2)
+            const query = fits ? metrics.controls : metrics.controls.slice(0, -1)
+            if (!fits) {
+              const tools = metrics.controls.at(-1)
+              assert.match(tools.class, /__tools$/u)
+              assert.ok(tools.top >= query.at(-1).bottom && tools.left === query[0].left, '仓库设置、来源和整表工具整组左对齐换行')
+            }
+            const centers = query.map((box) => box.top + box.height / 2)
             assert.ok(Math.max(...centers) - Math.min(...centers) <= 1, '宽屏分类、视图与查询操作应垂直居中对齐')
             assert.ok(metrics.headerHeight <= 56, `宽屏模块导航保持单行: ${JSON.stringify(metrics)}`)
             assert.ok(metrics.headerGap <= 8, '模块导航和查询栏之间只保留一次共享间隔')
@@ -476,13 +507,13 @@ export function createInventoryPresentationScenarios(deps) {
         assert.equal(await search.inputValue(), 'SKU', '打开和关闭筛选应保留搜索词')
         await search.fill('')
         await search.press('Enter')
-        await verifySlidingMotion(page, assert, '.erp-inventory-ledger-page .erp-sliding-segmented', 1)
+        await verifySlidingMotion(page, assert, '.erp-business-toolbar-workspace .erp-sliding-segmented', 1)
         await page.getByRole('region', { name: '仓库库存分布', exact: true }).waitFor()
-        await verifySlidingMotion(page, assert, '.erp-inventory-ledger-page .erp-sliding-segmented', 0, true)
+        await verifySlidingMotion(page, assert, '.erp-business-toolbar-workspace .erp-sliding-segmented', 0, true)
         assert.equal(await command.getByRole('button', { name: '库存作业', exact: true }).count(), 0, '查询区不重复模块入口')
-        await page.locator('.erp-business-module-tabs').getByRole('tab', { name: '库存作业', exact: true }).click()
+        await selectWarehouseView(page, '库存作业')
         await page.waitForURL('**/erp/warehouse/inventory?workspace=operations')
-        await expectHeading(page, '库存作业')
+        await page.getByRole('group', { name: '作业类型', exact: true }).waitFor()
       },
     },
     {
@@ -544,7 +575,7 @@ export function createInventoryPresentationScenarios(deps) {
           assert.equal(response.status(), 200)
           assert.equal(await response.finished(), null)
           assert.equal((await response.json()).result.code, 0)
-          const label = view === 'lots' ? '库存批次' : '库存变动记录（库存流水）'
+          const label = view === 'lots' ? '库存批次' : '变动流水'
           assert.equal(new URL(page.url()).searchParams.get('view'), view)
           await page.locator('.erp-business-module-view-tabs [role="tab"][aria-selected="true"]')
             .filter({ hasText: label }).waitFor()
@@ -565,7 +596,7 @@ export function createInventoryPresentationScenarios(deps) {
           await page.locator('.erp-inventory-ledger-page .ant-spin-spinning').waitFor({ state: 'hidden' })
           historyReads.push({ view, method, rowKey, status: response.status() })
         }
-        await expectHeading(page, '库存查询')
+        await expectHeading(page, '库存台账')
         await assertBusinessHeaderCompact(page, {
           scenarioName: 'inventory-compact-header-balance-desktop',
         })
@@ -574,18 +605,18 @@ export function createInventoryPresentationScenarios(deps) {
         await assertBusinessHeaderCompact(page, {
           scenarioName: 'inventory-compact-header-lots-desktop',
         })
-        await navigateInventoryView('txns', () => selectWarehouseView(page, '库存变动记录（库存流水）'))
+        await navigateInventoryView('txns', () => selectWarehouseView(page, '变动流水'))
         for (let cycle = 0; cycle < 5; cycle += 1) {
           await navigateInventoryView('lots', () => page.goBack())
           await navigateInventoryView('txns', () => page.goForward())
           await navigateInventoryView('txns', () => page.reload())
         }
-        assert.equal(await page.locator('.erp-business-module-view-tabs [role="tab"][aria-selected="true"]').innerText(), '库存变动记录（库存流水）')
+        assert.equal(await page.locator('.erp-business-module-view-tabs [role="tab"][aria-selected="true"]').innerText(), '变动流水')
         await assertBusinessHeaderCompact(page, {
           scenarioName: 'inventory-compact-header-transactions-desktop',
         })
         await expectText(page, '撤销调整')
-        assert.deepEqual(await page.getByText('流水').allTextContents(), ['库存变动记录（库存流水）'], '仅查询页签标注库存流水')
+        assert.deepEqual(await page.getByText('流水').allTextContents(), ['变动流水'], '仅查询页签标注库存流水')
         await assertTextAbsent(page, '冲正')
         await page.screenshot({
           path: path.join(outputDir, 'inventory-visible-copy-desktop.png'),
@@ -639,7 +670,7 @@ export function createInventoryPresentationScenarios(deps) {
             const call = response.request().postDataJSON()
             return call.method === 'list_inventory_txns' && call.params.offset === 0
           }),
-          selectWarehouseView(page, '库存变动记录（库存流水）'),
+          selectWarehouseView(page, '变动流水'),
         ])
         assert.equal(response.status(), 200)
         assert.equal(await response.finished(), null)
@@ -795,7 +826,7 @@ export function createInventoryPresentationScenarios(deps) {
       themeMode: 'dark',
       viewport: { width: 390, height: 844 },
       verify: async (page) => {
-        await expectHeading(page, '库存查询')
+        await expectHeading(page, '库存台账')
         await selectWarehouseView(page, '库存余额')
         await assertERPThemeMode(page, {
           scenarioName: 'inventory-compact-header-dark-mobile',
@@ -849,7 +880,7 @@ export function createInventoryPresentationScenarios(deps) {
           )}`
         )
         assert(
-          mobileHeaderMetrics.title?.text === '仓储管理' &&
+          mobileHeaderMetrics.title?.text === '仓储与发运' &&
             mobileHeaderMetrics.tabs.length === 4 &&
             mobileHeaderMetrics.tabs.every(
               (item) =>
@@ -873,7 +904,7 @@ export function createInventoryPresentationScenarios(deps) {
             'inventory-compact-header-dark-mobile-header.png'
           ),
         })
-        await selectWarehouseView(page, '库存变动记录（库存流水）')
+        await selectWarehouseView(page, '变动流水')
         assert.equal(new URL(page.url()).searchParams.get('view'), 'txns')
         await assertBusinessHeaderCompact(page, {
           scenarioName: 'inventory-compact-header-transactions-dark-mobile',

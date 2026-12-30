@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -11,6 +12,7 @@ import {
   classifyNodeTestResult,
   discoverNodeTests,
   parseArgs,
+  resolveNodeTests,
   validateNodeTestCatalog,
   writeNodeTestFailureDiagnostic,
 } from "./run-node-tests.mjs";
@@ -95,6 +97,35 @@ test("discovery accepts supported Node test suffixes and ignores unrelated files
     discovered.map((file) => path.relative(root, file)),
     ["alpha.test.mjs", "nested/beta.test.cjs", "nested/gamma.test.js"],
   );
+});
+
+test("fast shell keeps full Web checks for CI, shared paths and unknown inputs", async () => {
+  const source = await readFile(path.join(repoRoot, "scripts/qa/fast.sh"), "utf8");
+  const script = source.slice(0, source.indexOf("fast_scope=")) + '\necho "$business_only"';
+  const run = (args, ci = "") => spawnSync("bash", ["-c", script, "fast", ...args], {
+    encoding: "utf8", env: { PATH: process.env.PATH, CI: ci },
+  });
+  const business = ["--file", "web/src/erp/pages/Orders.jsx"];
+  assert.equal(run(business).stdout.trim(), "1");
+  assert.equal(run(business, "true").stdout.trim(), "0");
+  assert.equal(run([]).stdout.trim(), "0");
+  assert.equal(run(["--file"]).status, 2);
+  for (const file of ["web/src/dev-workbench/a.jsx", "web/dev-server/a.mjs", "scripts/qa/dev-check.mjs",
+    "web/src/common/consts/a.generated.mjs", "server/internal/data/model/schema/a.go", "unknown"]) {
+    assert.equal(run([...business, "--file", file]).stdout.trim(), "0", file);
+  }
+});
+
+test("scoped fast always retains production and access boundaries", async () => {
+  const all = await resolveNodeTests({ profile: "fast" });
+  const scoped = await resolveNodeTests(parseArgs(["--profile", "fast", "--local-business"]));
+  for (const name of ["dev-workbench-production-boundary", "dev-entry-boundary", "dev-qa-execution-lock"]) {
+    assert(scoped.some((file) => path.basename(file) === name + ".test.mjs"));
+  }
+  const complete = process.env.CI || process.env.GITLAB_CI || process.env.QA_FAST_GATE_PROFILE || process.env.QA_FAST_SCOPE;
+  assert.equal(all.length - scoped.length, complete ? 0 : 4);
+  assert.deepEqual(await resolveNodeTests({ profile: "parallel_safe", localBusiness: true }),
+    await resolveNodeTests({ profile: "parallel_safe" }));
 });
 
 test("runner CLI options fail closed", () => {

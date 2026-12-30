@@ -86,7 +86,7 @@ func oneOfClientError(value string, allowed ...string) bool {
 // remains masked even when its value happens to be another valid route name.
 var browserExtraRoutes = []string{
 	"/", "/erp", "/admin-login", "/entry", "/legal/privacy", "/legal/system-rules",
-	"/erp/history", "/erp/print-center/{page}", "/erp/print-workspace/{page}",
+	"/erp/print-center/{page}", "/erp/print-workspace/{page}",
 	"/task-link/{page}", "/m/{page}", "/m/{page}/tasks",
 }
 

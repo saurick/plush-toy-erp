@@ -13,7 +13,7 @@ const local = { mode: 'on-demand', enabled: true, revision: '1'.repeat(32), day:
 const remote = { mode: 'on-demand', enabled: true, revision: '2'.repeat(32), day: null }
 const change = { action: 'set', mode: 'off', local: local.revision, remote: remote.revision }
 
-function client(run, localWorkbench = true, delegate) {
+function client(run, localWorkbench = true, delegate = undefined) {
   let handler
   createDevSubagentPolicyPlugin({ localWorkbench, run, delegate }).configureServer({
     middlewares: { use(fn) { handler = fn } },
@@ -106,10 +106,13 @@ test('隔离安装与聊天共用同一状态，SSH 缺失不伪报成功，过�
   const original = cli('init-today')
   assert.ok(original.day)
   assert.equal(original.mode, 'on-demand')
-  const { mode, ...legacy } = original
-  await writeFile(journal, JSON.stringify(legacy) + '\n')
+  const { mode: _mode, ...legacy } = original
+  await writeFile(journal, `${JSON.stringify(legacy)}\n`)
   const { body: status } = await invoke()
   assert.deepEqual(status.local, original)
+  const [cached, repeated] = await Promise.all([runSubagentPolicy(undefined, home), runSubagentPolicy(undefined, home)])
+  assert.equal(cached, repeated)
+  assert.equal(cached.local.revision, original.revision)
   assert.equal(status.remote, null)
   const off = { csrf: status.csrfToken, body: { ...change, local: original.revision, remote: null } }
   const result = await invoke(off)
@@ -137,7 +140,7 @@ test('隔离安装与聊天共用同一状态，SSH 缺失不伪报成功，过�
   assert.equal(cli('full').local.day, null)
   assert.equal(cli('off').local.mode, 'off')
   for (const invalid of [{ mode: 'unknown' }, { mode: 'full', enabled: false }, { mode: 'full', day: original.day }]) {
-    await writeFile(journal, JSON.stringify({ ...demand, ...invalid }) + '\n')
+    await writeFile(journal, `${JSON.stringify({ ...demand, ...invalid })}\n`)
     assert.equal((await invoke()).status, 503)
   }
   const expired = { ...original, day: '2000-01-01' }

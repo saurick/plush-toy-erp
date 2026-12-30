@@ -31,9 +31,11 @@ const exportSource = readFileSync(
   'utf8'
 )
 
-test('finance payments: routes reversal terms through the shared page help', () => {
+test('finance payments: keeps reversal terms in the handbook and source access in the list', () => {
   assert.match(source, /<FinanceWorkspace moduleKey="finance-payments"/u)
-  assert.match(workspaceSource, /helpKey=\{moduleKey\}/u)
+  assert.doesNotMatch(workspaceSource, /helpKey=/u)
+  assert.match(source, /pageKey: 'finance-payments'/u)
+  assert.match(creditSource, /viewKey: 'credits'/u)
   assert.doesNotMatch(source, /aria-label="查看冲销和红冲说明"/u)
   assert.match(helpSource, /'allocation-reversal'/u)
   assert.match(helpSource, /核销、冲销和红冲分别是什么/u)
@@ -102,4 +104,13 @@ test('finance payments: exports complete active-tab filters with readable values
   ]) {
     assert.equal(exportSource.includes(text), true, text)
   }
+})
+
+test('收付款按账款精确定位，清空时同时退出路由和导出范围', () => {
+  assert.match(source, /searchParamPositiveInt\(searchParams, 'finance_fact_id'\)/u)
+  assert.match(source, /searchParamPositiveInt\(searchParams, 'finance_payment_id'\)/u)
+  assert.match(source, /next\.delete\('finance_fact_id'\)/u)
+  assert.match(source, /onClearFilters=\{\(\) => \{\s*if \(!outletContext\?\.taskBusiness && \(linkedFinanceFactID \|\| linkedFinancePaymentID\)\) clearLocation\(\)/u)
+  assert.match(source, /useFinancePaymentExports\(\{[^}]*linkedFinanceFactID/u)
+  assert.match(exportSource, /financePaymentFilterParams\(paymentFilters, linkedFinanceFactID\)/u)
 })

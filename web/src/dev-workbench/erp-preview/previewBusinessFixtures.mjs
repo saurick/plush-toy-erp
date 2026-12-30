@@ -239,12 +239,13 @@ export async function installPreviewBusiness(page, state, tasks, actor) {
     status: MaterialRequestStatus.APPROVED,
     submitted_at: new Date().toISOString(),
   }
+  const material = { material_id: 1, material_code: 'MAT-DEMO-01', material_name: '示例短毛绒', unit_id: 1, unit_name: '米', required_quantity: '6.4' }
   await mountRPC(
     page,
     'sales_order',
     ({ method, params, respond, fallback }) => {
       if (method === 'list_engineering_material_requests') {
-        const matching = [materialSummary.order_no, ...materialSummary.products]
+        const matching = [materialSummary.order_no, ...materialSummary.products, material.material_name, material.material_code]
           .some((value) => includes(value, params.keyword)) &&
           (!params.status || params.status === materialSummary.status)
         return respond(stylePaginatedRpcData(matching ? [materialSummary] : [], 'items', params))
@@ -257,7 +258,7 @@ export async function installPreviewBusiness(page, state, tasks, actor) {
           version: 1,
           issues: [],
           sources: [],
-          items: [{ material_id: 1, material_code: 'MAT-DEMO-01', material_name: '示例短毛绒', unit_id: 1, unit_name: '米', required_quantity: '6.4' }],
+          items: [material],
         })
       }
       if (method === 'list_sales_order_summary_filter_options') {
@@ -294,6 +295,7 @@ export async function installPreviewBusiness(page, state, tasks, actor) {
         [
           sale.order_no,
           sale.customer_order_no,
+          sale.customer_product_no,
           sale.requested_product_name,
         ].some((value) => includes(value, params.keyword)) &&
         (!params.customer_id ||

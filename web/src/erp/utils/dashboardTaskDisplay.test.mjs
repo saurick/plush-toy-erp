@@ -22,14 +22,7 @@ test('dashboardTaskDisplay: 任务来源类型使用业务可读标签', () => {
   assert.equal(getWorkflowTaskSourceTypeLabel('production-orders'), '生产订单')
   assert.equal(getWorkflowTaskSourceTypeLabel('production_order'), '生产订单')
   assert.equal(getWorkflowTaskSourceTypeLabel('bom_header'), '物料清单（BOM）')
-  assert.equal(
-    getWorkflowTaskSourceTypeLabel('production-scheduling'),
-    '排产确认'
-  )
-  assert.equal(
-    getWorkflowTaskSourceTypeLabel('production-exceptions'),
-    '异常处理'
-  )
+  assert.equal(getWorkflowTaskSourceTypeLabel('production_exception_decision'), '生产异常处置单')
   assert.equal(
     getWorkflowTaskSourceTypeLabel('production-progress'),
     '生产记录'
@@ -164,7 +157,7 @@ test('dashboardTaskDisplay: 正式逾期任务可精确打开后端已授权的�
     [
       'production_exception_decision',
       84,
-      '/erp/production/exceptions?production_exception_id=84&link_source=task-dashboard',
+      '/erp/production/progress?display=exceptions&production_exception_id=84&link_source=task-dashboard',
     ],
   ]
   const sourceAccess = {

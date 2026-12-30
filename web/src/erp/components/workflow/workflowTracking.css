@@ -297,14 +297,6 @@
   border-top: 1px solid var(--erp-border);
 }
 
-.erp-workflow-tracking-exceptions > h3,
-.erp-workflow-tracking-identity > h3 {
-  min-height: 44px;
-  align-content: center;
-  font-weight: 600;
-  margin-bottom: 12px;
-}
-
 .erp-workflow-tracking-identity-count {
   margin-inline-start: 8px;
   color: var(--erp-text-muted);
@@ -338,8 +330,7 @@
   line-height: 1.5;
 }
 
-.erp-workflow-tracking-heading,
-.erp-workflow-tracking-history-heading {
+.erp-workflow-tracking-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -398,9 +389,21 @@
 
 /* 跟踪工作区复用三类详情的查阅布局。其他业务页的跟踪面板保留各自的滚动区。 */
 .tracking-reading__document {
-  margin-top: 6px;
-  font-size: var(--erp-font-body);
+  margin-top: 4px;
+  font-size: var(--erp-font-small);
   color: var(--erp-text-muted);
+}
+
+.tracking-reading__body .erp-workflow-tracking-current {
+  padding: 11px 14px;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-business-card-radius);
+  background: var(--erp-surface-bg-soft);
+}
+
+.tracking-reading__body .erp-workflow-tracking-current:has(.erp-workflow-tracking-block-reason) {
+  border-color: color-mix(in srgb, var(--erp-warning-border) 72%, var(--erp-border));
+  background: color-mix(in srgb, var(--erp-warning-bg) 50%, var(--erp-surface-bg));
 }
 
 .tracking-reading__body .erp-workflow-tracking-history {
@@ -408,7 +411,7 @@
   --erp-tracking-detail-card-padding: 0;
   border-radius: 0;
   border-top: 1px solid var(--erp-border);
-  padding-top: 14px;
+  padding-top: 12px;
 }
 
 .tracking-reading__body .erp-workflow-tracking-stages {
@@ -417,8 +420,8 @@
 }
 
 .tracking-reading__body .erp-workflow-tracking-current-step {
-  font-size: var(--erp-font-body);
-  gap: 6px;
+  font-size: var(--erp-font-small);
+  gap: 5px;
 }
 
 .tracking-reading__body .erp-workflow-tracking-identity-body {
@@ -504,10 +507,6 @@
   font-weight: 400;
 }
 
-.erp-workflow-tracking-stages h3 {
-  margin-bottom: 6px;
-}
-
 .erp-workflow-tracking-task-error {
   margin: 0;
   color: var(--erp-visual-danger-text);
@@ -515,10 +514,6 @@
 
 .erp-workflow-tracking-detail .erp-workflow-tracking-history {
   padding-block: 4px 14px;
-}
-
-.erp-workflow-tracking-history-heading {
-  min-height: 44px;
 }
 
 .erp-workflow-tracking-open-task > span {
@@ -705,40 +700,46 @@
 
 .erp-workflow-tracking-pane[data-task-inline] {
   min-width: 0;
-  border-block-start: 1px solid var(--erp-border);
-  padding: 6px 12px;
 }
 
 .erp-task-flow-detail {
   display: grid;
   min-width: 0;
+  gap: 6px;
+}
+
+.erp-task-flow-detail__group,
+.erp-task-flow-detail > .erp-workflow-tracking-history {
+  --workflow-task-section-inset: 12px;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  padding: var(--workflow-task-section-inset);
+  border: 1px solid var(--erp-border);
+  border-radius: 12px;
+  background: var(--erp-surface-bg);
 }
 
 .erp-task-flow-detail__group {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: baseline;
-  gap: 4px 12px;
-  padding-block: 7px;
   color: var(--erp-text-muted);
   font-size: var(--erp-font-caption);
   overflow-wrap: anywhere;
 }
 
-.erp-task-flow-detail__group[data-stack] {
-  grid-template-columns: minmax(0, 1fr);
+/* 无异常时让简短结论和标题同排，保留完整的异常读取与重试区域。 */
+.erp-task-flow-detail__group:has(.workflow-exceptions [data-empty-state='empty']) {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  padding-block: 0;
+  background: var(--erp-primary-soft);
 }
 
-.erp-task-flow-detail__group + .erp-task-flow-detail__group {
-  border-block-start: 1px solid var(--erp-border);
-}
-
-.erp-task-flow-detail__group > h4 {
+.erp-task-flow-detail__group:has(.workflow-exceptions [data-empty-state='empty']) > .workflow-task-section-heading {
   margin: 0;
-  color: var(--erp-text);
-  font: inherit;
-  font-weight: 600;
+  padding-inline: 0;
+  border: 0;
 }
 
 .erp-task-flow-detail__origin {
@@ -753,26 +754,13 @@
   --erp-empty-inline-padding-inline: 0;
 }
 
-@container (max-width: 430px) {
-  .erp-task-flow-detail__group:has(.workflow-exceptions) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.erp-workflow-tracking-exceptions:has([data-empty-variant='inline'][data-empty-state='empty']) > :is(h3, .tracking-reading__section) {
+.erp-workflow-tracking-exceptions:has([data-empty-variant='inline'][data-empty-state='empty']) > .workflow-task-section-heading {
   display: none;
 }
 
 .erp-workflow-tracking-exceptions .workflow-exceptions {
   --erp-empty-inline-padding-block: 6px;
   --erp-empty-inline-padding-inline: 0;
-}
-
-.erp-workflow-tracking-pane[data-task-inline] .erp-workflow-tracking-history {
-  padding: 0;
-  border: 0;
-  border-block-start: 1px solid var(--erp-border);
-  border-radius: 0;
 }
 
 .erp-workflow-tracking-pane[data-task-inline] .erp-workflow-tracking-pane-footer {

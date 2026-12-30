@@ -4,6 +4,7 @@ import {
   PlusOutlined,
 } from '@ant-design/icons'
 import { Button, Dropdown, Space } from 'antd'
+import { purchaseTermAvailability } from '../../utils/purchaseFollowup.mjs'
 import { purchasePurposes } from './purchasePurpose.mjs'
 import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
@@ -67,6 +68,7 @@ export default function PurchaseOrderOperationPanel({
   canCompleteTerms = false,
   openDeliveryModal,
   openDetails,
+  openReceiptProgress,
   openInboundDraftModal,
   openRelatedTable,
   relatedMenuItems = PURCHASE_ORDER_RELATED_MENU_ITEMS,
@@ -98,6 +100,7 @@ export default function PurchaseOrderOperationPanel({
   status = '',
   statusCounts = null,
   statusLoading = false,
+  queryFailure,
   exactStatusContext = false,
   purposeFilter = '',
   setPurposeFilter,
@@ -136,13 +139,12 @@ export default function PurchaseOrderOperationPanel({
     disabledReason: '请先选择一条采购订单',
   }
 
-  const deliveryDisabled = !hasSingleSelection || recordActionBusy || selectedLifecycleStatus !== 'approved'
-  const termsDisabled = !hasSingleSelection || recordActionBusy || !(
-    selectedLifecycleStatus === 'approved' ||
-    (selectedLifecycleStatus === 'closed' && selectedItems.some((item) => item.unit_price == null))
-  )
+  const available = purchaseTermAvailability(singleSelectedOrder, selectedItems.some((item) => item.unit_price == null))
+  const deliveryDisabled = !hasSingleSelection || recordActionBusy || !available.delivery
+  const termsDisabled = !hasSingleSelection || recordActionBusy || !available.terms
   return (
     <BusinessOperationPanel
+      lineage={{ pageKey: 'accessories-purchase', viewKey: 'list' }}
       inWorkspace
       compact
       onClearFilters={clearFilters}
@@ -242,7 +244,7 @@ export default function PurchaseOrderOperationPanel({
             exportItems={exportItems}
             onExport={exportOrders}
             exportDisabled={exportDisabled || exporting || orders.length === 0}
-            exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
+            exportState={{ exporting, loading: statusLoading, failed: queryFailure }}
             onOpenColumnOrder={() => setColumnOrderOpen(true)}
           />
         </Space>
@@ -304,6 +306,18 @@ export default function PurchaseOrderOperationPanel({
             查看详情
           </Button>
         </BusinessActionTooltip>
+        {openReceiptProgress && (
+          <Button
+            size="small"
+            data-business-action-key="receipt-progress"
+            data-business-action-role="view"
+            disabled={!hasSingleSelection || recordActionBusy || !singleSelectedOrder?.receipt_progress}
+            title="请选择有收货进度的采购单"
+            onClick={() => openReceiptProgress(singleSelectedOrder)}
+          >
+            查看收货进度
+          </Button>
+        )}
         {canUpdate ? (
           <BusinessActionTooltip
             disabled={deliveryDisabled}

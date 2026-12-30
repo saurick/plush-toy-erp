@@ -7,6 +7,8 @@ import (
 	"unicode"
 
 	pkglogger "server/pkg/logger"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Fixed-size sliding windows bound memory and writes even if the caller
@@ -118,8 +120,9 @@ func (uc *AdminManageUsecase) recordSecurityAudit(ctx context.Context, window *s
 		payload["actor"] = map[string]any{"id": actorID}
 	}
 	// A disconnected client must not cancel the audit or pass request credentials
-	// into its context. Only the server's correlation ID crosses this boundary.
+	// into its context. Only correlation identifiers cross this boundary.
 	base := pkglogger.WithRequestID(context.Background(), pkglogger.RequestIDFromContext(ctx))
+	base = trace.ContextWithSpanContext(base, trace.SpanContextFromContext(ctx))
 	writeCtx, cancel := context.WithTimeout(base, time.Second)
 	defer cancel()
 	err := uc.repo.RecordRuntimeAuditEvent(writeCtx, &RuntimeAuditEventCreate{

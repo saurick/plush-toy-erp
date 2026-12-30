@@ -600,7 +600,10 @@ export async function captureTransactionFieldResults(
           const cells = await row.locator("td").allTextContents();
           assert.equal(
             cells[headers.indexOf("关联来源")].trim(),
-            `${payment.allocations.length} 笔核销记录`,
+            payment.allocations.length === 1 && payment.allocations[0].finance_fact_no
+              ? (payment.allocations[0].finance_fact_type === "RECEIVABLE" ? "应收" : "应付") +
+                payment.allocations[0].finance_fact_no
+              : `${payment.allocations.length} 笔核销记录`,
           );
         }
         const firstRow = page.locator(".ant-table-row:visible").first();
@@ -623,7 +626,7 @@ export async function captureTransactionFieldResults(
           const cells = await firstRow.locator("td").allTextContents();
           assert.equal(
             cells[headers.indexOf("关联来源")].trim(),
-            payment.refund_of_payment_no,
+            "原收付款单" + payment.refund_of_payment_no,
           );
         }
         await expect(detail).toContainText(payment.account_ref);

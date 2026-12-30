@@ -73,17 +73,6 @@ function Picker({ table, row, onSelect }) {
   )
 }
 
-function StepControls({ index, steps, onSelect }) {
-  const last = index === steps.length - 1
-  return (
-    <div className="erp-dev-test-step-controls">
-      <ToolbarButton disabled={!index} onClick={() => onSelect(index - 1)}>上一步</ToolbarButton>
-      <span aria-live="polite">{index + 1} / {steps.length}</span>
-      <ToolbarButton onClick={() => onSelect(last ? 0 : index + 1)}>{last ? '重新演示' : '下一步'}</ToolbarButton>
-    </div>
-  )
-}
-
 function PhoneContent({ scenario, index }) {
   switch (scenario) {
     case '系统输入与布局':
@@ -123,13 +112,12 @@ export function DeviceWalkthrough({ table, guide: { choice, update } }) {
       {steps ? (
         <div className="erp-dev-test-mobile">
           <div className="erp-dev-test-phone" role="group" aria-label="手机操作示意">
-            <small>模拟设备 · 未执行</small>
+            <small>模拟设备 · 未执行 · {index + 1} / {steps.length}</small>
             <strong>{steps[index][0]}</strong>
             <div className="erp-dev-test-screen" aria-live="polite"><PhoneContent scenario={name} index={index} /></div>
             <ToolbarButton type="primary" onClick={() => select((index + 1) % steps.length)}>{steps[index][2] || '从头演示'}</ToolbarButton>
             {name === '系统输入与布局' && index === 1 ? <InputKeyboard /> : null}
           </div>
-          <StepControls index={index} steps={steps} onSelect={select} />
         </div>
       ) : null}
       <WorkbenchSection headingLevel={3} title={name} description={scope}>
@@ -181,8 +169,7 @@ export function GrowthWalkthrough({ table, guide: { choice, update }, onRead }) 
               </button>
             ))}
           </div>
-          <div className="erp-dev-test-hint" aria-live="polite">{steps[index][3]}</div>
-          <StepControls index={index} steps={steps} onSelect={select} />
+          <div className="erp-dev-test-hint" aria-live="polite">第 {index + 1} 步，共 {steps.length} 步 · {steps[index][3]}</div>
         </WorkbenchSection>
         <WorkbenchToolbar>
           <span>容量需结合实际负载、吞吐、时延、资源采样与清理记录判断。</span>

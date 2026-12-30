@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Form } from 'antd'
+import useSelectionPrecheck from '../../hooks/useSelectionPrecheck.js'
 import useWorkflowTaskBusinessResult from '../../hooks/useWorkflowTaskBusinessResult.js'
 import { financePaymentActionPresentation } from '../../utils/businessFactActionPresentation.mjs'
 
@@ -24,6 +25,7 @@ import { isSourceBusinessActionResultUnknown } from '../../utils/sourceBusinessA
 export default function useFinancePaymentAdjustments({
   customerKey,
   currentPayment,
+  blocked,
   setLoading,
   rememberPayment,
   recoverPayment,
@@ -71,15 +73,27 @@ export default function useFinancePaymentAdjustments({
     }
   }
 
+  const precheck = useSelectionPrecheck(currentPayment, customerKey, blocked)
+  useLayoutEffect(() => {
+    setCancelOpen(false)
+    setReverseOpen(false)
+    setUnallocateOpen(false)
+  }, [customerKey, currentPayment?.id, currentPayment?.version])
+
   const openCancel = async () => {
-    if (!currentPayment?.id) return
-    setLoading(true)
+    const check = precheck.begin()
+    if (!check) return
     try {
       const processData = await getFinancePaymentApprovalProcess({
         ...(customerKey ? { customer_key: customerKey } : {}),
         finance_payment_id: currentPayment.id,
       })
       const payment = processData.source_readback
+      if (!check.current()) return
+      if (!check.accepts(payment)) {
+        message.warning('收付款记录已变化，请重新读取后核对')
+        return
+      }
       rememberPayment(payment)
       const processStatus =
         processData.process_context?.process_instance?.status || ''
@@ -101,9 +115,9 @@ export default function useFinancePaymentAdjustments({
       cancelForm.resetFields()
       setCancelOpen(true)
     } catch (error) {
-      message.error(getActionErrorMessage(error, '核对收付款取消条件'))
+      if (check.current()) message.error(getActionErrorMessage(error, '核对收付款取消条件'))
     } finally {
-      setLoading(false)
+      check.finish()
     }
   }
 
@@ -184,6 +198,7 @@ export default function useFinancePaymentAdjustments({
   }
 
   return {
+    checking: precheck.checking,
     unallocateOpen,
     setUnallocateOpen,
     unallocateForm,

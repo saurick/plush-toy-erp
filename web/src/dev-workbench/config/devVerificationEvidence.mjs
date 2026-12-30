@@ -112,6 +112,7 @@ export function buildDevVerificationEvidence({
   return {
     repository,
     deliveryRead: Boolean(delivery),
+    documentSync: delivery?.documentSync ?? null,
     issues: delivery?.issues || [],
     versionsUnavailable: deliveryVersionsUnavailable(delivery),
     versions: delivery?.versions || [],

@@ -75,10 +75,10 @@ test('purchase exception records modal presents business labels without technica
   ]) {
     assert.match(source, new RegExp(label, 'u'))
   }
-  assert.match(source, /const cancelPresentation = purchaseFactActionPresentation\(kind, record, 'cancel'\)/u)
-  assert.match(source, /okText=\{cancelPresentation\.label\}/u)
-  assert.match(source, /description=\{cancelPresentation\.description\}/u)
-  assert.match(source, />\s*\{cancelPresentation\.label\}\s*<\/Button>/u)
+  assert.match(source, /const presentation = purchaseFactActionPresentation\(kind, record, action\)/u)
+  assert.match(source, /okText=\{presentation\.label\}/u)
+  assert.match(source, /description=\{presentation\.description\}/u)
+  assert.match(source, />\s*\{presentation\.label\}\s*<\/Button>/u)
   for (const forbiddenLabel of [
     'idempotency_key',
     'correction_group',
@@ -95,4 +95,11 @@ test('purchase exception records modal presents business labels without technica
 test('purchase exception quantity summaries use exact numeric(20,6) formatting', () => {
   assert.match(source, /formatPurchaseReceiptQuantityTotal\(items\)/u)
   assert.doesNotMatch(source, /Number\(item\?\.quantity\)/u)
+})
+
+test('退货和调整按当前表选择记录，二次确认保留目标身份', () => {
+  assert.doesNotMatch(source, /actionColumn|title: '操作'/u)
+  assert.match(source, /records.includes\(choices\[kind\]\)/u)
+  assert.match(source, /<SelectionActionBar[\s\S]*rowSelection=/u)
+  assert.match(source, /<Popconfirm[\s\S]*onConfirm=\{\(\) => !disabled && runAction/u)
 })

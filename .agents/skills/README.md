@@ -43,7 +43,7 @@ Codex 自答、备稿和获准的 GPT 协作都按[可视化表达规范](../../
 | 打印与普通页面 | 印件看[原件识别](plush-print-template-source-governance/references/source-analysis.md)与[纸面实现](plush-print-template-source-governance/references/template-runtime.md)，共用外壳归页面 |
 | 数据与验收 | Seed 判复用、重验或刷新。Manual Acceptance 编排就绪、试用、签收与退出 |
 | 审查改动 | 走全局 `$code-review-governance`，按[项目审查风险表](../../docs/engineering/模块实施治理.md#project-review-risks)查领域、页面和交付合同 |
-| 只核已有结果 | 直接用[产品能力证据表](../../docs/product/产品能力进度台账.md#capability-evidence)查同版原证。获准实时核验交给 Operations |
+| 只核已有结果 | 直接用[产品能力证据表](../../docs/README.md#capability-evidence)查同版原证。获准实时核验交给 Operations |
 | 设计与运行 | Domain 负责 schema、迁移生成与领域合同。目标访问、迁移执行、发布、回滚归 Operations |
 | 协作与提示词 | Codex 和 Gemini 均可从产品与工程全场景起手，Codex 本地单代理实测并按风险扩查，Gemini（Carbon/Neon 主脑）统筹定界与验收（Neon 起手可直出高保真免套娃）并按起手路线将多轮重活分派本机 Codex 或轻量模型执行，网页 ChatGPT 聚焦规划、领域边界评审与固定版本正式验收。按[项目预授权](plush-chat-collaboration/SKILL.md#chat-preauthorization)主动讨论、评审和送验，核实[目标会话](plush-chat-collaboration/SKILL.md#chat-target)与[场景档位](plush-chat-collaboration/SKILL.md#chat-effort)。显式提示词任务用 `$prompt-governance` |
 
@@ -100,7 +100,7 @@ GIT_OPTIONAL_LOCKS=0 git -c diff.autoRefreshIndex=false diff --check -- .agents/
 | --- | --- | --- |
 | “把说明里反复说的处理路径理清。” | Docs | 正常和异常共用主线，条件贴近分支，保留恢复入口。在控制台从问题定位原文并返回。 |
 | “这次测得怎么样，哪一步失败？” | Test | 单项直接交代，多项列风险与证据。时序问题指出首个偏差，分清失败、跳过和未验。 |
-| “旧发布有没有客户签收？” | [产品能力证据表](../../docs/product/产品能力进度台账.md#capability-evidence) | 只查同一版本的负责人回执。只有部署结果时，签收标为未核实。 |
+| “旧发布有没有客户签收？” | [产品能力证据表](../../docs/README.md#capability-evidence) | 只查同一版本的负责人回执。只有部署结果时，签收标为未核实。 |
 | “审这次改动，任务办结却查不到过账。” | [全局审查配项目风险表](../../docs/engineering/模块实施治理.md#project-review-risks) | 先查允许分开办理的业务合同，再核同源事实。缺证待查，证实违反必须过账的合同才列缺陷。 |
 | “评估采购页布局，先别改。” | Page | 按同一任务对照哪里要反复查找、切页或录入。只读，缺画面就标明未验。 |
 | “评估研发控制台的采购收货核验，能看出库存入账了吗？” | Workbench Visualization | 对照规则、实际任务和库存回执。缺流水时标明待核对，只给读图诊断和建议。 |

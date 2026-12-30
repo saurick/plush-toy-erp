@@ -9,18 +9,22 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
     { name: 'docs', path: '/__dev/docs', label: '搜索项目文档' },
     { name: 'integration', path: '/__dev/integration', label: '搜索接口名称、方法名或用途', queryKey: 'q' },
     { name: 'product', path: '/__dev/product-core', label: '搜索需求变更', beforeNavigate: installChangeList },
-    { name: 'commands', path: '/__dev/testing?view=commands', label: '搜索命令、来源、验收词', queryKey: 'q' },
-    { name: 'presets', path: '/__dev/testing?view=guide&guide=presets', label: '搜索常用检查', queryKey: 'q' },
+    { name: 'commands', path: '/__dev/testing?view=commands', label: '搜索项目文档', heading: '常用入口' },
+    { name: 'presets', path: '/__dev/testing?view=guide&guide=presets', label: '搜索项目文档', heading: '日常入口' },
+    { name: 'testing-flow', path: '/__dev/testing?view=guide', label: '搜索项目测试流程' },
     { name: 'rules', path: '/__dev/testing?view=coverage&coverage=rules', label: '搜索关键规则', queryKey: 'ruleQuery' },
     { name: 'quality', path: '/__dev/quality-gates?view=governance', label: '搜索门禁名称或风险', queryKey: 'q' },
     { name: 'version-history', path: '/__dev/version-center?view=history', label: '搜索版本、SHA 或操作 ID', queryKey: 'history_q' },
   ]
-  return cases.map(({ name, label, queryKey, width = 1920, ...options }) => ({
+  return cases.map(({ name, label, queryKey, heading, width = 1920, ...options }) => ({
     ...options,
     name: `search-ime-${name}`,
     viewport: { width, height: 1080 },
     deviceScaleFactor: 2,
     verify: async (page) => {
+      if (heading) {
+        await page.waitForURL((url) => url.pathname === '/__dev/docs' && decodeURIComponent(url.hash.slice(1)) === heading)
+      }
       const input = page.getByRole('textbox', { name: label, exact: true })
       await input.waitFor()
       await input.click()
@@ -40,11 +44,21 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
         await page.waitForURL((url) => (url.searchParams.get(queryKey) || '') === value)
       }
       const control = input.locator('xpath=..')
+      const assertTypingSpace = async () => {
+        const metrics = await input.evaluate((node) => {
+          const style = getComputedStyle(node)
+          const width = node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+          return { width, font: parseFloat(style.fontSize), total: node.closest('.erp-search-input').offsetWidth }
+        })
+        assert(metrics.total >= 248 && metrics.width >= 8 * metrics.font - 1,
+          `${label}应留出至少八个汉字的输入空间：${JSON.stringify(metrics)}`)
+      }
       const searchButton = control.getByRole('button', { name: '搜索', exact: true })
       const clearButton = control.getByRole('button', { name: '清除搜索', exact: true })
       try {
         await searchButton.waitFor()
         assert.equal(await searchButton.count(), 1, 'one shared search button per field')
+        await assertTypingSpace()
         const initialURL = page.url()
         await compose('xia')
         assert.equal(await input.inputValue(), 'xia')
@@ -63,6 +77,8 @@ export function createSearchCompositionScenarios({ assert, assertNoHorizontalOve
         assert.equal(await input.inputValue(), '下拉菜单')
         await assertQuery('')
 
+        await clearButton.waitFor()
+        await assertTypingSpace()
         await input.press('ArrowLeft')
         await input.press('ArrowLeft')
         await compose('xuanze')

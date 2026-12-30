@@ -363,6 +363,7 @@ export function PermissionChecklist({
       <div className="erp-permission-section erp-permission-section--roles" data-page-area="operations">
         {children}
         <div
+          data-toolbar-surface=""
           className="erp-permission-checklist-toolbar"
           role="group"
           aria-label="筛选岗位功能"

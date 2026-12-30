@@ -41,10 +41,14 @@ test("sales order field policy controls both visible columns and Excel export", 
   );
   const printDoc = read("docs/design/打印模板字段与编辑行为清单.md");
 
+  const details = read("web/src/erp/components/sales-orders/salesOrderDetails.jsx");
+  const summary = read("web/src/erp/components/workbench/SalesOrderSummaryPanel.jsx");
+  assertIncludes(salesOrderPage, "buildSalesOrderDetailColumns(adminProfile)", "SalesOrdersPage");
+  assertIncludes(summary, "buildSalesOrderDetailColumns(adminProfile)", "SalesOrderSummaryPanel");
   assertIncludes(
-    salesOrderPage,
-    "filterColumnsByEffectiveFieldPolicy(",
-    "SalesOrdersPage",
+    details,
+    "filterColumnsByEffectiveFieldPolicy(buildSalesOrderColumns(), adminProfile, 'sales_orders.default')",
+    "sales order detail columns",
   );
   assertIncludes(salesOrderPage, "'sales_orders.default'", "SalesOrdersPage");
   assertIncludes(
@@ -369,8 +373,7 @@ test("sales order line source switching clears stale SKU snapshots", () => {
 });
 
 test("FL_sales_order_order_no__print_is_not_applicable_without_template sales order print boundary stays explicit until a mapper is implemented", () => {
-  const printBehaviorDoc = read("docs/design/打印模板字段与编辑行为清单.md");
-  const printImplementationDoc = read("docs/design/打印模板实现原理.md");
+  const [printBehaviorDoc, printImplementationDoc] = read("docs/design/打印模板字段与编辑行为清单.md").split(`<a id="print-implementation"></a>`);
   const printTemplates = read("web/src/erp/config/printTemplates.mjs");
   const printPreviewPage = read(
     "web/src/erp/pages/PrintTemplatePreviewPage.jsx",

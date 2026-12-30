@@ -6,9 +6,15 @@ import { registerJSXTestLoader, installTestDOM } from '../../../../scripts/test/
 
 registerJSXTestLoader()
 
-test('mobile keeps decisions in the form and authorized coordination in the bottom action group', async (t) => {
+test('mobile keeps decisions in the form and authorized coordination inside task processing', async (t) => {
   const dom = installTestDOM()
   const { default: Screen } = await import('./MobileTaskActionScreen.jsx')
+  const { JsonRpc } = await import('../../../common/utils/jsonRpc.js')
+  t.mock.method(JsonRpc.prototype, 'call', async (method) => {
+    if (method === 'list_attachments') return { data: { attachments: [] } }
+    assert.equal(method, 'list_task_events')
+    return { data: { items: [], truncated: false } }
+  })
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
@@ -31,11 +37,15 @@ test('mobile keeps decisions in the form and authorized coordination in the bott
   await update({})
   const visibleActions = () => [...host.querySelectorAll('input[type="radio"]')].map((node) => node.value)
   assert.deepEqual(visibleActions(), ['done', 'rejected'])
-  const common = () => host.querySelector('.mobile-role-action-bar .erp-task-secondary-actions')
+  const common = () => host.querySelector('[data-testid="workflow-task-processing-section"] .erp-task-secondary-actions')
   assert.ok(common())
-  assert.equal(host.querySelector('main .erp-task-secondary-actions'), null)
+  assert.ok(common().querySelector('.anticon svg'))
+  const submit = host.querySelector('[data-testid="workflow-task-processing-section"] button[type="submit"]')
+  assert.ok(submit.querySelector('.anticon svg'))
+  assert.equal(submit.form === host.querySelector('form'), true)
+  assert.equal(host.querySelector('.mobile-task-action-footer'), null)
   await act(async () => common().click())
-  assert.equal(common().textContent.trim(), '标记任务受阻')
+  assert.equal(common().textContent.trim(), '标记受阻')
   assert.deepEqual(opened, ['block'])
   assert.deepEqual(submissions, [])
   await act(async () => host.querySelector('input[value="rejected"]').click())
@@ -61,7 +71,7 @@ test('mobile keeps decisions in the form and authorized coordination in the bott
   assert.equal(host.querySelector('input[type="radio"]'), null)
   assert.equal(host.querySelector('textarea'), null)
   assert.equal(host.querySelector('button[type="submit"]'), null)
-  assert.equal(common().textContent.trim(), '催办任务')
+  assert.equal(common().textContent.trim(), '催办')
   await act(async () => common().click())
   assert.deepEqual(opened, ['block', 'urge'])
   await update({ busy: true })
@@ -80,7 +90,8 @@ test('completed, rejected and withdrawn mobile tasks keep recorded handling read
     calls.push({ method, params })
     if (method === 'list_attachments') return { data: { attachments: [] } }
     assert.equal(method, 'list_task_events')
-    return { data: { items: [{ id: 1, task_id: params.task_id, event_type: 'status_changed', actor_display_name: '核对员', actor_role_key: 'engineering', created_at: 1790085800, from_status_key: 'ready', to_status_key: 'done', reason: '本次资料已经核对' }], truncated: false } }
+    if (params.scope === 'flow') return { data: { items: [], truncated: false } }
+    return { data: { items: [{ id: 1, task_id: params.task_id, event_type: 'status_changed', actor_display_name: '核对员', actor_role_key: 'engineering', created_at: 1790085800, from_status_key: 'ready', to_status_key: ['done', 'rejected', 'withdrawn'][params.task_id - 42], reason: '本次资料已经核对' }], truncated: false } }
   }
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -95,13 +106,13 @@ test('completed, rejected and withdrawn mobile tasks keep recorded handling read
     const props = { task, accessState: 'actionable', availableActions: ['done'], selectedAction: 'done', canViewReceipt: true, onSubmit, onViewReceipt }
     const render = (patch = {}) => act(async () => root.render(createElement(Screen, { ...props, ...patch })))
     await render()
-    assert.match(host.textContent, /本次资料已经核对/u)
+    assert.match(host.querySelector('[data-testid="workflow-task-action-receipt"]').textContent, /本次资料已经核对/u)
     assert.equal(host.querySelector('button[type="submit"]'), null)
     assert.equal(host.querySelector('textarea'), null)
     const reads = calls.length
     await render({ reason: '不可再次提交的旧草稿' })
     assert.equal(calls.length, reads, 'revisiting a recorded step reuses the same task history')
-    await act(async () => host.querySelector('form').dispatchEvent(new dom.runtimeWindow.Event('submit', { bubbles: true, cancelable: true })))
+    assert.equal(host.querySelector('form'), null)
     assert.equal(host.querySelector('[data-step-key="result"]'), null)
     assert.equal(host.querySelector('[data-step-key="process"]'), null)
     assert.equal(host.querySelectorAll('[data-testid="workflow-task-action-receipt"]').length, 1)

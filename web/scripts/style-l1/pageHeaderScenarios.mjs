@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
-import { getBusinessDocumentTitle } from '../../src/erp/config/businessModules.mjs'
 import { getNavigationSections } from '../../src/erp/config/seedData.mjs'
-import { assertBusinessHeaderCompact } from './businessTableAssertions.mjs'
+import { assertBusinessHeaderCompact, assertBusinessToolbarSpacing } from './businessTableAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 
 async function measureHeaderSpacing(page) {
@@ -30,11 +29,11 @@ async function measureHeaderSpacing(page) {
 export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, assertNoHorizontalOverflow, outputDir }) {
   const headers = [
     ['customers', '/erp/master/partners/customers', '基础资料', 'light'],
-    ['workbench', '/erp/dashboard', '业务汇总', 'light'],
+    ['workbench', '/erp/dashboard?summary=sales-orders', '业务汇总', 'light'],
     ['product-core', '/erp/dashboard', '业务汇总', 'light'],
     ['tasks', '/erp/task-board?mode=todo', '任务管理', 'light'],
     ['tasks', '/erp/task-board?mode=todo', '任务管理', 'dark'],
-    ['progress', '/erp/business-dashboard', '交付进度', 'light'],
+    ['progress', '/erp/business-dashboard?view=orders', '交付进度', 'light'],
     ['permissions', '/erp/system/permissions', '权限管理', 'light'],
     ['permissions-narrow', '/erp/system/permissions', '权限管理', 'dark', 390],
     ['customer-config', '/__dev/customer-config', '客户配置', 'light'],
@@ -86,7 +85,7 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
         await page.locator('.erp-task-progress-rail [data-lane="exception"]').click()
         await page.waitForURL(/lane=exception/)
         await page.getByRole('button', { name: /^全部待办，/u }).click()
-        await page.locator('.erp-task-board-lanes--focused').waitFor()
+        await page.locator('.erp-task-board-lanes--focused[aria-busy="false"]').waitFor()
       }
       assert.equal(await header.locator('.erp-business-page-header-card__stat').count(), 0)
       if (route.startsWith('/erp')) {
@@ -106,7 +105,6 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
   }))
   const businessPages = getNavigationSections().flatMap((section) => section.items)
     .filter((entry) => entry.path.startsWith('/erp/') && entry.key !== 'print-center')
-    .concat({ key: 'history', path: '/erp/history', label: '业务历史查询' })
   const spacing = [
     { key: 'desktop', width: 1920, themeMode: 'light', pages: businessPages },
     { key: 'narrow-dark', width: 390, themeMode: 'dark', pages: businessPages.filter((entry) => ['shipments', 'inventory', 'finance-payments', 'permission-center'].includes(entry.key)) },
@@ -127,6 +125,7 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
         await page.locator('.erp-business-page-header-card:not(.erp-business-page-header-card--secondary)').first().waitFor()
         await page.waitForFunction(() => [...document.querySelectorAll('.erp-admin-content .ant-spin-spinning')].every((node) => !node.checkVisibility()))
         const metrics = { page: entry.label, path: entry.path, ...await measureHeaderSpacing(page) }
+        metrics.toolbars = await assertBusinessToolbarSpacing(page, entry.label)
         results.push(metrics)
         console.info(`[style:l1:header-spacing] ${entry.key}: ${metrics.gap}px / ${metrics.expectedGap}px`)
         assert(metrics.gap !== null && Math.abs(metrics.gap - metrics.expectedGap) <= 0.5,
@@ -141,7 +140,7 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
   }))
   const contentViews = [
     ['products', '/erp/master/products', ['产品基础信息', '产品规格（SKU）']],
-    ['outsourcing', '/erp/purchase/processing-contracts', [getBusinessDocumentTitle('outsourcing_order'), '加工明细']],
+    ['outsourcing', '/erp/purchase/processing-contracts', ['委外加工单', '加工明细']],
     ['receivables', '/erp/finance/receivables', ['账款列表', '到期顺序']],
     ['payables', '/erp/finance/payables', ['账款列表', '到期顺序']],
   ].map(([key, route, labels]) => ({
@@ -165,7 +164,13 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
           const fits = await selected.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)
           assert.ok(fits, `${width}px 下应完整显示“${label}”`)
           assert.equal(await navigationNode.evaluate((node) => node.isConnected), true, '内容切换保持同一查询区分类条')
-          assert.match(await navigation.evaluate((node) => getComputedStyle(node, '::before').boxShadow), /-2px/u)
+          const marker = await navigation.evaluate((node) => getComputedStyle(node, '::before').boxShadow)
+          if (key === 'outsourcing') {
+            assert.match(marker, /-2px/u)
+          } else {
+            assert.equal(await navigation.evaluate((node) => node.classList.contains('erp-navigation-tabs--boxed')), true)
+            assert.doesNotMatch(marker, /-2px/u)
+          }
           assert.equal(await page.locator('.erp-business-page-header-card--secondary').count(), 0, '页内分类不在模块页头下重复创建标题卡')
           await page.locator('.erp-business-operation-panel__search input').first().waitFor()
           const metrics = await measureHeaderSpacing(page)
@@ -194,17 +199,17 @@ export function createPageHeaderScenarios({ customerRuntimeEffectiveSession, ass
     verify: async (page) => {
       const results = []
       for (const [route, selector, labels] of [
-        ['/erp/dashboard', '.erp-business-page-header-card', []],
+        ['/erp/dashboard?summary=sales-orders', '.erp-business-page-header-card', ['销售订单汇总', '材料核对', '收付款汇总', '经营统计']],
         ['/erp/task-board?mode=todo', '.erp-task-management-header', ['待我处理', '待我审批', '风险任务', '任务查询', '流程追溯', '异常跟踪']],
-        ['/erp/business-dashboard', '.erp-business-page-header-card', ['订单交付', '生产进度']],
-        ['/erp/production/progress', '.erp-business-module-header', ['生产订单（MO）', '生产执行', '生产记录', '异常处理', '月度成本']],
-        ['/erp/finance/payments', '.erp-business-page-header-card', ['应收', '应付', '收付款', '对账', '发票']],
+        ['/erp/business-dashboard?view=orders', '.erp-business-page-header-card', ['订单交付', '生产进度']],
+        ['/erp/production/progress', '.erp-business-module-header', ['生产订单', '生产执行与异常']],
+        ['/erp/finance/payments', '.erp-business-page-header-card', ['应收与对账', '应付与对账', '收付款']],
         ['/erp/system/permissions', '.erp-business-page-header-card', ['岗位设置', '员工账号', '岗位导航']],
       ]) {
         await page.goto(new URL(route, page.url()).href)
-        if (route === '/erp/dashboard') {
+        if (route === '/erp/dashboard?summary=sales-orders') {
           await page.getByRole('region', { name: '业务汇总明细' }).waitFor()
-          const summaryTabs = page.locator(selector).getByRole('tablist', { name: '业务汇总一级页签' })
+          const summaryTabs = page.getByRole('tablist', { name: '业务汇总一级页签' })
           assert.deepEqual(await summaryTabs.getByRole('tab').allTextContents(), ['销售订单汇总', '材料核对', '收付款汇总', '经营统计'])
           assert.equal(await page.locator('.erp-workbench-task-counts').count(), 0)
           assert.equal(await page.locator(selector).getByRole('combobox', { name: '汇总类型' }).count(), 0)

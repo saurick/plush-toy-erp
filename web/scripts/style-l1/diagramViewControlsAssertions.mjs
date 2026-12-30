@@ -19,6 +19,17 @@ export async function chooseDiagramOverview(button) {
   await assertReadingView(button)
 }
 
+// 逐次按工具栏加号，实际字框须随比例增大。达到上限仍太小或缩放无效时直接失败。
+export async function zoomToReadable(button, measureFont) {
+  let size = await measureFont()
+  do {
+    await expect(button).toBeEnabled()
+    await button.click()
+    await expect.poll(measureFont).toBeGreaterThan(size)
+    size = await measureFont()
+  } while (size < 12)
+}
+
 // Check the rendered order, including the percentage and controls hidden by local CSS.
 export async function assertCompleteDiagramTools(page, name) {
   const failures = await page.evaluate((notations) => {
@@ -26,7 +37,7 @@ export async function assertCompleteDiagramTools(page, name) {
     const visible = (node) => node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
       node.offsetWidth > 0 && node.offsetHeight > 0
     const hosts = [
-      '.erp-markdown-mermaid__toolbar', '.erp-dev-visualization__figure', '.erp-integration-diagram',
+      '.erp-document-topology', '.erp-markdown-mermaid__toolbar', '.erp-dev-visualization__figure', '.erp-integration-diagram',
       '.erp-dev-relations-plot__toolbar', '.erp-chain-design__canvas-actions', '.erp-scene__drawing',
     ]
     for (const host of document.querySelectorAll(hosts.join(','))) {
@@ -40,6 +51,9 @@ export async function assertCompleteDiagramTools(page, name) {
     const legends = new Map()
     for (const bar of document.querySelectorAll('.erp-diagram-view-controls')) {
       if (!visible(bar)) continue
+      if (bar.querySelector('.erp-connections__keys, .erp-connections__key, [data-line-kind], [data-legend-route]')) {
+        failures.push({ label: bar.ariaLabel, error: '画布工具栏不能挂载图例分类或选项' })
+      }
       const heading = bar.querySelector(':scope > .erp-diagram-view-controls__heading')
       const title = heading?.querySelector(':scope > :is(h2, h3)')
       const badge = title?.nextElementSibling
@@ -64,18 +78,25 @@ export async function assertCompleteDiagramTools(page, name) {
         if (data.diagramZoomLabel !== undefined && /^\d+(?:\.\d+)?%$/u.test(node.textContent)) return 'percent'
         if (!node.ariaLabel) return 'unnamed'
         if (node.closest('[data-diagram-notation]') && node.ariaLabel === '查看图形规范') return 'notation'
-        if (data.diagramReadingAction === 'read' && node.ariaLabel.startsWith('放大阅读')) return 'read'
         return data.diagramZoomAction || data.diagramLayoutAction || data.diagramLegendAction || data.diagramExportAction || data.diagramFullscreenAction
       })
       const expectedExport = bar.closest('.erp-chain-design__canvas-actions') ? 'options' : 'svg'
       const expectedFullscreen = bar.dataset.fullscreen === 'true' ? 'close' : 'open'
-      const host = bar.closest('.erp-markdown-mermaid, .erp-dev-relations-plot, .erp-integration-diagram, .erp-scene__drawing, .erp-dev-visualization__figure')
+      const hostSelector = '.erp-document-topology, .erp-chain-design-shell, .erp-markdown-mermaid, .erp-dev-relations-plot, .erp-integration-diagram, .erp-scene__drawing, .erp-dev-visualization__figure'
+      const host = bar.closest(hostSelector)
+      const localLegends = host && [...host.querySelectorAll('[data-diagram-legend-target]')].filter((item) => item.closest(hostSelector) === host)
+      const active = bar.dataset.fullscreen === 'true'
+      const pane = bar.dataset.diagramScope === 'pane'
+      const native = host && document.fullscreenElement === host
+      if (pane ? native : active !== Boolean(native)) {
+        failures.push({ label: bar.ariaLabel, error: '图形全屏状态必须与浏览器当前全屏元素一致，分栏展开仅限本栏' })
+      }
       const toggle = bar.querySelector('[data-diagram-legend-action]')
       const target = document.getElementById(toggle?.getAttribute('aria-controls'))
       const content = target?.textContent.trim()
       if (!target?.matches('.erp-connections > aside.erp-connections__legend[data-diagram-legend-target]') ||
           bar.contains(target) || !content || ['图例', '图例无', '无'].includes(content) ||
-          (host && (host.querySelectorAll('[data-diagram-legend-target]').length !== 1 || !host.contains(target))) ||
+          (host && (localLegends.length !== 1 || localLegends[0] !== target)) ||
           (toggle.getAttribute('aria-pressed') === 'true') !== visible(target)) {
         failures.push({ label: bar.ariaLabel, error: '图例开关必须对应本图唯一的非空图例及其可见状态' })
       }
@@ -84,8 +105,10 @@ export async function assertCompleteDiagramTools(page, name) {
         if (legends.has(layout)) failures.push({ label: bar.ariaLabel, error: '同一图例分栏绑定了多个开关' })
         legends.set(layout, { bar, target })
       }
-      const reading = bar.querySelector('[data-diagram-reading-action]')
-      const expected = ['notation', ...(reading ? ['read'] : []), 'toggle', 'fit-all', 'fit', 'zoom-out', 'percent', 'zoom-in', 'reset', 'legend', expectedExport, expectedFullscreen]
+      if (bar.querySelector('[data-diagram-reading-action], .erp-diagram-view-controls__read') || bar.textContent.includes('放大阅读')) {
+        failures.push({ label: bar.ariaLabel, error: '放大操作只能保留工具栏内的加号，不得另留按钮或占位' })
+      }
+      const expected = ['notation', 'toggle', 'fit-all', 'fit', 'zoom-out', 'percent', 'zoom-in', 'reset', 'legend', expectedExport, expectedFullscreen]
       if (actual.join() !== expected.join()) failures.push({ label: bar.ariaLabel, actual, expected })
     }
     // 详情可以在主图的分栏里再开一张图。按最近的画布和实际开关认领每个可见分类，游离分类也要报错。
@@ -136,10 +159,8 @@ export async function verifyDiagramControlTooltips(page, controls, layoutTooltip
       : ['data-diagram-export-action', 'svg', '导出 SVG'],
     ['data-diagram-fullscreen-action', 'open', '进入全屏'],
   ]
-  const reading = controls.locator('[data-diagram-reading-action="read"]')
-  const hasReading = await reading.count() > 0
-  if (hasReading) await expect(reading).toHaveAccessibleName(/^放大阅读/u)
-  await expect(controls.getByRole('button')).toHaveCount(actions.length + 1 + Number(hasReading))
+  await expect(controls.getByRole('button')).toHaveCount(actions.length + 1)
+  await expect(controls.locator('[data-diagram-zoom-action="zoom-in"]')).toHaveCount(1)
   await expect(controls.getByRole('button', { name: '查看图形规范', exact: true })).toBeVisible()
   const buttons = controls.locator('button.erp-diagram-view-controls__button')
   await expect(buttons).toHaveCount(actions.length)

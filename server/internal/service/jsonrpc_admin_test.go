@@ -942,7 +942,6 @@ func TestJsonrpcDispatcher_AdminSetRoleSettingsRequiresCompleteFinalPagePartitio
 	compiledSnapshot["pages"] = []any{
 		"global-dashboard",
 		"sales-orders",
-		"reconciliation",
 		"receivables",
 		"payables",
 		"finance-payments",
@@ -983,7 +982,8 @@ func TestJsonrpcDispatcher_AdminSetRoleSettingsRequiresCompleteFinalPagePartitio
 	if len(effectivePaths) < 2 {
 		t.Fatalf("finance effective pages are incomplete: %#v", effectivePaths)
 	}
-	primaryCount := min(5, len(effectivePaths))
+	// 即使财务入口合并后不足六页，也要核对次要菜单的保存与读回。
+	primaryCount := min(5, len(effectivePaths)-1)
 	primaryPaths := append([]string(nil), effectivePaths[:primaryCount]...)
 	secondaryPaths := append([]string(nil), effectivePaths[primaryCount:]...)
 	toAnyStrings := func(values []string) []any {

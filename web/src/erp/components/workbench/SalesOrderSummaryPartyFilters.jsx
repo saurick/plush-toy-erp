@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { listSalesOrderSummaryFilterOptions } from '../../api/masterDataOrderApi.mjs'
 import { savedTextFilterValue, withSavedTextFilter } from '../../utils/businessFilterPresentation.mjs'
@@ -61,7 +62,7 @@ export default function SalesOrderSummaryPartyFilters({ filters, update, refresh
           type="error"
           showIcon
           message={error}
-          action={<Button onClick={() => setRetry((value) => value + 1)}>重试</Button>}
+          action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setRetry((value) => value + 1)}>重试</Button>}
         />
       )}
     </>

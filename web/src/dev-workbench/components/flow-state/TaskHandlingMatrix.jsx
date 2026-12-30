@@ -334,7 +334,15 @@ const ruleViews = [
 ]
 
 export function TaskHandlingRules() {
-  const [view, setView] = useState('counts')
+  const [params, setParams] = useSearchParams()
+  const { state } = useLocation()
+  // 一级页签与清单筛选沿用当前历史状态，刷新后仍可接续查阅，独立入口从守恒规则开始。
+  const view = state?.taskRulesView === 'inputs' ? 'inputs' : 'counts'
+  const setView = (next) => setParams(params, {
+    replace: true,
+    state: { ...state, taskRulesView: next },
+    preventScrollReset: true,
+  })
   const [index, setIndex] = useState(0)
   return (
     <div className="erp-dev-task-rules">

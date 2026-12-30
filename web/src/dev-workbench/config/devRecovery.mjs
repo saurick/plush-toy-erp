@@ -10,8 +10,8 @@ const SECURITY_CHECKS = Object.freeze([
     evidence: '本页尚未接入与当前运行版本绑定的安全审计回执。',
     actionLabel: '核对审计与依赖',
     next: '核对应用审计、秘密检查和依赖检查的范围及未完成项。',
-    guidePath: 'docs/engineering/security/应用安全与验证边界.md',
-    guideAnchor: '',
+    guidePath: DEV_DRILL_RECOVERY_SOURCE_PATH,
+    guideAnchor: 'application-security',
   }),
   Object.freeze({
     key: 'access',

@@ -12,14 +12,13 @@ import {
   ApartmentOutlined,
   AppstoreOutlined,
   BarChartOutlined,
+  InteractionOutlined,
   DatabaseOutlined,
   FileSearchOutlined,
-  HistoryOutlined,
   HolderOutlined,
   HomeOutlined,
   InboxOutlined,
   InfoCircleOutlined,
-  InteractionOutlined,
   KeyOutlined,
   LogoutOutlined,
   PrinterOutlined,
@@ -31,14 +30,13 @@ import {
   ShoppingOutlined,
   SwapOutlined,
   ToolOutlined,
-  TruckOutlined,
 } from '@ant-design/icons'
 import { Alert, Button, Dropdown, Grid, Layout, Menu, Space, Tag, Tooltip, Typography } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { desktopSummaryOptions } from '../utils/workbenchSummary.mjs'
 import AppPanel from '@/common/components/layout/AppPanel.jsx'
 import WorkflowTaskBusinessWorkspace from './workflow/WorkflowTaskBusinessWorkspace.jsx'
 import { RpcDomain } from '../../common/consts/rpcMethods.generated.mjs'
+import { PageTabHierarchy } from './PageTabHierarchy.jsx'
 import BusinessModuleTabs from './BusinessModuleTabs.jsx'
 import MonthlyCostTrialProvider from './finance/MonthlyCostTrialProvider.jsx'
 import BusinessSwitchContent from './BusinessSwitchContent.jsx'
@@ -87,6 +85,7 @@ import SessionRecoveryDialog from './SessionRecoveryDialog'
 import AccountPasswordModal from './AccountPasswordModal.jsx'
 import AccountIdentity from './AccountIdentity.jsx'
 import ERPPageActions, { ERPPageActionsContext } from './ERPPageActions.jsx'
+import { desktopRouteRedirect, RECONCILIATION_BOOKMARK } from '../utils/desktopRouteRedirect.mjs'
 import BusinessSplitWorkspace from './BusinessSplitWorkspace.jsx'
 import { BusinessSplitPageTitle } from './BusinessSplitHeader.jsx'
 import {
@@ -105,7 +104,6 @@ import {
 import { resolveMenuPermissionKey } from '../config/menuPermissions.mjs'
 import { buildRoleGuidedNavigation } from '../config/roleGuidedNavigation.mjs'
 import {
-  getUtilityNavigationSections,
   getNavigationSections,
   getProductCoreNavigationSections,
 } from '../config/seedData.mjs'
@@ -118,8 +116,6 @@ import {
   desktopEntryPath,
 } from '../utils/currentNavigationEntry.mjs'
 import { getAdminAccountName } from '../utils/adminIdentity.mjs'
-import { getHistoryCenterSources } from '../utils/historyRecordCatalog.mjs'
-import { hasActionPermission } from '../utils/masterDataOrderView.mjs'
 import {
   CUSTOMER_RUNTIME_GATE,
   attachEffectiveSessionToAdminProfile,
@@ -181,43 +177,33 @@ function SplitMenuGrip({ onDragPage }) {
 }
 
 const workCenterMenuHints = {
+  'business-dashboard': '进入业务追溯核对交期、生产进度和实际出货量',
   'global-dashboard': '核对获准的业务汇总与经营统计',
   'task-board': '个人全部待办，含各责任岗位及指派给我的任务。任务查询、流程追溯与异常跟踪',
-  'business-dashboard': '进入业务追溯核对交期、生产进度和实际出货量',
 }
 const navIconRegistry = {
   'workspace-home': <HomeOutlined aria-hidden />,
+  'business-dashboard': <BarChartOutlined aria-hidden />,
   'global-dashboard': <HomeOutlined aria-hidden />,
   'task-board': <ScheduleOutlined aria-hidden />,
-  'business-dashboard': <BarChartOutlined aria-hidden />,
   'module:master': <DatabaseOutlined aria-hidden />,
   'module:sales': <ShoppingOutlined aria-hidden />,
   'module:engineering': <ApartmentOutlined aria-hidden />,
-  'module:purchase': <ShoppingCartOutlined aria-hidden />,
   'module:outsourcing': <InteractionOutlined aria-hidden />,
+  'module:purchase': <ShoppingCartOutlined aria-hidden />,
   'module:production': <ToolOutlined aria-hidden />,
   'module:warehouse': <InboxOutlined aria-hidden />,
   'module:quality': <SafetyCertificateOutlined aria-hidden />,
-  'module:shipment': <TruckOutlined aria-hidden />,
   'module:finance': <AccountBookOutlined aria-hidden />,
   'print-center': <PrinterOutlined aria-hidden />,
   'permission-center': <SettingOutlined aria-hidden />,
   'system-audit-logs': <FileSearchOutlined aria-hidden />,
-  'history-records': <HistoryOutlined aria-hidden />,
-}
-
-const productCoreReviewFallbackByPageKey = {
-  'business-dashboard': {
-    title: '交付进度',
-    description: '交付进度按订单和生产单查看进展、交期与关联任务。',
-    currentScope: ['订单交付', '生产执行', '进度追溯', '来源权限'],
-  },
 }
 
 function ProductCoreCapabilityReview({ currentEntry }) {
   const pageKey = currentEntry?.pageKey || currentEntry?.key || ''
   const moduleDefinition =
-    getBusinessModule(pageKey) || productCoreReviewFallbackByPageKey[pageKey]
+    getBusinessModule(pageKey)
   const pageLabel =
     moduleDefinition?.title ||
     moduleDefinition?.label ||
@@ -309,12 +295,11 @@ function CustomerRuntimeUnavailable({
 
 const SELF_CONTAINED_PAGE_HEAD_PATHS = new Set([
   DEFAULT_DESKTOP_ENTRY.path,
-  '/erp/task-board',
   '/erp/business-dashboard',
+  '/erp/task-board',
   '/erp/print-center',
   '/erp/system/permissions',
   '/erp/system/audit-logs',
-  '/erp/history',
 ])
 const BUSINESS_PAGE_HEAD_PATH_PREFIXES = [
   '/erp/master/',
@@ -331,6 +316,7 @@ const BUSINESS_PAGE_HEAD_PATH_PREFIXES = [
 ]
 const LOCAL_CUSTOMER_PREVIEW_GUARDED_PAGE_KEYS = new Set([
   'global-dashboard',
+  'business-dashboard',
   'task-board',
 ])
 
@@ -517,20 +503,14 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     []
   )
   const routeNavigationSections = useMemo(
-    () => [
-      ...getNavigationSections(isSuperAdmin ? null : undefined),
-      ...getUtilityNavigationSections(),
-    ],
-    [isSuperAdmin]
+    () => getNavigationSections(shouldUseProductCoreNavigation ? null : undefined),
+    [shouldUseProductCoreNavigation]
   )
   const menuNavigationSections = useMemo(() => {
     if (!shouldUseProductCoreNavigation) {
       return routeNavigationSections
     }
-    return [
-      ...getProductCoreNavigationSections(),
-      ...getUtilityNavigationSections(),
-    ]
+    return getProductCoreNavigationSections()
   }, [routeNavigationSections, shouldUseProductCoreNavigation])
   const currentNavigationEntry = useMemo(
     () =>
@@ -869,37 +849,14 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
   )
 
   const visibleSections = useMemo(() => {
-    const buildSectionsByAccess = (matchesAccess) =>
-      menuNavigationSections
-        .map((section) => ({
-          ...section,
-          items: (section.items || []).filter(matchesAccess),
-        }))
-        .filter((section) => section.items.length > 0)
-    const permissionGovernedSections = buildSectionsByAccess(
-      (item) => !item.access
-    )
-    const businessSections = shouldUseProductCoreNavigation
-      ? permissionGovernedSections
+    return shouldUseProductCoreNavigation
+      ? menuNavigationSections
       : filterNavigationSectionsByAdminProfile({
-          navigationSections: permissionGovernedSections,
+          navigationSections: menuNavigationSections,
           adminProfile,
           allowedMenuPaths,
           isSuperAdmin,
         })
-    const historyAvailable = getHistoryCenterSources({
-      visibleMenuPaths: businessSections.flatMap((section) =>
-        section.items.map((item) => item.path)
-      ),
-      canReadPermission: (permission) => hasActionPermission(adminProfile, permission),
-      isSuperAdmin,
-    }).length > 0
-    return [
-      ...businessSections,
-      ...buildSectionsByAccess((item) =>
-        item.access === 'history' && historyAvailable
-      ),
-    ]
   }, [
     adminProfile,
     allowedMenuPaths,
@@ -988,19 +945,9 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     [location.pathname]
   )
 
-  const legacyStatistics = location.pathname === '/erp/business-dashboard' &&
-    new URLSearchParams(location.search).get('view') === 'statistics' &&
-    desktopEntrySections.some(({ items }) => items.some(({ key }) => key === 'global-dashboard')) &&
-    desktopSummaryOptions(adminProfile, allowedMenuPaths).some(({ value }) => value === 'statistics')
   const currentPageShouldRedirect = useMemo(() => {
-    if (legacyStatistics) return true
     if (!profileLoading && ['/erp/dashboard', '/erp/business-dashboard'].includes(location.pathname) &&
       !desktopEntrySections.some((section) => section.items.some((item) => item.path === location.pathname))) return true
-    if (currentEntry?.access === 'history') {
-      return !profileLoading && !visibleSections.some((section) =>
-        section.items.some((item) => item.path === currentEntry.path)
-      )
-    }
     if (shouldUseProductCoreNavigation) {
       return currentNavigationEntry.matched !== true
     }
@@ -1014,7 +961,6 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
       currentNavigationMatched: currentNavigationEntry.matched,
     })
   }, [
-    legacyStatistics,
     desktopEntrySections,
     location.pathname,
     profileLoading,
@@ -1024,9 +970,6 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     currentMenuPath,
     currentNavigationEntry.pageKey,
     currentNavigationEntry.matched,
-    currentEntry?.access,
-    currentEntry?.path,
-    visibleSections,
     shouldUseProductCoreNavigation,
   ])
 
@@ -1037,11 +980,10 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     ) {
       return
     }
-    if (legacyStatistics) {
-      const next = new URLSearchParams(location.search)
-      next.delete('view')
-      next.set('summary', 'statistics')
-      navigate(`/erp/dashboard?${next}`, { replace: true })
+    if (location.pathname === RECONCILIATION_BOOKMARK) {
+      if (!profileSyncCompleted || profileSyncFailure) return
+      const redirect = desktopRouteRedirect(location, adminProfile, visibleMenuPaths)
+      navigate(redirect.to, { replace: true, state: redirect.state })
       return
     }
     const fallbackPath = sidebarVisibleSections.length ? desktopHomeEntry.path : ''
@@ -1050,10 +992,12 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     }
   }, [
     currentPageShouldRedirect,
-    legacyStatistics,
-    location.search,
+    location,
+    profileSyncCompleted,
+    profileSyncFailure,
+    adminProfile,
+    visibleMenuPaths,
     customerRuntimeGate,
-    location.pathname,
     navigate,
     desktopHomeEntry,
     sidebarVisibleSections,
@@ -1167,7 +1111,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     ? resolveCurrentNavigationEntry({ navigationSections: routeNavigationSections, locationPath: splitRightLocation.pathname })
     : currentNavigationEntry
   const currentSidebarPath = getBusinessModuleSidebarKey(
-    sidebarNavigationEntry.entry?.sidebarParentPath || sidebarNavigationEntry.menuPath
+    sidebarNavigationEntry.menuPath
   )
 
   const selectedKeys =
@@ -1220,15 +1164,15 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
     [businessPageGeneration]
   )
   const moduleWorkspace = useMemo(
-    () => getBusinessModuleTabs(location.pathname, visibleSections, { search: location.search, adminProfile }),
-    [location.pathname, location.search, visibleSections, adminProfile]
+    () => getBusinessModuleTabs(location.pathname, visibleSections),
+    [location.pathname, visibleSections]
   )
   const routeSwitch = useResponsiveSwitch(`${location.pathname}${location.search}${location.hash}`)
   const pendingModuleWorkspace = useMemo(() => {
     if (!routeSwitch.pending) return moduleWorkspace
     const target = new URL(routeSwitch.selected, window.location.origin)
-    return getBusinessModuleTabs(target.pathname, visibleSections, { search: target.search, adminProfile }) || moduleWorkspace
-  }, [routeSwitch.pending, routeSwitch.selected, moduleWorkspace, visibleSections, adminProfile])
+    return getBusinessModuleTabs(target.pathname, visibleSections) || moduleWorkspace
+  }, [routeSwitch.pending, routeSwitch.selected, moduleWorkspace, visibleSections])
   const confirmPageLeave = useCallback(() => pageLeaveGuard?.() ?? true, [pageLeaveGuard])
   useEffect(() => {
     if (!currentPageShouldRedirect) {
@@ -1655,7 +1599,7 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
                   showIcon
                   data-local-customer-desktop-preview="true"
                   message="本地功能预览"
-                  description="当前尚未启用客户业务设置，只能查看页面和功能；业务汇总、任务管理和业务数据暂时不能使用。"
+                  description="当前尚未启用客户业务设置，只能查看页面和功能；业务汇总、交付进度、任务管理和业务数据暂时不能使用。"
                 />
               ) : null}
 
@@ -1704,7 +1648,6 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
                         pageContext={outletContext}
                         cache={pageUIState.values}
                         onNavigate={(path) => handleNavigate(path, undefined, true)}
-                        helpKey={currentEntry?.pageKey || currentEntry?.key}
                       />
                   ) : null}
                     {shouldBlockOutlet ? (
@@ -1734,7 +1677,9 @@ export default function ERPLayout({ legalNotice, renderSplitPage }) {
                           />
                       }
                       >
-                        <Outlet context={outletContext} key={businessPageGeneration} />
+                        <PageTabHierarchy workspace={taskNavigation ? null : pendingModuleWorkspace} pageKey={currentNavigationEntry.pageKey}>
+                          <Outlet context={outletContext} key={businessPageGeneration} />
+                        </PageTabHierarchy>
                       </Suspense>
                     </BusinessSwitchContent>
                   )}

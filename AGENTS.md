@@ -14,13 +14,13 @@
 ## 按需读取与当前真源
 
 - 「控制台」默认指研发控制台（`/__dev`，`web/src/dev-workbench/`）。「工作概览」是 ERP 首页（`/erp/dashboard`）。建模工作台、打印工作台按全名定位。遇到旧称「工作台」先按页面、路由和上下文确认对象。
-- 入口不明查 `README.md` 和 `docs/当前真源与交接顺序.md`。路线图只管长期方向。
+- 入口不明查 `README.md` 和 `docs/当前真源与交接顺序.md`。长期方向见[产品取舍](docs/README.md#product-direction)。
 - 外部项目与 ChatGPT 原文不入仓，结论须本仓复核。历史查 Git，发布、恢复和验收查回执。
 - 客户 key 为 `yoyoosun`，不恢复 `current` 目录或旧工作区别名。
 
 ## 个人开发方式与工作区
 
-- 共用本地 `main`，单会话内单一写入者；跨会话改互不重叠模块默认免 Worktree 并行直跑（禁触碰他人未提交改动），同热点模块或共享生成物经 `codex-bridge --scope` 自动排队接棒；仅 Git 暂存/提交/推送、数据库迁移与全库刷数串行互斥。分支、PR、Worktree 须明确授权。PR CI 按需验证。
+- 共用本地 `main`，单会话内单一写入者；跨会话改不同文件/子视图（即使同在 `dev-workbench` 或 `flow-state` 目录下）默认不传 `--scope` 免 Worktree 并行直跑（禁触碰他人改动）；仅明确触及同一共享生成物或热点单文件（如 `public-contracts`、`db-migrate`、`file:<精确文件名>`）才传窄粒度 `--scope`（禁滥用宽泛目录锁）。`--scope` 按 FIFO 公平票号默认 `--scope-wait-sec 0` 不限时排队，除非用户当轮指定上限，禁擅传 `1800` 或 `--timeout`。仅 Git 暂存/提交/推送、数据库迁移与全库刷数串行互斥。分支、PR、Worktree 须明确授权。PR CI 按需验证。
 - 问答、评估、审查默认只读。Codex 起手可独立做高保真与可视化。Gemini 起手支持双主脑：Carbon 起手只做讨论规划、交互规格、反例裁决与只读终审（禁写高保真，编码下放 Neon 或 Codex）；Neon 起手统筹定界终审并可直接产出高保真原型与局部视觉微调（免套娃派 Neon）。非直办编码时本地工具连续 3 步未收口即硬熔断下放，沙箱外本机刷库、服务端口、门禁锁与截图交 Helium。其他实施子代理须明确授权。
 - Gemini 先查[本机调用开关](web/dev-server/README.md#gemini-delegation)。关闭或未知时不查额度、不调用 Codex，已开始任务自然结束。开启、无锁且 Codex 百分比额度 > 0% 时，本轮实施、修复或跑测授权自动覆盖单向委派本机 Codex（`write: true` 为唯一写入者，仅排查或仅准跑测时不改代码）。额度不明不调，零额度仅用户明确指定才调。降级说明状态，显式派 Neon 做高保真与复杂逻辑、Helium 做常规改码与本机验证。
 - 按[协作入口](.agents/skills/plush-chat-collaboration/SKILL.md#chat-entry)分工。本项目网页协作的默认模型和档位按[场景选档](.agents/skills/plush-chat-collaboration/SKILL.md#chat-effort)执行，用户指定优先。重要取舍主动讨论，新模块和复杂业务闭环主动评审、本地通过后送验。
@@ -45,7 +45,7 @@
 - 首次写入前和收口按全局只读 Git 规则核对 HEAD、index、`index.lock`、status 与精确 diff。共享 Local 禁普通 `git status`、常驻调度、租约、登记、后台轮询、定时唤醒和广播。
 - 获准提交后仅用[项目提交入口](scripts/README.md#git-commit-entry) `python3 scripts/git-hooks/commit-scope.py`，传已审 `--base` 和精确文件或 `--patch`。互斥、暂存、hooks、提交由入口负责，禁止外部预暂存、通用脚本和裸提交。仅复用与候选完全相同的暂存，其他内容保留。
 - 当前提交会话核对冲突与交接，验证后串行提交，不联系或唤醒其他会话。活动写入、归属不明、暂缓、不可分依赖或索引异常仅阻断相关部分。
-- 获推送授权且未指定目标时推到 GitLab `origin/main`。获准[正式 GPT Review](docs/engineering/持续交付设计.md#github-单向镜像与-gpt-review)须核实本次推送 SHA 在 GitLab `main` 通过 `CI Gate` 且 GitHub `main` 已镜像同一 SHA，以推送前后 SHA 锁定范围。
+- 获推送授权且未指定目标时推到 GitLab `origin/main`。获准[正式 GPT Review](docs/engineering/部署约定.md#github-单向镜像与-gpt-review)须核实本次推送 SHA 在 GitLab `main` 通过 `CI Gate` 且 GitHub `main` 已镜像同一 SHA，以推送前后 SHA 锁定范围。
 - 待提交或交接时在最终答复留被动 `Git handoff record`，列文件或片段、分组与中文意图、验证与盲区、外部脏文件、commit / push 授权。不产生授权或调度。
 - 不恢复执行规格目录、短任务模板或本地审查报告目录。
 
@@ -63,7 +63,7 @@
 ## 项目 Skills
 
 - 按[项目路由](.agents/skills/README.md)选专项。运行、观测、错误、安全隐私和发布回滚用 `$plush-operations-governance`，混合提交与跨会话依赖用 `$plush-git-conflict-coordination`。
-- 审查改动用全局 `$code-review-governance` 和[项目审查风险表](docs/engineering/模块实施治理.md#project-review-risks)。已有结果查[能力证据](docs/product/产品能力进度台账.md#capability-evidence)。
+- 审查改动用全局 `$code-review-governance` 和[项目审查风险表](docs/engineering/模块实施治理.md#project-review-risks)。已有结果查[能力证据](docs/README.md#capability-evidence)。
 - 改 Skill 跑 `node scripts/qa/skill-health.mjs` 与 scoped `git diff --check`，按[维护与验证](.agents/skills/README.md#skill-validation)同步必要索引、元数据和控制台路线。
 
 ## Product Core 与客户差异
@@ -79,7 +79,7 @@
 - Workflow 管任务、事件、责任和状态；MasterData 管主数据；Fact 管采购、库存、质检、生产、出货、财务事实；RBAC 管角色、权限、owner/assignee 与敏感操作。API/UI、帮助/QA、交付、报表/审计/集成各守职责。
 - Workflow task done 不等于 Fact posted，payload 只作展示快照。`warehouse_inbound done` 不自动采购/库存入账；质检任务完成不等于质检事实完成。`shipment_release done` 仅表示 `shipping_released`，应收/开票至少在真实 `shipped` 后再评审。
 - `WorkflowUsecase` 不写库存、出货、财务、应收、应付、发票或收付款事实。已迁后端的动作禁止前端再派生或双写。
-- 规则和写入口唯一，校验、编排与事务完整。按[建模分工](docs/architecture/各类流程建模边界评审.md#modeling-responsibilities)用 BPMN 表达跨岗流程、DMN 决策表解释复杂判断、状态机描述单个对象。模型引用领域规则，权限、数据来源和已发生事实各查原证。
+- 规则和写入口唯一，校验、编排与事务完整。按[建模分工](docs/architecture/业务节点驱动规范.md#modeling-responsibilities)用 BPMN 表达跨岗流程、DMN 决策表解释复杂判断、状态机描述单个对象。模型引用领域规则，权限、数据来源和已发生事实各查原证。
 
 ## 已有真源与新增对象门禁
 
@@ -125,7 +125,7 @@
 - 改代码或 Skill 按[文档规范](docs/engineering/文档阅读与维护规范.md)和 `$plush-docs-governance` 同步并验证受影响的文档、控制台入口与引用。长期文档用中文名与英文锚点，README/AGENTS/CHANGELOG、生成或外部固定路径除外。
 - 聊天、文档、控制台和 ERP 按[可视化约束](docs/design/可视化表达规范.md#notation-policy)选图。标准能表达时禁止自造记法。语义、数据口径与导出一致性强制校验，布局按实页评审。流程、异常、状态、动作、守卫、结果或恢复变化按[流程与规则同步](docs/architecture/业务链与运行轨迹边界.md#flow-rule-sync)核对业务链路四页签与测试，以领域规则为准。
 - 控制台的业务关系、流程、审批、依赖和状态转换按[关系图验收](docs/design/可视化表达规范.md#workbench-relation-proof)画出关键路径和条件，核对方向、分支、回接和终点。精确值、权限矩阵和证据留表格或正文。
-- 能力台账随能力边界、状态或关键阻塞更新，客户矩阵只随启用、发布或验收更新，真源索引只随入口或主路径更新。
+- 能力边界归业务专题，客户启用查有效配置，发布与验收查同版回执，真源索引只随入口或主路径更新。
 
 ## 部署、迁移与收口
 

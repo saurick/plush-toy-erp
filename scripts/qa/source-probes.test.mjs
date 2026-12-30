@@ -32,6 +32,8 @@ test('真实输入覆盖九类探针、所有 Skill 和生产订单方法双向�
   assert.equal(report.documents, inventory.filter(d => !d.bookmark).length)
   assert.deepEqual(Object.keys(report.counts).sort(), Object.keys(probeLabels).sort())
   assert.equal(report.counts['skill.step'], inventory.filter(d => d.path.endsWith('/SKILL.md')).length)
+  assert.equal(documentProbes[productionDocument].length, 21)
+  assert.ok(Object.values(documentProbes).flat().length > 89)
   assert.equal(documentProbes[productionDocument].filter(p => p.kind === 'rpc.method').length, 14)
   assert.ok(report.supplements > 0)
 })

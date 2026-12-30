@@ -90,7 +90,7 @@ test('完整分页列表通过共享入口确定条数，辅助表可以固定�
   }
 })
 
-test('采购跟进、到期顺序和生产执行保留默认范围，切换条数回第一页', () => {
+test('采购明细、到期顺序和生产执行保留默认范围，切换条数回第一页', () => {
   const changes = []
   const pager = createVisualizationTablePagination({
     pagination: { current: 2 }, total: 151, onChange: (...args) => changes.push(args),

@@ -19,8 +19,7 @@
 }
 
 .erp-warehouse-settings-toolbar > .erp-search-input {
-  flex: 1;
-  min-width: 200px;
+  flex: 1 1 var(--erp-search-min-width);
 }
 
 .erp-warehouse-settings-toolbar > .ant-btn {

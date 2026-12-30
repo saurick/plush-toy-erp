@@ -1,7 +1,7 @@
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import DevPageNav from '../components/DevPageNav.jsx'
 import { devFlowExplorerChainURL, devFlowExplorerFocusURL, devFlowExplorerLibraryURL } from '../config/devRoutes.mjs'
-import { PRODUCT_CAPABILITY_LEDGER } from '../config/devProductCoreRelations.mjs'
+import { PRODUCT_CAPABILITY_EVIDENCE } from '../config/devProductCoreRelations.mjs'
 import { buildDevDocsLocation } from './devDocsNavigation.mjs'
 import DevProductCoreChanges from './DevProductCoreChanges.jsx'
 
@@ -18,7 +18,7 @@ export default function DevProductCorePage() {
     if (catalog === 'nodes') return <Navigate replace state={state} to={devFlowExplorerLibraryURL({ chain, node })} />
     if (catalog === 'map') return <Navigate replace state={state} to={node ? devFlowExplorerFocusURL(node) : devFlowExplorerChainURL(chain || 'all')} />
     if (catalog === 'list' || params.has('capability') || params.has('ledger_status') || params.has('status')) {
-      return <Navigate replace state={state} to={buildDevDocsLocation(PRODUCT_CAPABILITY_LEDGER)} />
+      return <Navigate replace state={state} to={buildDevDocsLocation(PRODUCT_CAPABILITY_EVIDENCE)} />
     }
   }
 

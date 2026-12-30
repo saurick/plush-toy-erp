@@ -28,12 +28,20 @@ export function useOutsourcingOrderLifecycle({
   const modal = useModal()
   const reportBusinessResult = useWorkflowTaskBusinessResult()
   const lifecycleInFlightRef = useRef(false)
+  const current = useRef(null)
+  React.useLayoutEffect(() => {
+    current.current = { selectedRow, loadOrders }
+    return () => { current.current = null }
+  }, [selectedRow, loadOrders, activeCustomerKey])
 
   const lifecycleAttemptsRef = useRef(createSourceBusinessActionAttemptStore())
 
   const runLifecycleAction = async (action) => {
     if (!selectedRow || lifecycleInFlightRef.current || saving) return
+    const intent = current.current
+    const stillSelected = () => intent && intent === current.current && intent.selectedRow === selectedRow
     const execute = async (reason = '') => {
+      if (!stillSelected() || lifecycleInFlightRef.current) return
       lifecycleInFlightRef.current = true
       setSaving(true)
       let lifecycleAttempt = null
@@ -51,11 +59,11 @@ export function useOutsourcingOrderLifecycle({
           lifecycleAttempt.attempt,
           null
         )
-        setSelectedRow(updated)
+        if (stillSelected()) setSelectedRow(updated)
         onChanged?.(updated)
         reportBusinessResult(`${action.label}成功`, updated)
         message.success(`${action.label}成功`)
-        await loadOrders()
+        await current.current?.loadOrders()
       } catch (error) {
         const resultUnknown = lifecycleAttempt
           ? lifecycleAttemptsRef.current.settle(
@@ -101,6 +109,7 @@ export function useOutsourcingOrderLifecycle({
       } finally {
         setSaving(false)
       }
+      if (!stillSelected()) return
       if (!summary.complete) {
         modal.warning({
           maskClosable: true,
@@ -117,7 +126,7 @@ export function useOutsourcingOrderLifecycle({
             selectedRow.lifecycle_status === OutsourcingOrderStatus.DRAFT ? '返回补充' : '我知道了',
           onOk:
             selectedRow.lifecycle_status === OutsourcingOrderStatus.DRAFT
-              ? () => openEdit(selectedRow)
+              ? () => { if (stillSelected()) openEdit(selectedRow) }
               : undefined,
         })
         return

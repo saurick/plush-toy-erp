@@ -6,6 +6,7 @@ import React, {
   useState,
 } from 'react'
 import { Alert, Button, Checkbox, Descriptions, Form, Input, Tag } from 'antd'
+import { BusinessCopyField } from '../components/business-list/BusinessCopyButton.jsx'
 import { BusinessLineageEmptyState } from '@/erp/components/help/BusinessLineage.jsx'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
@@ -51,6 +52,7 @@ import BusinessStatusFilter from '../components/business-list/BusinessStatusFilt
 import BusinessFormModal from '../components/business-list/BusinessFormModal.jsx'
 import BusinessForm from '../components/business-list/BusinessForm.jsx'
 import BusinessDetailsModal from '../components/business-list/BusinessDetailsModal.jsx'
+import BusinessSourceDocument from '../components/business-list/BusinessSourceDocument.jsx'
 import BusinessCellStack from '../components/business-list/BusinessCellStack.jsx'
 import ProductIdentity from '../components/master-data/ProductIdentity.jsx'
 import ProductionRouteExecutionModal from '../components/production-orders/ProductionRouteExecutionModal.jsx'
@@ -96,6 +98,7 @@ const stageIcons = {
 
 export default function WarehouseProductionWorkPage({ kind }) {
   const context = useBusinessPageContext() || {}
+  const pageKey = kind === Kind.RECEIPT ? 'inbound' : 'production-progress'
   const { registerPageRefresh } = context
   const profile = context.adminProfile || {}
   const allowed = (permission) => hasActionPermission(profile, permission)
@@ -355,22 +358,30 @@ export default function WarehouseProductionWorkPage({ kind }) {
       {
         title: '业务单据与来源',
         key: 'source',
+        copyable: { resolveValue: (_, row) => [row.fact_no, row.order_no, row.batch_no] },
+        detailCopyable: true,
         width: 230,
-        render: (_, row) => (
-          <BusinessCellStack
-            primary={row.fact_no || row.order_no}
-            secondary={[
-              row.fact_no ? row.order_no : row.operation_name,
-              row.batch_no,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          />
-        ),
+        render: (_, row) => {
+          const order = row.order_no && (
+            <BusinessSourceDocument type="PRODUCTION_ORDER" id={row.production_order_id} number={row.order_no} showType={false} />
+          )
+          const fact = row.fact_no && (
+            <BusinessSourceDocument type="PRODUCTION_FACT" id={row.fact_id} number={row.fact_no} showType={false} />
+          )
+          const secondary = fact ? order : row.operation_name
+          return (
+            <BusinessCellStack
+              primary={fact || order}
+              secondary={secondary && row.batch_no ? <>{secondary} · {row.batch_no}</> : secondary || row.batch_no}
+            />
+          )
+        },
       },
       {
         title: '存货与规格',
         key: 'product',
+        copyable: { resolveValue: (_, row) => [row.product_code, row.sku_code] },
+        detailCopyable: true,
         width: 260,
         className: 'erp-product-identity-cell',
         render: (_, row) => warehouseWorkProduct(row),
@@ -378,6 +389,8 @@ export default function WarehouseProductionWorkPage({ kind }) {
       {
         title: '仓库与批次',
         key: 'warehouse',
+        copyable: { resolveValue: (_, row) => row.lot_no || row.batch_no },
+        detailCopyable: true,
         width: 180,
         render: (_, row) => (
           <BusinessCellStack
@@ -387,6 +400,7 @@ export default function WarehouseProductionWorkPage({ kind }) {
         ),
       },
       {
+        align: 'right',
         title: '本次数量',
         dataIndex: 'quantity',
         width: 130,
@@ -394,7 +408,8 @@ export default function WarehouseProductionWorkPage({ kind }) {
         render: (quantity, row) => `${quantity} ${row.unit_name}`,
       },
       {
-        title: '办理状态',
+        align: 'center',
+title: '办理状态',
         key: 'stage',
         width: 150,
         render: (_, row) => (
@@ -410,12 +425,6 @@ export default function WarehouseProductionWorkPage({ kind }) {
             {warehouseProductionStageLabels[row.stage]}
           </Tag>
         ),
-      },
-      {
-        title: '下一步',
-        key: 'next',
-        width: 180,
-        render: (_, row) => warehouseProductionNextStep(row),
       },
     ],
     []
@@ -455,9 +464,9 @@ export default function WarehouseProductionWorkPage({ kind }) {
         />
       ) : null}
       <BusinessOperationPanel
-        lineage={{ pageKey: 'inbound', viewKey: kind === Kind.RECEIPT ? 'completion' : 'process-return' }}
+        lineage={{ pageKey, viewKey: kind === Kind.RECEIPT ? 'completion' : 'process-return' }}
         inWorkspace
-        moduleKey="inbound"
+        moduleKey={pageKey}
         compact
         filters={
           <>
@@ -562,7 +571,7 @@ export default function WarehouseProductionWorkPage({ kind }) {
         })}
         emptyDescription={loadError ? '暂时无法显示记录，请重新读取' : (
           <BusinessLineageEmptyState
-            pageKey="inbound"
+            pageKey={pageKey}
             viewKey={kind === Kind.RECEIPT ? 'completion' : 'process-return'}
             filtered={Boolean(query.keyword || query.stage)}
             onClear={() => changeQuery({ keyword: '', stage: '' })}
@@ -576,11 +585,7 @@ export default function WarehouseProductionWorkPage({ kind }) {
         record={selected}
         onClose={() => setDetailsOpen(false)}
         columns={[
-          {
-            title: '来源',
-            detailValue: (row) => [row.fact_no, row.order_no, row.batch_no].filter(Boolean).join(' · '),
-          },
-          { title: '存货与规格', detailValue: warehouseWorkProduct },
+          ...columns.filter((column) => ['source', 'product', 'warehouse'].includes(column.key)),
           { title: '当前状态', detailValue: (row) => warehouseProductionStageLabels[row.stage] },
           { title: '本次数量', detailValue: (row) => `${row.quantity} ${row.unit_name}` },
           ...(kind === Kind.RECEIPT
@@ -614,19 +619,25 @@ export default function WarehouseProductionWorkPage({ kind }) {
             {
               key: 'source',
               label: '成品收仓单',
-              children: receiptReview?.fact_no,
+              children: <BusinessCopyField value={receiptReview?.fact_no} label="成品收仓单号" />,
             },
             {
               key: 'product',
               label: '存货与规格',
-              children: receiptReview ? warehouseWorkProduct(receiptReview) : null,
+              children: receiptReview ? (
+                <BusinessCopyField label="产品与规格编号" value={[receiptReview.product_code, receiptReview.sku_code]}>
+                  {warehouseWorkProduct(receiptReview)}
+                </BusinessCopyField>
+              ) : null,
             },
             {
               key: 'warehouse',
               label: '入库仓库与批次',
-              children: [receiptReview?.warehouse_name, receiptReview?.lot_no]
-                .filter(Boolean)
-                .join(' · '),
+              children: (
+                <BusinessCopyField label="入库批次" value={receiptReview?.lot_no}>
+                  {[receiptReview?.warehouse_name, receiptReview?.lot_no].filter(Boolean).join(' · ')}
+                </BusinessCopyField>
+              ),
             },
             {
               key: 'expected',

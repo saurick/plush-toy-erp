@@ -2,13 +2,16 @@ import { PermissionCode } from '../../common/consts/permissions.generated.mjs'
 import { normalizeVisualizationPageSize } from '../../common/utils/pagination.mjs'
 import { hasActionPermission } from './masterDataOrderView.mjs'
 
-export function canReadPurchaseFollowups(profile) {
+export function canReadPurchaseReceiptProgress(profile) {
   return hasActionPermission(profile, PermissionCode.PURCHASE_ORDER_READ) && (
     hasActionPermission(profile, PermissionCode.PURCHASE_RECEIPT_READ) || hasActionPermission(profile, PermissionCode.WAREHOUSE_INBOUND_READ)
   )
 }
 
 export const PURCHASE_FOLLOWUP_LABELS = {
+  po_stage: '全部采购明细',
+  pr_stage: '全部收货明细',
+  not_due: '无需到货',
   overdue: '已逾期',
   due_soon: '7 天内到货',
   unscheduled: '未排交期',
@@ -19,45 +22,27 @@ export const PURCHASE_FOLLOWUP_LABELS = {
   missing_price: '缺少单价',
   unsettled: '待核对应付',
 }
-export const PURCHASE_FOLLOWUP_NEXT_ACTIONS = {
-  overdue: '采购 · 催货或维护交期',
-  due_soon: '采购 · 确认送货安排',
-  unscheduled: '采购 · 维护交期',
-  scheduled: '采购 · 跟进供货',
-  pending_inspection: '质检 · 办理来料检验',
-  rejected: '采购 · 核对拒收处置',
-  ready_inbound: '仓库 · 办理入库',
-  missing_price: '采购 · 补齐价格',
-  unsettled: '财务 · 核对价格、付款条件及可结算金额',
+export function purchaseTermAvailability(order, missingPrice) {
+  const approved = order?.lifecycle_status === 'approved'
+  return { delivery: approved, terms: approved || (order?.lifecycle_status === 'closed' && missingPrice) }
+}
+
+export function purchaseDetailState(state, commercial) {
+  const filter = state.filter || 'all'
+  if (showsArrivalCalendar(filter) || filter === 'unscheduled' || (commercial && filter === 'missing_price')) return state
+  return { pageSize: state.pageSize }
 }
 
 export function showsArrivalCalendar(filter = 'all') {
   return ['all', 'po_stage', 'overdue', 'due_soon', 'scheduled', 'date', 'period'].includes(filter)
 }
 
-export function purchaseFollowupStages(access = {}) {
-  return [
-    {
-      key: 'po_stage',
-      label: '① 交期与缺价',
-      allLabel: '全部 PO',
-      kinds: ['overdue', 'due_soon', 'scheduled', 'unscheduled', ...(access.commercial ? ['missing_price'] : [])],
-    },
-    {
-      key: 'pr_stage',
-      label: '② 收货后卡点',
-      allLabel: '全部 PR',
-      kinds: [
-        ...(access.quality ? ['rejected', 'pending_inspection', 'ready_inbound'] : []),
-        ...(access.finance ? ['unsettled'] : []),
-      ],
-    },
-  ].filter(({ kinds }) => kinds.length)
-}
-
-export function purchaseFollowupFocus(filter, stages) {
-  if (filter === 'date' || filter === 'period') return stages.find(({ key }) => key === 'po_stage')
-  return stages.find(({ key, kinds }) => key === filter || kinds.includes(filter))
+export function purchaseReviewFilters(access = {}, receipt = false) {
+  if (receipt) { return [
+    ...(access.quality ? ['pr_stage', 'pending_inspection', 'rejected', 'ready_inbound'] : []),
+    ...(access.finance ? ['unsettled'] : []),
+  ] }
+  return ['po_stage', 'overdue', 'due_soon', 'scheduled', 'unscheduled', ...(access.commercial ? ['missing_price'] : [])]
 }
 
 export function arrivalCalendarOpen(state) {

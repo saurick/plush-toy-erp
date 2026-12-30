@@ -570,6 +570,7 @@ function runMigration(fixture, args = [], extraEnv = {}) {
   return spawnSync("sh", [fixture.migrateScript, ...args], {
     cwd: repoRoot,
     encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe", "pipe"],
     env: {
       ...fixture.env,
       ...(args.includes("--apply")
@@ -1200,6 +1201,26 @@ test("migrate_online 在任何外部动作前拒绝同时使用 apply 与 status
   } finally {
     fs.rmSync(fixture.root, { recursive: true, force: true });
   }
+});
+
+test("promotion emits a decision after preflight and rejects stale status readback", (t) => {
+  const fixture = createFixture();
+  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
+  const env = { PROMOTION_MIGRATION_REQUIRED: "20260102000000", MIGRATION_MAINTENANCE_CONFIRMED: "1" };
+  const plan = () => runMigration(fixture, ["--reconcile-permissions"], env);
+  const pending = plan();
+  assert.equal(pending.status, 0, pending.stderr);
+  assert.equal(pending.output[3], "pending\n");
+  assert.notEqual(runMigration(fixture, ["--status-only"], env).status, 0);
+  fs.writeFileSync(path.join(fixture.root, "atlas.state"), "");
+  const current = plan();
+  assert.equal(current.status, 0, current.stderr);
+  assert.equal(current.output[3], "current:20260102000000\n");
+  assert.equal(runMigration(fixture, ["--status-only"], env).status, 0);
+  env.PROMOTION_MIGRATION_REQUIRED = "20260103000000";
+  assert.notEqual(plan().status, 0);
+  assert.notEqual(runMigration(fixture, ["--status-only"], env).status, 0);
+  assert(!atlasPhases(fixture.atlasLog).includes("apply"));
 });
 
 test("migrate_online apply 在无待执行迁移时报告 not_applied", () => {

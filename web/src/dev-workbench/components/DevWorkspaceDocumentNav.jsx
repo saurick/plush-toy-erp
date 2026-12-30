@@ -10,27 +10,24 @@ const PROJECT_DOCUMENT_VIEWS = [
   { value: 'map', label: '目录图' },
 ]
 
-function DocumentViewTabs({ ariaLabel, views, value, onChange, onReselect, prefix, toolsRef, children }) {
+function DocumentViewTabs({ ariaLabel, views, value, onChange, onReselect, toolsRef, children }) {
   return (
     <WorkbenchSurface kind="operations" className="erp-dev-document-workspace__subnav">
       <WorkbenchToolbar
-        className={prefix ? 'erp-dev-visualization__view-bar' : ''}
-        tools={toolsRef ? <div ref={toolsRef} className="erp-dev-visualization__tools" /> : null}
+        className={toolsRef ? 'erp-dev-visualization__view-bar' : ''}
         view={(
-          <>
-            {prefix ? <span>{prefix}</span> : null}
-            <SlidingTabList
-              boxed
-              aria-label={ariaLabel}
-              options={views}
-              value={value}
-              onChange={onChange}
-              onReselect={onReselect}
-            />
-          </>
+          <SlidingTabList
+            boxed
+            aria-label={ariaLabel}
+            options={views}
+            value={value}
+            onChange={onChange}
+            onReselect={onReselect}
+          />
         )}
       >
         {children}
+        {toolsRef && <div ref={toolsRef} className="erp-dev-visualization__tools" />}
       </WorkbenchToolbar>
     </WorkbenchSurface>
   )
@@ -83,7 +80,6 @@ export default function DevWorkspaceDocumentNav({ value, toolsRef }) {
       value={value}
       onChange={select}
       onReselect={readingFigure ? select : undefined}
-      prefix="可视化"
     />
   )
 }

@@ -43,12 +43,12 @@ export async function verifyBusinessCoreAppearance(page, deps) {
 
   await assertNoHorizontalOverflow(page, 'business-formal-receivables-dark')
 
-  await gotoScenarioPath(page, '/erp/production/exceptions', {
+  await gotoScenarioPath(page, '/erp/production/progress?display=exceptions', {
     waitUntil: 'domcontentloaded',
   })
 
   await expectHeading(page, '生产管理')
-  const productionTabs = page.locator('.erp-business-module-tabs')
+  const productionTabs = page.getByRole('tablist', { name: '生产执行与异常', exact: true })
   const exceptionsTab = productionTabs.getByRole('tab', { name: '异常处理', exact: true })
   assert.equal(await exceptionsTab.getAttribute('aria-selected'), 'true')
   assert.equal(await page.getByRole('tab', { name: '待审批', exact: true }).count(), 0)
@@ -122,7 +122,7 @@ export async function verifyBusinessCoreAppearance(page, deps) {
     expectedEffectiveTheme: 'light',
   })
 
-  await expectHeading(page, '委外订单')
+  await expectHeading(page, '委外管理')
 
   await assertBusinessHeaderCompact(page, {
     scenarioName: 'business-formal-outsourcing-mobile',

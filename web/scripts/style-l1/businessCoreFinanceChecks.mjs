@@ -14,7 +14,7 @@ export async function verifyBusinessCoreFinance(page, deps) {
     waitUntil: 'domcontentloaded',
   })
 
-  await expectHeading(page, '应收')
+  await expectHeading(page, '应收与对账')
 
   await expectText(page, 'AR-STYLE-L1')
 
@@ -40,7 +40,7 @@ export async function verifyBusinessCoreFinance(page, deps) {
     waitUntil: 'domcontentloaded',
   })
 
-  await expectHeading(page, '应付')
+  await expectHeading(page, '应付与对账')
 
   await expectText(page, 'AP-STYLE-L1')
 
@@ -72,11 +72,11 @@ export async function verifyBusinessCoreFinance(page, deps) {
 
   await assertNoHorizontalOverflow(page, 'business-formal-invoices')
 
-  await gotoScenarioPath(page, '/erp/finance/reconciliation', {
+  await gotoScenarioPath(page, '/erp/finance/receivables?workspace=records', {
     waitUntil: 'domcontentloaded',
   })
 
-  await expectHeading(page, '对账')
+  await expectHeading(page, '应收与对账')
 
   await expectText(page, 'REC-STYLE-L1')
 

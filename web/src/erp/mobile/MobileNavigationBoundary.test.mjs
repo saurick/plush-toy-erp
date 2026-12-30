@@ -30,7 +30,7 @@ async function mount(t, entries, adminID = null) {
       if (currentLocation.pathname.startsWith('/erp')) desktopMounts.push(currentLocation.pathname)
     }, [currentLocation.pathname])
     if (location.pathname === '/task-link/42') return createElement(router.Navigate, { to: '/erp/task-board?mode=all&link_task=42', replace: true })
-    return createElement('main', null, createElement(router.Link, { to: '/erp/warehouse/shipments?shipment_id=3' }, '关联单据'), createElement('button', { onClick: () => navigate({ pathname: '/erp/production/exceptions', search: '?view=mine', hash: '#records' }) }, '切换页签'), createElement('button', { onClick: () => navigate('/task-link/42') }, '任务链接'), createElement('button', { onClick: () => navigate('/admin-login') }, '重新登录'), createElement('button', { onClick: () => navigate(-1) }, '返回'), createElement('button', { onClick: () => navigate('/entry') }, '切换工作入口'), createElement('button', { onClick: () => navigate('/erp/dashboard') }, '选择电脑版'),
+    return createElement('main', null, createElement(router.Link, { to: '/erp/warehouse/shipments?shipment_id=3' }, '关联单据'), createElement('button', { onClick: () => navigate({ pathname: '/erp/production/progress', search: '?display=exceptions', hash: '#records' }) }, '切换页签'), createElement('button', { onClick: () => navigate('/task-link/42') }, '任务链接'), createElement('button', { onClick: () => navigate('/admin-login') }, '重新登录'), createElement('button', { onClick: () => navigate(-1) }, '返回'), createElement('button', { onClick: () => navigate('/entry') }, '切换工作入口'), createElement('button', { onClick: () => navigate('/erp/dashboard') }, '选择电脑版'),
     )
   }
   const container = document.createElement('div')
@@ -61,6 +61,21 @@ test('phone links and page-tab navigation cannot open source documents or the de
   assert.equal(page.location().pathname, '/m/sales/tasks')
   assert.equal(page.location().hash, '')
   assert.deepEqual(page.desktopMounts, [])
+})
+
+test('电脑端旧书签不能让手机任务打开来源页', async (t) => {
+  const page = await mount(t, ['/m/warehouse/tasks'])
+  for (const url of [
+    '/erp/warehouse/outbound?warehouse_view=shipment&shipment_id=3',
+    '/erp/production/exceptions?production_exception_id=5',
+    '/erp/finance/reconciliation?workspace=records',
+    '/erp/business-dashboard?view=production',
+  ]) {
+    await page.go(url)
+    assert.equal(page.location().pathname, '/m/warehouse/tasks')
+    assert.equal(page.location().search, '')
+    assert.deepEqual(page.desktopMounts, [])
+  }
 })
 
 test('retired help bookmarks return to the current role tasks', async (t) => {

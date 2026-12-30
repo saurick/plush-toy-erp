@@ -97,6 +97,7 @@ type QualityInspection struct {
 	// Production-stage list projections are resolved from the immutable route
 	// snapshot and WIP batch. They are read-only display fields, not quality
 	// decision inputs.
+	ProductionOrderID     *int
 	ProductionOrderNo     *string
 	ProductionOrderItemID *int
 	ProductCode           *string

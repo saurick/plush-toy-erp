@@ -136,9 +136,10 @@ test('ERPLayout: 客户构建在有效会话完成前不渲染产品核心页面
     source,
     /isSuperAdmin &&\s*!requiresConfiguredCustomerRuntime &&\s*!effectiveSessionCustomerKey/u
   )
+  assert.match(source, /if \(!shouldUseProductCoreNavigation\) \{\s*return routeNavigationSections\s*\}\s*return getProductCoreNavigationSections\(\)/u)
   assert.match(
     source,
-    /shouldUseProductCoreNavigation\s*\? permissionGovernedSections\s*:\s*filterNavigationSectionsByAdminProfile/u,
+    /shouldUseProductCoreNavigation\s*\? menuNavigationSections\s*:\s*filterNavigationSectionsByAdminProfile/u,
     'neutral Product Core navigation must not be filtered by an absent customer projection'
   )
   assert.match(

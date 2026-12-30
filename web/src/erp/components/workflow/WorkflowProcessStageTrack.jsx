@@ -1,4 +1,5 @@
 import React from 'react'
+import WorkflowDuration from './WorkflowDuration.jsx'
 import './workflowProcessStageTrack.css'
 
 const STAGE_MARKERS = { blocked: '!', completed: '✓', rejected: '↩', withdrawn: '−' }
@@ -36,10 +37,28 @@ export default function WorkflowProcessStageTrack({ model, selectedStepID, stepD
                   {STAGE_MARKERS[item.tone] || (concurrent ? '●' : index + 1)}
                 </span>
                 <span className="workflow-process-stage__content">
-                  <span className="workflow-process-stage__label">{item.label}</span>
-                  <span className="workflow-process-stage__meta">
-                    {item.statusLabel}{item.attemptLabel && ` · ${item.attemptLabel}`}
+                  <span className="workflow-process-stage__head">
+                    <span className="workflow-process-stage__label">{item.label}</span>
+                    <span className="workflow-process-stage__meta">
+                      {item.statusLabel}{item.attemptLabel && ` · ${item.attemptLabel}`}
+                    </span>
+                    {item.responsibility && (
+                      <span className="workflow-process-stage__info workflow-process-stage__owner">
+                        {item.responsibility}
+                      </span>
+                    )}
                   </span>
+                  {(item.startedAtLabel || item.completedAtLabel || item.seconds != null) && (
+                    <span className="workflow-process-stage__foot">
+                      {(item.startedAtLabel || item.completedAtLabel) && (
+                        <span className="workflow-process-stage__times">
+                          {item.startedAtLabel && <span className="workflow-process-stage__info">开始 {item.startedAtLabel}</span>}
+                          {item.completedAtLabel && <span className="workflow-process-stage__info">结束 {item.completedAtLabel}</span>}
+                        </span>
+                      )}
+                      <WorkflowDuration seconds={item.seconds} longest={model.longest} label={item.current ? '已停留' : '历时'} />
+                    </span>
+                  )}
                 </span>
               </button>
             </li>
@@ -51,6 +70,7 @@ export default function WorkflowProcessStageTrack({ model, selectedStepID, stepD
 
   return (
     <div className="workflow-process-stage" data-testid="workflow-process-stage">
+      {model?.loopLabel && <strong className="workflow-process-stage__return">↩ {model.loopLabel}</strong>}
       {ordered.length > 0 && renderSteps(ordered, `${model.processLabel}执行轨迹`)}
       {parallel && (
         <div className="workflow-process-stage__history">

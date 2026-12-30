@@ -194,9 +194,10 @@ test("mobile task flow owner fallback hides raw owner role key", () => {
     detailSource.includes(
       "? `这条任务由${ownerRoleLabel}办理，您可以查看并发起催办。`",
     ) &&
-      detailSource.includes(
-        "`这条任务由${ownerRoleLabel}办理，当前页面只供查看。`",
-      ),
+      detailSource.includes("roleLabel={ownerRoleLabel}") &&
+      detailSource.includes("readOnly ?? !selectedCanOperate") &&
+      detailSource.includes("'只读资料'") &&
+      detailSource.includes("readOnlyLabel={readOnlyLabel}"),
     "mobile detail current-owner fallback must render the readable owner role label",
   );
   for (const [fileName, source] of screenSources) {
@@ -358,17 +359,12 @@ test("desktop workbench uses a bounded snapshot while mobile tasks keep role-tas
 
 test("desktop workflow task UI hides raw owner role key fallbacks", () => {
   const dashboardPath = path.join(erpSourceRoot, "pages/DashboardPage.jsx");
-  const workflowBusinessPath = path.join(
-    erpSourceRoot,
-    "pages/WorkflowBusinessModulePage.jsx",
-  );
   const actionDrawerPath = path.join(
     erpSourceRoot,
     "components/workflow/WorkflowTaskActionDrawer.jsx",
   );
   const taskBoardPath = path.join(erpSourceRoot, "utils/workflowTaskBoard.mjs");
   const dashboardSource = readFileSync(dashboardPath, "utf8");
-  const workflowBusinessSource = readFileSync(workflowBusinessPath, "utf8");
   const actionDrawerSource = readFileSync(actionDrawerPath, "utf8");
   const taskBoardSource = readFileSync(taskBoardPath, "utf8");
 
@@ -391,32 +387,6 @@ test("desktop workflow task UI hides raw owner role key fallbacks", () => {
       "render: (_, record) => getTaskOwnerRoleKey(record) || '-'",
     ),
     "dashboard task board owner column must not render raw owner_role_key",
-  );
-  assert.match(
-    workflowBusinessSource,
-    /render: \(_, record\) => getWorkflowTaskOwnerRoleLabel\(record\)/u,
-  );
-  assert.match(
-    workflowBusinessSource,
-    /exportValue: \(record\) => getWorkflowTaskOwnerRoleLabel\(record\)/u,
-  );
-  assert.match(
-    workflowBusinessSource,
-    /getWorkflowTaskCodeLabel\(selectedTask\)/u,
-  );
-  assert.match(
-    workflowBusinessSource,
-    /exportValue: getWorkflowTaskCodeLabel/u,
-  );
-  assert(
-    !workflowBusinessSource.includes("`TASK-${selectedTask.id}`") &&
-      !workflowBusinessSource.includes("`TASK-${record.id}`") &&
-      !workflowBusinessSource.includes("`TASK-${record?.id}`"),
-    "workflow business page must not build visible task code from raw task id",
-  );
-  assert(
-    !workflowBusinessSource.includes("getTaskOwnerRoleKey(selectedTask) ||"),
-    "workflow business selected action summary must not fall back to raw owner_role_key",
   );
   assert.match(
     actionDrawerSource,
@@ -451,47 +421,11 @@ test("desktop workflow task UI hides raw owner role key fallbacks", () => {
   );
 });
 
-test("workflow business role filters use shared role display names", () => {
-  const workflowBusinessPath = path.join(
-    erpSourceRoot,
-    "pages/WorkflowBusinessModulePage.jsx",
-  );
-  const source = readFileSync(workflowBusinessPath, "utf8");
-
-  assert.match(source, /getRoleDisplayName/u);
-  assert.match(
-    source,
-    /function workflowRoleOption\(value\) \{[\s\S]*getRoleDisplayName\(value, '责任岗位'\)/u,
-  );
-  const productionRoles = ["pmc", "production", "warehouse"];
-  const exceptionPage = readFileSync(path.join(erpSourceRoot, "pages/ProductionExceptionsPage.jsx"), "utf8");
-  assert.match(exceptionPage, /canReadProductionExceptionDecisions\(adminProfile\)[\s\S]*<ProductionExceptionDecisionPanel/u);
+test("production exceptions share the permission-aware execution workspace", () => {
+  const records = readFileSync(path.join(erpSourceRoot, "components/production-records/ProductionRecordsLayout.jsx"), "utf8");
+  assert.match(records, /resolveProductionRecordView\(params,[\s\S]*activeKey === 'exceptions'[\s\S]*<ProductionExceptionDecisionPanel/u);
   const contracts = readFileSync(path.join(repoRoot, "server/internal/biz/customer_process_contracts.go"), "utf8");
   assert.match(contracts, /"production_exception_decision_approval",\s*ProcessNodeTypeApproval,\s*"boss",\s*PermissionProductionExceptionApprove/u);
-  assert.deepEqual(
-    [...source.matchAll(/workflowRoleOption\('([a-z_]+)'\)/gu)].map((match) => match[1]),
-    productionRoles,
-    "The scheduling filter must keep its three roles and leave exception approval on its own page",
-  );
-  for (const roleKey of productionRoles) {
-    assert(
-      source.includes(`workflowRoleOption('${roleKey}')`),
-      `Workflow business owner-role filter must derive ${roleKey} label from shared role display names`,
-    );
-  }
-  for (const hardCodedRoleOption of [
-    "{ label: 'PMC', value: 'pmc' }",
-    "{ label: '生产', value: 'production' }",
-    "{ label: '仓库', value: 'warehouse' }",
-    "{ label: '品质', value: 'quality' }",
-    "{ label: '财务', value: 'finance' }",
-    "{ label: '老板', value: 'boss' }",
-  ]) {
-    assert(
-      !source.includes(hardCodedRoleOption),
-      `Workflow business page must not maintain hard-coded owner-role option ${hardCodedRoleOption}`,
-    );
-  }
 });
 
 test("mobile task actions explain backend access before submitting actions", () => {
@@ -701,17 +635,6 @@ test("desktop workflow task actions explain backend access before submitting act
       payloadBuilderPath: "web/src/erp/utils/desktopWorkflowTaskAction.mjs",
     },
     {
-      relativePath: "web/src/erp/pages/WorkflowBusinessModulePage.jsx",
-      actionWrappers: [
-        "completeWorkflowTaskAction",
-        "blockWorkflowTaskAction",
-        "rejectWorkflowTaskAction",
-        "resumeWorkflowTaskAction",
-        "urgeWorkflowTask",
-      ],
-      forbiddenLegacyIDPattern: /^\s*id:\s*task\.id,/mu,
-    },
-    {
       relativePath:
         "web/src/erp/components/workflow/useSourceOrderWorkflowActions.mjs",
       actionWrappers: [
@@ -787,8 +710,7 @@ test("desktop workflow task actions explain backend access before submitting act
     );
     if (
       expectation.relativePath.includes("useSourceOrderWorkflowActions") ||
-      expectation.relativePath.includes("DashboardPage") ||
-      expectation.relativePath.includes("WorkflowBusinessModulePage")
+      expectation.relativePath.includes("DashboardPage")
     ) {
       assert(
         !source.includes("workflowPayloadOf(task)") &&
@@ -812,23 +734,18 @@ test("workflow task post-success refresh failures stay separate from mutation re
     refreshCall: "reloadTaskData()",
     expectedCount: 1,
   });
-  for (const file of ["pages/WorkflowBusinessModulePage.jsx", "components/workflow/useSourceOrderWorkflowActions.mjs"]) {
+  for (const file of ["components/workflow/useSourceOrderWorkflowActions.mjs"]) {
     const source = readFileSync(path.join(erpSourceRoot, file), "utf8");
     for (const action of ["block", "reject", "resume"]) {
       const binding = new RegExp("runTaskReasonAction\\(\\w+, '" + action + "', " + action + "WorkflowTaskAction,", "u");
       assert.match(source, binding, file + " must bind " + action + " to its own API");
     }
-    for (const action of ["completeWorkflowTask", "runTaskReasonAction", file.startsWith("pages/") ? "urgeWorkflowTaskFromPage" : "urgeSourceWorkflowTask"]) {
+    for (const action of ["completeWorkflowTask", "runTaskReasonAction", "urgeSourceWorkflowTask"]) {
       const start = source.indexOf("  const " + action);
       assert.notEqual(start, -1, file + " " + action);
       const handler = source.slice(start, source.indexOf("\n  )\n", start));
       assert.match(handler, /message\.success\(/u);
-      if (file.startsWith("pages/")) {
-        assert.match(handler, /message\.success\([^\n]+\)\s+await refreshAfterWrite\(\)\s+return true/u);
-        assert.match(source, /const refreshAfterWrite = useCallback\(async \(\) => \{\s*try \{\s*await loadWorkflowTasks\(true\)\s*\} catch \{\s*message\.warning\('操作已成功但列表刷新失败，请手动刷新'\)/u);
-      } else {
-        assertPostSuccessRefreshIsolated({ source: handler, relativePath: file, refreshCall: "loadWorkflowTasks()", expectedCount: 1 });
-      }
+      assertPostSuccessRefreshIsolated({ source: handler, relativePath: file, refreshCall: "loadWorkflowTasks()", expectedCount: 1 });
     }
   }
 });
@@ -837,7 +754,6 @@ test("workflow urge payloads do not replay frontend task source fields", () => {
   const urgeActionFiles = [
     "web/src/erp/mobile/hooks/useMobileRoleTaskActions.js",
     "web/src/erp/pages/DashboardPage.jsx",
-    "web/src/erp/pages/WorkflowBusinessModulePage.jsx",
     "web/src/erp/components/workflow/useSourceOrderWorkflowActions.mjs",
   ];
 

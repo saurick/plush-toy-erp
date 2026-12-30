@@ -49,6 +49,28 @@ function resolveMarkdownRequestFile(requestURL, webRoot, root) {
   return file.startsWith(`${root}${path.sep}`) ? file : null
 }
 
+// 模型只检查入口与调用关系。按生成模块的结构选取字段，避免在 Vite 进程执行前端源码。
+export function modelCallSource(source, parse) {
+  const declaration = parse(source).body.find((node) =>
+    node.type === 'ExportNamedDeclaration' && node.declaration?.declarations?.[0]?.id.name === 'RpcInspection'
+  )
+  function fields(node) {
+    if (node?.callee?.object?.name !== 'Object' || node.callee.property.name !== 'freeze' ||
+        node.arguments[0]?.type !== 'ObjectExpression') throw new Error('RPC inspection structure changed')
+    return node.arguments[0].properties
+  }
+  const key = (field) => source.slice(field.key.start, field.key.end)
+  const domains = fields(declaration?.declaration.declarations[0].init).map((domain) => {
+    const methods = fields(domain.value).map((method) => {
+      const selected = fields(method.value).filter((item) => ['entry', 'sequence'].includes(key(item)))
+      if (selected.length !== 2) throw new Error('RPC inspection entry or sequence missing')
+      return `${key(method)}:{${selected.map((item) => source.slice(item.start, item.end)).join(',')}}`
+    })
+    return `${key(domain)}:{${methods.join(',')}}`
+  })
+  return `export const RpcInspection = {${domains.join(',')}}`
+}
+
 // Keep document titles searchable before the corresponding body is requested.
 export function createDevDocsMetadataPlugin() {
   let devServer
@@ -124,6 +146,10 @@ export function createDevDocsMetadataPlugin() {
     handleHotUpdate({ file, modules }) {
       const affected = relatedModules(file)
       return affected.length ? [...new Set([...modules, ...affected])] : modules
+    },
+    transform(source, id) {
+      if (id !== path.join(webRoot, 'src/dev-workbench/config/rpcInspection.generated.mjs?model-calls')) return null
+      return { code: modelCallSource(source, (code) => this.parse(code)), map: null }
     },
     async load(id) {
       if (id !== CATALOG_ID && !id.endsWith(`.md${DOC_METADATA_QUERY}`)) return null

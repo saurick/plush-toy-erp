@@ -195,11 +195,15 @@ func (d *jsonrpcDispatcher) handleFinancePayment(ctx context.Context, method, id
 		out, err := d.financeFactUC.GetFinanceCreditNote(ctx, getInt(pm, "id", 0))
 		return id, financeCreditNoteResult(d, ctx, out, err), nil
 	case "list_finance_credit_notes":
-		if !jsonRPCParamsAllowed(pm, "include_status_counts", "customer_key", "keyword", "status", "finance_fact_id", "sort_by", "sort_direction", "limit", "offset") {
+		if !jsonRPCParamsAllowed(pm, "include_status_counts", "customer_key", "keyword", "status", "finance_fact_id", "reversal_of_credit_note_id", "sort_by", "sort_direction", "limit", "offset") {
 			return id, invalidParamResult(), nil
 		}
 		limit, offset := normalizedBusinessListLimit(pm), getInt(pm, "offset", 0)
-		filter := biz.FinanceCreditNoteFilter{Keyword: getString(pm, "keyword"), Status: getString(pm, "status"), FinanceFactID: getInt(pm, "finance_fact_id", 0), SortBy: getString(pm, "sort_by"), SortDirection: getString(pm, "sort_direction"), Limit: limit, Offset: offset}
+		reversalID, valid := productionOrderOptionalNonNegativeInt(pm, "reversal_of_credit_note_id", 0)
+		if !valid {
+			return id, invalidParamResult(), nil
+		}
+		filter := biz.FinanceCreditNoteFilter{ReversalOfCreditNoteID: reversalID, Keyword: getString(pm, "keyword"), Status: getString(pm, "status"), FinanceFactID: getInt(pm, "finance_fact_id", 0), SortBy: getString(pm, "sort_by"), SortDirection: getString(pm, "sort_direction"), Limit: limit, Offset: offset}
 		items, total, err := d.financeFactUC.ListFinanceCreditNotes(ctx, filter)
 		if err != nil {
 			return id, d.mapOperationalFactError(ctx, err), nil
@@ -380,5 +384,5 @@ func financeCreditNoteToMap(item *biz.FinanceCreditNote) map[string]any {
 	if item == nil {
 		return nil
 	}
-	return map[string]any{"balance_direction": item.BalanceDirection, "source_type": optionalStringValue(item.SourceType), "source_id": optionalIntValue(item.SourceID), "id": item.ID, "credit_note_no": item.CreditNoteNo, "finance_fact_id": item.FinanceFactID, "finance_fact_no": item.FinanceFactNo, "finance_fact_type": item.FinanceFactType, "finance_fact_original_amount": item.FinanceFactOriginalAmount.String(), "finance_fact_outstanding_amount": item.FinanceFactOutstandingAmount.String(), "reversal_of_credit_note_id": optionalIntValue(item.ReversalOfCreditNoteID), "amount": item.Amount.String(), "currency": item.Currency, "status": item.Status, "reason": item.Reason}
+	return map[string]any{"balance_direction": item.BalanceDirection, "source_type": optionalStringValue(item.SourceType), "source_id": optionalIntValue(item.SourceID), "id": item.ID, "credit_note_no": item.CreditNoteNo, "finance_fact_id": item.FinanceFactID, "finance_fact_no": item.FinanceFactNo, "finance_fact_type": item.FinanceFactType, "finance_fact_original_amount": item.FinanceFactOriginalAmount.String(), "finance_fact_outstanding_amount": item.FinanceFactOutstandingAmount.String(), "has_reversal": item.HasReversal, "can_reverse": item.CanReverse, "reversal_block_reason": item.ReversalBlockReason, "reversal_of_credit_note_id": optionalIntValue(item.ReversalOfCreditNoteID), "amount": item.Amount.String(), "currency": item.Currency, "status": item.Status, "reason": item.Reason}
 }

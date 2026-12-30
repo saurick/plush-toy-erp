@@ -210,18 +210,15 @@ export function createDesktopNavigationBadgeScenarios({
           await card.click()
           const drawer = page.locator('.erp-task-action-drawer')
           await drawer.waitFor()
+          await drawer.getByRole('tab', { name: '任务详情', selected: true }).waitFor()
+          await drawer.getByRole('radio', { name: '完成任务', exact: true }).click()
+          await drawer.getByRole('button', { name: '核对并确认' }).click()
           await drawer
-            .getByRole('button', { name: '选择处理方式', exact: true })
-            .click()
-          await drawer.getByRole('radio', { name: /处理完成/ }).click()
-          await drawer.getByRole('tab', { name: /确认与结果/ }).click()
-          await drawer
-            .locator('.erp-task-action-drawer__footer-primary button')
+            .getByTestId('workflow-task-processing-section').locator('button.ant-btn-primary')
             .click()
           await expectCount('2')
-          await drawer
-            .getByRole('button', { name: '完成并关闭', exact: true })
-            .click()
+          await drawer.getByTestId('workflow-task-action-receipt').waitFor()
+          await drawer.locator('.app-panel-close').click()
         }
         tasks = Array.from({ length: 128 }, (_, index) => ({
           ...fixtures[0],

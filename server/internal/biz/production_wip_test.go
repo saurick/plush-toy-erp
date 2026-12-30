@@ -576,6 +576,10 @@ type productionWIPTestRepo struct {
 	command    *ProductionWIPCommand
 }
 
+func (r *productionWIPTestRepo) ListProductionWIP(_ context.Context, _, _ int) ([]*ProductionWIPAggregate, error) {
+	return []*ProductionWIPAggregate{r.aggregate}, nil
+}
+
 func (r *productionWIPTestRepo) GetProductionWIP(_ context.Context, productionOrderID int) (*ProductionWIPAggregate, error) {
 	r.getOrderID = productionOrderID
 	return r.aggregate, nil

@@ -744,6 +744,7 @@ func qualityInspectionToAny(item *biz.QualityInspection) map[string]any {
 		"superseded_at":               optionalTimeUnix(item.SupersededAt),
 		"superseded_by":               optionalIntToAny(item.SupersededBy),
 		"superseded_reason":           optionalStringToAny(item.SupersededReason),
+		"production_order_id":         optionalIntToAny(item.ProductionOrderID),
 		"production_order_no":         optionalStringToAny(item.ProductionOrderNo),
 		"production_order_item_id":    optionalIntToAny(item.ProductionOrderItemID),
 		"product_code":                optionalStringToAny(item.ProductCode),

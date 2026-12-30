@@ -14,7 +14,7 @@
   gap: 4px;
 }
 
-.mobile-task-step-panels .mobile-task-flow-trailing .erp-task-more {
+.mobile-task-screen .workflow-task-info-card__heading .erp-task-more {
   width: 44px;
   height: 44px;
 }
@@ -44,12 +44,6 @@
 .mobile-task-screen:has(> .erp-mobile-back-top) > .mobile-detail-content:has(.workflow-task-event-trail__list)::after {
   content: '';
   min-height: 60px;
-}
-
-.mobile-task-device-notice {
-  margin: 6px 0 0;
-  color: var(--erp-text-muted);
-  font-size: var(--erp-font-small);
 }
 
 .mobile-task-screen .mobile-detail-section:not(.workflow-task-info-card) {
@@ -118,16 +112,7 @@
   margin: 0;
 }
 
-.mobile-task-screen .mobile-task-receipt-footer {
-  flex-wrap: wrap;
-}
-
 .mobile-task-screen .workflow-task-info-cause {
   margin-top: 8px;
   padding: 10px;
-}
-
-
-.mobile-task-screen .mobile-role-action-bar > button {
-  height: auto;
 }

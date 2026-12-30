@@ -13,7 +13,7 @@
 | `devWorkbenchPlugins.mjs` | 供 ERP 和独立控制台的 Vite 开发入口按需加载，提供设计预览工厂和控制台服务插件 |
 | `devWebInstancePlugin.mjs` | 仅向 loopback GET 提供前端进程、启动配置摘要和实时恢复状态，供启动器核对重复启动；不提供停服或写操作接口 |
 | `devCustomerConfigPlugin.mjs` | 为本地客户调试提供受控配置和公开资源 |
-| `devCustomerImportDryRunPlugin.mjs` | 配置服务负责草稿和检查，页面读取批次与记录 |
+| `devCustomerImportDryRunPlugin.mjs` | 按已登记客户只读查询发布批次与操作记录 |
 | `devCustomerDraft.mjs` | 用标准样例生成独立草稿，以检查和预览的原有合同校验，写入并读回工作区登记 |
 
 ### 验证、数据与权限读取
@@ -21,7 +21,7 @@
 | 模块 | 职责 |
 | --- | --- |
 | `devFlowTrials.mjs` | 本机独立 Vite 的 `qa/testing/flow-proposals` 仅允许同源 GET 按摘要查阅本机 `output/dev-workbench/flow-proposals` 中的已有方案和试跑记录。同一路径下的 `GET production-cycle` 从最近 1000 条本机操作中筛选退出码为零的已结束整单试跑，只返回方案摘要、运行编号和结束时间。候选清单不判定通过，打开指定回执后才核对版本与证据。独立的隔离试跑入口使用固定动作、幂等键和方案摘要，读取匹配操作目录并核对报告及截图摘要。内网、代理与打包服务均不开放此功能 |
-| `devQaTestingPlugin.mjs` | 受控服务执行登记专项，浏览器只读检查与隔离压测证据 |
+| `devQaTestingPlugin.mjs` | 只读查询测试计划、执行历史与隔离压测证据 |
 | `devQaPressureReports.mjs` | 从固定报告目录读取有界、无符号链接的生命周期与业务证据，输出脱敏指标和源码匹配状态 |
 | `devQaCoveragePlugin.mjs` | 执行固定覆盖率采集并提供脱敏 operation 状态 |
 | `devQaTestingProcessMap.mjs` | 经 `devQaTestingPlugin.mjs` 只读查询全项目测试流程、专题和分页搜索。关键词搜索的 `pageSize` 默认 50，上限 500。Vite 通过 `ssrLoadModule` 读取当前目录及依赖，链路定义变化后下次查询使用新登记。不可读时报告错误，不返回旧目录。独立服务读取随版本交付的模块 |
@@ -30,7 +30,7 @@
 | `devProductChangeRecordsPlugin.mjs` | 经现有控制台访问控制读取需求台账，接收同源登记、修正、追加决定与旧记录迁入 |
 | `devProductChangeDatabase.mjs` | 使用控制台专用 PostgreSQL，事务保存记录与决定版本，按请求去重并拒绝过期修订 |
 | `devQualityGatePlugin.mjs` | 诊断记录查询状态和回执，门禁证据查询工作区相关项。开发服务保留受控的 full / strict 执行、取消、超时和清理读回，复用正式 runner |
-| `devDataPreparationPlugin.mjs` | 提供单一数据准备 operation 真源；同一 Scenario profile 显式绑定本地或 133，冻结当前数据合同、release、数据库、migration、客户配置与回滚点，长期数据与隔离验收不互相替代 |
+| `devDataPreparationPlugin.mjs` | 只读查询数据准备摘要、目标检查结果和操作回执，区分长期模拟数据与隔离验收 |
 
 ### 迁移、发布与访问控制
 
@@ -40,7 +40,7 @@
 | `devDatabaseMigrationRecoveryPlugin.mjs` | 本地预检失败或停服时在原业务地址显示等待页，保留迁移恢复页与固定 API；本机只读状态检查通过完整启动检查后解除 ERP / RPC 限制 |
 | `devDatabaseMigrationRuntime.mjs` | 执行迁移 status、plan、备份恢复、apply、读回和重启 |
 | `devDeliveryBridgePlugin.mjs` | 浏览器只查版本、目标和操作记录。操作历史的 `pageSize` 默认 50，上限 500，统计覆盖整个筛选结果。CLI 使用交付服务执行获准的操作 |
-| `devOperatorAuthPlugin.mjs` | 为研发控制台页面、会话、状态与全部执行 / 取消接口检查访问模式；默认独立运维认证，个人内网可显式启用直接访问，先于其他开发插件执行 |
+| `devOperatorAuthPlugin.mjs` | 为研发控制台页面、会话、状态与全部执行 / 取消接口检查访问模式；默认只允许本机访问，内网访问需显式配置，先于其他开发插件执行 |
 | `devServerSecurity.mjs` | 集中维护 loopback、IPv4 私有网络、监听地址绑定与 same-origin 校验 |
 
 测试与实现同目录放置。模块间使用 `./` 导入；仓库级 QA、部署和客户配置真源分别通过 `../../scripts/`、`../../config/` 读取，不在本目录复制实现。
@@ -60,7 +60,7 @@
 
 ### 需求附件 / Change Files
 
-在「新增变更」「修正记录」「追加决定」内选择或拖入文件，也可以在表单中粘贴截图。每份可填 160 字说明。与 [ERP 普通附件](../../docs/architecture/业务附件证据边界评审.md#attachment-upload-limits)共用单文件 200 MiB 上限，不设整批件数或合计文件大小上限。仅开放可以核验文件内容的格式，支持 PNG、JPEG、GIF、WebP、PDF、XLSX、DOCX。图片与 PDF 可在支持的浏览器中预览，所有文件可下载。**仅上传脱敏材料**，文件名和说明也须脱敏。客户原件、私密链接、聊天与确认凭证留在客户受控存储。
+在「新增变更」「修正记录」「追加决定」内选择或拖入文件，也可以在表单中粘贴截图。每份可填 160 字说明。与 [ERP 普通附件](../../docs/architecture/主数据源单据事实边界评审.md#attachment-upload-limits)共用单文件 200 MiB 上限，不设整批件数或合计文件大小上限。仅开放可以核验文件内容的格式，支持 PNG、JPEG、GIF、WebP、PDF、XLSX、DOCX。图片与 PDF 可在支持的浏览器中预览，所有文件可下载。**仅上传脱敏材料**，文件名和说明也须脱敏。客户原件、私密链接、聊天与确认凭证留在客户受控存储。
 
 | 用途 | 版本与状态 |
 | --- | --- |
@@ -92,7 +92,7 @@
 3. 本地 Node 专项验证用 `verify` 直接运行[统一门禁](../../scripts/qa/README.md#node-test-resource-limits)，传仓库相对的具名测试文件与脱敏业务说明。保留完整输出到任务日志。按前后相同的工作区身份登记实际测试数和结果，失败返回非零。身份漂移或无执行数时不登记。其他类型的实测仍按各自正式入口查证，不能用同一条记录替代。
 4. 仅在用户另行授权提交后，按[提交入口](../../scripts/README.md#git-commit-entry)传决定引用。提交信息仅附 `Requirement-Decision` 摘要，由记录号、版次、决定时间和确认内容共同生成。控制台从 HEAD 可达历史解析尾注，不猜测标题、不改写历史。未提交时只交接引用。
 5. 打开「交付追踪」按决定版次和提交查本地记录。浏览器只读 `GET /__dev/api/product-change-records/trace?id=记录号&version=版次`，只核对关联提交和本机最近 50 条部署与回滚回执。显式 CLI `trace` 另查同一 SHA 最近 10 条流水线及最近 10 条发布中的完整制品。提交必须来自该决定，祖先关系只证明历史包含。缺证或不可读时不能推定成功。
-6. 只有负责人带回明确验收反馈时，Codex 使用 `accept`，绑定所选提交及追踪结果中已有的部署操作。记录角色、通过或未通过和受控凭证编号。演练环境的反馈仅用于演练。验收登记不修改 ERP、决定状态或交付矩阵。原始客户依据留在客户受控存储。仅完整仓库可查 `docs/customers/yoyoosun/README.md` 的“客户输入与变更”，源码包不分发客户目录。
+6. 只有负责人带回明确验收反馈时，Codex 使用 `accept`，绑定所选提交及追踪结果中已有的部署操作。记录角色、通过或未通过和受控凭证编号。演练环境的反馈仅用于演练。验收登记不修改 ERP、决定状态或部署回执。原始客户依据留在客户受控存储。仅完整仓库可查 `docs/customers/yoyoosun/README.md` 的“客户输入与变更”，源码包不分发客户目录。
 
 每行表示一次独立输入。示例中的记录号、修订、版本、标识、范围及依据须替换为已读回的真实值，不能直接用样例登记。未确认时只保留待确认记录。状态不明或冲突时先查同一记录。
 
@@ -111,13 +111,13 @@
 
 控制台通过 `GET /__dev/api/data-preparation/summary` 查[样本覆盖](/__dev/testing?view=data-coverage)。[数据准备记录](/__dev/testing?view=data-records)、完整回归和执行记录使用 `GET /__dev/api/data-preparation/summary?scope=records`。此查询返回 `plush.dev-data-preparation-records`，保留回执、执行范围和仓库身份校验，`target` 固定为空，不检查目标或启动数据准备。该结果不能用于准备计划。待确认计划不计入已执行记录。
 
-Codex 在仓库根复用 [createDevDataPreparationService](devDataPreparationPlugin.mjs) 的 `act` 和 `readOperation`。使用登记的场景和目标，通过 `prepare` 生成计划，核对操作编号、目标、影响与确认内容，取得授权后以同一计划 `execute`。执行受理后按原编号读到终态，未证明时先查原回执。服务复用 [scenario-demo-data.mjs](../../scripts/qa/scenario-demo-data.mjs)，负责执行互斥、幂等和操作记录。单独运行底层脚本的快照不等于控制台操作回执。
+[数据准备服务](devDataPreparationPlugin.mjs)只提供 `summary` 和 `readOperation`。在仓库根运行 `node scripts/qa/scenario-demo-data.mjs` 查看长期场景计划。核对目标和影响并获授权后，按[场景脚本](../../scripts/qa/scenario-demo-data.mjs)要求提供精确确认串与同一计划摘要。脚本回执和控制台操作记录分别核对。
 
-- 数据准备摘要只输出数据集版本、安全数据库名、migration、客户配置 revision 和读回时间；不输出凭据、DSN、主机、端口、命令、路径或内部幂等键。本地与 133 的读取失败分别建模，结果未证明时不自动重试或创建 operation。
-- 本地 Core profile 固定执行当前数据合同的角色账号、8 个标准单位与 4 个仓库引用，只允许登记的长期开发库和服务端生成的精确确认；它不再从控制台调用旧 `SIM-PLUSH-CORE` 全量 seed，材料、产品、工序、BOM、Source、Task 与 Fact 由同一 Scenario 数据合同补齐并独立读回。旧批次回执只作历史追溯，不参与当前执行、恢复选择或环境结论。
+- 数据准备摘要只输出数据集版本、安全数据库名、migration、客户配置 revision 和读回时间；不输出凭据、DSN、主机、端口、命令、路径或内部幂等键。摘要只预检本机和隔离验收目标。133 固定显示 `not_proven`，不能据此判断远端可用。
+- 控制台不执行 Core 初始化或场景写入。核对当前模拟批次时，按同一数据合同分别读回账号、单位、仓库、材料、产品、工序、BOM、来源单、任务和业务事实。旧批次回执只作历史追溯。
 - 数据版本、批次和基础数量取自 `server/internal/manualacceptance/contract.json`；Bridge 使用已验证的合同模块，控制台浏览器校验读取同一公开模拟合同，避免前端保留旧版本常量而拒绝当前回执。流程数量按已验证的正式流程实例 ID 去重，不由岗位数或展示任务数推导。
-- 数据准备摘要的 `fullAcceptance` 只读扫描 runner 默认的 `output/qa/local-acceptance-lifecycle/<批次>/receipt.json`。同批次、同 SHA 的控制台记录引用同一份回执摘要。公开数据仅含已核验的批次身份、范围、时间、结果、清理计数和环境类别。完整回归通过状态须由干净工作区同提交的完整终态回执证明。任务信息与出货专项保留可查。 [完整回归报告设计](../../docs/engineering/研发效能工作台设计.md#确认与恢复)
-- 133 Scenario 使用登记目标准备并核对同次计划的确认内容；执行前重新读取固定 target attestation，并创建绑定 exact release / database / migration 的新备份回滚点。备份通过 `erp_backup` 只读角色生成并校验，只向页面返回 alias、hash、大小和时间。
+- 数据准备摘要的 `fullAcceptance` 只读扫描 runner 默认的 `output/qa/local-acceptance-lifecycle/<批次>/receipt.json`。同批次、同 SHA 的控制台记录引用同一份回执摘要。公开数据仅含已核验的批次身份、范围、时间、结果、清理计数和环境类别。完整回归通过状态须由干净工作区同提交的完整终态回执证明。任务信息与出货专项保留可查。 [完整回归报告设计](../../docs/engineering/模块实施治理.md#确认与恢复)
+- 133 场景须另行核对登记目标、同版目标证明、备份回滚点、独立确认和执行回执。控制台摘要不创建备份，也不触发执行。
 
 ### 接口证据与问题定位
 
@@ -126,13 +126,14 @@ Codex 在仓库根复用 [createDevDataPreparationService](devDataPreparationPlu
 - `GET /__dev/api/qa/quality-gates` 的 `browserEnvironment` 从 [CI 运行包](../../scripts/qa/ci-playwright-runtime.mjs)读取锁定版本，从服务进程所在工作区的依赖和 macOS 标准安装位置读取 Playwright 与 Chrome 版本。仅读取[默认目录](../scripts/README.md#浏览器版本与交付复验)中每份不超过 4 MiB 的常规报告，返回版本、最近记录时间及场景计数。报告缺失为 `null`，必需字段缺失、格式损坏或链接越界为 `invalid`。部分执行的有效报告按计划场景数和已有的通过、失败记录统计，未执行部分单独计数。不返回路径、场景原文或异常栈，不启动浏览器、不查询更新。
 
 - [执行记录](/__dev/testing?view=archive&section=batches)从现有只读目录汇总测试批次。链路目录 `GET /__dev/api/qa/business-chain-audit` 的 `status` 仅表示报告可读性，`stepStatus`、`stepCount`、`passedSteps` 来自核验过的环节记录。来料交接报告仅在原始回执、版本、摘要和生命周期一致并通过核验后返回 `execution.observations`。流水笔数取自对应收货行的流水集合，编号不能作为笔数。压力报告目录的 `commit` 取自该报告候选版本，供查记录按受测提交检索。
+- `GET /__dev/api/qa/business-chain-audit/node-evidence` 仅接受同源、无参数的读取，按时间选最近有可核验生命周期的实跑批次。普通入口和代理仅返回步骤摘要及 `sourceDiffAvailable: false`。仅独立开发工作台的同源 loopback 可核对当前仓库。同一服务、工作区、客户和索引的本机读取合并并发请求，完整结果从读取完成起复用 10 秒。点击「重读节点证据」立即重算。远程摘要和失败结果不缓存。启动时准备具名测试 AST 索引，测试文件变化后须重启以重新建立索引。请求不启动编译、采集、恢复或锁清理。版本差异分列冻结定义与直接实现文件，测试文件和共用外壳不使步骤过期。基准含未提交改动时只列提交间差异并提示无法完整还原，缺少原证不推定通过。客户差异取登记包预览，不代表运行态生效。
 - 历史验证记录只读打开 ignored `output/dev-workbench/verification-rounds.sqlite`。`GET /__dev/api/qa/testing/rounds` 列出旧轮次，`GET /rounds/<id>` 和 `GET /rounds/<id>/evidence` 读取原候选与相关回执。存储缺失返回空目录。
 - 接口与集成复用质量门禁的只读 `GET /__dev/api/qa/quality-gates/integration-evidence`；`devIntegrationEvidence.mjs` 只投影既有隔离数据库运行回执和 digest 绑定的 Go JSON。场景与方法关联读取正式 API 文档，源码身份不一致显示历史；缺失、失败、跳过、损坏报告分别保留边界，不接受浏览器传入路径、报告或执行参数。
 - 同一场景证据响应的 `ruleTests` 按关键规则目录投影具名 PostgreSQL 用例，供测试页关联规则、测试和门禁；不新增运行存储或执行入口。普通 Go 用例继续读取覆盖基线，数据库回执还须保留执行前后源码身份和清理读回。
-- 业务数据一致性复用 testing operation 的固定 `business-consistency` 动作，执行登记的前端与 Go 用例并更新覆盖报告，沿用 CSRF、幂等、QA 锁和执行前后源码身份。测试页只接受完整登记、有效执行数和当前身份的证据；PostgreSQL 结果仍由隔离运行回执证明，专项不会迁移共享数据库。
+- 业务数据一致性专项在仓库根通过 `node scripts/qa/business-data-consistency.mjs --write` 执行登记的前端与 Go 用例并更新覆盖报告。控制台只读查询。测试页只接受完整登记、有效执行数和当前身份的证据；PostgreSQL 结果仍由隔离运行回执证明，专项不会迁移共享数据库。
 - 接口合同变更复用同一 middleware 的只读 `GET /__dev/api/qa/quality-gates/rpc-contract-review?range=worktree|staged`；只允许单一范围参数，由固定公共契约生成入口读取 HEAD、工作区或 index，不生成、不暂存。
 
-  样例实际执行通过原 testing operation 的固定 `rpc-examples` 动作调用 `--verify-examples`，沿用 CSRF、幂等、QA 锁及源码身份。每次固定操作的原始回执与摘要保存在私有 `output/dev-workbench/contracts/runs/<操作号>/`，供本轮与复测历史独立读回。全局最新样例仍在 `output/dev-workbench/contracts/examples.json`。回执验证与边界见[公共契约规范](../../docs/engineering/跨层公共契约与生成规范.md#接口差异与执行证据--rpc-review)。
+  样例验证在仓库根通过 `node scripts/gen-public-contracts.mjs --verify-examples` 执行，控制台只读查阅证据。每次固定操作的原始回执与摘要保存在私有 `output/dev-workbench/contracts/runs/<操作号>/`，供本轮与复测历史独立读回。全局最新样例仍在 `output/dev-workbench/contracts/examples.json`。回执验证与边界见[公共契约规范](../../docs/engineering/跨层公共契约与生成规范.md#接口差异与执行证据--rpc-review)。
 - 质量门禁没有显式 database base 时只允许本机 Docker 的固定 `postgres:18.6` 托管模式：每次随机凭据、仅绑定 `127.0.0.1` 动态端口、按 operation 与 repository label 精确清理；不得删除外部容器或占用者。
 - ERP production build、production preview 和业务部署不包含本目录模块、`/__dev` 路由或本机私有路径。独立工具部署使用单独的控制台制品与服务，见 [部署合同](../../server/deploy/workbench/README.md)。
 
@@ -157,7 +158,9 @@ Codex 在仓库根复用 [createDevDataPreparationService](devDataPreparationPlu
 
 DEV 桥接共用 `devServerSecurity.mjs` 的 loopback / same-origin 校验和有界 JSON 请求解析。各插件显式提供请求大小上限，继续独立维护令牌、动作允许列表和状态机。
 
-在项目根目录由会话使用 `createDevCustomerConfigService({ projectRoot: process.cwd() })`。创建用 `createDraft`，接受 `customerKey`、`customerName` 和可选的 `runtimeProcessSelections`。草稿流程更新和候选校验分别走 `updateDraftProcesses`、`prepareProcessCandidate`，核对原选择。样本试跑和发布检查用 `act` 的 `dry-run` 与 `release-readiness`，由 `operations` 读回。每次创建从仓库读取[标准 JSON 模板](../../config/customers/reference-customer/customer-draft.template.json)，通过声明和预览校验后写入 `customerPackage.json`。生成目录和登记更新共用客户配置执行锁，发布登记保持独立。相同内容的请求可恢复登记或读回原草稿。登记完成后在开发日志记录操作编号与客户标识。ERP 的本地品牌预览从这份已登记的 JSON 生成 `/customer-config.js` 响应。
+在项目根目录调用 `createDevCustomerConfigService({ projectRoot: process.cwd() })`，用 `operations` 查已登记客户最近 50 条操作，用 `releaseBatches` 查发布批次。该服务不创建草稿、不试跑、不发布。
+
+草稿由 `devCustomerDraft.mjs` 维护。`createDevCustomerDraft` 从[标准 JSON 模板](../../config/customers/reference-customer/customer-draft.template.json)创建草稿，通过声明和预览校验后写入 `customerPackage.json`。`updateDevCustomerDraftProcesses` 更新流程选择，`prepareDevCustomerProcessCandidate` 核对候选配置。ERP 本地品牌预览从已登记的 JSON 生成 `/customer-config.js` 响应。
 
 控制台页面和所有高权限 API 先经过 `devOperatorAuthPlugin.mjs`。`PLUSH_DEV_WORKBENCH_ACCESS` 由 Vite 开发服务读取，未设置时使用 `local`，本机开发无需控制台登录且拒绝远程访问；值无效返回 503。
 
@@ -232,4 +235,4 @@ DEV 桥接共用 `devServerSecurity.mjs` 的 loopback / same-origin 校验和有
 
 `/__dev/api/web-instance` 和 `/__dev/api/runtime-status` 仅保留已有进程归属 / 可用性读取合同，不提供操作会话、CSRF 或写动作；前者继续限制 loopback，后者在业务预检失败时仍可为恢复等待页提供脱敏状态。其他控制台读取、执行与取消均经过所选访问模式检查。生产不注册认证插件或研发控制台。HTTP 页面生成操作标识继续使用安全随机源，缺失时拒绝提交。
 
-Delivery Bridge 的固定 `sync-gitlab-record` 动作只接收 operation ID，仅归档终态，不启动目标执行器；沿用同源、会话与 CSRF 校验。GitLab 引用从本地缓存读取，远端登记中断不影响原始历史查询。恢复协议见 [部署登记](../../scripts/deploy/README.md#gitlab-部署登记与回执归档)。
+Delivery Bridge 的固定 `sync-gitlab-record` 动作只接收 operation ID，仅归档终态，不启动目标执行器。仅由获授权的交付入口调用，浏览器只查记录。GitLab 引用从本地缓存读取，远端登记中断不影响原始历史查询。恢复协议见 [部署登记](../../scripts/deploy/README.md#gitlab-部署登记与回执归档)。

@@ -11,7 +11,7 @@ test('switching pauses content, popups and old commands while the tab strip stay
     import('../../common/components/modal/AppModal.jsx'),
   ])
   const render = (switching) => ui.render(h(BusinessToolbarWorkspace, {
-    switching, contentSwitch: h('button', { role: 'tab', 'aria-selected': true }, '采购跟进'),
+    switching, contentSwitch: h('button', { role: 'tab', 'aria-selected': true }, '采购明细'),
   }, h(BusinessOperationPanel, { inWorkspace: true, actions: h('button', null, '旧页导出') }), h('input', { 'aria-label': '旧页草稿', defaultValue: '保留输入' }), h(Modal, { open: true, title: '旧页弹窗', footer: null }, h('span', null, '弹窗内容'))))
   await render(false)
   const draft = document.querySelector('[aria-label="旧页草稿"]')

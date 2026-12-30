@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { expectedWorkbenchChecks } from "./lib/browser-evidence.mjs";
 import { browserObservationFixture } from "./lib/browser-evidence.test-fixture.mjs";
 import test from "node:test";
 
@@ -276,7 +277,20 @@ test("aggregate keeps Browser scenarios and cleanup behind one external invarian
     observation: browserObservationFixture(CI_BROWSER_QUALITY_SCENARIOS),
   };
   assert.equal(hasCompleteCiBrowserLaneEvidence(value), true);
-  assert.equal(hasCompleteCiBrowserLaneEvidence(value, ["/__dev/product-core"]), false);
+  const routes = ["/__dev/product-core"];
+  assert.equal(hasCompleteCiBrowserLaneEvidence(value, routes), false);
+  const rows = expectedWorkbenchChecks(routes).map((entry) => ({
+    ...entry, reading: false, empty: false, kinds: ["title", "operations", "content"],
+    gaps: [6, 6], errors: [], metrics: { errors: [] },
+  }));
+  const split = { ...value, observation: browserObservationFixture(CI_BROWSER_QUALITY_SCENARIOS, routes, rows) };
+  assert.equal(hasCompleteCiBrowserLaneEvidence(split, routes), true);
+  const groups = split.observation.groups;
+  assert.deepEqual(groups.map(({ id }) => id), [
+    "main", "dev-diagram-geometry", "page-layout-boundaries", "page-layout-workbench-dark",
+  ]);
+  groups.pop();
+  assert.equal(hasCompleteCiBrowserLaneEvidence(split, routes), false);
   for (const mutate of [
     (proof) => { proof.workbench.checked = 1; },
     (proof) => { proof.workbench.inventorySha256 = "0".repeat(64); },
@@ -383,7 +397,7 @@ test("aggregate rejects every Browser cleanup, execution and Web-build identity 
   );
 });
 
-test("aggregate attributes browser waiting to the last domain and resource cleanup", () => {
+test("aggregate attributes browser waiting to the last database job or Web build only", () => {
   const origin = 1_700_000_200_000;
   const stamp = (offset) => new Date(origin + offset).toISOString();
   const byShard = new Map(
@@ -461,7 +475,7 @@ test("aggregate attributes browser waiting to the last domain and resource clean
   );
   const nodePath = paths.find((path) => path.id === "node");
   const webPath = paths.find((path) => path.id === "web");
-  const browserPath = paths.find((path) => path.id === "server_resource_browser");
+  const browserPath = paths.find((path) => path.id === "critical_postgres_browser");
   const serverPath = paths.find((path) => path.id === "server");
   const resourcePath = paths.find((path) => path.id === "resource");
   assert.deepEqual(nodePath.jobs, ["quality_node_release_a", "quality_node"]);
@@ -477,13 +491,14 @@ test("aggregate attributes browser waiting to the last domain and resource clean
   ]);
   assert.equal(resourcePath.durationMs, 253);
   assert.deepEqual(browserPath.jobs, [
-    ...resourcePath.jobs, "quality_browser 1/2", "quality_browser 2/2",
+    "quality_server_critical_postgres", "quality_browser 1/2", "quality_browser 2/2",
   ]);
   assert.equal(browserPath.durationMs, 328);
   byShard.get("web").finishedAt = stamp(190);
+  webLanes[1].finishedAt = stamp(185);
   const delayedWeb = buildObservedQualityPaths(byShard, lanes, resourceLanes, webLanes, serverLanes, browserLanes)
-    .find((path) => path.id === "web_resource_browser");
-  assert.deepEqual(delayedWeb.jobs.slice(0, 2), ["quality_web_checks", "quality_web"]);
+    .find((path) => path.id === "build_browser");
+  assert.deepEqual(delayedWeb.jobs, ["quality_web_build", "quality_browser 1/2", "quality_browser 2/2"]);
 });
 
 test("aggregate rejects missing, duplicate and failed shards", async () => {

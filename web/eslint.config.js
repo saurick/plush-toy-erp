@@ -1,7 +1,7 @@
+import path from 'node:path'
 import { FlatCompat } from '@eslint/eslintrc'
 import js from '@eslint/js'
 import explicitNavigation from './scripts/explicitNavigationRule.mjs'
-import path from 'node:path'
 import { isNonWireDiagramKind } from './src/common/components/diagram/diagramConnections.mjs'
 
 const compat = new FlatCompat({
@@ -23,7 +23,7 @@ const nativeDialogRestriction = {
 
 const tabListRestriction = {
   selector: 'JSXOpeningElement[name.name=/^[a-z]/]:has(JSXAttribute[name.name="role"][value.value="tablist"])',
-  message: 'Use SlidingTabList for custom tabs. The shared component owns selection motion and keyboard navigation.',
+  message: 'ERP 详情用 PageViewTabs，控制台视图用 WorkbenchViewSwitch。自定义基础页签用 SlidingTabList 保留共享动效和键盘操作。',
 }
 
 const nativeTableRestriction = {
@@ -72,6 +72,8 @@ const sharedControlSyntaxRule = {
     type: 'problem',
     schema: [],
     messages: {
+      tabSpacing: '相邻页签间距由共享组件维护，不能用 tabBarGutter、行内样式或工具类覆盖。',
+      tabAppearance: '业务页签使用 PageViewTabs，由共享层级决定主导航和带框外观。',
       linkAction: '控制台操作复用 ToolbarButton，互斥视图用分段选择。正文引用保留真实地址。',
       pagination: '完整分页列表须使用共享分页并提供每页条数选择。不分页的完整结果显式传入 false。',
       rawSummary: '标题、提示和正文直接说明对象与结果。精确 JSON 仅用于明确的技术字段、样例或原始凭据。',
@@ -80,6 +82,8 @@ const sharedControlSyntaxRule = {
       nativeDate: '复用 DateInput / DateTimeInput 或 DateRangeFilter，统一日期的选择、清空和键盘操作。',
       search: '使用 SearchInput 统一搜索提交、清空和键盘操作。',
       diagram: '使用共享图形查看器时，从 DiagramViewer 接入并保留默认缩放。内部渲染器和工具栏操作标记由组件维护。',
+      diagramSelection: '同图选择不能重建查看器或重置取景。图源身份与当前选中项应分开维护。',
+      diagramFullscreen: '独立图形全屏由 useDiagramFullscreen 和查看器统一处理。页内放大使用专注或本栏展开。',
       diagramLegend: '自定义图形应提供 graph、connectionLegend、带专用图例的 diagram 或声明非连线画布 diagramKind。',
       diagramWire: '交互连线复用 ConnectionPath 或 ConnectionStroke，标签和独立操作使用 ConnectionTarget。选线标记由共享画布维护。',
     },
@@ -138,9 +142,13 @@ const sharedControlSyntaxRule = {
     ) && matchesValue(value, linkValues)
     // 只追溯透传布局和表达式，遇到独立组件就由它管理自己的内部按钮。
     const inToolbar = (node) => {
-      for (let parent = node.parent.parent; parent; parent = parent.parent) {
-        if (parent.type !== 'JSXElement') continue
-        const name = parent.openingElement.name.name
+      let { parent } = node
+      if (node.type === 'JSXOpeningElement') parent = parent.parent
+      for (; parent; parent = parent.parent) {
+        const component = parent.type === 'JSXElement' ? parent.openingElement.name
+          : parent.type === 'CallExpression' && buttonName(parent.callee) === 'createElement' ? parent.arguments[0] : null
+        if (!component) continue
+        const name = buttonName(component)
         if (name === 'WorkbenchToolbar') return true
         if (!['div', 'span', 'Space', 'Tooltip', 'Dropdown', 'Popover'].includes(name)) return false
       }
@@ -155,11 +163,19 @@ const sharedControlSyntaxRule = {
           (name === 'ToolbarButton' && propertyName(property.key) === 'title'))))
     const nonStandardTypes = new Set(['text', 'dashed', 'ghost'])
     const customAction = (key, value) => ['size', 'shape', 'ghost', 'variant', 'color'].includes(key) ||
-      (key === 'type' && matchesValue(value, nonStandardTypes))
+      (key === 'type' && matchesValue(value, nonStandardTypes)) ||
+      (key === 'style' && hasProps(value, (prop) => /^(?:(?:min|max)?(?:Height|Width|BlockSize|InlineSize)|height|width|blockSize|inlineSize|padding.*|fontSize|lineHeight)$/u.test(prop)))
     const hasProps = (expression, matches, parents = new Set()) => {
       const node = resolveConst(expression)
-      if (node?.type !== 'ObjectExpression' || parents.has(node)) return false
+      if (!node || parents.has(node)) return false
       const seen = new Set(parents).add(node)
+      if (node.type === 'ConditionalExpression') {
+        return hasProps(node.consequent, matches, seen) || hasProps(node.alternate, matches, seen)
+      }
+      if (node.type === 'LogicalExpression') {
+        return (node.operator !== '&&' && hasProps(node.left, matches, seen)) || hasProps(node.right, matches, seen)
+      }
+      if (node.type !== 'ObjectExpression') return false
       return node.properties.some((prop) => prop.type === 'SpreadElement'
         ? hasProps(prop.argument, matches, seen)
         : matches(propertyName(prop.computed ? resolveConst(prop.key) : prop.key), prop.value))
@@ -205,8 +221,36 @@ const sharedControlSyntaxRule = {
         isNamedImport(factory, 'createWorkCenterTablePagination', 'src/erp/utils/workCenterPagination.mjs')
     }
     const isSharedViewer = (component) => isNamedImport(component, 'DiagramViewer', viewer)
+    // 只比较传入的选择值和身份表达式，保留按图源、阅读入口切换的合法 key。
+    const selectionInKey = (expression, selection, seen = new Set()) => {
+      const key = resolveConst(expression)
+      if (!key?.range || !selection?.range || selection.type === 'Literal' || seen.has(key)) return false
+      seen.add(key)
+      if (key === selection || context.sourceCode.getText(key) === context.sourceCode.getText(selection)) return true
+      const containsSelection = (part) => selectionInKey(part, selection, seen)
+      if (key.type === 'TemplateLiteral') return key.expressions.some(containsSelection)
+      if (key.type === 'ConditionalExpression') return [key.test, key.consequent, key.alternate].some(containsSelection)
+      if (key.type === 'BinaryExpression' || key.type === 'LogicalExpression') {
+        return containsSelection(key.left) || containsSelection(key.right)
+      }
+      return false
+    }
+    const checkSelectionHandler = (node) => {
+      if (!node) return
+      if (node.type === 'CallExpression' &&
+        /^(?:restoreDefaultZoom|fitToView|setZoomMode|resetViewport|zoomTo|setZoom|changeView)$/u.test(
+          propertyName(node.callee.property ?? node.callee))) {
+        context.report({ node, messageId: 'diagramSelection' })
+        return
+      }
+      for (const field of context.sourceCode.visitorKeys[node.type] ?? []) {
+        const child = node[field]
+        if (Array.isArray(child)) child.forEach(checkSelectionHandler)
+        else checkSelectionHandler(child)
+      }
+    }
     const diagramProp = (component, key) => {
-      if (key === 'defaultZoomMode') return isSharedViewer(component)
+      if (key === 'defaultZoomMode' || key === 'preserveReadingZoom') return isSharedViewer(component)
       return file !== toolbar && /^data-diagram-(?:zoom|layout|fullscreen|export)-action$/u.test(key)
     }
     const checkDiagramImport = (node) => {
@@ -250,6 +294,41 @@ const sharedControlSyntaxRule = {
         if (attr.type === 'JSXAttribute') add(attr.name.name, attr.value?.expression ?? attr.value ?? { type: 'Literal', value: true })
         else hasProps(attr.argument, add)
       }
+      const tabItem = props.get('role')?.value === 'tab'
+      const spacing = (key, value) => tabItem ? /^margin/u.test(key) :
+        /^(?:grid)?(?:column|row)?gap$/iu.test(key) ||
+        (['justifyContent', 'alignContent', 'placeContent'].includes(key) && matchesValue(value, new Set(['space-between', 'space-around', 'space-evenly'])))
+      const classes = props.get('className')
+      const utility = tabItem ? /(?:^|[\s'":!\x60])-?m[xysetrbl]?-/u : /\b(?:gap(?:-[xy])?-|space-[xy]-|(?:justify|content|place-content)-(?:between|around|evenly)\b)/u
+      if ((props.has('tabBarGutter') || hasProps(props.get('style'), spacing) || (classes && utility.test(context.sourceCode.getText(classes)))) &&
+          (tabItem || isNamedImport(component, undefined, 'src/common/components/navigation/SlidingTabs.jsx') ||
+            isNamedImport(component, undefined, 'src/common/components/navigation/SlidingTabList.jsx') ||
+            isNamedImport(component, 'PageViewTabs', 'src/erp/components/PageTabHierarchy.jsx') ||
+            isNamedImport(component, undefined, 'src/dev-workbench/components/WorkbenchViewSwitch.jsx') ||
+            isNamedImport(component, undefined, 'src/dev-workbench/components/DevTaskNav.jsx'))) {
+        context.report({ node, messageId: 'tabSpacing' })
+      }
+      if (file.startsWith('src/erp/') &&
+          !['src/erp/components/PageTabHierarchy.jsx', 'src/erp/components/WorkCenterSecondaryTabs.jsx'].includes(file)) {
+        const forcedClass = classes && /\berp-navigation-tabs--boxed\b/u.test(context.sourceCode.getText(classes))
+        if (forcedClass || (props.has('boxed') && (
+          isNamedImport(component, undefined, 'src/common/components/navigation/SlidingTabList.jsx') ||
+          isNamedImport(component, 'PageViewTabs', 'src/erp/components/PageTabHierarchy.jsx')
+        ))) context.report({ node, messageId: 'tabAppearance' })
+      }
+      if (name === 'ViewControls' && (!props.has('fullscreenControl') || props.has('onFullscreen') ||
+        props.has('fullscreen') || props.get('fullscreenControl')?.type === 'ObjectExpression')) {
+        context.report({ node, messageId: 'diagramFullscreen' })
+      }
+      if (file !== toolbar && ['button', 'Button', 'ToolbarButton'].includes(name)) {
+        const labels = ['aria-label', 'title', 'children'].map((key) => props.get(key)?.value)
+        for (const child of node.parent?.children ?? []) {
+          labels.push(child.type === 'JSXText' ? child.value : resolveConst(child.expression)?.value)
+        }
+        if (labels.some((label) => typeof label === 'string' && /^(?:进入|切换到)?全屏/u.test(label.trim()))) {
+          context.report({ node, messageId: 'diagramFullscreen' })
+        }
+      }
       const mainList = (name === 'BusinessDataTable' && (file.startsWith('src/erp/') || (workbench && props.has('pagination')))) ||
         (file.startsWith('src/erp/components/workbench/') && ['Table', 'AppTable'].includes(name))
       if (mainList && !sharedPagination(props.get('pagination'))) {
@@ -270,6 +349,12 @@ const sharedControlSyntaxRule = {
         context.report({ node, messageId: 'diagramWire' })
       }
       if (!shared) return
+      for (const key of ['key', 'readingEntryKey']) {
+        if (['selectedNodeId', 'selectedEdgeKey'].some((field) => selectionInKey(props.get(key), props.get(field)))) {
+          context.report({ node, messageId: 'diagramSelection' })
+        }
+      }
+      checkSelectionHandler(props.get('onNodeSelect'))
       const hasSource = (key) => {
         const value = props.get(key)
         if (!value || ['Literal', 'ArrayExpression', 'UnaryExpression'].includes(value.type) || value.name === 'undefined') return false
@@ -352,12 +437,24 @@ const sharedControlSyntaxRule = {
         checkProps(node, node.parent.name, node.argument)
       },
       CallExpression: (node) => {
+        if (file === renderer && node.callee.name === 'bindMermaidNodeActions') checkSelectionHandler(node.arguments[2])
         if (buttonName(node.callee) !== 'createElement') return
+        const name = buttonName(node.arguments[0])
+        if (workbench && ['Button', 'ToolbarButton', 'button'].includes(name) && inToolbar(node) &&
+          (name !== 'ToolbarButton' || hasProps(node.arguments[1], customAction))) {
+          context.report({ node, messageId: 'toolbarAction' })
+        }
         checkProps(node, node.arguments[0], node.arguments[1])
         checkComponent(node, node.arguments[0], [{ argument: node.arguments[1] }])
       },
       JSXMemberExpression: checkSearch,
-      MemberExpression: checkSearch,
+      MemberExpression(node) {
+        checkSearch(node)
+        const key = node.computed ? resolveConst(node.property)?.value : propertyName(node.property)
+        if (key === 'requestFullscreen' && file !== 'src/common/components/diagram/useDiagramFullscreen.js') {
+          context.report({ node, messageId: 'diagramFullscreen' })
+        }
+      },
       'VariableDeclarator[id.type="ObjectPattern"]': (node) => {
         if (isAntdInput(node.init) && node.id.properties.some((prop) => propertyName(prop.key) === 'Search')) context.report({ node, messageId: 'search' })
       },

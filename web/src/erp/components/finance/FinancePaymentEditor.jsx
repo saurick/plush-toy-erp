@@ -1,5 +1,6 @@
 import React from 'react'
 import { Form, Input } from 'antd'
+import RemoteReferenceSelect from '../RemoteReferenceSelect.jsx'
 import BusinessTextArea from '../business-list/BusinessTextArea.jsx'
 import Select from '@/common/components/select/AppSelect'
 
@@ -132,7 +133,9 @@ export function FinancePaymentEditor({
             label={partyIsCustomer ? '客户' : '供应商'}
             rules={[{ required: true, message: '请选择往来方' }]}
           >
-            <Select
+            <RemoteReferenceSelect
+              adminProfile={adminProfile}
+              referenceType={partyIsCustomer ? 'customers' : 'suppliers'}
               placeholder={partyIsCustomer ? '选择客户' : '选择供应商'}
               key={partyIsCustomer ? 'customer' : 'supplier'}
               showSearch

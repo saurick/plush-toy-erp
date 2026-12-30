@@ -52,9 +52,9 @@ export function createDevFlowStateObservatoryScenarios(deps) {
         ['purchase_order:creates_fact_draft:purchase_receipt', '用料生成且已批准，不重复审批', '采购订单与订单行', '分批到货与实点记录'],
         ['purchase_receipt:creates_fact_draft:purchase_quality', '自动建立逐行待检 IQC', '分批到货与实点记录', 'IQC 逐项验收'],
       ]) {
-        const card = counts.locator('[data-count-handoff="purchase_count//purchase_to_inventory/' + step + '"]')
+        const card = counts.locator(`[data-count-handoff="purchase_count//purchase_to_inventory/${step}"]`)
         await expect(card.locator(':scope > strong')).toHaveText(label)
-        await expect(card.locator('.erp-dev-fulfillment-guide__io > span:not(.anticon)')).toHaveText(['输入' + input, '结果' + result])
+        await expect(card.locator('.erp-dev-fulfillment-guide__io > span:not(.anticon)')).toHaveText([`输入${input}`, `结果${result}`])
       }
       const process = detail.getByRole('tab', { name: '点数与交接' })
       const handling = detail.getByRole('tab', { name: '异常处理' })

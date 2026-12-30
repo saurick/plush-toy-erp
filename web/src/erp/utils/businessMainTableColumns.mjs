@@ -1,6 +1,6 @@
 // 只约束业务主表。审计的动作、操作人、操作来源属于数据，不能按子串拦截。
 const reservedKeys = /^(?:actions|operations?|commands?|(?:row|record|business)(?:actions?|operations?|commands?))$/iu
-const actionHeading = /^(?:(?:记录|行内|快捷|更多|批量|业务|相关|可用)?操作(?:栏|区|列|项)?|办理入口|记录动作|操作按钮|actions?|operations?)$/iu
+const actionHeading = /^(?:(?:记录|行内|快捷|更多|批量|业务|相关|可用)?操作(?:栏|区|列|项)?|(?:快捷|立即)?办理(?:入口|操作)?|去向(?:操作|入口)?|.*下一步.*|记录动作|操作按钮|actions?|operations?)$/iu
 
 function text(value) {
   if (Array.isArray(value)) return value.map(text).join('')
@@ -22,10 +22,11 @@ export function assertBusinessMainColumn(column) {
   }
 }
 
-// 数据本身可以是详情入口。独立命令、没有数据的成组按钮不能占用一列。
-export function isBusinessCommandCell({ commands, hasData, marked, hasButton }) {
-  if (marked) return true
-  if (hasData || !commands.length) return false
-  return hasButton || commands.length > 1 ||
-    /^(?:编辑|办理|处理|移出|提交|删除|撤销|审批|确认|核对|查看|登记|发起|打印|导出|维护|取消|关闭|停用|启用)(?:[\p{Script=Han}]{0,10})$|^用料核对$/u.test(commands[0])
+// 只认共享字段控件的用途。业务动作标记优先，旁边的数据不能替按钮免责。
+const fieldInteractions = new Set(['identity', 'copy', 'preview', 'expand', 'metric-hint', 'task-identity', 'report-drilldown'])
+
+export function isBusinessCommandCell({ controls }) {
+  return controls.some(({ interaction, action, label }) =>
+    action || !fieldInteractions.has(interaction) ||
+    (interaction === 'identity' && /^(?:去|查看|办理)[\p{Script=Han}]{2,}$/u.test(label)))
 }

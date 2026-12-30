@@ -479,6 +479,17 @@ func testProductionWIPReceiptScope(t *testing.T, f productionOrderTestFixture) {
 	}
 	current, err = f.uc.GetProductionWIP(onlyA, flow.ProductionOrderID)
 	assertOnly(a.ID, current, err)
+	// 跨单查询和单单查询必须隐藏同一批收仓引用，并保留被占用的手工量。
+	for _, check := range []struct {
+		ctx  context.Context
+		want int
+	}{{onlyA, a.ID}, {onlyB, b.ID}} {
+		rows, _, listErr := f.uc.ListProductionWIP(check.ctx, flow.ProductionOrderID+1)
+		if listErr != nil || len(rows) == 0 || rows[0].ProductionOrderID != flow.ProductionOrderID {
+			t.Fatalf("missing scoped order: %v", listErr)
+		}
+		assertOnly(check.want, rows[0], nil)
+	}
 	current, err = f.uc.ApplyProductionWIPAction(onlyA, cmd)
 	assertOnly(a.ID, current, err)
 	current, err = f.uc.ApplyProductionWIPAction(scope(a.WarehouseID, b.WarehouseID), cmd)

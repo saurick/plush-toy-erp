@@ -73,15 +73,15 @@ description: 项目页面治理（plush-toy-erp）。ERP 页面和共享控件�
 
 ## 按需读取 / Select the Relevant Detail
 
-- [布局与控件](references/page-implementation.md) · [视觉完成度](references/page-implementation.md#visual-finish) · [功能增长](references/page-semantics.md#page-growth)。共享页签条持续挂载，只换正文。
-- [设计同步](references/page-semantics.md#design-sync)核对四页签与组件样例搜索。研发控制台视图用[控制台可视化](../plush-workbench-visualization/SKILL.md)。纸面和 PDF 保真用 `$plush-print-template-source-governance`。
-- 入口不明查 `docs/当前真源与交接顺序.md`、`web/README.md`。涉及交互设计再读 `docs/design/ui-design/README.md`。纯文档或 Skill 改动检查正文、元数据、引用和实际消费者。
+- [布局与控件](references/page-implementation.md) · [视觉完成度](references/page-implementation.md#visual-finish) · [功能增长](references/page-semantics.md#page-growth)。ERP 详情页签用 `PageViewTabs`，与页签并列的正文用 `PageTabContent` 传递层级。页签条持续挂载，只换正文。
+- [设计同步](references/page-semantics.md#design-sync)核对四项内容与组件样例搜索。研发控制台视图用[控制台可视化](../plush-workbench-visualization/SKILL.md)。纸面和 PDF 保真用 `$plush-print-template-source-governance`。
+- 入口不明查 `docs/当前真源与交接顺序.md`、`web/README.md`。涉及交互设计再读 `docs/design/ui-design/交互设计说明.md#预览入口--previews`。纯文档或 Skill 改动检查正文、元数据、引用和实际消费者。
 
 <a id="page-workflow"></a>
 
 ## 实现与复验 / Workflow
 
-1. 从仓库根核对实际页面、菜单、RBAC、Workflow 与 Fact。按[同类范围](#visual-review)查[共享组件及调用方](../../../docs/engineering/前端实现与交互约定.md#组件复用与使用入口--shared-component-entrypoints)。优先复用或扩展，独立实现需说明理由。
+1. 从仓库根核对实际页面、菜单、RBAC、Workflow 与 Fact。按[同类范围](#visual-review)查[共享组件及调用方](../../../docs/engineering/前端实现与交互约定.md#组件复用与使用入口--shared-component-entrypoints)。业务页优先使用匹配场景的业务组件。已有封装时禁止退到底层控件重拼同一功能、自定外观或改写交互。能力不足先查能否扩展共享实现，确需独立实现时说明边界和验证依据。
 2. 只改责任层。清掉竞争样式，核对模块和 portal 作用域。API、权限、schema 或事实变化转领域治理继续已授权工作，前端不补造事实。
 3. 按 `$plush-test-governance` 与 affected 选测。在真实浏览器看 DOM、计算样式与盒模型，验证相邻区、覆盖与清空、请求和恢复。按影响查主题、设备和消费者，另做[视觉验收](#visual-acceptance)。
 
@@ -176,7 +176,7 @@ flowchart LR
 
 - `reuse` [核对实现边界](#page-workflow)
   - 前置条件：已划定实施范围。
-  - 具体操作：按稿时先核对选定版本与后续调整，再查组件调用、数据与样式归属。跨领域或打印按专项办理。
+  - 具体操作：按稿时核对选定版本和后续调整。按场景查组件清单与同类页面，确认业务组件、基础控件各自负责的数据、交互和样式。跨领域或打印按专项办理。
   - 完成标准：规则只在责任层维护，页面结果有据可查。
   - 失败处理：修正式入口，不由前端补事实或权限。
 - `change` [修改主路径](#page-workflow)

@@ -9,18 +9,29 @@ import { productionWipFixture } from '../../../scripts/test/productionWipFixture
 async function mountOrders(
   t,
   permissions,
-  { status = 'RELEASED', failRefresh = false, reviewAction, holdRefresh, holdDetail, itemPatch } = {}
+  { status = 'RELEASED', failRefresh = false, reviewAction, holdRefresh, holdDetail, itemPatch, nextList } = {}
 ) {
+  // 路由翻页使用 Node 的 Request，取消信号也必须来自同一运行环境。
+  const nativeAbortController = globalThis.AbortController
   const ui = await createReactTestHarness(t)
+  globalThis.AbortController = nativeAbortController
+  const { runtimeWindow } = ui
+  const { AbortController, AbortSignal } = runtimeWindow
+  t.after(() => {
+    Object.assign(runtimeWindow, { AbortController, AbortSignal })
+  })
+  Object.assign(runtimeWindow, { AbortController: nativeAbortController, AbortSignal: globalThis.AbortSignal })
   const [
     { createMemoryRouter, RouterProvider },
     { App },
+    { default: AntdAppBridge },
     { default: Page },
     { BusinessPageContext },
     { ERPThemeProvider },
   ] = await Promise.all([
     import('react-router-dom'),
     import('antd'),
+    import('../../common/components/AntdAppBridge.jsx'),
     import('./ProductionOrdersPage.jsx'),
     import('../hooks/useBusinessPageContext.js'),
     import('../../common/theme/erpTheme.jsx'),
@@ -106,6 +117,7 @@ async function mountOrders(
     if (method !== 'list_production_orders') {
       throw new Error(`Unexpected ${method}`)
     }
+    if (nextList && calls.length > 1) return nextList(params)
     if (holdRefresh && calls.length === 2) return holdRefresh.promise
     if (failRefresh && calls.length > 1) {
       if (failRefresh === 'once') failRefresh = false
@@ -123,7 +135,7 @@ async function mountOrders(
             item_count: 1,
           },
         ],
-        total: 1,
+        total: nextList ? params.limit + 1 : 1,
         limit: params.limit,
         offset: params.offset,
       },
@@ -147,10 +159,11 @@ async function mountOrders(
   const element = h(
     App,
     null,
+    h(AntdAppBridge),
     h(BusinessPageContext.Provider, { value: context }, h(Page))
   )
   const router = createMemoryRouter([{ path, element }], {
-    initialEntries: [`${path}?keyword=MO-&status=RELEASED`],
+    initialEntries: [`${path}?keyword=MO-&status=${status}`],
   })
   t.after(() => router.dispose())
   await ui.render(
@@ -492,7 +505,7 @@ for (const [reviewAction, label] of Object.entries({
       }
       await select()
       await click(action('view'))
-      await click(button(reviewAction === 'submit' ? '申请在制变更' : reviewAction === 'withdraw' ? '变更待审批' : '审批在制变更'))
+      await click(button(reviewAction === 'submit' ? '申请在制变更' : reviewAction === 'withdraw' ? '撤回在制变更' : '审批在制变更'))
       const dialog = document.querySelector('[role="dialog"]')
       if (reviewAction === 'reject') await click([...dialog.querySelectorAll('label')].find((e) => e.textContent.includes('驳回'))?.querySelector('input'))
       if (reviewAction === 'submit') {
@@ -535,4 +548,48 @@ test('新读取取消较慢的刷新，旧读取返回取消且不误报失败',
     assert.equal(await current, true)
   })
   assert.deepEqual(screen.feedback, [])
+})
+
+test('生产单发布显示目标编号，换页读取冻结，未命中时旧确认不能发布', async (t) => {
+  const pending = Promise.withResolvers()
+  const { action, calls, feedback, select, ui } = await mountOrders(
+    t,
+    ['pmc.plan.read', 'pmc.plan.update'],
+    { status: 'DRAFT', nextList: () => pending.promise }
+  )
+  await select()
+  assert.equal(action('release').disabled, false)
+  await ui.act(async () => action('release').click())
+  await ui.flush()
+  const dialog = document.querySelector('.ant-modal-confirm')
+  assert.ok(dialog, '发布须打开确认框')
+  assert.match(dialog.textContent, /生产订单「MO-1」/u)
+  const confirm = dialog.querySelector('.ant-modal-confirm-btns .ant-btn-primary')
+  assert.equal(confirm.textContent.trim(), '确认发布')
+
+  const { limit } = calls[0].params
+  await ui.act(async () => ui.container.querySelector('.ant-pagination-next button').click())
+  await ui.flush()
+  assert.equal(calls.at(-1).method, 'list_production_orders')
+  assert.equal(calls.at(-1).params.offset, limit)
+  assert.equal(action('release').disabled, true)
+  await ui.act(async () => {
+    pending.resolve({
+      data: {
+        production_orders: [{ id: 8, version: 1, order_no: 'MO-2', status: 'DRAFT', item_count: 1 }],
+        offset: limit,
+        limit,
+        total: limit + 1,
+      },
+    })
+  })
+  await ui.flush()
+  assert.match(ui.container.textContent, /MO-2/u)
+  assert.equal(action('clear-selection'), null)
+  assert.equal(action('release').disabled, true)
+  assert.ok(confirm.isConnected)
+  await ui.act(async () => confirm.click())
+  await ui.flush()
+  assert.deepEqual(feedback.at(-1), ['warning', '生产订单已变化，请重新选择后核对'])
+  assert.equal(calls.some(({ method }) => method === 'release_production_order'), false)
 })

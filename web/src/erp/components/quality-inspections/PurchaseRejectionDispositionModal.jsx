@@ -9,10 +9,13 @@ import {
   Space,
   Tag,
 } from 'antd'
+import { BusinessCopyField } from '../business-list/BusinessCopyButton.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
+import { createBusinessTablePagination, DEFAULT_BUSINESS_PAGE_SIZE, getBusinessPaginationParams } from '../../utils/businessPagination.mjs'
 import Select from '@/common/components/select/AppSelect'
 import { PurchaseRejectionStatus } from '../../../common/consts/statuses.generated.mjs'
 import { unitQuantityRule } from '../../utils/unitQuantity.mjs'
-import { sumNumeric20Scale6Values,
+import {
   isPositiveNumeric20Scale6Units,
   numeric20Scale6Units,
 } from '../../utils/numeric20Scale6.mjs'
@@ -90,6 +93,7 @@ export default function PurchaseRejectionDispositionModal({
   canReceiveReplacement = canReceiveReplacement && !readOnly
   canCancel = canCancel && !taskBusiness
   const [form] = Form.useForm()
+  const unitName = inspection?.unit_name?.trim() || '待核对'
   const [loading, setLoading] = useState(false)
   const [record, setRecord] = useState(null)
   const [postConfirmOpen, setPostConfirmOpen] = useState(false)
@@ -109,6 +113,13 @@ export default function PurchaseRejectionDispositionModal({
   }, [onChanged])
   const sourceRef = useRef(null)
   sourceRef.current = open && sourceAccess.allowed ? Number(inspection?.id || 0) : null
+  const [pagination, setPagination] = useState({ current: 1, pageSize: DEFAULT_BUSINESS_PAGE_SIZE })
+  const [summary, setSummary] = useState(null)
+  const preferred = useRef(null)
+  useEffect(() => {
+    preferred.current = null
+    setPagination((page) => page.current === 1 ? page : { ...page, current: 1 })
+  }, [open, inspection?.id])
   const [history, setHistory] = useState([])
   const revokeSource = useCallback(() => {
     sourceRef.current = null
@@ -159,11 +170,10 @@ export default function PurchaseRejectionDispositionModal({
       { return }
     setRecord(next || null)
     setLoadError('')
-    if (next?.id) {
-      setHistory((current) => [
-        next,
-        ...current.filter((item) => Number(item.id) !== Number(next.id)),
-      ])
+    if (!taskDispositionID && next?.id) {
+      preferred.current = next.id
+      if (next.status === PurchaseRejectionStatus.DRAFT) setPagination((page) => ({ ...page, current: 1 }))
+      setLoadRevision((revision) => revision + 1)
     }
     onChangedRef.current?.(next || null)
   }, [taskDispositionID])
@@ -197,6 +207,7 @@ export default function PurchaseRejectionDispositionModal({
 
   useEffect(() => {
     setHistory([])
+    setSummary(null)
     setRecord(null)
     setLoading(false)
     setLoadError('')
@@ -211,23 +222,32 @@ export default function PurchaseRejectionDispositionModal({
         if (value?.id !== taskDispositionID || value.quality_inspection_id !== inspection.id) throw new Error('本次补换记录与质检来源不一致')
         return { purchase_rejection_dispositions: [value] }
       })
-      : listPurchaseRejectionDispositions(
-      {
-        quality_inspection_id: Number(inspection?.id || 0),
-        limit: 50,
-        offset: 0,
-      },
-      { signal: request.signal }
-      )
+      : listPurchaseRejectionDispositions({
+          quality_inspection_id: Number(inspection.id),
+          ...getBusinessPaginationParams(pagination),
+        }, { signal: request.signal })
     read
       .then((data) => {
         if (!active) return
         const rows = Array.isArray(data?.purchase_rejection_dispositions)
           ? data.purchase_rejection_dispositions
           : []
+        if (!taskDispositionID) {
+          if (!Number.isSafeInteger(data?.total) || !Number.isSafeInteger(data.active_count) ||
+            !Number.isSafeInteger(data.cancelled_count) || data.active_count + data.cancelled_count !== data.total ||
+            numeric20Scale6Units(data.active_quantity) === null ||
+            rows.some((row) => row.quality_inspection_id !== inspection.id)) {
+            throw new Error('来料处置汇总与来源不一致，请重新读取')
+          }
+          setSummary(data)
+          if (!rows.length && pagination.current > 1 && data.total <= (pagination.current - 1) * pagination.pageSize) {
+            setPagination({ ...pagination, current: Math.max(1, Math.ceil(data.total / pagination.pageSize)) })
+            return
+          }
+        }
         setHistory(rows)
         setRecord(
-          rows.find((item) => item?.status === PurchaseRejectionStatus.DRAFT) || rows[0] || null
+          rows.find((item) => item.id === preferred.current) || rows.find((item) => item?.status === PurchaseRejectionStatus.DRAFT) || rows[0] || null
         )
       })
       .catch((error) => {
@@ -240,7 +260,7 @@ export default function PurchaseRejectionDispositionModal({
       active = false
       beginSourceRequest('history').finish()
     }
-  }, [inspection?.id, open, sourceAccess.allowed, revokeSource, beginSourceRequest, taskDispositionID, loadRevision, initialRecord])
+  }, [inspection?.id, open, sourceAccess.allowed, revokeSource, beginSourceRequest, taskDispositionID, loadRevision, initialRecord, pagination])
 
   const create = async () => {
     if (readOnly || taskDispositionID || loadError || !sourceRef.current || submittingRef.current || !accessRef.current.allowed) return
@@ -418,12 +438,12 @@ export default function PurchaseRejectionDispositionModal({
             关闭
           </Button>
           {!record && !taskDispositionID && !loadError ? (
-            <Button type="primary" loading={loading} onClick={create}>
+            <Button icon={recordActionIcons.createBill} type="primary" loading={loading} onClick={create}>
               生成处置草稿
             </Button>
           ) : null}
           {record && !taskDispositionID && record.status !== PurchaseRejectionStatus.DRAFT ? (
-            <Button disabled={loading} onClick={prepareNew}>
+            <Button icon={recordActionIcons.createBill} disabled={loading} onClick={prepareNew}>
               继续登记
             </Button>
           ) : null}
@@ -434,7 +454,7 @@ export default function PurchaseRejectionDispositionModal({
               cancelText="返回"
               onConfirm={() => transition('cancel')}
             >
-              <Button danger disabled={loading}>
+              <Button icon={recordActionIcons.cancel} danger disabled={loading}>
                 取消处置
               </Button>
             </Popconfirm>
@@ -455,7 +475,7 @@ export default function PurchaseRejectionDispositionModal({
               cancelText="返回"
               onConfirm={() => transition('post')}
             >
-              <Button type="primary" loading={loading}>
+              <Button icon={recordActionIcons.confirm} type="primary" loading={loading}>
                 确认处置
               </Button>
             </Popconfirm>
@@ -463,24 +483,30 @@ export default function PurchaseRejectionDispositionModal({
         </Space>
       }
     >
-      {loadError ? <Alert type="error" message={loadError} action={<Button onClick={() => setLoadRevision((value) => value + 1)}>重新读取</Button>} /> : null}
+      {loadError ? <Alert type="error" message={loadError} action={<Button icon={recordActionIcons.reload} onClick={() => setLoadRevision((value) => value + 1)}>重新读取</Button>} /> : null}
       {!taskDispositionID ? <Alert
         type="warning"
         showIcon
         message="采购按不合格来源行登记退厂或补换方案。补换由仓库实点到货后确认，再交品质人员重新检验；部分处置不会取消整张收货。"
       /> : null}
-      {history.length > 0 && !taskDispositionID ? (
-        <Alert
-          type="info"
-          showIcon
-          message={`已登记 ${history.length} 笔处置，累计数量 ${sumNumeric20Scale6Values(history.filter((item) => item.status !== PurchaseRejectionStatus.CANCELLED).map((item) => item.quantity))}`}
-        />
+      {summary && !taskDispositionID ? (
+        <Alert type="info" showIcon message={`有效处置 ${summary.active_count} 笔，累计数量 ${summary.active_quantity} ${unitName}，已取消 ${summary.cancelled_count} 笔`} />
       ) : null}
-      {history.length > 0 && !taskDispositionID ? (
+      {summary && !taskDispositionID ? (
         <Table
           size="small"
           rowKey="id"
-          pagination={false}
+          loading={loading}
+          pagination={createBusinessTablePagination({
+            pagination,
+            total: summary.total,
+            onChange: (current, pageSize) => {
+              if (loading) return
+              preferred.current = null
+              setRecord(null)
+              setPagination({ current, pageSize })
+            },
+          })}
           dataSource={history}
           scroll={{ y: 'min(28dvh, 240px)' }}
           rowSelection={{
@@ -489,14 +515,14 @@ export default function PurchaseRejectionDispositionModal({
             onChange: (_, rows) => setRecord(rows[0] || null),
           }}
           columns={[
-            { title: '处置单号', dataIndex: 'disposition_no' },
+            { title: '处置单号', dataIndex: 'disposition_no', render: (value) => <BusinessCopyField label="处置单号" value={value} /> },
             {
               title: '方式',
               dataIndex: 'disposition_type',
               render: (value) =>
                 value === 'REPLACE' ? '供应商补换' : '退回供应商',
             },
-            { align: 'right', title: '数量', dataIndex: 'quantity' },
+            { align: 'right', title: `数量（${unitName}）`, dataIndex: 'quantity' },
             {
               title: '状态',
               dataIndex: 'status',
@@ -568,7 +594,7 @@ export default function PurchaseRejectionDispositionModal({
             },
           ]}
         >
-          <Input inputMode="decimal" disabled={Boolean(record)} />
+          <Input inputMode="decimal" suffix={unitName} disabled={Boolean(record)} />
         </Form.Item>
         <Form.Item
           name="reason"
@@ -610,7 +636,7 @@ export default function PurchaseRejectionDispositionModal({
               },
             ]}
           >
-            <Input inputMode="decimal" disabled={!canReceiveReplacement} />
+            <Input inputMode="decimal" suffix={unitName} disabled={!canReceiveReplacement} />
           </Form.Item>
         ) : null}
         {record && record.status !== PurchaseRejectionStatus.CANCELLED && canCancel ? (

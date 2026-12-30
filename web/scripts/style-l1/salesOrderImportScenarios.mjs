@@ -251,7 +251,9 @@ export function createSalesOrderImportScenarios(deps) {
         await input.setInputFiles(file)
         await picker.waitFor()
         const sourceOrder = parsed.orders[0].order_no
-        await picker.getByRole('button', { name: `查看订单 ${sourceOrder} 的明细` }).click()
+        const previewChoice = picker.getByRole('row').filter({ hasText: sourceOrder }).getByRole('checkbox')
+        await previewChoice.check()
+        await picker.getByRole('button', { name: '查看明细', exact: true }).click()
         const detail = page.getByRole('dialog', { name: `订单 ${sourceOrder} · 原表明细` })
         await detail
           .getByText(parsed.orders[0].lines[0].item.requested_product_name, {
@@ -268,6 +270,7 @@ export function createSalesOrderImportScenarios(deps) {
         await detail.locator('img').first().waitFor()
         await detail.locator('.ant-modal-close').click()
         await detail.waitFor({ state: 'hidden' })
+        await previewChoice.uncheck()
         const customerSelect = picker.locator('.ant-select').filter({
           has: page.getByRole('combobox', { name: `订单 ${parsed.orders[0].order_no} 的客户`, exact: true }),
         })

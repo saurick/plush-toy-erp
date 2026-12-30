@@ -22,6 +22,7 @@ export default function BusinessAttachmentModalButton({
   disabledReason = '请先选择一条记录',
   buttonProps = {},
   showAttachmentCount = false,
+  inlineField = false,
   countLabel = '附件',
   emptyUploadLabel = '添加附件',
   emptyReadLabel = '查看附件',
@@ -107,6 +108,7 @@ export default function BusinessAttachmentModalButton({
 
   return (
     <>
+      {inlineField && showAttachmentCount && attachmentCount === 0 ? <span>无</span> : null}
       <BusinessActionTooltip disabled={actionDisabled} disabledReason={disabledReason}>
         {triggerButton}
       </BusinessActionTooltip>
@@ -148,7 +150,8 @@ export default function BusinessAttachmentModalButton({
         title="放弃未上传附件？"
         okText="放弃并关闭"
         cancelText="继续处理"
-        okButtonProps={{ danger: true }}
+        okButtonProps={{ danger: true, icon: recordActionIcons.close }}
+        cancelButtonProps={{ icon: recordActionIcons.back }}
         onCancel={() => setConfirmClose(false)}
         onOk={() => {
           setConfirmClose(false)

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { SearchOutlined } from '@ant-design/icons'
+import { ReloadOutlined, CloseOutlined, SearchOutlined } from '@ant-design/icons'
 import { Alert, Button, Spin } from 'antd'
 import SearchInput from '../SearchInput'
 import Empty from '../empty/AppEmpty'
@@ -116,7 +116,7 @@ function SearchResults({ keyword, filters, loadPage, renderPage, refreshKey, get
           type="error"
           showIcon
           message={error.message}
-          action={<Button onClick={() => load({ restorePages: page?.pagesRead })}>重试</Button>}
+          action={<Button className="erp-icon-action" icon={<ReloadOutlined aria-hidden="true" />} onClick={() => load({ restorePages: page?.pagesRead })}>重试</Button>}
         />
       )}
       {page?.items.length > 0 ? renderPage(page, keyword, filters) : (
@@ -315,7 +315,7 @@ export default function MobileListSearch({
               <button
                 ref={dismiss}
                 type="button"
-                className="erp-mobile-search-dismiss"
+                className="erp-icon-action erp-mobile-search-dismiss"
                 onClick={cancel}
                 onKeyDown={(event) => {
                   if (event.key !== 'Escape') return
@@ -324,6 +324,7 @@ export default function MobileListSearch({
                   cancel()
                 }}
               >
+                <CloseOutlined aria-hidden="true" />
                 取消
               </button>
             </div>

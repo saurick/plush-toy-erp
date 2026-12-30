@@ -135,6 +135,16 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
   cursor: not-allowed;
 }
 
+/* 相邻按钮之间留白。按钮内部的图文间距、窄栏内边距各自独立。 */
+.erp-sliding-tab-list,
+.erp-sliding-tabs.ant-tabs > .ant-tabs-nav .ant-tabs-nav-list {
+  gap: 8px;
+}
+
+:where(.erp-sliding-tab-list:not([hidden])) {
+  display: flex;
+}
+
 .erp-sliding-tabs:where(.ant-tabs-top) > .ant-tabs-nav {
   margin-bottom: var(--erp-tab-bar-gap, 9px);
   background: var(--erp-tab-bar-bg, transparent);
@@ -258,7 +268,6 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
 .erp-sliding-tab-list.erp-navigation-tabs--boxed {
   max-width: 100%;
   min-width: 0;
-  gap: 8px;
 }
 
 .erp-sliding-tab-list.erp-navigation-tabs--boxed > [role='tab'] {
@@ -275,6 +284,7 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
   color: var(--erp-text);
   font: inherit;
   font-size: 0.8125rem;
+  font-weight: 500;
   line-height: 21px;
   white-space: nowrap;
 }
@@ -317,7 +327,7 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--erp-filter-chip-content-gap, 6px);
   padding: 5px 10px;
   border: 1px solid var(--erp-control-tab-border);
   border-radius: 8px;
@@ -580,6 +590,25 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
   padding-inline-end: 1px;
 }
 
+.erp-search-input--submitted:where(:not(.erp-mobile-search__control)) {
+  min-width: min(100%, var(--erp-search-min-width));
+}
+
+/* 图文按钮整体换行，图标不参与文字压缩。 */
+.erp-icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.erp-icon-action > .anticon,
+.erp-icon-action > .ant-btn-icon {
+  flex: none;
+  font-size: 14px;
+}
+
 .erp-search-input--submitted .erp-search-submit {
   height: calc(var(--erp-form-control-height) - 4px);
   padding-inline: var(--erp-search-submit-inset, 12px);
@@ -647,7 +676,7 @@ label:has(:where(input[type='checkbox'], input[type='radio']):disabled),
   gap: 8px;
 }
 
-.erp-mobile-search-header .erp-search-input {
+.erp-mobile-search-header .erp-mobile-search__control {
   min-width: 0;
 }
 

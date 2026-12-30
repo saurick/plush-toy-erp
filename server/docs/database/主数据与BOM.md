@@ -27,10 +27,9 @@
 - [返回数据字典总入口](README.md)
 - [Ent + Atlas 工作流](../ent.md)
 - [当前真源与交接顺序](../../../docs/当前真源与交接顺序.md)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 本分域共 13 张应用表。
 
@@ -98,10 +97,9 @@ status IN ('DRAFT', 'ACTIVE', 'ARCHIVED')
 ### 代码与业务真源
 
 - [Schema source: `bom_header.go`](../../internal/data/model/schema/bom_header.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 <a id="table-bom-items"></a>
 
@@ -174,10 +172,9 @@ quantity > 0
 ### 代码与业务真源
 
 - [Schema source: `bom_item.go`](../../internal/data/model/schema/bom_item.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 <a id="table-contacts"></a>
 
@@ -243,10 +240,9 @@ owner_type IN ('CUSTOMER', 'SUPPLIER')
 ### 代码与业务真源
 
 - [Schema source: `contact.go`](../../internal/data/model/schema/contact.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 <a id="table-customers"></a>
 
@@ -309,10 +305,9 @@ owner_type IN ('CUSTOMER', 'SUPPLIER')
 ### 代码与业务真源
 
 - [Schema source: `customer.go`](../../internal/data/model/schema/customer.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 <a id="table-materials"></a>
 
@@ -382,10 +377,9 @@ stock_category IN ('MAIN', 'AUXILIARY', 'PACKAGING', 'OTHER', 'UNCLASSIFIED')
 ### 代码与业务真源
 
 - [Schema source: `material.go`](../../internal/data/model/schema/material.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 <a id="table-payment-method-preferences"></a>
 
@@ -443,10 +437,9 @@ version > 0
 ### 代码与业务真源
 
 - [Schema source: `payment_method_preference.go`](../../internal/data/model/schema/payment_method_preference.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 <a id="table-processes"></a>
 
@@ -518,10 +511,9 @@ sort_order >= 0
 ### 代码与业务真源
 
 - [Schema source: `process.go`](../../internal/data/model/schema/process.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 <a id="table-product-skus"></a>
 
@@ -599,10 +591,9 @@ unit_net_weight_g IS NULL OR default_unit_id IS NOT NULL
 ### 代码与业务真源
 
 - [Schema source: `product_sku.go`](../../internal/data/model/schema/product_sku.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 <a id="table-products"></a>
 
@@ -666,10 +657,9 @@ unit_net_weight_g IS NULL OR unit_net_weight_g > 0
 ### 代码与业务真源
 
 - [Schema source: `product.go`](../../internal/data/model/schema/product.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 <a id="table-supplier-process-capabilities"></a>
 
@@ -717,10 +707,9 @@ unit_net_weight_g IS NULL OR unit_net_weight_g > 0
 
 - [Schema source: `supplier.go`](../../internal/data/model/schema/supplier.go)
 - [Schema source: `process.go`](../../internal/data/model/schema/process.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 <a id="table-suppliers"></a>
 
@@ -799,10 +788,9 @@ supplier_type IS NULL OR supplier_type IN ('material', 'outsourcing', 'service',
 ### 代码与业务真源
 
 - [Schema source: `supplier.go`](../../internal/data/model/schema/supplier.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 <a id="table-units"></a>
 
@@ -856,10 +844,9 @@ precision BETWEEN 0 AND 6
 ### 代码与业务真源
 
 - [Schema source: `unit.go`](../../internal/data/model/schema/unit.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)
 
 <a id="table-warehouses"></a>
 
@@ -914,7 +901,6 @@ type IN ('MAIN_MATERIAL', 'AUXILIARY_MATERIAL', 'PACKAGING_MATERIAL', 'OTHER_MAT
 ### 代码与业务真源
 
 - [Schema source: `warehouse.go`](../../internal/data/model/schema/warehouse.go)
-- [客户供应商主数据评审](../../../docs/architecture/客户供应商主数据评审.md)
-- [产品款号物料清单边界评审](../../../docs/architecture/产品款号物料清单边界评审.md)
-- [生产工艺路线与在制品边界评审](../../../docs/architecture/生产工艺路线与在制品边界评审.md)
-- [业务数据生命周期与页面动作规则](../../../docs/business/业务数据生命周期与页面动作规则.md)
+- [主数据源单据事实边界评审](../../../docs/architecture/主数据源单据事实边界评审.md)
+- [生产订单源单边界评审](../../../docs/architecture/生产订单源单边界评审.md)
+- [页面来源生成入口规则](../../../docs/business/页面来源生成入口规则.md)

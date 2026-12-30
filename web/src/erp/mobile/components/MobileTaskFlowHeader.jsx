@@ -6,27 +6,16 @@ import MobileDetailHeader from './MobileDetailHeader.jsx'
 
 export const MobileTaskHeaderContext = createContext(null)
 
-const WORKFLOW_STEP_KEYS = { detail: 'context', process: 'action', result: 'confirm' }
-
 export function MobileTaskFlowHeaderView({
   backLabel = '返回任务列表',
   busy = false,
-  canOpenProcess = false,
-  currentStep = 'detail',
   onBack = () => {},
-  onOpenDetail = null,
-  onOpenProcess = null,
   reading = 'context',
   setReading,
-  canRelate = false,
   panelPrefix,
-  showSteps = true,
-  title = '任务资料',
+  title = '任务详情',
   trailing = null,
 }) {
-  const handling = currentStep === 'process'
-  const value = handling ? 'action' : reading
-  const availability = { context: true, action: handling || canOpenProcess, related: canRelate, history: true }
   return (
     <MobileDetailHeader
       title={title}
@@ -36,20 +25,11 @@ export function MobileTaskFlowHeaderView({
       trailing={trailing}
     >
       <WorkflowTaskStepNavigation
-        value={value}
-        availability={availability}
+        value={reading}
         busy={busy}
         mobileStepKeys={MOBILE_STEP_KEYS}
         panelPrefix={panelPrefix}
-        hidden={!showSteps}
-        onChange={(step) => {
-          if (step === value) return
-          if (step === 'action') onOpenProcess?.()
-          else {
-            setReading?.(step)
-            if (handling) onOpenDetail?.()
-          }
-        }}
+        onChange={(step) => setReading?.(step)}
       />
     </MobileDetailHeader>
   )
@@ -57,9 +37,8 @@ export function MobileTaskFlowHeaderView({
 
 export default function MobileTaskFlowHeader(props) {
   const owner = useContext(MobileTaskHeaderContext)
-  const { currentStep = 'detail' } = props
   useLayoutEffect(() => {
-    if (owner && owner.step === WORKFLOW_STEP_KEYS[currentStep]) owner.register(props)
-  }, [owner, props, currentStep])
+    owner?.register?.(props)
+  }, [owner, props])
   return owner ? null : <MobileTaskFlowHeaderView {...props} />
 }

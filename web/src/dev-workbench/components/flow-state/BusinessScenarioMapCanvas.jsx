@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
+import useDiagramFullscreen from '@/common/components/diagram/useDiagramFullscreen.js'
 import { ConnectionSurface } from '@/common/components/diagram/DiagramConnections.jsx'
-import useDiagramReadingZoom from '@/common/components/diagram/useDiagramReadingZoom.js'
 import useDiagramPan from '@/common/components/diagram/useDiagramPan.js'
 import { DEFAULT_DIAGRAM_ZOOM_MODE, MERMAID_ZOOM, fitNativeDiagramZoom, stepDiagramZoom } from '@/common/components/diagram/mermaidViewport.mjs'
 import { downloadDiagramCanvas } from '@/common/components/diagram/downloadDiagramCanvas.js'
@@ -13,9 +13,13 @@ export default function BusinessScenarioMapCanvas({ ViewControls, heading, hando
   const sheet = useRef(null)
   const toggle = useRef(null)
   const [vertical, setVertical] = useState(false)
-  const [fullscreen, setFullscreen] = useState(false)
   const [error, setError] = useState('')
   const [view, setView] = useState(initial)
+  const fullscreenControl = useDiagramFullscreen(frame, {
+    button: toggle,
+    onChange() { setView(initial) },
+  })
+  const fullscreen = fullscreenControl.active
   const [size, setSize] = useState(null)
   const { pointerHandlers, resetPan, panning } = useDiagramPan()
 
@@ -42,25 +46,14 @@ export default function BusinessScenarioMapCanvas({ ViewControls, heading, hando
     }
   }, [vertical, fullscreen])
 
-  const requested = size?.width && size.viewportWidth && view.mode.startsWith('fit')
+  const zoom = size?.width && size.viewportWidth && view.mode.startsWith('fit')
     ? fitNativeDiagramZoom({ ...size, viewportHeight: view.mode === 'fit-width' ? Infinity : size.viewportHeight })
     : view.scale
-  const zoom = useDiagramReadingZoom(view.mode, requested, sheet, children, fullscreen)
   const change = (mode, scale = 1) => {
     resetPan()
     setView({ mode, scale })
     area.current.scrollTo(0, 0)
   }
-  useLayoutEffect(() => {
-    const onChange = () => {
-      if (!fullscreen && document.fullscreenElement !== frame.current) return
-      setFullscreen(document.fullscreenElement === frame.current)
-      setView(initial)
-      toggle.current.focus({ preventScroll: true })
-    }
-    document.addEventListener('fullscreenchange', onChange)
-    return () => document.removeEventListener('fullscreenchange', onChange)
-  }, [fullscreen])
   useLayoutEffect(() => {
     const viewport = area.current
     const wheel = (event) => {
@@ -73,15 +66,6 @@ export default function BusinessScenarioMapCanvas({ ViewControls, heading, hando
     return () => viewport.removeEventListener('wheel', wheel)
   }, [zoom, view.mode])
 
-  const switchFullscreen = async () => {
-    setError('')
-    try {
-      if (fullscreen) await document.exitFullscreen()
-      else await frame.current.requestFullscreen()
-    } catch {
-      setError('当前浏览器无法切换全屏。')
-    }
-  }
   const download = () => {
     setError('')
     try {
@@ -98,7 +82,6 @@ export default function BusinessScenarioMapCanvas({ ViewControls, heading, hando
           label={heading.title}
           zoom={zoom}
           zoomMode={view.mode}
-          readingCanvas={sheet}
           readingViewport={area}
           drawing={children}
           minZoom={MERMAID_ZOOM.min}
@@ -109,9 +92,8 @@ export default function BusinessScenarioMapCanvas({ ViewControls, heading, hando
           onFit={change}
           onReset={() => change('reset')}
           exportAction={{ onClick: download }}
-          fullscreen={fullscreen}
+          fullscreenControl={fullscreenControl}
           fullscreenButtonRef={toggle}
-          onFullscreen={switchFullscreen}
         />
         {handoffButton}
       </div>

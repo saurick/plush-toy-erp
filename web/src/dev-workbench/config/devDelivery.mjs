@@ -786,6 +786,27 @@ export function deliveryReadOnlyReleasePresentation(summary) {
   }
 }
 
+export function releaseDocumentPresentation(result) {
+  if (!result || !Number.isSafeInteger(result.total) || result.total < 1 ||
+      ![result.review, result.blocked, result.broken, result.unverified].every((n) => Number.isSafeInteger(n) && n >= 0)) {
+    return { ready: false, title: '发版文档尚未核验', detail: '请在完整工作区重新核对。' }
+  }
+  const { review, blocked, broken, unverified } = result
+  const problems = [
+    blocked && `需修正 ${blocked} 篇`,
+    broken && `失效引用 ${broken} 处`,
+    unverified && `未核验 ${unverified} 篇`,
+  ].filter(Boolean)
+  if (result.ready === true && !review && !problems.length) {
+    return { ready: true, title: '发版文档核对通过，待复核已清零' }
+  }
+  return {
+    ready: false,
+    title: review ? `文档待复核 ${review} 篇，正式发版前请先核对清零` : '发版文档核对未通过',
+    detail: problems.length ? `${problems.join('，')}。` : '请核对正文和生成依据。',
+  }
+}
+
 export function validateDevDeliverySummary(summary) {
   assertObject(summary, 'delivery summary')
   validatePipelineTimestamp(summary.generatedAt, 'delivery summary generation')

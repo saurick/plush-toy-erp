@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { DownOutlined, DownloadOutlined, SettingOutlined, TableOutlined } from '@ant-design/icons'
 import { Dropdown, Tooltip } from 'antd'
+import { businessExportDisabledReason } from '../../utils/businessExportAvailability.mjs'
 import DetailWorkbookModal from './DetailWorkbookModal.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { message } from '@/common/utils/antdApp'
@@ -209,6 +210,7 @@ export function BusinessListToolbarActions({
   onExport,
   showExport = true,
   exportDisabled = false,
+  exportState,
   exportDisabledReason = '',
   onOpenColumnOrder,
   columnOrderDisabled = false,
@@ -219,14 +221,15 @@ export function BusinessListToolbarActions({
   const [workbook, setWorkbook] = useState(null)
   const profile = useBusinessPageContext()?.adminProfile
   const activeItem = exportItems.find((item) => item.key === workbook?.key)
-  const available = Boolean(workbook && showExport && activeItem?.load &&
+  const normalizedExportReason = businessExportDisabledReason(exportState) ||
+    exportDisabledReason || businessExportDisabledReason({ empty: exportDisabled })
+  const cannotExport = exportDisabled || Boolean(normalizedExportReason)
+  const available = Boolean(workbook && showExport && !cannotExport && activeItem?.load &&
     activeItem.source === workbook.source && (activeItem.scope || '当前筛选 · 全部分页') === workbook.scope &&
     profile === workbook.profile)
   useEffect(() => {
     if (workbook && !available) setWorkbook(null)
   }, [workbook, available])
-  const normalizedExportReason =
-    exportDisabledReason || (exportDisabled ? '当前没有可导出的列表数据' : '')
   const normalizedColumnReason =
     columnOrderDisabledReason ||
     (columnOrderDisabled ? '当前列表暂不支持列设置' : '')
@@ -242,14 +245,14 @@ export function BusinessListToolbarActions({
       icon: <DownloadOutlined />,
       label: <Tooltip title={normalizedExportReason}><span>导出筛选结果（Excel）</span></Tooltip>,
       title: normalizedExportReason,
-      disabled: exportDisabled || !onExport,
+      disabled: cannotExport || !onExport,
       onClick: onExport,
     }] : []),
     ...(showExport ? exportItems.map((item) => ({
       key: item.key,
-      label: item.label,
+      label: <Tooltip title={normalizedExportReason}><span>{item.label}</span></Tooltip>,
       icon: <DownloadOutlined />,
-      disabled: exportDisabled || item.disabled,
+      disabled: cannotExport || item.disabled,
       title: normalizedExportReason,
       onClick: () => openDialog(item.load ? () => setWorkbook({
         ...item, profile, title: item.label, scope: item.scope || '当前筛选 · 全部分页',

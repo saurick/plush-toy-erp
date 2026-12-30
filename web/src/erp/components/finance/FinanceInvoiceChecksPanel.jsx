@@ -56,16 +56,16 @@ export default function FinanceInvoiceChecksPanel({ canSave }) {
   useEffect(() => registerPageRefresh?.(load), [registerPageRefresh, load])
 
   const columns = [
-    { title: '采购收货单号', dataIndex: 'receipt_no', width: 200 },
-    { title: '采购订单号', dataIndex: 'purchase_order_no', width: 200, render: (value) => value || '按明细核对' },
+    { title: '采购收货单号', dataIndex: 'receipt_no', copyable: true, width: 200 },
+    { title: '采购订单号', dataIndex: 'purchase_order_no', copyable: true, width: 200, render: (value) => value || '按明细核对' },
     { title: '供应商', dataIndex: 'supplier_name', width: 220 },
-    { title: '收货日期', dataIndex: 'received_at', width: 124, render: (value) => formatUnixDate(value) },
-    { title: '已入库行数', dataIndex: 'posted_lines', width: 112 },
+    { align: 'center', title: '收货日期', dataIndex: 'received_at', width: 124, render: (value) => formatUnixDate(value) },
+    { align: 'right', title: '已入库行数', dataIndex: 'posted_lines', width: 112 },
   ]
   return (
     <BusinessPageLayout inWorkspace>
       <BusinessOperationPanel
-        lineage={{ inline: true, pageKey: 'reconciliation', viewKey: 'invoice-checks' }}
+        lineage={{ pageKey: 'payables', viewKey: 'invoice-checks' }}
         inWorkspace
         compact
         filters={(

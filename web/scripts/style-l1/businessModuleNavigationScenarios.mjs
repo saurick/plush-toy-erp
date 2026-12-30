@@ -89,9 +89,8 @@ export function createBusinessModuleNavigationScenarios({
 }) {
   return [
     ...[
-      ['master', '/erp/master/partners/customers', ['客户档案', '供应商与加工厂', '产品档案', '材料档案'], '客户档案', '供应商与加工厂'],
-      ['engineering', '/erp/purchase/material-bom', ['物料清单（BOM）', '加工环节'], '物料清单（BOM）', '加工环节'],
-      ['warehouse', '/erp/warehouse/inventory', ['库存查询', '入库办理', '出库办理', '库存作业'], '库存查询', '入库办理'],
+      ['master', '/erp/master/partners/customers', ['客户档案', '供应商与加工厂', '产品档案', '材料档案', '加工环节'], '客户档案', '供应商与加工厂'],
+      ['warehouse', '/erp/warehouse/inventory', ['库存台账', '收货入库', '发料领用', '成品出货'], '库存台账', '收货入库'],
     ].map(([key, route, labels, firstHeading, secondHeading]) => ({
       name: `module-${key}-navigation`,
       path: route,
@@ -102,7 +101,7 @@ export function createBusinessModuleNavigationScenarios({
         const search = () => page.locator('.erp-admin-outlet input.ant-input').first()
         await moduleTabs(page).getByRole('tab', { name: firstHeading, exact: true, selected: true }).waitFor()
         assert.deepEqual(await moduleTabs(page).getByRole('tab').allTextContents(), labels)
-        const moduleName = { master: '基础资料', engineering: '产品工程', warehouse: '仓储管理' }[key]
+        const moduleName = { master: '基础资料', warehouse: '仓储与发运' }[key]
         assert.equal(await page.locator('.erp-business-module-header').getByRole('heading', { name: moduleName, exact: true }).count(), 1)
         await search().fill(`${key}第一页面查询`)
         await search().press('Enter')
@@ -122,6 +121,85 @@ export function createBusinessModuleNavigationScenarios({
       },
     })),
     {
+      name: 'module-purchase-navigation',
+      path: '/erp/purchase/accessories',
+      auth: 'admin',
+      effectiveSession: customerRuntimeEffectiveSession,
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        const direct = async (title, label, views) => {
+          await page.getByRole('heading', { name: title, exact: true }).waitFor()
+          assert.equal(await moduleTabs(page).count(), 0)
+          const navigation = page.getByRole('tablist', { name: label, exact: true })
+          await navigation.getByRole('tab', { name: views[0], selected: true, exact: true }).waitFor()
+          assert.deepEqual(await navigation.getByRole('tab').allTextContents(), views)
+          assert.equal(await navigation.evaluate((node) => node.classList.contains('erp-navigation-tabs')), true)
+          await navigation.getByRole('tab', { name: views[1], exact: true }).click()
+          await navigation.getByRole('tab', { name: views[1], exact: true, selected: true }).waitFor()
+          await navigation.getByRole('tab', { name: views[0], exact: true }).click()
+          await navigation.getByRole('tab', { name: views[0], exact: true, selected: true }).waitFor()
+        }
+        const search = (key) => page.getByPlaceholder(BUSINESS_SEARCH_SCOPES[key].placeholder, { exact: true }).filter({ visible: true })
+        await direct('采购订单（PO）', '查询视图', ['订单列表', '采购明细'])
+        await search('purchase').fill('采购查询')
+        await search('purchase').press('Enter')
+        await page.getByRole('menuitem', { name: '委外管理', exact: true }).click()
+        await direct('委外管理', '委外订单内容分类', ['委外加工单', '加工明细'])
+        assert.equal(await search('outsourcing').inputValue(), '')
+        await search('outsourcing').fill('委外查询')
+        await search('outsourcing').press('Enter')
+        await page.getByRole('menuitem', { name: '采购管理', exact: true }).click()
+        await page.waitForURL('**/erp/purchase/accessories')
+        assert.equal(await search('purchase').inputValue(), '采购查询')
+        await page.getByRole('menuitem', { name: '委外管理', exact: true }).click()
+        await page.waitForURL('**/erp/purchase/processing-contracts')
+        assert.equal(await search('outsourcing').inputValue(), '委外查询')
+        await assertNoHorizontalOverflow(page)
+      },
+    },
+    {
+      name: 'module-outsourcing-production-only',
+      path: '/erp/purchase/processing-contracts',
+      auth: 'admin',
+      effectiveSession: {
+        ...customerRuntimeEffectiveSession,
+        pages: ['processing-contracts'],
+        roles: ['production'],
+        actions: ['outsourcing.order.read'],
+      },
+      adminProfile: {
+        is_super_admin: false,
+        roles: [{ role_key: 'production' }],
+        permissions: ['outsourcing.order.read'],
+        menus: ['/erp/purchase/processing-contracts'],
+      },
+      viewport: { width: 1280, height: 800 },
+      verify: async (page) => {
+        const menu = page.locator('.erp-admin-sider')
+        await menu.getByRole('menuitem', { name: '委外管理', exact: true }).waitFor()
+        assert.equal(await menu.getByRole('menuitem', { name: '采购管理', exact: true }).count(), 0)
+        assert.equal(await moduleTabs(page).count(), 0)
+        await page.goto(new URL('/erp/purchase/accessories', page.url()).href)
+        await page.waitForURL('**/erp/purchase/processing-contracts')
+        await page.getByRole('heading', { name: '委外管理', exact: true }).waitFor()
+      },
+    },
+    {
+      name: 'module-engineering-navigation',
+      path: '/erp/purchase/material-bom',
+      auth: 'admin',
+      effectiveSession: customerRuntimeEffectiveSession,
+      viewport: { width: 1440, height: 900 },
+      verify: async (page) => {
+        await page.getByRole('heading', { name: '物料清单（BOM）', exact: true }).waitFor()
+        assert.equal(await moduleTabs(page).count(), 0)
+        await page.getByRole('menuitem', { name: '基础资料', exact: true }).click()
+        await switchTab(page, '加工环节')
+        await page.waitForURL('**/erp/engineering/processes')
+        await assertNoHorizontalOverflow(page)
+      },
+    },
+    {
       name: 'module-master-limited-access',
       path: '/erp/master/materials',
       auth: 'admin',
@@ -139,14 +217,16 @@ export function createBusinessModuleNavigationScenarios({
         menus: ['/erp/master/materials'],
       },
       verify: async (page) => {
-        await moduleTabs(page).getByRole('tab', { name: '材料档案', exact: true, selected: true }).waitFor()
-        assert.deepEqual(await moduleTabs(page).getByRole('tab').allTextContents(), ['材料档案'])
+        await page.getByRole('heading', { name: '基础资料', exact: true }).waitFor()
+        await page.getByRole('columnheader', { name: /材料编号/u }).first().waitFor()
+        assert.equal(await moduleTabs(page).count(), 0)
         const menu = page.locator('.erp-admin-sider .erp-admin-menu')
         assert.equal(await menu.getByRole('menuitem').filter({ hasText: /^基础资料$/u }).count(), 1)
-        assert.equal(await menu.getByRole('menuitem').filter({ hasText: /^(财务管理|采购管理)$/u }).count(), 0)
+        assert.equal(await menu.getByRole('menuitem').filter({ hasText: /^(财务管理|采购管理|委外管理)$/u }).count(), 0)
         await page.goto(new URL('/erp/master/partners/customers', page.url()).href)
         await page.waitForURL('**/erp/master/materials')
-        await moduleTabs(page).getByRole('tab', { name: '材料档案', exact: true, selected: true }).waitFor()
+        await page.getByRole('heading', { name: '基础资料', exact: true }).waitFor()
+        await page.getByRole('columnheader', { name: /材料编号/u }).first().waitFor()
       },
     },
     ...['light', 'dark'].map((themeMode) => ({
@@ -164,7 +244,7 @@ export function createBusinessModuleNavigationScenarios({
           await outsourcing.waitFor()
           const metrics = await sidebar.evaluate((root) => {
             const menu = root.querySelector('.erp-admin-menu')
-            const labels = ['委外管理', '生产管理', '出货管理', '财务管理']
+            const labels = ['采购管理', '委外管理', '生产管理', '仓储与发运', '财务管理']
             const items = labels.map((label) =>
               [...menu.querySelectorAll('[role="menuitem"]')].find(
                 (item) => item.textContent.trim() === label
@@ -182,7 +262,7 @@ export function createBusinessModuleNavigationScenarios({
           })
           assert(metrics.peers && metrics.businessGroup === '业务模块', JSON.stringify(metrics))
           assert.deepEqual(metrics.areas, ['工作中心', '业务模块', '工具与查询', '系统管理'])
-          assert.deepEqual(metrics.modules, ['基础资料', '销售管理', '产品工程', '采购管理', '委外管理', '生产管理', '库存管理', '质检管理', '出货管理', '财务管理'])
+          assert.deepEqual(metrics.modules, ['基础资料', '销售管理', '产品工程', '采购管理', '委外管理', '生产管理', '仓储与发运', '质检管理', '财务管理'])
           assert(
             metrics.widths.every(
               (width) => Math.abs(width - metrics.widths[0]) < 1
@@ -200,10 +280,10 @@ export function createBusinessModuleNavigationScenarios({
         const sidebar = page.locator('.erp-admin-sider')
         const outsourcing = await verifyBoundary(sidebar)
         await outsourcing.click()
-        await page
-          .getByRole('heading', { name: '委外订单', exact: true })
-          .waitFor()
+        await page.waitForURL('**/erp/purchase/processing-contracts')
+        await page.getByRole('heading', { name: '委外管理', exact: true }).waitFor()
         assert.equal(await moduleTabs(page).count(), 0)
+        assert.deepEqual(await page.getByRole('tablist', { name: '委外订单内容分类' }).getByRole('tab').allTextContents(), ['委外加工单', '加工明细'])
         assert.equal(
           await sidebar.locator('.ant-menu-item-selected').textContent(),
           '委外管理'
@@ -213,7 +293,7 @@ export function createBusinessModuleNavigationScenarios({
           .filter({ hasText: /^财务管理$/u })
           .click()
         await moduleTabs(page)
-          .getByRole('tab', { name: '应收', exact: true })
+          .getByRole('tab', { name: '应收与对账', exact: true })
           .waitFor()
         await assertNoHorizontalOverflow(page)
         await page.screenshot({
@@ -373,7 +453,7 @@ export function createBusinessModuleNavigationScenarios({
         const sidebar = page.locator('.erp-admin-sider')
         const shipmentMenu = sidebar
           .getByRole('menuitem')
-          .filter({ hasText: /^出货管理$/u })
+          .filter({ hasText: /^仓储与发运$/u })
         const financeMenu = sidebar
           .getByRole('menuitem')
           .filter({ hasText: /^财务管理$/u })
@@ -390,7 +470,7 @@ export function createBusinessModuleNavigationScenarios({
         const peers = await sidebar.evaluate((root) => {
           const items = [...root.querySelectorAll('[role="menuitem"]')]
           const shipping = items.find(
-            (item) => item.textContent.trim() === '出货管理'
+            (item) => item.textContent.trim() === '仓储与发运'
           )
           const finance = items.find(
             (item) => item.textContent.trim() === '财务管理'
@@ -399,13 +479,14 @@ export function createBusinessModuleNavigationScenarios({
         })
         assert.equal(peers, true)
         await shipmentMenu.click()
+        await switchTab(page, '成品出货')
         await page.waitForURL('**/erp/warehouse/shipments')
         await moduleTabs(page)
-          .getByRole('tab', { name: '出货单', exact: true, selected: true })
+          .getByRole('tab', { name: '成品出货', exact: true, selected: true })
           .waitFor()
         assert.deepEqual(
           await moduleTabs(page).getByRole('tab').allTextContents(),
-          ['出货单', '库存预留']
+          ['库存台账', '收货入库', '发料领用', '成品出货']
         )
         const search = page.getByPlaceholder(
           BUSINESS_SEARCH_SCOPES.shipment.placeholder,
@@ -413,8 +494,9 @@ export function createBusinessModuleNavigationScenarios({
         )
         await search.fill('出货导航查询')
         await search.press('Enter')
-        await switchTab(page, '库存预留')
-        await moduleTabs(page)
+        await switchTab(page, '库存台账')
+        await page.getByRole('tab', { name: '库存预留', exact: true }).click()
+        await page.getByRole('tablist', { name: '库存台账分类' })
           .getByRole('tab', { name: '库存预留', exact: true, selected: true })
           .waitFor()
         assert.equal(
@@ -423,27 +505,28 @@ export function createBusinessModuleNavigationScenarios({
             .count(),
           0
         )
-        await verifyModuleMotion(page, '出货单', true)
+        await verifyModuleMotion(page, '成品出货', true)
         await search.waitFor()
         assert.equal(await search.inputValue(), '出货导航查询')
-        await switchTab(page, '库存预留')
+        await switchTab(page, '库存台账')
+        await page.getByRole('tab', { name: '库存预留', exact: true }).click()
         await financeMenu.click()
         await moduleTabs(page)
-          .getByRole('tab', { name: '应收', exact: true })
+          .getByRole('tab', { name: '应收与对账', exact: true })
           .waitFor()
         await shipmentMenu.click()
-        await page.waitForURL('**/erp/warehouse/outbound')
-        await moduleTabs(page)
+        await page.waitForURL('**/erp/warehouse/inventory?view=reservations')
+        await page.getByRole('tablist', { name: '库存台账分类' })
           .getByRole('tab', { name: '库存预留', exact: true, selected: true })
           .waitFor()
         await shipmentMenu.click()
-        assert.equal(new URL(page.url()).pathname, '/erp/warehouse/outbound')
+        assert.equal(new URL(page.url()).pathname, '/erp/warehouse/inventory')
         await page.screenshot({
           path: path.join(outputDir, 'module-shipment-navigation.png'),
         })
         await assertNoHorizontalOverflow(page)
         await page.setViewportSize({ width: 390, height: 844 })
-        await switchTab(page, '出货单')
+        await switchTab(page, '成品出货')
         await search.waitFor()
         assert.equal(await search.inputValue(), '出货导航查询')
         await assertNoHorizontalOverflow(page)
@@ -451,12 +534,12 @@ export function createBusinessModuleNavigationScenarios({
     },
     {
       name: 'module-shipment-limited-access',
-      path: '/erp/warehouse/outbound',
+      path: '/erp/warehouse/inventory',
       auth: 'admin',
       viewport: { width: 1440, height: 900 },
       effectiveSession: {
         ...customerRuntimeEffectiveSession,
-        pages: ['outbound'],
+        pages: ['inventory'],
         actions: ['warehouse.outbound.read'],
         roles: ['warehouse'],
       },
@@ -464,14 +547,14 @@ export function createBusinessModuleNavigationScenarios({
         is_super_admin: false,
         roles: [{ role_key: 'warehouse', name: '仓库' }],
         permissions: ['warehouse.outbound.read'],
-        menus: ['/erp/warehouse/outbound'],
+        menus: ['/erp/warehouse/inventory'],
       },
       verify: async (page) => {
-        await moduleTabs(page)
+        await page.getByRole('tablist', { name: '库存台账分类' })
           .getByRole('tab', { name: '库存预留', exact: true })
           .waitFor()
         assert.deepEqual(
-          await moduleTabs(page).getByRole('tab').allTextContents(),
+          await page.getByRole('tablist', { name: '库存台账分类' }).getByRole('tab').allTextContents(),
           ['库存预留']
         )
         assert.equal(
@@ -482,13 +565,15 @@ export function createBusinessModuleNavigationScenarios({
             .count(),
           0
         )
+        await page.getByText('查看库存预留还需库存台账或销售订单的读取权限', { exact: true }).waitFor()
+        assert.equal(await moduleTabs(page).count(), 0)
         await page.goto(new URL('/erp/warehouse/shipments', page.url()).href)
-        await page.waitForURL('**/erp/warehouse/outbound')
-        await moduleTabs(page)
+        await page.waitForURL('**/erp/warehouse/inventory')
+        await page.getByRole('tablist', { name: '库存台账分类' })
           .getByRole('tab', { name: '库存预留', exact: true, selected: true })
           .waitFor()
         assert.deepEqual(
-          await moduleTabs(page).getByRole('tab').allTextContents(),
+          await page.getByRole('tablist', { name: '库存台账分类' }).getByRole('tab').allTextContents(),
           ['库存预留']
         )
         await assertNoHorizontalOverflow(page)
@@ -504,14 +589,12 @@ export function createBusinessModuleNavigationScenarios({
       verify: async (page) => {
         const nav = moduleTabs(page)
         await nav
-          .getByRole('tab', { name: '应收', exact: true, selected: true })
+          .getByRole('tab', { name: '应收与对账', exact: true, selected: true })
           .waitFor()
         assert.deepEqual(await nav.getByRole('tab').allTextContents(), [
-          '应收',
-          '应付',
+          '应收与对账',
+          '应付与对账',
           '收付款',
-          '对账',
-          '发票',
         ])
         assert.equal(
           await page
@@ -526,22 +609,22 @@ export function createBusinessModuleNavigationScenarios({
         )
         await search.fill('模块应收查询')
         await search.press('Enter')
-        await switchTab(page, '应付')
+        await switchTab(page, '应付与对账')
         await search.waitFor()
         assert.equal(await search.inputValue(), '')
         await search.fill('模块应付查询')
         await search.press('Enter')
-        await switchTab(page, '应收')
+        await switchTab(page, '应收与对账')
         await search.waitFor()
         assert.equal(await search.inputValue(), '模块应收查询')
-        await verifyModuleMotion(page, '应付')
+        await verifyModuleMotion(page, '应付与对账')
         assert.equal(await search.inputValue(), '模块应付查询')
-        await verifyModuleMotion(page, '应收', true)
+        await verifyModuleMotion(page, '应收与对账', true)
         await switchTab(page, '收付款')
         await search.waitFor()
         await search.fill('模块收付款查询')
         await search.press('Enter')
-        await switchTab(page, '发票')
+        await switchTab(page, '应付与对账')
         await search.waitFor()
         await switchTab(page, '收付款')
         await search.waitFor()
@@ -574,13 +657,9 @@ export function createBusinessModuleNavigationScenarios({
         menus: ['/erp/finance/payables'],
       },
       verify: async (page) => {
-        await moduleTabs(page)
-          .getByRole('tab', { name: '应付', exact: true })
-          .waitFor()
-        assert.deepEqual(
-          await moduleTabs(page).getByRole('tab').allTextContents(),
-          ['应付']
-        )
+        await page.getByRole('heading', { name: '应付与对账', exact: true }).waitFor()
+        assert.equal(await moduleTabs(page).count(), 0)
+        assert.deepEqual(await page.getByRole('tablist', { name: '查询视图' }).getByRole('tab').allTextContents(), ['账款列表', '到期顺序'])
         assert.equal(
           await page
             .locator('.erp-admin-sider [role="menuitem"]')
@@ -591,13 +670,9 @@ export function createBusinessModuleNavigationScenarios({
         await assertNoHorizontalOverflow(page)
         await page.goto(new URL('/erp/finance/receivables', page.url()).href)
         await page.waitForURL('**/erp/finance/payables')
-        await moduleTabs(page)
-          .getByRole('tab', { name: '应付', exact: true })
-          .waitFor()
-        assert.deepEqual(
-          await moduleTabs(page).getByRole('tab').allTextContents(),
-          ['应付']
-        )
+        await page.getByRole('heading', { name: '应付与对账', exact: true }).waitFor()
+        assert.equal(await moduleTabs(page).count(), 0)
+        assert.deepEqual(await page.getByRole('tablist', { name: '查询视图' }).getByRole('tab').allTextContents(), ['账款列表', '到期顺序'])
       },
     },
     {
@@ -609,14 +684,11 @@ export function createBusinessModuleNavigationScenarios({
       verify: async (page) => {
         const nav = moduleTabs(page)
         await nav
-          .getByRole('tab', { name: '生产订单（MO）', exact: true, selected: true })
+          .getByRole('tab', { name: '生产订单', exact: true, selected: true })
           .waitFor()
         assert.deepEqual(await nav.getByRole('tab').allTextContents(), [
-          '生产订单（MO）',
-          '生产执行',
-          '生产记录',
-          '异常处理',
-          '月度成本',
+          '生产订单',
+          '生产执行与异常',
         ])
         const search = page.getByPlaceholder(
           BUSINESS_SEARCH_SCOPES.production.placeholder,
@@ -625,25 +697,25 @@ export function createBusinessModuleNavigationScenarios({
         await search.fill('模块生产查询')
         await search.press('Enter')
         const queryURL = page.url()
-        await switchTab(page, '生产记录')
+        await switchTab(page, '生产执行与异常')
         await page
           .getByPlaceholder(
             BUSINESS_SEARCH_SCOPES.production_fact.placeholder,
             { exact: true }
           )
           .waitFor()
-        await switchTab(page, '生产订单（MO）')
+        await switchTab(page, '生产订单')
         await search.waitFor()
         assert.equal(await search.inputValue(), '模块生产查询')
         assert.equal(page.url(), queryURL)
-        await verifyModuleMotion(page, '生产记录')
-        await verifyModuleMotion(page, '生产订单（MO）', true)
+        await verifyModuleMotion(page, '生产执行与异常')
+        await verifyModuleMotion(page, '生产订单', true)
         await page
           .locator('.erp-admin-sider [role="menuitem"]')
           .filter({ hasText: /^财务管理$/u })
           .click()
         await moduleTabs(page)
-          .getByRole('tab', { name: '对账', exact: true })
+          .getByRole('tab', { name: '应收与对账', exact: true })
           .waitFor()
         await page
           .locator('.erp-admin-sider [role="menuitem"]')
@@ -667,7 +739,7 @@ export function createBusinessModuleNavigationScenarios({
           .getByLabel('生产单号', { exact: true })
           .fill('未保存生产导航验证')
         await moduleTabs(page)
-          .getByRole('tab', { name: '生产记录', exact: true })
+          .getByRole('tab', { name: '生产执行与异常', exact: true })
           .click()
         const confirmation = page
           .getByRole('dialog')
@@ -681,14 +753,14 @@ export function createBusinessModuleNavigationScenarios({
           '未保存生产导航验证'
         )
         await moduleTabs(page)
-          .getByRole('tab', { name: '生产记录', exact: true })
+          .getByRole('tab', { name: '生产执行与异常', exact: true })
           .click()
         await confirmation
           .getByRole('button', { name: '放弃修改', exact: true })
           .click()
         await page.waitForURL('**/erp/production/progress')
         await moduleTabs(page)
-          .getByRole('tab', { name: '生产记录', selected: true })
+          .getByRole('tab', { name: '生产执行与异常', selected: true })
           .waitFor()
         await assertNoHorizontalOverflow(page)
       },
@@ -700,7 +772,7 @@ export function createBusinessModuleNavigationScenarios({
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 390, height: 844 },
       verify: async (page) => {
-        await switchTab(page, '应付')
+        await switchTab(page, '应付与对账')
         await page
           .getByPlaceholder(BUSINESS_SEARCH_SCOPES.finance.placeholder, {
             exact: true,
@@ -717,7 +789,7 @@ export function createBusinessModuleNavigationScenarios({
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
         await moduleTabs(page)
-          .getByRole('tab', { name: '生产记录', exact: true, selected: true })
+          .getByRole('tab', { name: '生产执行与异常', exact: true, selected: true })
           .waitFor()
         let finishRequest
         let requestStarted
@@ -746,7 +818,7 @@ export function createBusinessModuleNavigationScenarios({
           requestFinished()
         }
         await page.route('**/rpc/production_order', delayedHandler)
-        await switchTab(page, '生产订单（MO）')
+        await switchTab(page, '生产订单')
         await Promise.race([
           started,
           new Promise((_, reject) =>
@@ -756,7 +828,7 @@ export function createBusinessModuleNavigationScenarios({
             )
           ),
         ])
-        await switchTab(page, '生产记录')
+        await switchTab(page, '生产执行与异常')
         finishRequest()
         await finished
         await page.evaluate(() => new Promise((resolve) => {

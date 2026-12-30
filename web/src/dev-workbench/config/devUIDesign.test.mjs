@@ -6,6 +6,7 @@ import { erpDesignPreviewLocation } from './devERPDesignPreview.mjs'
 import { DEV_DOCS_ROUTE, DEV_UI_DESIGN_ROUTE } from './devRoutes.mjs'
 import {
   designSourceSearch,
+  splitDesignContract,
   designRuleGuides,
   getUIDesignDirectory,
   searchUIDesign,
@@ -32,18 +33,21 @@ const read = (file) => readFileSync(path.join(root, file), 'utf8')
 
 const directory = 'docs/design/ui-design'
 const specificationPath = `${directory}/交互设计说明.md`
-const rationalePath = `${directory}/设计依据.md`
+const designSections = splitDesignContract(read(specificationPath))
 
 test('design documents describe the current ERP and sample entries', () => {
   assert.equal(DEV_UI_DESIGN_ROUTE, '/__dev/ui-design')
   assert.deepEqual(readdirSync(path.join(root, directory)).sort(), [
-    'README.md', '交互设计说明.md', '设计依据.md',
+    '交互设计说明.md',
   ].sort())
-  for (const file of [specificationPath, rationalePath]) assert(read(file).length > 300)
+  for (const section of Object.values(designSections)) assert(section.length > 300)
+  assert.equal(findUIDesignRule(readUIDesignChapters(designSections.rationale), 'design-rationale')?.title, '设计依据')
+  assert.throws(() => splitDesignContract(designSections.specification), /唯一/)
+  assert.throws(() => splitDesignContract(read(specificationPath).repeat(2)), /唯一/)
 })
 
 test('模拟图片与参考图规范可从设计说明搜索、定位并打开样例', () => {
-  const chapters = readUIDesignChapters(read(specificationPath))
+  const chapters = readUIDesignChapters(designSections.specification)
   const rule = findUIDesignRule(chapters, 'reference-images')
   assert.equal(rule.title, '模拟图片与参考图规范')
   assert(filterUIDesignRules(chapters, '模拟图片 参考图').some((hit) => hit.rule.id === rule.id))
@@ -115,9 +119,9 @@ test('design chapters retain full content and resolve aliases without splitting 
 
 test('every design topic reads a focused source rule and mechanisms keep their formal diagrams', () => {
   const specification = readUIDesignChapters(
-    read(specificationPath)
+    designSections.specification
   )
-  const rationale = readUIDesignChapters(read(rationalePath))
+  const rationale = readUIDesignChapters(designSections.rationale)
   for (const [view, chapters] of [
     ['specification', specification],
     ['rationale', rationale],
@@ -168,9 +172,9 @@ test('every design topic reads a focused source rule and mechanisms keep their f
 })
 
 test('both reading modes share six categories, topic identities and direct source entries', () => {
-  const views = [['specification', specificationPath], ['rationale', rationalePath]]
+  const views = [['specification', designSections.specification], ['rationale', designSections.rationale]]
   const keys = views.map(([view, path]) => {
-    const chapters = readUIDesignChapters(read(path))
+    const chapters = readUIDesignChapters(path)
     const topics = getUIDesignTopics(view, chapters)
     assert.deepEqual([...new Set(topics.map((topic) => topic.group))],
       ['基础视觉', '页面布局', '数据展示', '交互与反馈', '多端适配', '业务场景'])
@@ -191,8 +195,8 @@ test('both reading modes share six categories, topic identities and direct sourc
 
 test('设计搜索同列标题、图解和两份原文，按首项打开并保留全部匹配', () => {
   const documents = {}
-  for (const [view, file] of [['specification', specificationPath], ['rationale', rationalePath]]) {
-    const chapters = readUIDesignChapters(read(file))
+  for (const [view, file] of [['specification', designSections.specification], ['rationale', designSections.rationale]]) {
+    const chapters = readUIDesignChapters(file)
     const topics = getUIDesignTopics(view, chapters)
     documents[view] = { chapters, topics, guides: designRuleGuides(view, chapters, topics) }
   }
@@ -250,6 +254,8 @@ test('设计搜索同列标题、图解和两份原文，按首项打开并保�
       }
     }
     assert.equal(search('任务进度与单据范围').first.view, 'rationale')
+    const spacing = search('同组按钮间距').rules.filter((hit) => hit.guide === 'spacing')
+    assert.deepEqual([...new Set(spacing.map((hit) => hit.view))].sort(), ['rationale', 'specification'])
     const split = search('分栏')
     assert.equal(split.first.key, 'forms')
     assert.ok(split.topics.some((entry) => entry.key === 'work-tracking'))
@@ -271,7 +277,7 @@ test('设计搜索同列标题、图解和两份原文，按首项打开并保�
     assert.equal(rationale.guide, 'workbench')
     assert.equal(rationale.rule, findUIDesignRule(documents.rationale.chapters, 'workbench-operation-rationale'))
     assert.equal(search('操作区对齐').first.rule, rationale.rule)
-    assert.match(grouping.rule.excerpt, /设计依据\.md#workbench-operation-rationale/u)
+    assert.match(grouping.rule.excerpt, /交互设计说明\.md#workbench-operation-rationale/u)
     assert.match(rationale.rule.excerpt, /交互设计说明\.md#workbench-operation-groups/u)
     assert.equal(search('单据明细编辑').first.key, 'lines')
     assert.equal(search('不存在的规范QX331').rules.length, 0)
@@ -281,7 +287,7 @@ test('设计搜索同列标题、图解和两份原文，按首项打开并保�
 })
 
 test('design links keep exact anchors and old topic bookmarks open the focused rule', () => {
-  const chapters = readUIDesignChapters(read(specificationPath))
+  const chapters = readUIDesignChapters(designSections.specification)
   const topics = getUIDesignTopics('specification', chapters)
   const resolve = (query, hash = '') => resolveUIDesignReading(chapters, topics, new URLSearchParams(query), hash)
   const layout = resolve('topic=layout&read=reference&chapter=高保真视觉合同--visual-contract')
@@ -297,8 +303,8 @@ test('design links keep exact anchors and old topic bookmarks open the focused r
 })
 
 test('long design chapters open indexes, excerpts and full chapters using the same document identities', () => {
-  for (const [view, path] of [['specification', specificationPath], ['rationale', rationalePath]]) {
-    const chapters = readUIDesignChapters(read(path))
+  for (const [view, path] of [['specification', designSections.specification], ['rationale', designSections.rationale]]) {
+    const chapters = readUIDesignChapters(path)
     const topics = getUIDesignTopics(view, chapters)
     const resolve = (query = '', hash = '') => resolveUIDesignReading(chapters, topics, new URLSearchParams(query), hash, view)
     const chapter = findUIDesignChapter(chapters, TASK_FULFILLMENT_CHAPTER)
@@ -370,8 +376,7 @@ test('design directory searches titles, explanations and formal rules with all q
 })
 
 test('mobile progress design groups business details without desktop source jumps', () => {
-  const specification = read(specificationPath)
-  const rationale = read(rationalePath)
+  const { specification, rationale } = designSections
   const mobileRule = specification.split('\n').find((line) => line.startsWith('| 手机完整进度 |')) || ''
   assert.match(mobileRule, /业务追溯、本单任务和本单流程/u)
   assert.match(mobileRule, /长内容滚动仍能切换分类/u)
@@ -379,16 +384,14 @@ test('mobile progress design groups business details without desktop source jump
 })
 
 test('UI design modal backdrops follow the shared dismissal contract', () => {
-  const specification = read(specificationPath)
-  const rationale = read(rationalePath)
+  const { specification, rationale } = designSections
   assert.match(specification, /普通弹窗点击遮罩/u)
   assert.match(specification, /法务确认、断连恢复/u)
   assert.match(rationale, /点击确认层遮罩只返回继续编辑/u)
 })
 
 test('workbench design mirrors the Git index lock recovery decision flow', () => {
-  const specification = read(specificationPath)
-  const rationale = read(rationalePath)
+  const { specification, rationale } = designSections
   assert.match(specification, /Git `index[.]lock` Mermaid 判定图/u)
   assert.match(specification, /沿用已有授权继续/u)
   assert.match(rationale, /Mermaid 判定图/u)
@@ -396,8 +399,7 @@ test('workbench design mirrors the Git index lock recovery decision flow', () =>
 })
 
 test('workbench design mirrors the waiting heartbeat handoff rule', () => {
-  const specification = read(specificationPath)
-  const rationale = read(rationalePath)
+  const { specification, rationale } = designSections
   assert.match(specification, /自动续办交接图/u)
   assert.match(specification, /删除失败保持执行阶段未开始/u)
   assert.match(rationale, /先删除并读回当前等待心跳/u)

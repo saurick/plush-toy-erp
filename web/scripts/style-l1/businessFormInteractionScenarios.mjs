@@ -1182,7 +1182,7 @@ export function createBusinessFormInteractionScenarios({
       },
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await expectHeading(page, '委外订单')
+        await expectHeading(page, '委外管理')
         const createActionMetrics = await page.evaluate(() => ({
           bodyText: String(document.body?.textContent || '')
             .replace(/\s+/g, ' ')
@@ -1358,7 +1358,7 @@ export function createBusinessFormInteractionScenarios({
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 1440, height: 900 },
       verify: async (page) => {
-        await expectHeading(page, '出货单')
+        await expectHeading(page, '成品出货')
         await expectText(page, '新建出货单')
         await assertBusinessPageRefreshEntrypoint(page, {
           scenarioName: 'shipment-date-filter-desktop',
@@ -1399,7 +1399,7 @@ export function createBusinessFormInteractionScenarios({
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 390, height: 844 },
       verify: async (page) => {
-        await expectHeading(page, '出货单')
+        await expectHeading(page, '成品出货')
         const dates = await openShipmentDateFilters(page)
         assert.equal(await dates.locator('.erp-filter-date-days:visible').count(), 1)
         const { from, to } = await manualDateInputs(dates)
@@ -1470,7 +1470,7 @@ export function createBusinessFormInteractionScenarios({
       effectiveSession: customerRuntimeEffectiveSession,
       viewport: { width: 1024, height: 768 },
       verify: async (page) => {
-        await expectHeading(page, '出货单')
+        await expectHeading(page, '成品出货')
         await page
           .locator('.erp-business-data-table-card .ant-table-tbody tr')
           .filter({ hasText: 'SHIP-STYLE-L1' })

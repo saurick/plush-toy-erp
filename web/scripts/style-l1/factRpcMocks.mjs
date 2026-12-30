@@ -147,6 +147,7 @@ const SINGLE_FACT_RECONCILIATION_CREATE_KEYS = new Set([
 ])
 
 const SHIPMENT_SOURCE_CANDIDATE_LIST_KEYS = new Set([
+  'include_source_orders',
   'keyword',
   'sales_order_id',
   'customer_id',
@@ -216,7 +217,7 @@ export function mockShipmentSourceCandidates(params = {}, candidates = []) {
   })
   return {
     shipment_source_candidates: filtered.slice(offset, offset + limit),
-    source_orders: [...new Map(candidates.filter((candidate) => params.selectable === undefined || candidate.selectable === params.selectable).map((candidate) => [candidate.sales_order_id, {
+    source_orders: params.include_source_orders === false ? [] : [...new Map(candidates.filter((candidate) => params.selectable === undefined || candidate.selectable === params.selectable).map((candidate) => [candidate.sales_order_id, {
       sales_order_id: candidate.sales_order_id,
       order_no: candidate.order_no,
       customer_id: candidate.customer_id,
@@ -625,18 +626,15 @@ export async function installFactRpcMocks(page, context) {
       fact_type: financeFactType,
       status: 'POSTED',
       counterparty_type:
-        financeFactType === 'PAYABLE'
-          ? 'SUPPLIER'
-          : financeFactType === 'RECONCILIATION'
-            ? 'OTHER'
-            : 'CUSTOMER',
+        financeFactType === 'PAYABLE' ? 'SUPPLIER' : 'CUSTOMER',
       counterparty_id: 1,
       amount: '1200',
       outstanding_amount: '1200',
       fee_amount: '0',
       currency: 'CNY',
       source_type:
-        financeFactType === 'PAYABLE' ? 'PURCHASE_RECEIPT' : 'SHIPMENT',
+        financeFactType === 'PAYABLE' ? 'PURCHASE_RECEIPT'
+          : financeFactType === 'RECONCILIATION' ? 'FINANCE_FACT' : 'SHIPMENT',
       source_id: 1,
       source_line_id: null,
       idempotency_key: financeFactNoByType[financeFactType] || 'FIN-STYLE-L1',
@@ -668,6 +666,7 @@ export async function installFactRpcMocks(page, context) {
             ...createdProductionReworks,
           ].filter(
             (fact) =>
+              (!params.id || fact.id === params.id) &&
               (!params.source_type ||
                 fact.source_type === params.source_type) &&
               (!params.source_id ||
@@ -676,7 +675,8 @@ export async function installFactRpcMocks(page, context) {
                 Number(fact.source_line_id || 0) ===
                   Number(params.source_line_id))
           )
-          data = stylePaginatedRpcData(facts, 'production_facts', params)
+          data = stylePaginatedRpcData(facts.map((row) => row.id === postedProductionCompletion.id
+            ? { ...row, posted_rework_quantity: '0', remaining_rework_quantity: row.quantity, can_rework: true } : row), 'production_facts', params)
         }
         break
       case 'create_production_completion_from_order':
@@ -970,7 +970,8 @@ export async function installFactRpcMocks(page, context) {
             }))
             .filter(
               (fact) =>
-                (!params.source_type ||
+                (!params.id || fact.id === params.id) &&
+              (!params.source_type ||
                   fact.source_type === params.source_type) &&
                 (!params.source_id ||
                   Number(fact.source_id || 0) === Number(params.source_id)) &&
@@ -1233,10 +1234,14 @@ export async function installFactRpcMocks(page, context) {
           stock_reservation: { ...stockReservation, status: 'RELEASED' },
         }
         break
+      case 'get_finance_fact':
+        data = { finance_fact: financeFact.id === params.id ? financeFact : null }
+        break
       case 'list_finance_facts':
         {
           const facts = [financeFact].filter(
             (fact) =>
+              (!params.id || fact.id === params.id) &&
               (!params.source_type ||
                 fact.source_type === params.source_type) &&
               (!params.source_id ||
@@ -1624,6 +1629,7 @@ export async function installFactRpcMocks(page, context) {
           'purchase_rejection_dispositions',
           params
         )
+        Object.assign(data, { active_count: 0, cancelled_count: 0, active_quantity: '0' })
         break
       case 'list_purchase_receipts':
         {

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { Button } from 'antd'
 import { ForkOutlined } from '@ant-design/icons'
+import WorkSectionHeading from '../WorkSectionHeading.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { listWorkflowTracking } from '../../api/workflowApi.mjs'
 import { trackingStatus, trackingTitle } from '../../utils/workflowTracking.mjs'
 import { WorkflowTrackingDetailPane } from '../workflow/WorkflowTrackingDrawer.jsx'
@@ -26,9 +28,9 @@ async function readOrderProcesses(orderID, offset, signal) {
   return page
 }
 
-function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef }) {
+function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef, trackingKey, trackingCount, trackingScroll }) {
   const [offset, setOffset] = useState(0)
-  const [selected, select] = useState(null)
+  const [selected, select] = useState(mobile ? trackingKey : null)
   const [attempt, retry] = useState(0)
   const [response, setResponse] = useState(null)
   const key = JSON.stringify([orderID, offset, attempt])
@@ -57,11 +59,19 @@ function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef }) {
   const current = response?.key === key ? response : null
   const page = mobile ? mobileList.page : current?.page
   const failed = mobile ? mobileList.error : current?.failed
+  // 只补读上次已展开的范围，找到目标前不预览首条流程。
+  const selectedItem = page?.items.find((item) => item.id === selected)
+  const restoring = mobile && selected && !selectedItem && page?.nextCursor != null &&
+    Number.isSafeInteger(trackingCount) && page.nextCursor < trackingCount
+  const { appending, appendError, loadMore } = mobileList
+  useEffect(() => {
+    if (visible && restoring && !appending && !appendError) loadMore()
+  }, [visible, restoring, appending, appendError, loadMore, page])
   if (failed)
     { return (
       <p role="alert">
         暂时无法读取本单流程。
-        <Button size="small" onClick={mobile ? mobileList.reload : () => retry(attempt + 1)}>
+        <Button className="erp-icon-action" icon={recordActionIcons.reload} size="small" onClick={mobile ? mobileList.reload : () => retry(attempt + 1)}>
           重新读取
         </Button>
       </p>
@@ -70,7 +80,7 @@ function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef }) {
   const { items, total } = page
   if (!total)
     { return <p>本单暂无可见的正式流程。请按业务进度和相关记录核对。</p> }
-  const active = items.find((item) => item.id === selected) || items[0]
+  const active = selectedItem || (mobile && selected ? null : items[0])
   const mobileMore = mobile && mobileList.page?.nextCursor != null
   const changePage = (delta) => {
     select(null)
@@ -79,10 +89,11 @@ function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef }) {
   return (
     <>
       <div className="erp-order-process__choice">
-        {items.length > 1 || mobileMore ? (
+        {items.length > 1 || mobileMore || !active ? (
           <Select
             label="本单流程"
             aria-label="本单流程"
+            allowClear={false} // 不可清空：本单流程必须选中具体正式流程
             value={active?.id}
             onChange={select}
             options={items.map((item) => ({
@@ -98,16 +109,17 @@ function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef }) {
           )
         )}
         {!mobile && offset > 0 && (
-          <Button size="small" onClick={() => changePage(-pageSize)}>
+          <Button className="erp-icon-action" icon={recordActionIcons.back} size="small" onClick={() => changePage(-pageSize)}>
             上一页
           </Button>
         )}
         {!mobile && offset + items.length < total && (
-          <Button size="small" onClick={() => changePage(pageSize)}>
+          <Button className="erp-icon-action" icon={recordActionIcons.openSource} size="small" onClick={() => changePage(pageSize)}>
             下一页
           </Button>
         )}
       </div>
+      {!active && !restoring && <p role="status">当前列表中没有原流程，请重新选择。</p>}
       {mobileMore && (
         <MobileListContinuation
           scrollRef={scrollRef}
@@ -134,9 +146,10 @@ function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef }) {
           taskInline
           mobile={mobile}
           mobileScrollRef={scrollRef}
+          detailReturnScroll={active.id === trackingKey ? trackingScroll : undefined}
           suspended={!visible}
           showActions={mobile}
-          onOpenTask={mobile ? onOpenTask : undefined}
+          onOpenTask={mobile && onOpenTask ? (task) => onOpenTask(task, active.id, items.length) : undefined}
         />
       )}
     </>
@@ -146,34 +159,28 @@ function OrderProcesses({ orderID, onOpenTask, mobile, visible, scrollRef }) {
 export default function OrderProcessTracking({
   orderID,
   onOpenTask,
-  onShowTasks,
-  total,
   mobile = false,
   visible = true,
   scrollRef,
+  trackingKey,
+  trackingCount,
+  trackingScroll,
 }) {
   return (
     <section className="erp-order-process" aria-label="本单流程跟踪" hidden={!mobile && !visible}>
       {mobile && (
-        <div className="erp-order-process__heading">
-          <h3>
-            <ForkOutlined aria-hidden="true" /> 流程跟踪
-          </h3>
-        </div>
+        <WorkSectionHeading icon={ForkOutlined} title="流程跟踪" />
       )}
-      <OrderProcesses orderID={orderID} onOpenTask={onOpenTask} mobile={mobile} visible={visible} scrollRef={scrollRef} />
-      {onShowTasks && (
-        <button
-          type="button"
-          className="erp-order-process__related"
-          onClick={onShowTasks}
-        >
-          <strong>
-            相关工作{Number.isSafeInteger(total) ? ` · ${total} 项` : ''}
-          </strong>
-          <span>查看任务和记录 ›</span>
-        </button>
-      )}
+      <OrderProcesses
+        orderID={orderID}
+        onOpenTask={onOpenTask}
+        mobile={mobile}
+        visible={visible}
+        scrollRef={scrollRef}
+        trackingKey={trackingKey}
+        trackingCount={trackingCount}
+        trackingScroll={trackingScroll}
+      />
     </section>
   )
 }

@@ -7,6 +7,12 @@ import {
   CheckCircleOutlined,
   CheckSquareOutlined,
   CloseCircleOutlined,
+  CloseOutlined,
+  DownOutlined,
+  FilterOutlined,
+  LeftOutlined,
+  LogoutOutlined,
+  PlusOutlined,
   CodeSandboxOutlined,
   CopyOutlined,
   DiffOutlined,
@@ -37,6 +43,7 @@ import {
   ReloadOutlined,
   RollbackOutlined,
   NotificationOutlined,
+  SaveOutlined,
   ScheduleOutlined,
   SendOutlined,
   SolutionOutlined,
@@ -51,6 +58,12 @@ import {
 
 // 由动作声明选择语义。主栏、收纳菜单和测宽副本共用按钮的 icon，读屏只读岗位文案。
 export const recordActionIcons = {
+  back: <LeftOutlined aria-hidden="true" />,
+  close: <CloseOutlined aria-hidden="true" />,
+  logout: <LogoutOutlined aria-hidden="true" />,
+  filter: <FilterOutlined aria-hidden="true" />,
+  more: <DownOutlined aria-hidden="true" />,
+  create: <PlusOutlined aria-hidden="true" />,
   view: <EyeOutlined aria-hidden="true" />,
   edit: <EditOutlined aria-hidden="true" />,
   copy: <CopyOutlined aria-hidden="true" />,
@@ -64,6 +77,7 @@ export const recordActionIcons = {
   openSource: <ArrowRightOutlined aria-hidden="true" />,
   reload: <ReloadOutlined aria-hidden="true" />,
 
+  save: <SaveOutlined aria-hidden="true" />,
   submit: <SendOutlined aria-hidden="true" />,
   release: <NotificationOutlined aria-hidden="true" />,
   confirm: <CheckCircleOutlined aria-hidden="true" />,

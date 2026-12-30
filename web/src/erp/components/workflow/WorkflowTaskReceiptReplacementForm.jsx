@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Spin } from 'antd'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import PurchaseRejectionDispositionModal from '../quality-inspections/PurchaseRejectionDispositionModal.jsx'
 import { getPurchaseRejectionDisposition } from '../../api/purchaseApi.mjs'
@@ -30,7 +31,7 @@ export default function WorkflowTaskReceiptReplacementForm() {
   }, [scope, task.source_id, inspectionID, retry])
   const inspection = useMemo(() => ({ id: inspectionID }), [inspectionID])
   if (!state || state.scope !== scope || state.loading) return <Spin />
-  if (state.error) return <Alert type="warning" message={state.error} action={<Button onClick={() => setRetry((value) => value + 1)}>重新读取</Button>} />
+  if (state.error) return <Alert type="warning" message={state.error} action={<Button className="erp-icon-action" icon={recordActionIcons.reload} onClick={() => setRetry((value) => value + 1)}>重新读取</Button>} />
   const allowed = hasActionPermission(adminProfile, PermissionCode.PURCHASE_RETURN_READ)
   return <PurchaseRejectionDispositionModal
     open

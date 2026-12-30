@@ -710,7 +710,7 @@ async function run(options, phase) {
       if (mobile) {
         const completed = await open("warehouse", true, "warehouse/inbound", receiptID);
         await expect(completed.getByTestId("mobile-task-fact-form")).toHaveAttribute("data-readonly", "true");
-        for (const label of ["生成采购退货", "确认材料入库", "撤销材料入库"])
+        for (const label of ["生成采购退货", "确认材料入库", "取消入库", "作废材料入库草稿", "撤销材料入库"])
           await expect(completed.getByRole("button", { name: label, exact: true })).toHaveCount(0);
         flow.completedTaskReadOnly = true;
       }
@@ -849,7 +849,8 @@ async function run(options, phase) {
         `退货与调整记录 · ${arrival.key.startsWith("mobile") ? fixture.prefix + "-MA-IN" : fixture.prefix + "-DA-IN"}`,
       );
       const row = records.locator(`.ant-table-row[data-row-key="${id}"]`);
-      await row.getByRole("button", { name: "确认采购退货", exact: true }).click();
+      await row.getByRole("radio").check();
+      await records.getByRole("button", { name: "确认采购退货", exact: true }).click();
       await lost(
         page,
         "purchase",

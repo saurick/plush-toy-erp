@@ -406,6 +406,7 @@ export default function PermissionAdminAccounts({
   }
 
   const openCreateModal = () => {
+    if (!canCreateUsers) return
     createForm.setFieldsValue({ role_keys: [] })
     dispatchAdminDialog({
       type: 'open',
@@ -507,6 +508,7 @@ export default function PermissionAdminAccounts({
   }
 
   const createAdmin = async (values) => {
+    if (!canCreateUsers) return
     setCreating(true)
     try {
       const payload = {
@@ -843,17 +845,16 @@ export default function PermissionAdminAccounts({
           </>
         ) : null
       }
-      primaryAction={
+      primaryAction={canCreateUsers && (
         <ToolbarButton
           icon={<PlusOutlined aria-hidden="true" />}
           className="erp-business-list-toolbar__primary-action"
           type="primary"
-          disabled={!canCreateUsers}
           onClick={openCreateModal}
         >
           创建员工账号
         </ToolbarButton>
-      }
+      )}
     >
       {selectable ? (
         <SelectionActionBar
@@ -937,7 +938,7 @@ export default function PermissionAdminAccounts({
         container={editorContainer}
         form={createForm}
         title="创建员工账号"
-        open={createModalOpen}
+        open={canCreateUsers && createModalOpen}
         onCancel={closeCreateModal}
         onOk={() => createAdmin(createForm.getFieldsValue())}
         confirmLoading={creating}

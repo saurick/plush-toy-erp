@@ -47,6 +47,7 @@ test('同一工作区按用途和内容宽度恢复偏好，内外层互不覆�
   window.localStorage.setItem(storageKey, '360')
   const task = { purpose: 'task', min: 480, initialRatio: 0.45 }
   const form = { purpose: 'form', min: 480, initialRatio: 0.6 }
+  const heavy = { purpose: 'heavy', min: 320, minOther: 260, initialRatio: 0.58, maxRatio: 0.72 }
   const progress = { purpose: 'progress', initialRatio: 0.45 }
   const render = (layout, nested = false) => ui.render(h(
     SidePanelLayout,
@@ -84,6 +85,12 @@ test('同一工作区按用途和内容宽度恢复偏好，内外层互不覆�
   await render(progress)
   assert.equal(width(), 759)
   await press('ArrowLeft')
+  await render(heavy)
+  assert.equal(width(), Math.round((1698 - 12) * 0.58))
+  await press('End')
+  assert.equal(width(), Math.floor((1698 - 12) * 0.72))
+  assert.equal(ui.container.querySelector('.app-side-source').hasAttribute('inert'), false)
+  await press('Enter')
   await render(form)
   assert.equal(width(), 1012)
   await press('ArrowRight')
@@ -151,4 +158,51 @@ test('切换到关联详情时保留草稿，返回后只响应冒泡到当前�
   await escape()
   assert.equal(closes, 1)
   assert.deepEqual(changes, [true, false, true])
+})
+
+test('侧面板支持内联展开全宽与恢复分栏，无遮罩且保留两侧输入草稿并在关闭后复位', async (t) => {
+  const ui = await createReactTestHarness(t)
+  const { useContext } = await import('react')
+  const { default: SidePanelLayout, SidePanelContext } = await import('./SidePanelLayout.jsx')
+  const { default: AppPanel } = await import('./AppPanel.jsx')
+  function MaximizeControls() {
+    const host = useContext(SidePanelContext)
+    return h('button', {
+      type: 'button',
+      'data-testid': 'toggle-max',
+      onClick: () => host.toggleMaximized(),
+    }, host.maximized ? '恢复分栏' : '展开宽屏')
+  }
+  const render = (open) => ui.render(h(
+    SidePanelLayout,
+    null,
+    h('input', { 'aria-label': '左侧筛选' }),
+    h(AppPanel, { open, title: '重度编辑', extra: h(MaximizeControls) }, h('input', { 'aria-label': '右侧草稿' })),
+  ))
+  await render(true)
+  const layout = ui.container.querySelector('.app-side-layout')
+  const leftInput = ui.container.querySelector('input[aria-label="左侧筛选"]')
+  const rightInput = ui.container.querySelector('input[aria-label="右侧草稿"]')
+  leftInput.value = '保留筛选'
+  rightInput.value = '保留BOM草稿'
+  assert.equal(layout.getAttribute('data-panel-maximized'), null)
+  const toggle = () => ui.container.querySelector('[data-testid="toggle-max"]')
+  assert.equal(toggle().textContent, '展开宽屏')
+  await ui.act(async () => toggle().click())
+  assert.equal(layout.getAttribute('data-panel-maximized'), 'true')
+  assert.equal(toggle().textContent, '恢复分栏')
+  assert.equal(document.querySelector('.ant-modal-mask'), null)
+  assert.equal(ui.container.querySelector('input[aria-label="左侧筛选"]') === leftInput, true)
+  assert.equal(leftInput.value, '保留筛选')
+  assert.equal(ui.container.querySelector('input[aria-label="右侧草稿"]') === rightInput, true)
+  assert.equal(rightInput.value, '保留BOM草稿')
+  await ui.act(async () => toggle().click())
+  assert.equal(layout.getAttribute('data-panel-maximized'), null)
+  assert.equal(toggle().textContent, '展开宽屏')
+  await ui.act(async () => toggle().click())
+  assert.equal(layout.getAttribute('data-panel-maximized'), 'true')
+  await render(false)
+  assert.equal(layout.getAttribute('data-panel-maximized'), null)
+  await render(true)
+  assert.equal(layout.getAttribute('data-panel-maximized'), null)
 })

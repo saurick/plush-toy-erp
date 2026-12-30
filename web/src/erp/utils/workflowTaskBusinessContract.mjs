@@ -80,7 +80,6 @@ export function workflowTaskBusinessContract(task) {
   const productionPlan = group === 'production_scheduling' && sourceType === 'sales_order'
   return {
     kind: coordination ? 'coordination' : policy?.kind || null,
-    editorWidth: group === 'handoff_receipt_payable' ? 'form' : 'workspace',
     containedBusiness: isEngineeringMaterialTask(task) || (!coordination && policy?.kind !== 'decision'),
     actionKeys: canOfferBusinessActions ? WORKFLOW_TASK_BUSINESS_ACTIONS[group] || sourceActions[sourceType] || [] : [],
     relatedKinds: inventoryLookup ? ['inventory'] : productionPlan ? ['production_plan'] : [],

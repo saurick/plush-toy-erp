@@ -536,6 +536,7 @@ export function buildCIPlan({
       args.some((arg) =>
         arg === CUSTOMER_ROLE_HANDBOOK_TEST ||
         arg === "scripts/qa/test-code-governance.test.mjs" ||
+        /^scripts\/qa\/dev-(?:entry-boundary|page-governance|flow-state-observatory-boundary|quality-gate-provider-boundary)\.test\.mjs$/u.test(arg) ||
         /^web\/.*\.test\.(?:cjs|js|mjs)$/u.test(arg),
       ),
     );

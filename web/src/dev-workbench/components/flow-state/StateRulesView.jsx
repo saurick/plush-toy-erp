@@ -331,7 +331,7 @@ function StateRulesView({
           <div className="erp-state-command__context">
             {selection && <Tag color="processing" aria-live="polite">已选 · {selection}</Tag>}
             <span className="erp-state-boundary">{flow.guard}</span>
-            <SupplementalHelp label={flow.label} content={flow.summary} />
+            <SupplementalHelp toolbar label={flow.label} content={flow.summary} />
           </div>
         )}
       </WorkbenchToolbar>
@@ -474,7 +474,6 @@ function StateRuleDetail({
         selectTransition(key)
       } : undefined}
       directionBreakpoint={hasTransitions ? 560 : undefined}
-      preserveReadingZoom
       initialReadingViewport={initialGraphViewport}
       readingViewportRef={graphViewportRef}
       connectionScope={hasTransitions && !recordRelationship ? flow.key : undefined}

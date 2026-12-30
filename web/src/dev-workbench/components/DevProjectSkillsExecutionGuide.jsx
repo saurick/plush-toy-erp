@@ -84,7 +84,6 @@ export default function DevProjectSkillsExecutionGuide({
           flowchartHtmlLabels={false}
           showSourceOnError={false}
           nativeSize
-          preserveReadingZoom
           interactiveNodes={nodes.filter((node) => node.symbol === 'task').map((node) => ({
             ...node,
             data: {

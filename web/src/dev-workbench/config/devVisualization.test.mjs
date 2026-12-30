@@ -76,12 +76,12 @@ test('formal catalog uses the documented question order, reading tasks, routes a
   const entries = readVisualizationEntries(source)
   assert.deepEqual(entries.map(({ question }) => question), [
     'ERP 能力范围', '业务计算与节点切分', '订单履约全程', '节点连接关系', '采购到货与入库交接', '系统分层职责与扩展边界', 'ERP 接口与数据流向', '采购入库办理入口', '数据表关联关系', '业务数据来源', '前后端请求路径',
-    '对象状态转换', '岗位任务与责任', '审批流转路径', '异常分支与主链回接', '已过账记录纠正', '节点变更影响范围',
+    '决策条件与结果', '对象状态转换', '岗位任务与责任', '审批流转路径', '异常分支与主链回接', '已过账记录纠正', '节点变更影响范围',
     '业务测试覆盖范围', '测试执行进度', '本机验证范围', '发布准入条件', '发布结果分布', '故障恢复核验', '网络与存储依赖', '部署结构', '数据库升级失败与恢复', '代码与文档分类', '客户配置差异',
   ])
   assert.deepEqual(Object.fromEntries(Object.entries(Object.groupBy(entries, ({ task }) => task))
     .map(([task, rows]) => [task, rows.length])), {
-    业务结构: 9,
+    业务结构: 10,
     数据与架构: 7,
     责任与治理: 4,
     测试与执行: 7,
@@ -169,8 +169,12 @@ test('formal catalog combines the reading task with normalized search across que
   assert.deepEqual(select('', 'ERP 六层职责图'), ['ERP 六层职责图'])
   assert.deepEqual(select('', '采购入库节点图'), ['采购入库节点图'])
   assert.ok(select('业务结构', ' ').includes('采购链路图'))
-  assert.equal(select('业务结构', ' ').length, 9)
-  assert.equal(select('', '').length, 28)
+  assert.equal(select('业务结构', ' ').length, 10)
+  assert.equal(select('', '').length, 29)
+  assert.deepEqual(select('', '决策图表'), ['DMN 决策表与决策需求图', '发布条件分支图'])
+  assert.deepEqual(select('', '责任与治理 流程图'), ['审批流程图'])
+  assert.deepEqual(select('测试与执行', '决策图表'), ['发布条件分支图'])
+  assert.equal(entries.find(({ label }) => label === 'DMN 决策表与决策需求图').links[0].to, '/__dev/business-rules?view=decisions')
 })
 
 test('formal catalog drawer reads its guides from the specification', () => {
@@ -211,6 +215,19 @@ test('图例与交互覆盖每一种已登记的连线记法', async () => {
 test('横排图例保留旧入口，覆盖所有可登记连线的图种', () => {
   assert.deepEqual(legendTopics.map(({ value }) => value),
     ['bpmn', 'lineage', 'state', 'drd', 'sequence', 'entities', 'system', 'symbols'])
+  const categories = new Map(readVisualizationEntries(source).map(({ label, kind }) => [label, kind]))
+  for (const [topic, figure] of Object.entries({
+    bpmn: '审批流程图',
+    drd: 'DMN 决策表与决策需求图',
+    state: '状态机',
+    lineage: '数据血缘图',
+    entities: 'ERD 实体关系图',
+    sequence: '请求时序图',
+    system: '网络与存储拓扑图',
+  })) {
+    assert.ok(categories.get(figure))
+    assert.equal(legendTopics.find(({ value }) => value === topic).kind, categories.get(figure))
+  }
   const documented = new Set([...source.matchAll(/view=semantics&legend=([a-z]+)/gu)].map((match) => match[1]))
   for (const { value } of legendTopics.slice(1)) assert(documented.has(value), value)
   const kinds = new Set(legendTopics.map(({ value }) => value))
@@ -266,6 +283,16 @@ test('八个图例专题预览不提交，移出恢复锁定，重复点击和 E
     const keys = all('button[data-legend-key]')
     assert(keys.length >= 2, topic.value)
     if (topic.value === 'bpmn') assert.equal(keys.length, 24)
+    if (topic.value === 'system') {
+      const heading = () => root.querySelector('.erp-legend-panel h3').textContent
+      for (const [key, kind] of [['mindmap', '层级图'], ['flowchart', '流程图'], ['dependency', '关系图']]) {
+        const option = keys.find((button) => button.dataset.legendKey === key)
+        await hover(option)
+        assert.equal(heading(), kind)
+        await leave(option)
+        assert.equal(heading(), '架构与拓扑图')
+      }
+    }
     const [first, second] = keys
     const example = () => root.querySelector('.erp-legend-example')
     const overview = example()?.dataset.exampleKey
@@ -307,7 +334,7 @@ test('八个图例专题预览不提交，移出恢复锁定，重复点击和 E
   assert.deepEqual([...reference.querySelectorAll('[data-legend-route]')].map((item) => item.dataset.legendRoute).sort(),
     ['blocking_branch', 'exception_route', 'mainline', 'non_blocking_branch'])
   assert(root.querySelector('a[href$="#task-route-boundaries"]'))
-  for (const hint of ['推进正常履约', '须完成并回到指定关口', '退回、纠正、恢复或终止', '余料退仓不阻塞合格批次发货']) {
+  for (const hint of ['推进正常履约', '须完成并回到指定关口', '退回、纠正、恢复或终止', '独立办理，余料退仓不阻塞合格批次发货']) {
     assert(reference.textContent.includes(hint), hint)
   }
   const lit = () => all('[data-example-node][data-related="true"]')

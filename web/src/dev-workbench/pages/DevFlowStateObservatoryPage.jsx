@@ -32,7 +32,7 @@ import { AUTH_SESSION_CHANGED_EVENT, getToken } from '@/common/auth/auth'
 
 import DevPageHeader from '../components/DevPageHeader.jsx'
 import DevPageNav from '../components/DevPageNav.jsx'
-import { WorkbenchNotice, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
+import { WorkbenchNotice, WorkbenchSurface, WorkbenchToolbar } from '../components/WorkbenchPattern.jsx'
 import { BUSINESS_ROUTE_PATHS } from '@/common/consts/businessRoutePaths.mjs'
 import { DevReadingLink, restoreDevReadingPosition } from '../components/DevReadingNavigation.jsx'
 import {
@@ -77,21 +77,27 @@ function ERPReadingEntry({ params }) {
   const port = import.meta.env.PLUSH_LOCAL_ERP_WEB_PORT
   const erpURL = (path) => devERPFrontendURL(new URL(path, window.location.origin), port)
   return (
-    <WorkbenchNotice
-      title="请在 ERP 登录会话中查询账款"
-      description={port
-        ? '在已登录的 ERP 开发站打开对应视图。可查看的记录取决于当前账号权限。'
-        : '请在已登录的 ERP 开发站打开本页，按当前账号权限查询。'}
-      action={port ? (
-        <Space wrap>
-          <ToolbarButton href={erpURL(BUSINESS_ROUTE_PATHS.receivables)} target="_blank" rel="noopener noreferrer">
-            打开 ERP 应收
-          </ToolbarButton>
-          <ToolbarButton href={erpURL(BUSINESS_ROUTE_PATHS.payables)} target="_blank" rel="noopener noreferrer">打开 ERP 应付</ToolbarButton>
-          <ToolbarButton href={erpURL(`${DEV_BUSINESS_RULES_ROUTE}?${params}`)} target="_blank" rel="noopener noreferrer">在 ERP 开发站核对</ToolbarButton>
-        </Space>
-      ) : null}
-    />
+    <div className="erp-workbench-stack">
+      <WorkbenchToolbar surface>
+        {port ? (
+          <>
+            <ToolbarButton href={erpURL(BUSINESS_ROUTE_PATHS.receivables)} target="_blank" rel="noopener noreferrer">
+              打开 ERP 应收
+            </ToolbarButton>
+            <ToolbarButton href={erpURL(BUSINESS_ROUTE_PATHS.payables)} target="_blank" rel="noopener noreferrer">打开 ERP 应付</ToolbarButton>
+            <ToolbarButton href={erpURL(`${DEV_BUSINESS_RULES_ROUTE}?${params}`)} target="_blank" rel="noopener noreferrer">在 ERP 开发站核对</ToolbarButton>
+          </>
+        ) : <span role="status">当前工作台未连接 ERP 开发站</span>}
+      </WorkbenchToolbar>
+      <WorkbenchSurface>
+        <WorkbenchNotice
+          title="请在 ERP 登录会话中查询账款"
+          description={port
+            ? '在已登录的 ERP 开发站打开对应视图。可查看的记录取决于当前账号权限。'
+            : '请在已登录的 ERP 开发站打开本页，按当前账号权限查询。'}
+        />
+      </WorkbenchSurface>
+    </div>
   )
 }
 
@@ -606,7 +612,7 @@ export default function DevFlowStateObservatoryPage() {
     if (!catalog) {
       return null
     }
-    if (needsERP) return <WorkbenchToolbar surface><ERPReadingEntry params={activeSearchParams} /></WorkbenchToolbar>
+    if (needsERP) return <ERPReadingEntry params={activeSearchParams} />
     if (view === 'finance_records') {
       return <FinanceTraceView key={sessionRevision} factID={Number(activeSearchParams.get(QUERY_KEYS.financeFact)) || null} onSelectFact={(id) => updateParams({ [QUERY_KEYS.financeFact]: id == null ? null : String(id) })} />
     }

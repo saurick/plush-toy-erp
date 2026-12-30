@@ -95,6 +95,7 @@ export default function DevPageHeader({
   workspaceViewLocation,
   workspaceNavigationDisabled = false,
   showSharedReadingReturn = true,
+  compactCanvas = false,
   children,
   className = '',
   ...props
@@ -113,6 +114,7 @@ export default function DevPageHeader({
   return (
     <div
       data-workbench-area="title"
+      data-compact-canvas={compactCanvas || undefined}
       {...props}
       className={`erp-dev-page-header ${className}`.trim()}
     >

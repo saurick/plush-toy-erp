@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect } from 'playwright/test'
 import { assertReadableOnBackground } from './colorAssertions.mjs'
 import { verifyColumnDivider, verifyReadingDivider } from './splitDividerAssertions.mjs'
-import { getUIDesignTopics, readUIDesignChapters } from '../../src/dev-workbench/config/devUIDesignReading.mjs'
+import { getUIDesignTopics, readUIDesignChapters, splitDesignContract } from '../../src/dev-workbench/config/devUIDesignReading.mjs'
 import { chooseUIDesignMode, chooseUIDesignReading } from './devUIDesignNavigation.mjs'
 import { erpPreviewExpectedConsoleErrors } from './devERPDesignPreviewScenarios.mjs'
 import { createDevWorkCenterDesignScenarios } from './devWorkCenterDesignScenarios.mjs'
@@ -36,7 +36,7 @@ async function assertReadingToolbar(page, action) {
   expect(boxes).toHaveLength(7)
   expect(await toolbar.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
   if (page.viewportSize().width === 1440) {
-    await expect(toolbar.locator('[data-workbench-divider]')).toHaveCount(2)
+    await expect(toolbar.locator('[data-toolbar-divider]')).toHaveCount(2)
     for (const [index, box] of boxes.entries()) {
       expect(box.height).toBe(36)
       expect(Math.abs(box.center - boxes[0].center)).toBeLessThanOrEqual(1)
@@ -257,7 +257,7 @@ export function createDevUIDesignDetailScenarios({
             const work = page.getByLabel('工作中心主题', { exact: true })
             await expect(work.getByRole('radio')).toHaveCount(8)
             await work.getByText('进度数字', { exact: true }).click()
-            await expect(usage.getByRole('link', { name: '预览进度看板' })).toBeVisible()
+            await expect(usage.getByRole('link', { name: '预览交付进度' })).toBeVisible()
             await checkSelection(scope)
           }
           await assertPlainDirectory(page, '.erp-dev-ui-design-document:not([hidden]) .erp-design-document-toc .erp-directory-item', assert)
@@ -281,7 +281,7 @@ export function createDevUIDesignDetailScenarios({
         await expect(entries).toHaveCount(0)
         await checkSelection('控制台专用', keyword)
         await chip('全部').click()
-        await usage.getByRole('link', { name: '预览进度看板' }).waitFor()
+        await usage.getByRole('link', { name: '预览交付进度' }).waitFor()
         await checkSelection('全部', keyword)
         await chip('ERP 业务').click()
         await checkSelection('ERP 业务', keyword)
@@ -846,7 +846,7 @@ export function createDevUIDesignDetailScenarios({
         await page.setViewportSize({ width: 390, height: 844 })
         await layout.locator('[data-guide-region="chart"]').click()
         await mapNotes.getByRole('link', { name: '控制台图形目录' }).click()
-        await page.getByRole('table', { name: '正式控制台图形目录' }).waitFor()
+        await page.getByRole('navigation', { name: '图形目录', exact: true }).waitFor()
         await page.goBack()
         await layout.locator('[data-guide-region="chart"][data-active="true"]').waitFor()
         await page.waitForFunction(() => {
@@ -901,7 +901,7 @@ export function createDevUIDesignDetailScenarios({
           0,
           '图解不同时堆叠完整规范'
         )
-        const specification = await readFile(new URL('../../../docs/design/ui-design/交互设计说明.md', import.meta.url), 'utf8')
+        const { specification } = splitDesignContract(await readFile(new URL('../../../docs/design/ui-design/交互设计说明.md', import.meta.url), 'utf8'))
         const topics = getUIDesignTopics('specification', readUIDesignChapters(specification))
         const groups = Array.from(Map.groupBy(topics, ({ group }) => group), ([title, entries]) => ({
           title,
@@ -1219,16 +1219,18 @@ export function createDevUIDesignDetailScenarios({
         const slider = page.getByRole('slider', { name: '对比页面边距' })
         const sample = page.locator('.erp-design-spacing-page').first()
         assert.deepEqual(await sample.evaluate((node) => {
-          const [header, panel] = node.children
+          const [header, operations, panel] = node.children
           const edge = panel.getBoundingClientRect().left + panel.clientLeft
           return [
             getComputedStyle(node).paddingLeft,
-            panel.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
-            panel.querySelector('.erp-design-demo-search').getBoundingClientRect().left - edge,
+            operations.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
+            panel.getBoundingClientRect().top - operations.getBoundingClientRect().bottom,
+            panel.querySelector('table').getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientTop,
+            operations.querySelector('.erp-design-demo-search').getBoundingClientRect().left - edge,
             panel.querySelector('table').getBoundingClientRect().left - edge,
             getComputedStyle(panel.lastElementChild).padding,
           ]
-        }), ['8px', 6, 12, 0, '8px 10px'], '设计样例须按真实尺寸画出外距、区块间距、查询、表格和分页')
+        }), ['8px', 6, 6, 0, 12, 0, '8px 10px'], '设计样例须按真实尺寸画出外距、区块间距、查询、表格和分页')
         await slider.focus()
         await slider.press('Home')
         assert.equal(await slider.getAttribute('aria-valuenow'), '4')

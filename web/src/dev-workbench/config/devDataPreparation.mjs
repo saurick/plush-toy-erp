@@ -1,4 +1,9 @@
-import { validateScenarioGeneration } from '../../../../config/scenario-generation.mjs'
+import {
+  BROWSER_ONLY_READINESS_TARGET_COUNT,
+  MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT,
+  MANUAL_ACCEPTANCE_QUERY_TARGET_COUNT,
+  validateScenarioGeneration,
+} from '../../../../config/scenario-generation.mjs'
 import manualAcceptanceContract from '../../../../server/internal/manualacceptance/contract.json' with { type: 'json' }
 
 export const DEV_DATA_PREPARATION_API_PREFIX = '/__dev/api/data-preparation'
@@ -112,9 +117,6 @@ const DATASET_KEY_PATTERN = /^[a-z][a-z0-9_-]{2,63}$/u
 const SCENARIO_DEMO_DATASET_KEY = 'yoyoosun-manual-acceptance'
 const SCENARIO_DEMO_DATA_VERSION = manualAcceptanceContract.dataVersion
 const SCENARIO_DEMO_RUN_ID = manualAcceptanceContract.runId
-const SCENARIO_DEMO_CATALOG_TARGET_COUNT = 50
-const SCENARIO_DEMO_CATALOG_READY_COUNT = 40
-const SCENARIO_DEMO_BROWSER_CHECKS_PENDING = 10
 const ACCEPTANCE_EXECUTION_SCOPE = 'all_registered_chains'
 
 function assertObject(value, field) {
@@ -687,18 +689,18 @@ function validateReadback(
       !domainCountFields.every(
         (field) => Number.isSafeInteger(readback[field]) && readback[field] > 0
       ) ||
-      readback.catalogTargetCount !== SCENARIO_DEMO_CATALOG_TARGET_COUNT ||
-      readback.catalogReadyCount !== SCENARIO_DEMO_CATALOG_READY_COUNT ||
-      readback.browserChecksPending !== SCENARIO_DEMO_BROWSER_CHECKS_PENDING ||
+      readback.catalogTargetCount !== MANUAL_ACCEPTANCE_PAGE_TARGET_COUNT ||
+      readback.catalogReadyCount !== MANUAL_ACCEPTANCE_QUERY_TARGET_COUNT ||
+      readback.browserChecksPending !== BROWSER_ONLY_READINESS_TARGET_COUNT ||
       readback.catalogReadyCount + readback.browserChecksPending !==
         readback.catalogTargetCount ||
       readback.manualAcceptanceCompleted !== false ||
       readback.cleanupSupported !== false ||
       readback.replayMode !== 'exact-create-or-readback' ||
       (status === 'passed' &&
-        (readback.catalogReadyCount !== SCENARIO_DEMO_CATALOG_READY_COUNT ||
+        (readback.catalogReadyCount !== MANUAL_ACCEPTANCE_QUERY_TARGET_COUNT ||
           readback.browserChecksPending !==
-            SCENARIO_DEMO_BROWSER_CHECKS_PENDING))
+            BROWSER_ONLY_READINESS_TARGET_COUNT))
     ) {
       throw new Error('scenario demo readback is invalid')
     }

@@ -5,15 +5,13 @@ import SupplementalHelp from '@/common/components/help/SupplementalHelp'
 import ERPAppearanceHelp from '@/common/components/theme/ERPAppearanceHelp'
 import {
   BusinessHelpLabel,
-  BusinessLineageBar,
   BusinessLineageEmptyState,
-  BusinessLineageFlow,
-  BusinessPageHelpTrigger,
   BusinessSourceDocument,
+  useBusinessLineage,
 } from '@/erp/components/help/BusinessContextHelp'
-import { getBusinessUsabilityEntry } from '@/erp/config/businessUsabilityCatalog.mjs'
 import ProductionRouteHelp from '@/erp/components/production-orders/ProductionRouteHelp.jsx'
 import BusinessTextArea from '@/erp/components/business-list/BusinessTextArea.jsx'
+import DevSimulationControls from './DevSimulationControls.jsx'
 
 const sampleOrder = { label: '采购单', number: 'PO-DEMO-026' }
 
@@ -51,7 +49,8 @@ function SourceDocumentExample() {
   )
 }
 
-export default function DevSupplementalHelpExample({ usageExample }) {
+export default function DevSupplementalHelpExample({ usageExample, simulating }) {
+  const source = useBusinessLineage({ pageKey: 'accessories-purchase', viewKey: 'followup' })
   const [filtered, setFiltered] = useState(false)
   const [draft, setDraft] = useState('保留这段演示草稿')
   const [open, setOpen] = useState(false)
@@ -65,6 +64,22 @@ export default function DevSupplementalHelpExample({ usageExample }) {
     if (usageExample === 'help-flow') routeHelp.current?.querySelector('button')?.click()
     if (usageExample === 'help-formula') formulaHelp.current?.querySelector('button')?.click()
   }, [usageExample])
+  const emptyState = <BusinessLineageEmptyState pageKey="payables" filtered={filtered} onClear={() => setFiltered(false)} />
+  if (simulating) {
+    return (
+      <div className="erp-supplemental-help-example">
+        <DevSimulationControls
+          options={['暂无记录', '筛选无结果']}
+          value={filtered ? '筛选无结果' : '暂无记录'}
+          onChange={(next) => setFiltered(next === '筛选无结果')}
+        />
+        <section data-sample-part="lineage-empty">
+          <h3>应付单据</h3>
+          {emptyState}
+        </section>
+      </div>
+    )
+  }
   const remarkLabel = (
     <span data-sample-part="field-help" ref={fieldHelp}>
       <BusinessHelpLabel
@@ -93,21 +108,14 @@ export default function DevSupplementalHelpExample({ usageExample }) {
         <span>说明内可操作 <SupplementalHelp label="演示内容" title="演示内容" renderContent={(close) => <div><p>说明可保留相关链接与关闭按钮。</p><Button onClick={() => close()}>收起说明</Button></div>} /></span>
         <Button onClick={() => setOpen(true)}>在弹窗中查看</Button>
       </div>
-      <div className="erp-supplemental-help-example__examples">
-        <span data-sample-part="page-help">点击直接打开完整指南 <BusinessPageHelpTrigger pageKey="accessories-purchase" /></span>
-        <span>查询页帮助 <BusinessPageHelpTrigger pageKey="system-audit-logs" /></span>
-      </div>
       <section data-sample-part="lineage-bar">
         <h3>操作卡数据来源</h3>
-        <BusinessLineageBar pageKey="accessories-purchase" viewKey="followup" />
-      </section>
-      <section data-sample-part="lineage-flow">
-        <h3>上下游迷你节点流</h3>
-        <BusinessLineageFlow entry={getBusinessUsabilityEntry('accessories-purchase', 'followup')} />
+        {source.button}
+        {source.panel}
       </section>
       <section data-sample-part="lineage-empty">
         <h3>无主新增页空状态溯源引导</h3>
-        <BusinessLineageEmptyState pageKey="payables" filtered={filtered} onClear={() => setFiltered(false)} />
+        {emptyState}
         {!filtered && <Button size="small" onClick={() => setFiltered(true)}>模拟筛选无结果</Button>}
       </section>
       <SourceDocumentExample />

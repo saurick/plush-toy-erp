@@ -1,10 +1,12 @@
 import React, { Suspense, useEffect, useState } from 'react'
+import { ProfileOutlined } from '@ant-design/icons'
 import { Alert, Button } from 'antd'
+import WorkSectionHeading from '../WorkSectionHeading.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import { getActionErrorMessage } from '@/common/utils/errorMessage'
 import { isSourceActionPermissionDenied } from '../../utils/sourceActionAccess.mjs'
 import { getWorkflowTask } from '../../api/workflowApi.mjs'
-import { TaskBusinessInformationContext, TaskBusinessWorkspaceContext } from '../../hooks/useBusinessPageContext.js'
-import useTaskBusinessInformation from '../../hooks/useTaskBusinessInformation.js'
+import { TaskBusinessWorkspaceContext } from '../../hooks/useBusinessPageContext.js'
 import useWorkflowTaskActionAccess from '../../hooks/useWorkflowTaskActionAccess.js'
 import { resolveMobileTaskBusinessEntry } from '../../mobile/utils/mobileTaskBusiness.mjs'
 import { getWorkflowTaskReasonMeta } from '../../utils/workflowTaskReason.mjs'
@@ -19,15 +21,11 @@ import WorkflowFollowupDetails from './WorkflowFollowupDetails.jsx'
 
 function TaskSource({ task, profile }) {
   const Source = React.useContext(TaskBusinessWorkspaceContext)
-  const information = useTaskBusinessInformation(`${profile.id}:${task.id}:${task.version}:${task.source_type}:${task.source_id}`)
   if (!Source) return null
   return (
-    <TaskBusinessInformationContext.Provider value={information}>
-      <div ref={information.setHost}>{information.retained}</div>
-      <Suspense fallback={<p role="status">正在读取单据资料…</p>}>
-        <Source controls={{ device: 'desktop', sourceOnly: true, sourceTaskRead: true, task, profile, roleKey: task.owner_role_key }} />
-      </Suspense>
-    </TaskBusinessInformationContext.Provider>
+    <Suspense fallback={<p role="status">正在读取单据资料…</p>}>
+      <Source controls={{ device: 'desktop', sourceOnly: true, sourceTaskRead: true, task, profile, roleKey: task.owner_role_key }} />
+    </Suspense>
   )
 }
 
@@ -38,7 +36,7 @@ function ExceptionTaskAction({ task, profile, onOpenTask, retry }) {
   if (access.source !== 'backend' || !access.canHandle) return null
   return (
     <div className="tracking-reading__actions">
-      <Button type="primary" onClick={() => onOpenTask(task)}>
+      <Button className="erp-icon-action" icon={recordActionIcons.openSource} type="primary" onClick={() => onOpenTask(task)}>
         {isWorkflowApprovalTask(task) ? '去审批' : '去处理'}
       </Button>
     </div>
@@ -71,7 +69,7 @@ export default function TrackingTaskReadback({ taskID, profile, onOpenTask, even
   const result = sharedRead || ownRead
   if (result.loading) return <p role="status">正在读取任务资料…</p>
   if (result.denied) return <p role="status">当前账号无权查看任务资料。</p>
-  const retry = <Button size="small" onClick={result.retry}>重新读取任务</Button>
+  const retry = <Button className="erp-icon-action" icon={recordActionIcons.reload} size="small" onClick={result.retry}>重新读取任务</Button>
   if (result.error) return <Alert type="error" showIcon message={result.error} action={retry} />
   const { task } = result
   const reason = getWorkflowTaskReasonMeta(task)
@@ -79,7 +77,9 @@ export default function TrackingTaskReadback({ taskID, profile, onOpenTask, even
   const owner = [getWorkflowTaskOwnerRoleLabel(task), task.discovery?.assignee_name].filter(Boolean).join(' · ')
   return (
     <section className="tracking-reading__task" aria-label="任务办理资料">
-      <div className="tracking-reading__section"><h3>{getWorkflowTaskDisplayName(task)}</h3><span>{getWorkflowTaskStatusMeta(task).label}</span></div>
+      <WorkSectionHeading flat icon={ProfileOutlined} title={getWorkflowTaskDisplayName(task)}>
+        <span>{getWorkflowTaskStatusMeta(task).label}</span>
+      </WorkSectionHeading>
       <dl className="tracking-reading__facts">
         {number && <div><dt>任务编号</dt><dd><TaskCopyField label="任务编号" value={number}>{number}</TaskCopyField></dd></div>}
         {owner && <div><dt>当前负责</dt><dd>{owner}</dd></div>}

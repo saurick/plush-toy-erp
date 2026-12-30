@@ -11,6 +11,12 @@ import {
 } from '@ant-design/icons'
 import { Alert, Button, Form, Popconfirm, Space } from 'antd'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
+import OrderQueryFeedback, { useBusinessQuerySnapshot } from '../components/business-list/OrderQueryFeedback.jsx'
+import useLatestRequestCoordinator from '../hooks/useLatestRequestCoordinator.js'
+import { ReferenceRecordsProvider } from '../components/RemoteReferenceSelect.jsx'
+import { useReferenceRecords, useReferenceHydration } from '../hooks/useReferenceRecords.js'
+import { loadReferenceIDs } from '../utils/remoteReferences.mjs'
+import useSuggestedNumber from '../hooks/useSuggestedNumber.js'
 import { supplierTypesForFilter } from '../utils/supplierRoles.mjs'
 import { recordActionIcons } from '../components/business-list/recordActionIcons.jsx'
 import { showPageLoadError } from '../components/PageLoadFeedback.jsx'
@@ -54,13 +60,9 @@ import MaterialRecordMedia from '../components/master-data/MaterialRecordMedia.j
 import { PaymentMethodEntry } from '../components/PaymentMethodInput.jsx'
 import {
   listContactsByOwner,
-  listAllProcesses,
-  listAllProducts,
   listAllUnits,
 } from '../api/masterDataOrderApi.mjs'
 import {
-  buildMaterialDraftCode,
-  buildSequentialDraftCode,
   buildTextSelectOptions,
   buildUnitSelectOptions,
   formatUnitShortDisplayName,
@@ -110,6 +112,12 @@ import {
   withLifecycleScopeSearchParam,
 } from '../utils/lifecycleScope.mjs'
 import BusinessForm from '../components/business-list/BusinessForm.jsx'
+
+const masterDataScopes = [
+  { value: LIFECYCLE_SCOPE.CURRENT, label: '已启用' },
+  { value: LIFECYCLE_SCOPE.HISTORY, label: '已停用' },
+  { value: LIFECYCLE_SCOPE.ALL, label: '全部' },
+]
 
 export default function MasterDataPage({ type }) {
   const split = useBusinessSplit()
@@ -174,34 +182,40 @@ export default function MasterDataPage({ type }) {
     'stockCategory',
     ''
   )
-  const [lifecycleScope, setLifecycleScope] = useBusinessPageState(
-    `lifecycleScope:${searchParams.get('scope') || ''}`,
-    () => lifecycleScopeFromSearchParams(searchParams)
-  )
-  const [supplierTypeFilter, setSupplierTypeFilter] = useBusinessPageState(
-    `supplierTypeFilter:${searchParams.get('supplier_type') || ''}`,
-    () => {
-      const requestedType = searchParams.get('supplier_type') || ''
-      return SUPPLIER_TYPE_OPTIONS.some((item) => item.value === requestedType)
-        ? requestedType
-        : ''
-    }
-  )
+  const lifecycleScope = lifecycleScopeFromSearchParams(searchParams)
+  const requestedType = searchParams.get('supplier_type')
+  const supplierTypeFilter = SUPPLIER_TYPE_OPTIONS.some((item) => item.value === requestedType)
+    ? requestedType
+    : ''
   const [pagination, setPagination] = useBusinessPageState('pagination', {
     current: 1,
     pageSize: DEFAULT_BUSINESS_PAGE_SIZE,
   })
-  // 表格数据与已完成读取的分页一起呈现，避免新条数配置套用旧页数据。
-  const [recordPage, setRecordPage] = useState(() => ({
-    records: [],
-    total: 0,
-    pagination,
-  }))
-  const { records, total, pagination: displayedPagination } = recordPage
-  const [selectedRecord, setSelectedRecord] = useState(null)
+  const recordListParams = useMemo(
+    () => ({
+      keyword,
+      lifecycle_scope: lifecycleScope,
+      ...(effectiveType === 'materials' && stockCategory
+        ? { stock_category: stockCategory }
+        : {}),
+      ...(effectiveType === 'suppliers' && supplierTypeFilter
+        ? { supplier_types: supplierTypesForFilter(supplierTypeFilter) }
+        : {}),
+    }),
+    [effectiveType, keyword, lifecycleScope, supplierTypeFilter, stockCategory]
+  )
+
+  const { records, total, displayedPagination, commit: setRecordPage, fail, blocked, queryFailure } =
+    useBusinessQuerySnapshot(adminProfile, effectiveType, recordListParams, pagination, loading)
+  const [selection, setSelectedRecord] = useState(null)
+  const selectedRecord = blocked ? null : selection
   const [, setContacts] = useState([])
-  const [productReferences, setProductReferences] = useState([])
-  const [processReferences, setProcessReferences] = useState([])
+  const [productReferences, , mergeProducts] = useReferenceRecords(adminProfile)
+  const [processReferences, , mergeProcesses] = useReferenceRecords(adminProfile)
+  useReferenceHydration({
+    products: { enabled: effectiveType === 'product_skus' && canReadProducts, ids: records.map((row) => row.product_id), records: productReferences, onRecords: mergeProducts },
+    processes: { enabled: effectiveType === 'suppliers' && canReadProcesses, ids: records.flatMap((row) => row.process_ids || []), records: processReferences, onRecords: mergeProcesses },
+  }, adminProfile, records)
   const [units, setUnits] = useState([])
   const [unitLoading, setUnitLoading] = useState(false)
   const [recordModalOpen, setRecordModalOpen] = useState(false)
@@ -215,8 +229,8 @@ export default function MasterDataPage({ type }) {
   const [detailRecord, setDetailRecord] = useState(null)
   const [saving, setSaving] = useState(false)
   const [recordForm] = Form.useForm()
-  const requestControllersRef = useRef({})
-  const requestSequenceRef = useRef({})
+  const beginLatestRequest = useLatestRequestCoordinator()
+  useSuggestedNumber(recordForm, recordModalOpen && !editingRecord, config.recordKey, config.draftCodeField || 'code')
   const moduleKey = config.recordKey
   const supportsContacts = Boolean(config.ownerType)
   const entityLabel = config.entityLabel || '主体'
@@ -345,36 +359,6 @@ export default function MasterDataPage({ type }) {
     [effectiveType, recordForm]
   )
 
-  const beginLatestRequest = useCallback((key) => {
-    requestControllersRef.current[key]?.abort()
-    const controller = new AbortController()
-    const nextSequence = Number(requestSequenceRef.current[key] || 0) + 1
-    requestControllersRef.current[key] = controller
-    requestSequenceRef.current[key] = nextSequence
-
-    return {
-      signal: controller.signal,
-      isCurrent: () =>
-        requestControllersRef.current[key] === controller &&
-        requestSequenceRef.current[key] === nextSequence &&
-        !controller.signal.aborted,
-      finish: () => {
-        if (requestControllersRef.current[key] === controller) {
-          delete requestControllersRef.current[key]
-        }
-      },
-    }
-  }, [])
-
-  useEffect(() => {
-    const controllers = requestControllersRef.current
-    return () => {
-      Object.values(controllers).forEach((controller) => {
-        controller?.abort()
-      })
-    }
-  }, [])
-
   const loadContacts = useCallback(
     async (record) => {
       const request = beginLatestRequest('contacts')
@@ -456,91 +440,13 @@ export default function MasterDataPage({ type }) {
     }
   }, [beginLatestRequest, canReadMaterials, canReadProducts, effectiveType])
 
-  const loadProductReferences = useCallback(async () => {
-    const request = beginLatestRequest('productReferences')
-    if (effectiveType !== 'product_skus' || !canReadProducts) {
-      if (request.isCurrent()) {
-        setProductReferences([])
-      }
-      request.finish()
-      return true
-    }
-    try {
-      const result = await listAllProducts(
-        { active_only: true },
-        { signal: request.signal }
-      )
-      if (!request.isCurrent()) {
-        return false
-      }
-      setProductReferences(
-        Array.isArray(result?.products) ? result.products : []
-      )
-      return true
-    } catch (error) {
-      if (isRpcAbortError(error) || !request.isCurrent()) {
-        return false
-      }
-      showPageLoadError(error, '加载产品字典')
-      setProductReferences([])
-      return false
-    } finally {
-      if (request.isCurrent()) {
-        request.finish()
-      }
-    }
-  }, [beginLatestRequest, canReadProducts, effectiveType])
-
-  const loadProcessReferences = useCallback(async () => {
-    const request = beginLatestRequest('processReferences')
-    if (effectiveType !== 'suppliers' || !canReadProcesses) {
-      if (request.isCurrent()) {
-        setProcessReferences([])
-      }
-      request.finish()
-      return true
-    }
-    try {
-      const result = await listAllProcesses({}, { signal: request.signal })
-      if (!request.isCurrent()) {
-        return false
-      }
-      setProcessReferences(
-        Array.isArray(result?.processes) ? result.processes : []
-      )
-      return true
-    } catch (error) {
-      if (isRpcAbortError(error) || !request.isCurrent()) {
-        return false
-      }
-      showPageLoadError(error, '加载可加工工序')
-      setProcessReferences([])
-      return false
-    } finally {
-      if (request.isCurrent()) {
-        request.finish()
-      }
-    }
-  }, [beginLatestRequest, canReadProcesses, effectiveType])
-
-  const recordListParams = useMemo(
-    () => ({
-      keyword,
-      lifecycle_scope: lifecycleScope,
-      ...(effectiveType === 'materials' && stockCategory
-        ? { stock_category: stockCategory }
-        : {}),
-      ...(effectiveType === 'suppliers' && supplierTypeFilter
-        ? { supplier_types: supplierTypesForFilter(supplierTypeFilter) }
-        : {}),
-    }),
-    [effectiveType, keyword, lifecycleScope, supplierTypeFilter, stockCategory]
-  )
-
   const loadRecords = useCallback(async () => {
     const request = beginLatestRequest('records')
+    beginLatestRequest('contacts').finish()
+    setContactLoading(false)
     if (!canReadCurrentRecord) {
       if (request.isCurrent()) {
+        setLoading(false)
         setRecordPage({ records: [], total: 0, pagination })
         setSelectedRecord(null)
       }
@@ -576,7 +482,7 @@ export default function MasterDataPage({ type }) {
       if (isRpcAbortError(error) || !request.isCurrent()) {
         return false
       }
-      showPageLoadError(error, `加载${config.title}`)
+      fail(error, `加载${config.title}`)
       return false
     } finally {
       if (request.isCurrent()) {
@@ -590,23 +496,14 @@ export default function MasterDataPage({ type }) {
     config,
     pagination,
     recordListParams,
+    setRecordPage,
+    fail,
   ])
 
   const refreshCurrentData = useCallback(async () => {
-    const [recordsOK, unitsOK, productReferencesOK, processReferencesOK] =
-      await Promise.all([
-        loadRecords(),
-        loadUnits(),
-        loadProductReferences(),
-        loadProcessReferences(),
-      ])
-    return (
-      recordsOK !== false &&
-      unitsOK !== false &&
-      productReferencesOK !== false &&
-      processReferencesOK !== false
-    )
-  }, [loadProcessReferences, loadProductReferences, loadRecords, loadUnits])
+    const results = await Promise.all([loadRecords(), loadUnits()])
+    return results.every((ok) => ok !== false)
+  }, [loadRecords, loadUnits])
 
   useEffect(() => {
     loadRecords()
@@ -615,14 +512,6 @@ export default function MasterDataPage({ type }) {
   useEffect(() => {
     loadUnits()
   }, [loadUnits])
-
-  useEffect(() => {
-    loadProductReferences()
-  }, [loadProductReferences])
-
-  useEffect(() => {
-    loadProcessReferences()
-  }, [loadProcessReferences])
 
   useEffect(() => {
     return outletContext?.registerPageRefresh?.(refreshCurrentData)
@@ -646,21 +535,24 @@ export default function MasterDataPage({ type }) {
   }, [effectiveType, setKeyword, setPagination, setStockCategory])
 
   const activeFilterCount = [
-    lifecycleScope !== LIFECYCLE_SCOPE.CURRENT,
     effectiveType === 'suppliers' && supplierTypeFilter,
     effectiveType === 'materials' && stockCategory,
   ].filter(Boolean).length
-  const clearFilters = useCallback(() => {
-    setLifecycleScope(LIFECYCLE_SCOPE.CURRENT)
-    if (effectiveType === 'suppliers') setSupplierTypeFilter('')
-    if (effectiveType === 'materials') setStockCategory('')
-    setSearchParams((current) => {
-      const next = withLifecycleScopeSearchParam(current, LIFECYCLE_SCOPE.CURRENT)
-      if (effectiveType === 'suppliers') next.delete('supplier_type')
-      return next
-    }, { replace: true })
+  const changeSupplierType = (nextType) => {
+    const next = new URLSearchParams(searchParams)
+    if (nextType) next.set('supplier_type', nextType)
+    else next.delete('supplier_type')
+    setSearchParams(next, { replace: true })
     resetBusinessPaginationCurrent(setPagination)
-  }, [effectiveType, setLifecycleScope, setSupplierTypeFilter, setStockCategory, setSearchParams, setPagination])
+  }
+  const changeStockCategory = (value) => {
+    setStockCategory(value || '')
+    resetBusinessPaginationCurrent(setPagination)
+  }
+  const clearFilters = () => {
+    if (effectiveType === 'suppliers') changeSupplierType('')
+    if (effectiveType === 'materials') changeStockCategory('')
+  }
 
   const handleProductCatalogTabChange = useCallback(
     (nextType) => {
@@ -698,15 +590,6 @@ export default function MasterDataPage({ type }) {
     const createDefaults = {}
     if (config.initialValues) {
       Object.assign(createDefaults, config.initialValues)
-    }
-    if (config.draftCodePrefix) {
-      createDefaults[config.draftCodeField || 'code'] =
-        effectiveType === 'materials'
-          ? buildMaterialDraftCode(records)
-          : buildSequentialDraftCode(records, {
-              prefix: config.draftCodePrefix,
-              field: config.draftCodeField || 'code',
-            })
     }
     if (needsUnitDictionary(effectiveType)) {
       const inferUnitID = ['products', 'product_skus'].includes(effectiveType)
@@ -786,7 +669,7 @@ export default function MasterDataPage({ type }) {
   ])
 
   const openEditRecord = async (record) => {
-    if (!record?.id) return
+    if (blocked || !record?.id) return
     if (recordSuspended) {
       setRecordSuspended(false)
       setRecordModalOpen(true)
@@ -892,6 +775,7 @@ export default function MasterDataPage({ type }) {
   }
 
   const toggleRecordActive = async (record) => {
+    if (blocked || !record?.id) return
     setSaving(true)
     try {
       await config.setActive({
@@ -942,9 +826,21 @@ export default function MasterDataPage({ type }) {
     async ({ signal }) => {
       if (!canReadCurrentRecord) return []
       const result = await config.listAll(recordListParams, { signal })
-      return result?.[config.recordKey]
+      const rows = result?.[config.recordKey]
+      if (!rows?.length) return rows
+      if (effectiveType === 'product_skus' && canReadProducts) {
+        const refs = await loadReferenceIDs('products', rows.map((row) => row.product_id), { signal })
+        const options = refs.products.map(productOption)
+        return rows.map((row) => ({ ...row, productLabel: options.find((option) => option.value === row.product_id)?.label }))
+      }
+      if (effectiveType === 'suppliers' && canReadProcesses) {
+        const refs = await loadReferenceIDs('processes', rows.flatMap((row) => row.process_ids || []), { signal })
+        const options = refs.processes.map(processOption)
+        return rows.map((row) => ({ ...row, processOptions: options }))
+      }
+      return rows
     },
-    [canReadCurrentRecord, config, recordListParams]
+    [canReadCurrentRecord, config, recordListParams, effectiveType, canReadProducts, canReadProcesses]
   )
   const { exporting, exportRows: exportRecords } = useBusinessListExport({
     requestKey: `master-data-export:${effectiveType}`,
@@ -973,11 +869,15 @@ export default function MasterDataPage({ type }) {
     } / ${getRecordName(selectedRecord, effectiveType) || `未命名${entityLabel}`}`
   }, [effectiveType, entityLabel, selectedRecord])
   return (
-    <BusinessPageLayout className="erp-master-data-page">
+    <ReferenceRecordsProvider
+      component={BusinessPageLayout}
+      className="erp-master-data-page"
+      adminProfile={adminProfile}
+      handlers={{ products: mergeProducts, processes: mergeProcesses }}
+    >
       <PageHeaderCard
         compact
         title={config.title}
-        helpKey={isProductCatalogPage ? 'products' : moduleKey}
       />
 
       {recordSuspended ? (
@@ -1009,9 +909,10 @@ export default function MasterDataPage({ type }) {
               }}
             />
             <LifecycleScopeFilter
+              inline
+              options={masterDataScopes}
               value={lifecycleScope}
               onChange={(nextScope) => {
-                setLifecycleScope(nextScope)
                 setSearchParams(
                   withLifecycleScopeSearchParam(searchParams, nextScope),
                   { replace: true }
@@ -1028,10 +929,7 @@ export default function MasterDataPage({ type }) {
                   ...MATERIAL_STOCK_CATEGORY_OPTIONS,
                   { label: '待分类', value: 'UNCLASSIFIED' },
                 ]}
-                onChange={(value) => {
-                  setStockCategory(value || '')
-                  resetBusinessPaginationCurrent(setPagination)
-                }}
+                onChange={changeStockCategory}
               />
             ) : null}
             {effectiveType === 'suppliers' ? (
@@ -1042,17 +940,7 @@ export default function MasterDataPage({ type }) {
                   { label: '全部类型', value: '' },
                   ...SUPPLIER_TYPE_OPTIONS,
                 ]}
-                onChange={(nextType) => {
-                  setSupplierTypeFilter(nextType)
-                  const nextParams = new URLSearchParams(searchParams)
-                  if (nextType) {
-                    nextParams.set('supplier_type', nextType)
-                  } else {
-                    nextParams.delete('supplier_type')
-                  }
-                  setSearchParams(nextParams, { replace: true })
-                  resetBusinessPaginationCurrent(setPagination)
-                }}
+                onChange={changeSupplierType}
               />
             ) : null}
           </>
@@ -1066,7 +954,7 @@ export default function MasterDataPage({ type }) {
             <BusinessListToolbarActions
               onExport={exportRecords}
               exportDisabled={loading || exporting || total === 0}
-              exportDisabledReason={exporting ? '正在准备导出，请稍候' : ''}
+              exportState={{ exporting, loading, blocked, failed: queryFailure }}
               onOpenColumnOrder={openColumnOrder}
             />
           </Space>
@@ -1163,7 +1051,9 @@ export default function MasterDataPage({ type }) {
         </SelectionActionBar>
       </BusinessOperationPanel>
 
+      <OrderQueryFeedback failure={queryFailure} loading={loading} onRetry={loadRecords} />
       <BusinessDataTable
+        interactionBlocked={blocked}
         rowKey="id"
         loading={loading}
         columns={orderedRecordColumns}
@@ -1176,18 +1066,18 @@ export default function MasterDataPage({ type }) {
         })}
         emptyDescription={`暂无${entityLabel}记录`}
         rowSelection={{
+          getCheckboxProps: () => ({ disabled: blocked }),
           type: 'radio',
           selectedRowKeys: selectedRecord?.id ? [selectedRecord.id] : [],
-          onChange: (_keys, selectedRows) =>
-            setSelectedRecord(selectedRows[0] || null),
+          onChange: (_keys, selectedRows) => { if (!blocked) setSelectedRecord(selectedRows[0] || null) },
         }}
         rowClassName={(record) =>
           record.id === selectedRecord?.id ? 'ant-table-row-selected' : ''
         }
         onRow={(record) => ({
-          onClick: () => setSelectedRecord(record),
+          onClick: () => { if (!blocked) setSelectedRecord(record) },
         })}
-        onOpenRecord={openMasterDataRecord}
+        onOpenRecord={blocked ? undefined : openMasterDataRecord}
       />
 
       {['products', 'product_skus'].includes(effectiveType) ? (
@@ -1303,6 +1193,6 @@ export default function MasterDataPage({ type }) {
       </BusinessDetailsModal>
 
       {columnOrderModal}
-    </BusinessPageLayout>
+    </ReferenceRecordsProvider>
   )
 }

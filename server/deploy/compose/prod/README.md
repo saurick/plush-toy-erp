@@ -39,7 +39,7 @@ Jaeger 只发布 `jaeger-v2.yml` 实际启用的 OTLP、Jaeger、Zipkin 与查�
 - `compose.demo-133.yml`：`demo-133` 的固定 Compose project 覆盖。
 - `compose.customer-test-133.yml`：`customer-test-133` 的固定 Compose project 覆盖。
 - `compose.production-133.yml`：正式目标的固定 Compose project 覆盖，仓库定义不代表已部署。
-- `compose.observability.yml` 与 `observability/`：独立的 Alloy / Loki / Grafana 日志工作台；启动、范围、保留和恢复见[集中日志接入与运维](../../../../docs/engineering/observability/集中日志接入与运维.md)。业务 Compose 不自动启动这套服务。
+- `compose.observability.yml` 与 `observability/`：独立的 Alloy / Loki / Grafana 日志工作台；启动、范围、保留和恢复见[集中日志接入与运维](../../../../docs/engineering/observability/日志链路追踪与审计.md#central-logging)。业务 Compose 不自动启动这套服务。
 - `.env.example`：运行环境变量示例，不保存真实凭据。
 - `migrate_online.sh`：按登记目标执行受控 Atlas migration，并在附件外置维护窗口完成导出与校验。
 - [数据库角色脚本](database_roles.sh) 对核销、红字单、采购发票核对和生产成本复核四类记录仅授予 `erp_app` 查询与追加权限。红字单冲正锁定所属 `finance_facts`，锁内复查原单、幂等键与冲正记录。销售交期变更保留复核所需的更新权限，Ent 仅允许对待复核记录一次写入状态、复核人、复核时间和复核余量，禁止删除。
@@ -126,7 +126,7 @@ APP_ADMIN_PASSWORD='<ephemeral-secret>' \
 
 该重建的恢复检查只证明 PostgreSQL，不自动切换附件 bucket，也不证明附件已恢复。需要成套恢复保证时，按[备份恢复手册](../../../../deployments/yoyoosun/runbooks/04-backup-restore.md)对同批 PG 与全部登记附件完成隔离恢复、对象校验和临时资源清理，单独保留回执。
 
-fresh demo 须按[全页面试用验收数据](../../../../docs/engineering/testing/全页面试用验收数据.md#全页面试用验收数据)先用临时管理员准备完整 formal 岗位账号，再激活客户配置、bootstrap core、轮换凭据，并按显式来源规模执行 runner；这些步骤不属于普通 promotion 的隐含阶段。
+fresh demo 须按[全页面试用验收数据](../../../../docs/engineering/testing/自动化测试策略.md#全页面试用验收数据)先用临时管理员准备完整 formal 岗位账号，再激活客户配置、bootstrap core、轮换凭据，并按显式来源规模执行 runner；这些步骤不属于普通 promotion 的隐含阶段。
 
 ## customer-test 干净基线
 
@@ -185,7 +185,7 @@ DEPLOYMENT_TARGET_KEY='<demo-133|customer-test-133>' \
   sh server/deploy/compose/prod/migrate_online.sh
 ```
 
-写入前仍需项目既有的 prepare / confirmation / maintenance 门禁。脚本固定使用目标 release 内 migration、目标根目录登记的 Atlas、`psql` 和独立 `flock`；宿主或 env 不能覆盖工具/路径键。`status-only` 是只读证据，不等于 migration 已执行。
+写入前仍需项目既有的 prepare / confirmation / maintenance 门禁。脚本固定使用目标 release 内 migration、目标根目录登记的 Atlas、`psql` 和独立 `flock`；宿主或 env 不能覆盖工具/路径键。`status-only` 是只读证据，不等于 migration 已执行。晋级脚本传入 `PROMOTION_MIGRATION_REQUIRED` 时，权限对账与预检成功后通过文件描述符 3 返回 pending 或已核准的目标版本。最终 status-only 另核对 Atlas 当前版本、完整清单与零待执行状态。
 
 ## PDF 与可观测性
 

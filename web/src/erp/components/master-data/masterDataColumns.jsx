@@ -49,6 +49,7 @@ function booleanExportText(value, trueText = '是', falseText = '否') {
 function statusColumn() {
   return {
     defaultPriority: 30,
+    align: 'center',
     title: '状态',
     exportTitle: '状态',
     dataIndex: 'is_active',
@@ -62,6 +63,7 @@ function statusColumn() {
 function unitColumn(unitDisplay) {
   return {
     defaultPriority: 70,
+    align: 'center',
     title: '默认单位',
     exportTitle: '默认单位',
     dataIndex: 'default_unit_id',
@@ -80,6 +82,7 @@ function productColumns({ unitDisplay }) {
   return [
     {
       defaultPriority: 10,
+      align: 'center',
       title: '产品编号',
       exportTitle: '产品编号',
       dataIndex: 'code',
@@ -120,6 +123,7 @@ function productColumns({ unitDisplay }) {
       render: (value) => value || '-',
     },
     {
+      align: 'center',
       title: '海关编码（HS Code）',
       exportTitle: '海关编码（HS Code）',
       dataIndex: 'hs_code',
@@ -132,6 +136,7 @@ function productColumns({ unitDisplay }) {
     },
     {
       defaultPriority: 40,
+      align: 'center',
       title: '内部款号',
       exportTitle: '内部款号',
       dataIndex: 'style_no',
@@ -144,6 +149,7 @@ function productColumns({ unitDisplay }) {
     },
     {
       defaultPriority: 50,
+      align: 'center',
       title: '客户款号',
       exportTitle: '客户款号',
       dataIndex: 'customer_style_no',
@@ -182,7 +188,9 @@ function productSKUColumns({ productOptions, unitDisplay }) {
       exportTitle: '产品',
       dataIndex: 'product_id',
       width: 280,
-      sorter: (a, b) => Number(a?.product_id || 0) - Number(b?.product_id || 0),
+      sortType: 'text',
+      sortValue: (row) => referenceLabel(productOptions, row.product_id, '产品', { emptyText: '' }),
+      sortTieBreaker: (row) => row.product_id,
       className: 'erp-product-identity-cell',
       render: (value) => (
         <ProductIdentity
@@ -197,10 +205,11 @@ function productSKUColumns({ productOptions, unitDisplay }) {
         />
       ),
       exportValue: (record) =>
-        referenceLabel(productOptions, record?.product_id, '产品', { emptyText: '' }),
+        record.productLabel ?? referenceLabel(productOptions, record?.product_id, '产品', { emptyText: '' }),
     },
     {
       defaultPriority: 20,
+      align: 'center',
       title: '规格编号（SKU）',
       exportTitle: 'SKU 编号',
       dataIndex: 'sku_code',
@@ -221,6 +230,7 @@ function productSKUColumns({ productOptions, unitDisplay }) {
       render: (value) => value || '-',
     },
     {
+      align: 'center',
       title: '条码',
       exportTitle: '条码',
       dataIndex: 'barcode',
@@ -231,6 +241,7 @@ function productSKUColumns({ productOptions, unitDisplay }) {
       render: (value) => value || '-',
     },
     {
+      align: 'center',
       title: '客户规格编号',
       exportTitle: '客户规格编号',
       dataIndex: 'customer_sku',
@@ -242,6 +253,7 @@ function productSKUColumns({ productOptions, unitDisplay }) {
     },
     {
       defaultPriority: 40,
+      align: 'center',
       title: '颜色',
       exportTitle: '颜色',
       dataIndex: 'color',
@@ -251,6 +263,7 @@ function productSKUColumns({ productOptions, unitDisplay }) {
     },
     {
       defaultPriority: 45,
+      align: 'center',
       title: '色号',
       exportTitle: '色号',
       dataIndex: 'color_no',
@@ -262,6 +275,7 @@ function productSKUColumns({ productOptions, unitDisplay }) {
     },
     {
       defaultPriority: 50,
+      align: 'center',
       title: '尺码',
       exportTitle: '尺码',
       dataIndex: 'size',
@@ -271,6 +285,7 @@ function productSKUColumns({ productOptions, unitDisplay }) {
     },
     {
       defaultPriority: 60,
+      align: 'center',
       title: '包装版本',
       exportTitle: '包装版本',
       dataIndex: 'packaging_version',
@@ -297,6 +312,7 @@ function processColumns() {
   return [
     {
       defaultPriority: 10,
+      align: 'center',
       title: '环节编号',
       exportTitle: '环节编号',
       dataIndex: 'code',
@@ -319,6 +335,7 @@ function processColumns() {
     },
     {
       defaultPriority: 40,
+      align: 'center',
       title: '环节类别',
       exportTitle: '环节类别',
       dataIndex: 'category',
@@ -328,6 +345,7 @@ function processColumns() {
       render: (value) => value || '-',
     },
     {
+      align: 'center',
       title: '标准路线位置',
       exportTitle: '标准路线位置',
       dataIndex: 'production_route_operation_code',
@@ -352,6 +370,7 @@ function processColumns() {
         ),
     },
     {
+      align: 'center',
       title: '可委外',
       exportTitle: '可委外',
       dataIndex: 'outsourcing_enabled',
@@ -363,6 +382,7 @@ function processColumns() {
         value === true ? <Tag color="blue">是</Tag> : <Tag>否</Tag>,
     },
     {
+      align: 'center',
       title: '可内制',
       exportTitle: '可内制',
       dataIndex: 'inhouse_enabled',
@@ -394,6 +414,7 @@ function baseColumns({ type, unitDisplay, processOptions }) {
   return [
     {
       defaultPriority: 10,
+      align: 'center',
       title: type === 'materials' ? '系统物料编号' : '编号',
       exportTitle: type === 'materials' ? '系统物料编号' : '编号',
       dataIndex: 'code',
@@ -424,6 +445,7 @@ function baseColumns({ type, unitDisplay, processOptions }) {
       ? [
           {
             defaultPriority: 45,
+            align: 'center',
             title: '库存类别',
             dataIndex: 'stock_category',
             width: 110,
@@ -443,6 +465,7 @@ function baseColumns({ type, unitDisplay, processOptions }) {
           },
           {
             defaultPriority: 90,
+            align: 'center',
             title: '厂商料号',
             exportTitle: '厂商料号',
             dataIndex: 'supplier_item_no',
@@ -529,6 +552,7 @@ function baseColumns({ type, unitDisplay, processOptions }) {
     ...(type === 'materials'
       ? [
           {
+            align: 'center',
             title: '分类',
             exportTitle: '分类',
             dataIndex: 'category',
@@ -549,6 +573,7 @@ function baseColumns({ type, unitDisplay, processOptions }) {
           },
           {
             defaultPriority: 50,
+            align: 'center',
             title: '颜色',
             exportTitle: '颜色',
             dataIndex: 'color',
@@ -563,6 +588,7 @@ function baseColumns({ type, unitDisplay, processOptions }) {
       ? [
           {
             defaultPriority: 40,
+            align: 'center',
             title: '类型',
             exportTitle: '类型',
             dataIndex: 'supplier_type',
@@ -626,6 +652,7 @@ function baseColumns({ type, unitDisplay, processOptions }) {
           },
           {
             defaultPriority: 80,
+            align: 'center',
             title: '默认付款方式',
             exportTitle: '默认付款方式',
             dataIndex: 'default_payment_method',
@@ -639,9 +666,7 @@ function baseColumns({ type, unitDisplay, processOptions }) {
             exportTitle: '默认付款周期',
             dataIndex: 'default_payment_term_days',
             width: 120,
-            sorter: (a, b) =>
-              Number(a?.default_payment_term_days || 0) -
-              Number(b?.default_payment_term_days || 0),
+            sortType: 'number',
             render: (value) =>
               formatPaymentCondition({ payment_term_days: value }),
             exportValue: (record) =>
@@ -690,7 +715,7 @@ function baseColumns({ type, unitDisplay, processOptions }) {
             render: (value) =>
               supplierProcessLabels(value, processOptions).join('、') || '-',
             exportValue: (record) =>
-              supplierProcessLabels(record?.process_ids, processOptions).join(
+              supplierProcessLabels(record?.process_ids, record.processOptions || processOptions).join(
                 '、'
               ),
           },

@@ -87,13 +87,15 @@ function ActionBarMountFixture() {
       >
         重新挂载操作条
       </button>
-      <SelectionActionBar key={generation} embedded selectedCount={0}>
-        {Array.from({ length: 6 }, (_, index) => (
-          <Button key={index} size="small">
-            操作 {index + 1}
-          </Button>
-        ))}
-      </SelectionActionBar>
+      <div data-toolbar-surface="">
+        <SelectionActionBar key={generation} embedded selectedCount={0}>
+          {Array.from({ length: 6 }, (_, index) => (
+            <Button key={index} size="small">
+              操作 {index + 1}
+            </Button>
+          ))}
+        </SelectionActionBar>
+      </div>
     </section>
   )
 }

@@ -95,7 +95,7 @@ test('inventory header keeps navigation compact without duplicate counts', () =>
   assert.match(interaction, /assertBusinessHeaderCompact/u)
   assert.doesNotMatch(interaction, /expectedLabels/u)
   assert.match(interaction, /selectWarehouseView\(page, '库存批次'\)/u)
-  assert.match(interaction, /selectWarehouseView\(page, '库存变动记录（库存流水）'\)/u)
+  assert.match(interaction, /selectWarehouseView\(page, '变动流水'\)/u)
   assert.match(interaction, /assertTextAbsent\(page, '查看内容'\)/u)
   assert.doesNotMatch(interaction, /expectText\(page, '查看内容'\)/u)
   assert.match(source, /name: 'inventory-compact-header-dark-mobile'/u)
@@ -136,7 +136,7 @@ test('product table headers keep the shared single-line browser regression', () 
 test('生产异常与生产订单各有可直接运行的刷新场景', async () => {
   const { createProductionRecordScenarios } = await import('./productionRecordScenarios.mjs')
   const cases = createProductionRecordScenarios({ customerRuntimeEffectiveSession: { actions: [] } })
-  for (const path of ['/erp/production/exceptions', '/erp/production/orders']) {
+  for (const path of ['/erp/production/progress?display=exceptions', '/erp/production/orders']) {
     const matching = cases.filter((scenario) => scenario.path === path)
     assert.equal(matching.length, 1)
     assert.equal(typeof matching[0].verify, 'function')
@@ -239,7 +239,7 @@ test('quality table assertion includes defect-rate and WIP lineage columns', () 
   const source = readScenarioSource('businessCoreQualityChecks')
 
   assert.match(source, /'估算不良比例'/u)
-  assert.match(source, /'状态',\s*'判定',\s*'记录效力',\s*'检验对象',\s*'批次'/u)
+  assert.match(source, /'状态',\s*'判定',\s*'记录效力',\s*'检验来源',\s*'检验对象',\s*'批次'/u)
   assert.match(source, /unsortableHeaders: \['估算不良比例', '判定备注'\]/u)
   assert.doesNotMatch(source, /'检验对象 \/ 批次'/u)
 })

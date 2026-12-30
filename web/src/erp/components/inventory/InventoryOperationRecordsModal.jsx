@@ -37,6 +37,10 @@ const STATUS_LABELS = Object.freeze({
 
 const STATUS_COLORS = statusTagColors('inventory_operation')
 
+function OperationFilters({ children }) {
+  return <div className="erp-inventory-operation-filters">{children}</div>
+}
+
 const TYPE_OPTIONS = [
   { label: '全部作业类型', value: '' },
   ...Object.entries(TYPE_LABELS).map(([value, label]) => ({ value, label })),
@@ -224,6 +228,7 @@ export default function InventoryOperationRecordsModal({
       <FilterChipGroup
         allowClear
         label="作业类型"
+        labelPlacement={inline ? 'inline' : 'stacked'}
         aria-label="作业类型"
         value={operationType}
         options={TYPE_OPTIONS}
@@ -235,6 +240,7 @@ export default function InventoryOperationRecordsModal({
       <FilterChipGroup
         allowClear
         label="作业状态"
+        labelPlacement={inline ? 'inline' : 'stacked'}
         aria-label="作业状态"
         value={status}
         options={STATUS_OPTIONS}
@@ -270,8 +276,10 @@ export default function InventoryOperationRecordsModal({
     <>
       {inline ? (
         <BusinessOperationPanel
+          inWorkspace
+          lineage={{ pageKey: 'inventory', viewKey: 'operations' }}
           compact
-          viewSwitch={<div className="erp-inventory-operation-filters">{filters}</div>}
+          filters={<OperationFilters inline>{filters}</OperationFilters>}
           actions={note}
           primaryAction={onCreate ? <Button type="primary" onClick={onCreate}>选择库存登记盘点、调拨或调整</Button> : null}
         >

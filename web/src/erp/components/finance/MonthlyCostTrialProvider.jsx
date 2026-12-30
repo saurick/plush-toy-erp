@@ -100,7 +100,7 @@ export default function MonthlyCostTrialProvider({ children }) {
       })
     },
     removeTrial(month, id) {
-      // 仅移出本次试算，月末检查仍按完整的已保存清单计数。
+      // 仅移出本次试算，已保存的核对记录仍保留。
       update(month, (state) => ({ ...state, edits: new Map(state.edits).set(id, null) }))
     },
   }), [months, epoch, denyRead, load, update])

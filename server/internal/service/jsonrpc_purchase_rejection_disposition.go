@@ -81,7 +81,8 @@ func (d *jsonrpcDispatcher) handlePurchaseRejectionDisposition(ctx context.Conte
 		if !jsonRPCParamsAllowed(pm, "quality_inspection_id", "purchase_receipt_id", "status", "limit", "offset") {
 			return id, invalidParamResult(), nil
 		}
-		items, total, err := d.inventoryUC.ListPurchaseRejectionDispositions(ctx, biz.PurchaseRejectionDispositionFilter{QualityInspectionID: getInt(pm, "quality_inspection_id", 0), PurchaseReceiptID: getInt(pm, "purchase_receipt_id", 0), Status: getString(pm, "status"), Limit: getInt(pm, "limit", 50), Offset: getInt(pm, "offset", 0)})
+		var summary biz.PurchaseDispositionSummary
+		items, total, err := d.inventoryUC.ListPurchaseRejectionDispositions(ctx, biz.PurchaseRejectionDispositionFilter{Summary: &summary, QualityInspectionID: getInt(pm, "quality_inspection_id", 0), PurchaseReceiptID: getInt(pm, "purchase_receipt_id", 0), Status: getString(pm, "status"), Limit: getInt(pm, "limit", 50), Offset: getInt(pm, "offset", 0)})
 		if err != nil {
 			return id, d.mapPurchaseError(ctx, err), nil
 		}
@@ -89,7 +90,7 @@ func (d *jsonrpcDispatcher) handlePurchaseRejectionDisposition(ctx context.Conte
 		for _, item := range items {
 			out = append(out, purchaseRejectionToAny(item))
 		}
-		return id, okData(map[string]any{"purchase_rejection_dispositions": out, "total": total}), nil
+		return id, okData(map[string]any{"purchase_rejection_dispositions": out, "limit": normalizedBusinessListLimit(pm), "offset": normalizedOffset(pm), "total": total, "active_count": summary.ActiveCount, "active_quantity": summary.ActiveQuantity.String(), "cancelled_count": summary.CancelledCount}), nil
 	default:
 		return id, unknownPurchaseResult(method), nil
 	}

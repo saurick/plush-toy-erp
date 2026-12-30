@@ -1,3 +1,5 @@
+import { readEmbeddedBuildIdentity } from '../../common/runtime/buildIdentity.mjs'
+
 const FALLBACK_COLUMN_KEY_PREFIX = '__column__'
 const BUSINESS_TABLE_TEXT_COLLATOR = new Intl.Collator(['zh-Hans-CN', 'en'], {
   numeric: true,
@@ -92,8 +94,10 @@ export const sanitizeModuleHiddenColumns = (hidden = [], columns = []) => {
     : hiddenKeys
 }
 
-export const buildDefaultModuleHiddenColumns = (columns = []) =>
-  sanitizeModuleHiddenColumns(
+export const buildDefaultModuleHiddenColumns = (columns = [], env = import.meta.env) => {
+  // 本地调试只改变推荐显隐，权限过滤和账号已保存的选择仍由各自入口处理。
+  if (env?.DEV === true && readEmbeddedBuildIdentity(env).local) return []
+  return sanitizeModuleHiddenColumns(
     columns
       .map((column, index) =>
         column.defaultHidden === true ? getModuleColumnKey(column, index) : null
@@ -101,6 +105,7 @@ export const buildDefaultModuleHiddenColumns = (columns = []) =>
       .filter(Boolean),
     columns
   )
+}
 
 export const resolveModuleHiddenColumns = (order, hidden, columns = []) => {
   const savedOrder = new Set(sanitizeModuleColumnOrder(order, columns))
@@ -273,13 +278,16 @@ export const createBusinessColumnSorter = (column = {}) => {
   if (!column?.dataIndex && typeof column?.sortValue !== 'function') {
     return undefined
   }
-  return (left, right, sortOrder) =>
-    compareBusinessTableValues(
+  return (left, right, sortOrder) => {
+    const primary = compareBusinessTableValues(
       getBusinessTableSortValue(left, column),
       getBusinessTableSortValue(right, column),
       sortOrder,
       column.sortType || 'auto'
     )
+    if (primary || !column.sortTieBreaker) return primary
+    return compareBusinessTableValues(column.sortTieBreaker(left), column.sortTieBreaker(right), sortOrder)
+  }
 }
 
 const shouldSkipBusinessColumnSorter = (column = {}) => {

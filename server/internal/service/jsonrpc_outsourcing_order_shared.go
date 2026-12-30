@@ -296,6 +296,7 @@ func outsourcingOrderItemToMap(item *biz.OutsourcingOrderItem) map[string]any {
 	}
 	return map[string]any{
 		"production_order_id":       optionalIntValue(item.ProductionOrderID),
+		"outsourcing_flow":          outsourcingFlowMap(item.Flow),
 		"production_wip_batch_id":   optionalIntValue(item.ProductionWIPBatchID),
 		"production_wip_status":     optionalStringValue(item.ProductionWIPStatus),
 		"id":                        item.ID,

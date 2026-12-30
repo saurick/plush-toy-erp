@@ -35,11 +35,11 @@ test('master data main reads and optional dictionaries use separate exact permis
   )
   assert.match(
     masterDataPage,
-    /effectiveType !== 'product_skus' \|\| !canReadProducts/u
+    /effectiveType === 'product_skus' && canReadProducts/u
   )
   assert.match(
     masterDataPage,
-    /effectiveType !== 'suppliers' \|\| !canReadProcesses/u
+    /effectiveType === 'suppliers' && canReadProcesses/u
   )
   assert.match(
     masterDataPage,
@@ -57,4 +57,26 @@ test('inventory optional reference dictionaries cannot fail the whole page for a
     inventoryPage,
     /subjectType !== 'PRODUCT' \|\| !canReadProductSKUs/u
   )
+})
+
+test('库存预留按来源权限读取，作业恢复与仓库字典不借用页面权限', () => {
+  const views = read('../utils/warehouseViews.mjs')
+  assert.match(views, /reservationReadPermissions = \['warehouse\.inventory\.read', 'sales_order\.read'\]/u)
+  assert.match(views, /allowed\('warehouse\.outbound\.read'\) && reservationReadPermissions\.some\(allowed\)[\s\S]*items\.push\(\{ key: 'reservations'/u)
+  assert.match(inventoryPage, /reservations: \{ readPermissions: reservationReadPermissions \}[\s\S]*activeKey === 'reservations'[\s\S]*viewOverrides=\{reservationConfig\}/u)
+  assert.match(inventoryPage, /if \(!id \|\| !canReadOperations\) return null[\s\S]*await getInventoryOperation/u)
+  assert.match(inventoryPage, /enabled: canReadInventory && !operationsOnly && !taskOperation/u)
+  assert.match(read('./PurchaseReceiptsPage.jsx'), /canReadInventory \? listAllWarehouses/u)
+  assert.match(read('./ShipmentsPage.jsx'), /if \(!canRead\) \{[\s\S]*return false[\s\S]*listShipments\(/u)
+})
+
+test('工序视图不读取生产记录，跨单进入异常时按所选行定位', () => {
+  const layout = read('../components/production-records/ProductionRecordsLayout.jsx')
+  const facts = read('./OperationalFactsPage.jsx')
+  assert.match(layout, /productionDisplay: activeKey[\s\S]*<Outlet context=\{workspaceContext\}/u)
+  assert.match(facts, /productionDisplay === 'process' && canReadProductionProcess\(adminProfile\)/u)
+  assert.match(facts, /useOperationalFactQuery\(\{\s*enabled: contentView !== 'process'/u)
+  assert.match(read('../components/operational-facts/useOperationalFactQuery.mjs'), /if \(!enabled \|\| !config[\s\S]*await config\.list\(/u)
+  assert.match(read('../components/business-visualizations/ProductionProcessProgress.jsx'), /onOpenExceptions\(product\.orderID\)/u)
+  assert.match(facts, /display: 'exceptions', production_order_id: orderID/u)
 })

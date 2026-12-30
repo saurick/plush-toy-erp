@@ -36,7 +36,11 @@ function getReadingEdge(header, scroller) {
   return bottom < top + scroller.clientHeight ? Math.max(top, bottom) : top
 }
 
-function captureReadingPosition(card, container) {
+export function businessReadingContainer(card, splitOpen) {
+  return card?.closest(splitOpen ? '.erp-split-pane' : '.erp-admin-content')
+}
+
+export function captureReadingPosition(card, container) {
   const { header, table, scroller } = getReadingArea(card, container)
   if (scroller.scrollTop <= 1) return null
   const edge = getReadingEdge(header, scroller)
@@ -48,7 +52,7 @@ function captureReadingPosition(card, container) {
   }
 }
 
-function restoreReadingPosition(position, card, container) {
+export function restoreReadingPosition(position, card, container) {
   const { header, table, scroller } = getReadingArea(card, container)
   // Re-enter the scrolled state before measuring the sticky header. A layout
   // reflow can reset the pane's scroll position, particularly in WebKit.
@@ -75,7 +79,7 @@ export default function useBusinessListStickyHeader(cardRef, enabled, toolbarRef
   const restoreAfterCommit = useRef(null)
   const lastReadingPosition = useRef(null)
   const getContainer = useCallback(
-    () => cardRef.current?.closest(splitOpen ? '.erp-split-pane' : '.erp-admin-content') || window,
+    () => businessReadingContainer(cardRef.current, splitOpen) || window,
     [cardRef, splitOpen]
   )
   // Establish the header structure once; measuring its offset must not replace

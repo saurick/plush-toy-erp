@@ -17,11 +17,11 @@ export function createBusinessTabResponseScenarios({ customerRuntimeEffectiveSes
         await page.waitForFunction(() => document.querySelector('.erp-business-form-page[data-unsaved="true"]'))
         const strip = page.locator('.erp-business-module-tabs')
         // 焦点返回时页签会附加位置播报，继续操作首次按名称定位的同一节点。
-        const target = await strip.getByRole('tab', { name: '生产记录', exact: true }).elementHandle()
+        const target = await strip.getByRole('tab', { name: '生产执行与异常', exact: true }).elementHandle()
         await target.click()
         const confirm = page.getByRole('dialog', { name: '放弃未保存的修改？', exact: true })
         await confirm.waitFor()
-        assert.equal((await strip.locator('[role="tab"][aria-selected="true"]').innerText()).trim(), '生产订单（MO）', '未确认离开前不提前切换高亮')
+        assert.equal((await strip.locator('[role="tab"][aria-selected="true"]').innerText()).trim(), '生产订单', '未确认离开前不提前切换高亮')
         assert.equal(new URL(page.url()).pathname, '/erp/production/orders')
         assert.equal(await page.locator('.erp-business-switch-content[aria-busy="true"]').count(), 0)
         await confirm.getByRole('button', { name: '继续编辑', exact: true }).click()
@@ -36,9 +36,9 @@ export function createBusinessTabResponseScenarios({ customerRuntimeEffectiveSes
       },
     },
     ...[
-      { key: 'finance', path: '/erp/finance/invoices', strip: '.erp-business-module-tabs', from: '发票', to: '应收' },
-      { key: 'production', path: '/erp/production/progress', strip: '.erp-business-module-tabs', from: '生产记录', to: '生产执行' },
-      { key: 'purchase', path: '/erp/purchase/accessories', strip: '.erp-business-visual-switch', from: '订单列表', to: '采购跟进' },
+      { key: 'finance', path: '/erp/finance/invoices', strip: '.erp-business-module-tabs', from: '发票', to: '应收与对账' },
+      { key: 'production', path: '/erp/production/progress', strip: '.erp-production-record-workspace [aria-label="生产执行与异常"]', from: '生产记录', to: '生产执行' },
+      { key: 'purchase', path: '/erp/purchase/accessories', strip: '.erp-business-visual-switch', from: '订单列表', to: '采购明细' },
       { key: 'inventory', path: '/erp/warehouse/inventory', strip: '.erp-business-module-view-tabs', from: '库存余额', to: '库存批次' },
     ].map((entry) => ({
       ...common, name: `business-tab-response-${entry.key}`, path: entry.path,
@@ -106,16 +106,16 @@ export function createBusinessTabResponseScenarios({ customerRuntimeEffectiveSes
         try {
           const strip = page.locator('.erp-business-module-tabs')
           const loading = page.waitForRequest('**/src/erp/pages/ProductionOrdersPage.jsx*', { timeout: 10000 })
-          await strip.getByRole('tab', { name: '生产订单（MO）', exact: true }).click()
+          await strip.getByRole('tab', { name: '生产订单', exact: true }).click()
           await loading
-          assert.equal(await strip.getByRole('tab', { name: '生产订单（MO）', exact: true }).getAttribute('aria-selected'), 'true')
-          await strip.getByRole('tab', { name: '异常处理', exact: true }).click()
-          await page.waitForURL('**/erp/production/exceptions')
+          assert.equal(await strip.getByRole('tab', { name: '生产订单', exact: true }).getAttribute('aria-selected'), 'true')
+          await strip.getByRole('tab', { name: '生产执行与异常', exact: true }).click()
+          await page.waitForURL('**/erp/production/progress')
           await page.locator('.erp-business-switch-content[aria-busy="true"]').waitFor({ state: 'hidden' })
           release()
           await page.unroute('**/src/erp/pages/ProductionOrdersPage.jsx*')
           await page.locator('.erp-production-record-workspace').waitFor()
-          assert.equal(await strip.getByRole('tab', { name: '异常处理', exact: true }).getAttribute('aria-selected'), 'true', '较晚到达的旧模块不抢回当前页')
+          assert.equal(await strip.getByRole('tab', { name: '生产执行与异常', exact: true }).getAttribute('aria-selected'), 'true', '较晚到达的旧模块不抢回当前页')
           await page.goBack()
           await page.waitForURL('**/erp/production/orders')
           await page.goBack()

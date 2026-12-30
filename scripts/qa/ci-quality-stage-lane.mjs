@@ -27,6 +27,8 @@ import {
   summarizeGateCategories,
 } from "./run-gate-with-receipt.mjs";
 import {
+  DARK_WORKBENCH_SCENARIO,
+  layoutScenarios,
   LAYOUT_SCENARIO,
   LAYOUT_WIDTHS,
   validDensityEvidence,
@@ -165,7 +167,7 @@ export const CI_BROWSER_QUALITY_SCENARIOS = Object.freeze([
   "task-event-paging-desktop",
   "task-event-paging-mobile",
   "business-production-workspaces-refresh",
-  "business-selection-production-scheduling-retry",
+  "production-exception-task-inline",
   "sales-order-source-reservation-create-desktop",
   "sales-order-demand-and-material-approval-desktop",
   "shipment-batch-dropdown-stability",
@@ -192,7 +194,7 @@ export const CI_BROWSER_QUALITY_LANES = Object.freeze({
     webBuild: false,
     consumesWebBuild: true,
     productionBoundary: true,
-    browserEvidenceVersion: 2,
+    browserEvidenceVersion: 3,
     portOffset: 50,
     browserScenarios: CI_BROWSER_QUALITY_SCENARIOS,
   }),
@@ -581,15 +583,23 @@ function verifyConsumedWebBuild(root, env, plan) {
 // plan-bound evidence and shares the same Chromium process and retry policy.
 export function browserScenarioPlan(definition, layoutRoutes) {
   return layoutRoutes.length
-    ? [...definition.browserScenarios, LAYOUT_SCENARIO]
+    ? [...definition.browserScenarios, ...layoutScenarios(layoutRoutes)]
     : definition.browserScenarios;
 }
 
 export function readBrowserObservation(outputDirectory, scenarios, routes, durationMs, timings) {
   const read = (file) => readCiReceiptJson(path.join(outputDirectory, file), file);
   const { coldStart, groups, resources } = read("browser-run.json");
-  const file = "workbench-layouts.json";
-  const rows = expectedWorkbenchChecks(routes).length || existsSync(path.join(outputDirectory, file)) ? read(file) : [];
+  const required = expectedWorkbenchChecks(routes).length > 0;
+  const rows = ["light", "dark"].flatMap((mode) => {
+    const file = "workbench-layouts-" + mode + ".json";
+    if (!required && !existsSync(path.join(outputDirectory, file))) return [];
+    const readings = read(file);
+    if (!required || !Array.isArray(readings) || readings.some((row) => row?.mode !== mode)) {
+      throw new Error("控制台巡检分片与计划不符");
+    }
+    return readings;
+  });
   const workbench = workbenchCoverage(routes, rows);
   const observation = { coldStart, groups, resources, workbench };
   if (!validBrowserObservation(observation, scenarios, routes, durationMs, timings)) {
@@ -604,7 +614,12 @@ export function readBrowserObservation(outputDirectory, scenarios, routes, durat
 
 function validLayoutEvidence(layout, routes = [], density = false) {
   if (!routes.length) return layout == null;
+  const dark = layout?.dark;
   return (
+    (layoutScenarios(routes).includes(DARK_WORKBENCH_SCENARIO)
+      ? dark?.id === DARK_WORKBENCH_SCENARIO && dark.status === "passed" &&
+        dark.attempts === 1 && Number.isSafeInteger(dark.durationMs) && dark.durationMs >= 0
+      : dark === undefined) &&
     layout?.id === LAYOUT_SCENARIO &&
     (density ? validDensityEvidence(layout.density) : layout.density == null) &&
     layout.status === "passed" && layout.attempts === 1 &&
@@ -677,10 +692,11 @@ async function runBrowserQualityLane({
   const { observation, checks } = readBrowserObservation(
     runtimePaths.outputDirectory, definition.browserScenarios, layoutRoutes, style.durationMs, timings,
   );
-  const scenarioTimings = timings.filter(({ id }) => id !== LAYOUT_SCENARIO);
+  const scenarioTimings = timings.filter(({ id }) => definition.browserScenarios.includes(id));
   const layout = layoutRoutes.length
     ? {
         ...timings.find(({ id }) => id === LAYOUT_SCENARIO),
+        dark: timings.find(({ id }) => id === DARK_WORKBENCH_SCENARIO),
         workbench: checks,
         measurements: readCiReceiptJson(path.join(runtimePaths.outputDirectory, LAYOUT_SCENARIO + ".json"), "layout measurements"),
         ...(layoutDensity ? {
@@ -940,7 +956,7 @@ export function validateCiQualityStageLaneReceipt(
       (!validLayoutEvidence(receipt.browser?.layout, expected.layoutRoutes, expected.layoutDensity) ||
         !validBrowserObservation(receipt.browser?.observation, definition.browserScenarios,
           expected.layoutRoutes ?? [], receipt.stageTimings[0].durationMs - (receipt.browser?.boundaryDurationMs ?? 0),
-          [...(receipt.browser?.scenarioTimings ?? []), ...(receipt.browser?.layout ? [receipt.browser.layout] : [])]) ||
+          [...(receipt.browser?.scenarioTimings ?? []), receipt.browser?.layout, receipt.browser?.layout?.dark].filter(Boolean)) ||
         JSON.stringify(receipt.browser?.scenarios) !==
         JSON.stringify(definition.browserScenarios) ||
         JSON.stringify(

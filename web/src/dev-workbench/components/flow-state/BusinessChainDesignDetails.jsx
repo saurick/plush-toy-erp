@@ -2,8 +2,9 @@ import { useMemo } from 'react'
 import { Button } from 'antd'
 import { ArrowRightOutlined } from '@ant-design/icons'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
-import { describeDevBusinessChainStep } from '../../config/devBusinessChainProjection.mjs'
-import { CHAIN_DESIGN_TYPES } from '../../config/devBusinessChainDesign.mjs'
+import { ChainActionFacts } from './BusinessChainReadingDetails.jsx'
+import { businessChainActionFacts, describeDevBusinessChainStep } from '../../config/devBusinessChainProjection.mjs'
+import { businessChainActionId, businessChainCanvasTargets, CHAIN_DESIGN_TYPES } from '../../config/devBusinessChainDesign.mjs'
 import { dimensions } from '../../config/devContractGraph.mjs'
 import { devFlowExplorerLibraryURL } from '../../config/devRoutes.mjs'
 import { businessChainNodeContext, businessChainNeighbors } from '../../config/devBusinessChainDesignView.mjs'
@@ -176,9 +177,14 @@ function TupleSummary({ contract }) {
   )
 }
 
-function BusinessChainDesignDetails({ catalog, library, entry, onExpand }) {
+function BusinessChainDesignDetails({ catalog, library, entry, onExpand, onInspect }) {
   const { node } = entry
   const context = useMemo(() => businessChainNodeContext(library, node.id), [library, node.id])
+  const chain = library.chainDefinitions.get(node.chainKey)
+  const targetsFor = (step) => businessChainCanvasTargets(library, library.byId.get(businessChainActionId(step.key)))
+  const actions = chain.steps.filter((step) =>
+    targetsFor(step).some((target) => target.id === node.id) ||
+    (node.processNode && node.steps.some((item) => item.key === step.key)))
   const action = nodeActionEvidence(catalog, node)
   const evidence = node.atomicEvidence || action
   const runtimePorts = node.processNode && node.source.ports
@@ -209,6 +215,20 @@ function BusinessChainDesignDetails({ catalog, library, entry, onExpand }) {
         condition={condition}
         summary={summary}
       >
+        {actions.map((step) => (
+          <ChainActionFacts
+            key={step.key}
+            facts={businessChainActionFacts(catalog, chain, step)}
+            renderSuccessor={onInspect && ((next) => {
+              const targets = targetsFor(next)
+              return targets.map((target) => (
+                <Button key={`${next.key}/${target.id}`} onClick={() => onInspect(target.id)}>
+                  {next.label}{targets.length > 1 && ` · ${[target.variantLabel, target.label].filter(Boolean).join(' · ')}`}
+                </Button>
+              ))
+            })}
+          />
+        ))}
         {onExpand && (
           <div className="erp-chain-design__actions">
             <ToolbarButton onClick={() => onExpand('upstream')}>显示直接上游</ToolbarButton>

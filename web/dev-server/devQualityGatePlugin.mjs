@@ -1,45 +1,18 @@
-import { spawn } from 'node:child_process'
-import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { readBrowserEnvironment } from './devBrowserEnvironment.mjs'
-import { processIsAlive } from './processIsAlive.mjs'
 import { readIntegrationRunEvidence } from './devIntegrationEvidence.mjs'
 import { INTEGRATION_EVIDENCE_API } from '../src/dev-workbench/config/devIntegration.mjs'
 import { readDevRPCContractReview } from './devRPCContractReview.mjs'
 import { RPC_CONTRACT_REVIEW_API } from '../src/dev-workbench/config/devRPCContractReview.mjs'
 
-import {
-  DEV_QUALITY_GATE_ACTIVE_STATUSES,
-  DEV_QUALITY_GATE_PROFILES,
-  createOrReuseDevQualityGateOperation,
-  listDevQualityGateOperations,
-  readDevQualityGateOperation,
-  readDevQualityGateOperationByIdempotencyKey,
-  resolveDevQualityGateOperationStore,
-  transitionDevQualityGateOperation,
-} from '../../scripts/qa/dev-quality-gate-operation-store.mjs'
-import {
-  acquireDevQaExecutionLock,
-  attachDevQaExecutionChild,
-  readDevQaExecutionLock,
-  releaseDevQaExecutionLock,
-} from '../../scripts/qa/dev-qa-execution-lock.mjs'
+import { DEV_QUALITY_GATE_ACTIVE_STATUSES, DEV_QUALITY_GATE_PROFILES, listDevQualityGateOperations, readDevQualityGateOperation, resolveDevQualityGateOperationStore } from '../../scripts/qa/dev-quality-gate-operation-store.mjs'
+import { readDevQaExecutionLock } from '../../scripts/qa/dev-qa-execution-lock.mjs'
 import { validateDevWorkbenchReceipt } from '../../scripts/qa/dev-workbench-receipt.mjs'
-import {
-  readRepositoryIdentity,
-  repositoryIdentitiesEqual,
-} from '../../scripts/qa/lib/repository-identity.mjs'
-import {
-  isSameOriginJsonAction,
-  readJsonBody,
-  isDevWorkbenchRequest,
-  sendQaJson as sendJson,
-} from './devServerSecurity.mjs'
-import { resolveProjectNodeRuntime } from './devQaCoveragePlugin.mjs'
-import { assertExactKeys } from '../../scripts/qa/lib/dev-operation-record.mjs'
+import { readRepositoryIdentity } from '../../scripts/qa/lib/repository-identity.mjs'
+import { EVIDENCE_WRITE_DENIED, isDevWorkbenchRequest, sendQaJson as sendJson } from './devServerSecurity.mjs'
 
 export const DEV_QUALITY_GATE_API_PATH = '/__dev/api/qa/quality-gates'
 export const DEV_QUALITY_GATE_SESSION_API_PATH = `${DEV_QUALITY_GATE_API_PATH}/session`
@@ -49,7 +22,6 @@ export const DEV_QUALITY_GATE_GAPS_API_PATH = `${DEV_QUALITY_GATE_API_PATH}/gaps
 export const DEV_QUALITY_GATE_OPERATION_API_PREFIX = `${DEV_QUALITY_GATE_API_PATH}/operations`
 export const DEV_QUALITY_GATE_PUBLIC_OPERATION_KIND =
   'plush.dev-quality-gate-operation-public'
-export const MAX_QUALITY_GATE_REQUEST_BYTES = 4 * 1024
 export const QUALITY_GATE_TIMEOUT_MS = Object.freeze({
   full: 90 * 60 * 1000,
   strict: 180 * 60 * 1000,
@@ -90,119 +62,11 @@ function loadQaRuntimeModule(key) {
   return qaRuntimeModulePromises.get(key)
 }
 
-const IDEMPOTENCY_PATTERN =
-  /^quality-gate:(full|strict):([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u
 const OPERATION_PATH_PATTERN = new RegExp(
   `^${DEV_QUALITY_GATE_OPERATION_API_PREFIX}/([0-9a-f-]{36})$`,
   'u'
 )
-const CANCEL_PATH_PATTERN = new RegExp(
-  `^${DEV_QUALITY_GATE_OPERATION_API_PREFIX}/([0-9a-f-]{36})/cancel$`,
-  'u'
-)
 const MAX_RECEIPT_BYTES = 256 * 1024
-const TERMINATION_GRACE_MS = 120_000
-const PROCESS_GROUP_READBACK_INTERVAL_MS = 100
-const PROCESS_GROUP_TERM_READBACK_ATTEMPTS = 20
-const PROCESS_GROUP_KILL_READBACK_ATTEMPTS = 50
-const STAGE_MESSAGES = Object.freeze({
-  strict_profile: '正在核对严格门禁配置',
-  shellcheck: '正在检查 Shell 脚本',
-  shfmt: '正在检查 Shell 格式',
-  yamllint: '正在检查 YAML 配置',
-  environment_profile: '正在准备环境与工具链',
-  shared: '正在运行共享基础检查',
-  secrets: '正在扫描敏感信息',
-  web: '正在运行 Web 测试与生产构建',
-  browser: '正在运行真实浏览器回归',
-  server: '正在运行隔离数据库、迁移与 Server 测试',
-  resource_sensitive_node: '正在运行资源敏感发布合同',
-  critical_postgres: '正在运行关键 PostgreSQL 合同',
-  govulncheck: '正在运行 Go 可达漏洞检查',
-})
-
-export function validateDevQualityGateAction(value) {
-  assertExactKeys(value, ['action', 'payload'], 'quality gate action')
-  if (value.action !== 'run') {
-    throw new Error('quality gate action is not allowlisted')
-  }
-  assertExactKeys(
-    value.payload,
-    ['idempotencyKey', 'profile'],
-    'quality gate action payload'
-  )
-  const match = IDEMPOTENCY_PATTERN.exec(
-    String(value.payload.idempotencyKey || '')
-  )
-  if (
-    !DEV_QUALITY_GATE_PROFILES.includes(value.payload.profile) ||
-    match?.[1] !== value.payload.profile
-  ) {
-    throw new Error('quality gate action payload is invalid')
-  }
-  return value
-}
-
-export function validateDevQualityGateCancel(value) {
-  assertExactKeys(value, ['action'], 'quality gate cancel action')
-  if (value.action !== 'cancel') {
-    throw new Error('quality gate cancel action is invalid')
-  }
-  return value
-}
-
-export function buildDevQualityGateCommand({
-  environment = process.env,
-  environmentMode = 'explicit',
-  nodeRuntime,
-  operationId,
-  profile,
-  projectRoot,
-}) {
-  if (!DEV_QUALITY_GATE_PROFILES.includes(profile)) {
-    throw new Error('quality gate profile is not allowlisted')
-  }
-  const args =
-    environmentMode === 'managed'
-      ? [
-          'scripts/qa/run-gate-with-managed-database.mjs',
-          '--gate',
-          profile,
-          '--operation-id',
-          operationId,
-        ]
-      : ['scripts/qa/run-gate-with-receipt.mjs', '--gate', profile]
-  if (!['explicit', 'managed'].includes(environmentMode)) {
-    throw new Error('quality gate environment mode is invalid')
-  }
-  if (
-    environmentMode === 'managed' &&
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
-      String(operationId || '')
-    )
-  ) {
-    throw new Error('managed quality gate operation id is invalid')
-  }
-  const childEnvironment = {
-    ...environment,
-    PATH: [path.dirname(nodeRuntime), String(environment.PATH || '')]
-      .filter(Boolean)
-      .join(path.delimiter),
-  }
-  if (environmentMode === 'managed') {
-    delete childEnvironment.DISPOSABLE_DATABASE_BASE_URL
-  }
-  delete childEnvironment.PLUSH_GITLAB_TOKEN
-  delete childEnvironment.PLUSH_GITLAB_READ_TOKEN
-  delete childEnvironment.PLUSH_GITLAB_TARGET_FETCH_TOKEN
-  return {
-    command: nodeRuntime,
-    args,
-    cwd: projectRoot,
-    env: childEnvironment,
-  }
-}
-
 function receiptFile(projectRoot, profile) {
   if (!DEV_QUALITY_GATE_PROFILES.includes(profile)) {
     throw new Error('quality gate receipt profile is invalid')
@@ -291,70 +155,6 @@ function publicOperation(operation) {
     updatedAt: operation.updatedAt,
     finishedAt: operation.finishedAt,
     message: operation.message,
-  }
-}
-
-function processGroupIsAlive(pid) {
-  if (!Number.isSafeInteger(pid) || pid < 1) return false
-  try {
-    process.kill(-pid, 0)
-    return true
-  } catch (error) {
-    return error?.code === 'EPERM'
-  }
-}
-
-function createLineConsumer(onLine) {
-  let buffer = ''
-  return {
-    write(chunk) {
-      buffer += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk)
-      const lines = buffer.split(/\r?\n/u)
-      buffer = lines.pop() || ''
-      lines.forEach((line) => onLine(line))
-    },
-    flush() {
-      if (buffer) onLine(buffer)
-      buffer = ''
-    },
-  }
-}
-
-function startFixedQualityProcess(spec, spawnProcess = spawn) {
-  const child = spawnProcess(spec.command, spec.args, {
-    cwd: spec.cwd,
-    env: spec.env,
-    detached: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
-  if (!Number.isSafeInteger(child?.pid) || child.pid < 1) {
-    throw new Error('quality gate child pid is unavailable')
-  }
-  const consume = createLineConsumer(spec.onLine)
-  child.stdout?.on?.('data', (chunk) => consume.write(chunk))
-  child.stderr?.on?.('data', (chunk) => consume.write(chunk))
-  const completion = new Promise((resolve) => {
-    let settled = false
-    const finish = (result) => {
-      if (settled) return
-      settled = true
-      consume.flush()
-      resolve(result)
-    }
-    child.once?.('error', () => finish({ code: null, signal: '' }))
-    child.once?.('close', (code, signal) =>
-      finish({
-        code: Number.isSafeInteger(code) ? code : null,
-        signal: signal || '',
-      })
-    )
-  })
-  return {
-    pid: child.pid,
-    completion,
-    killGroup(signal = 'SIGTERM') {
-      process.kill(-child.pid, signal)
-    },
   }
 }
 
@@ -577,62 +377,19 @@ function statusProjection({
   }
 }
 
-function upsertStageTiming(operation, event, now) {
-  const stageTimings = operation.stageTimings.map((stage) => ({ ...stage }))
-  const index = stageTimings.findIndex((stage) => stage.id === event.id)
-  const existing = index >= 0 ? stageTimings[index] : null
-  const next =
-    event.status === 'running'
-      ? {
-          id: event.id,
-          label: event.label,
-          status: 'running',
-          startedAt: existing?.startedAt || now,
-          finishedAt: null,
-          durationMs: null,
-        }
-      : {
-          id: event.id,
-          label: event.label,
-          status: event.status,
-          startedAt:
-            existing?.startedAt ||
-            new Date(Date.parse(now) - event.durationMs).toISOString(),
-          finishedAt: now,
-          durationMs: event.durationMs,
-        }
-  if (index >= 0) stageTimings[index] = next
-  else stageTimings.push(next)
-  return stageTimings
-}
-
 export function createDevQualityGateService({
   projectRoot,
   operationStore,
   env = process.env,
-  processId = process.pid,
-  processAlive = processIsAlive,
-  processGroupAlive = processGroupIsAlive,
   probeManagedDatabase,
-  killOrphanedProcessGroup = (pid, signal) => process.kill(-pid, signal),
-  attachExecutionChild = attachDevQaExecutionChild,
-  randomOperationId = randomUUID,
   readRepositoryState = readRepositoryIdentity,
   readReceipt,
   collectChanges,
-  resolveNodeRuntime = resolveProjectNodeRuntime,
-  launchProcess = (spec) => startFixedQualityProcess(spec),
   now = () => new Date(),
-  setTimer = setTimeout,
-  clearTimer = clearTimeout,
-  waitForProcessReadback = (delayMs) =>
-    new Promise((resolve) => setTimeout(resolve, delayMs)),
   timeoutMs = QUALITY_GATE_TIMEOUT_MS,
 } = {}) {
   const root = path.resolve(projectRoot || process.cwd())
   const store = operationStore || resolveDevQualityGateOperationStore(root)
-  const active = new Map()
-  const orphanStopTimers = new Map()
   let environmentReadinessCache = null
   const loadReceipt =
     readReceipt || ((profile) => readFixedQualityGateReceipt(root, profile))
@@ -643,10 +400,9 @@ export function createDevQualityGateService({
       return collectChangedFiles(options)
     })
 
-  async function loadEnvironmentReadiness({ fresh = false } = {}) {
+  async function loadEnvironmentReadiness() {
     const timestamp = Date.now()
     if (
-      !fresh &&
       environmentReadinessCache &&
       environmentReadinessCache.expiresAt > timestamp
     ) {
@@ -664,582 +420,7 @@ export function createDevQualityGateService({
     return value
   }
 
-  function releaseLock(operation) {
-    try {
-      releaseDevQaExecutionLock(store, {
-        kind: 'quality',
-        profile: operation.profile,
-        operationId: operation.id,
-      })
-    } catch {
-      // Never remove a missing or foreign lock.
-    }
-  }
-
-  function recoverInterruptedOperation() {
-    const lock = readDevQaExecutionLock(store)
-    const operations = listDevQualityGateOperations(store, { limit: 1000 })
-    const openOperations = operations.filter((operation) =>
-      DEV_QUALITY_GATE_ACTIVE_STATUSES.includes(operation.status)
-    )
-    if (!lock || lock.kind !== 'quality') {
-      if (!lock) {
-        for (const operation of openOperations) {
-          transitionDevQualityGateOperation(store, operation.id, {
-            status: 'not_proven',
-            message: '开发服务中断，运行结果和清理状态无法证明，请重新运行',
-            firstFailure: '运行中断，未取得完整验证记录',
-            cleanup: {
-              status: 'failed',
-              message: '未取得进程与一次性数据库清理读回',
-            },
-            now: now().toISOString(),
-          })
-        }
-      }
-      return null
-    }
-    let operation
-    try {
-      operation = readDevQualityGateOperation(store, lock.operationId)
-    } catch (error) {
-      if (
-        error?.code === 'ENOENT' &&
-        !processAlive(lock.ownerPid) &&
-        (lock.childPid === null || !processGroupAlive(lock.childPid))
-      ) {
-        releaseDevQaExecutionLock(store, lock)
-      }
-      return null
-    }
-    if (!DEV_QUALITY_GATE_ACTIVE_STATUSES.includes(operation.status)) {
-      releaseLock(operation)
-      return null
-    }
-    if (processAlive(lock.ownerPid)) {
-      return operation
-    }
-    if (lock.childPid !== null && processGroupAlive(lock.childPid)) {
-      if (!orphanStopTimers.has(operation.id)) {
-        try {
-          killOrphanedProcessGroup(lock.childPid, 'SIGTERM')
-        } catch {
-          // Keep the operation blocked until a later readback proves it stopped.
-        }
-        orphanStopTimers.set(
-          operation.id,
-          setTimer(() => {
-            let currentLock
-            try {
-              currentLock = readDevQaExecutionLock(store)
-            } catch {
-              return
-            }
-            if (
-              currentLock?.operationId !== operation.id ||
-              currentLock.childPid !== lock.childPid
-            ) {
-              return
-            }
-            if (!processGroupAlive(lock.childPid)) return
-            try {
-              killOrphanedProcessGroup(lock.childPid, 'SIGKILL')
-            } catch {
-              // A later summary readback will keep the result fail closed.
-            }
-          }, TERMINATION_GRACE_MS)
-        )
-      }
-      return transitionDevQualityGateOperation(store, operation.id, {
-        status: 'cancelling',
-        stage: operation.stage,
-        message: '开发服务已重启，正在停止原运行并等待清理',
-        cancelRequestedAt: operation.cancelRequestedAt || now().toISOString(),
-        now: now().toISOString(),
-      })
-    }
-    if (orphanStopTimers.has(operation.id)) {
-      clearTimer(orphanStopTimers.get(operation.id))
-      orphanStopTimers.delete(operation.id)
-    }
-    const interrupted = transitionDevQualityGateOperation(store, operation.id, {
-      status: 'not_proven',
-      message: '质量门禁进程中断，结果和清理状态无法证明，请重新运行',
-      firstFailure: '运行进程中断',
-      cleanup: {
-        status: 'failed',
-        message: '未取得进程与一次性数据库清理读回',
-      },
-      now: now().toISOString(),
-    })
-    releaseLock(interrupted)
-    return interrupted
-  }
-
-  function handleLine(operationId, line, parseStageEvent, parseSubstepEvent) {
-    const context = active.get(operationId)
-    if (!context) return
-    if (/^\[disposable-database\].*cleanup=complete(?:\s|$)/u.test(line)) {
-      context.databaseCleanup = 'complete'
-      return
-    }
-    if (/^\[disposable-database\].*cleanup=failed(?:\s|$)/u.test(line)) {
-      context.databaseCleanup = 'failed'
-      return
-    }
-    if (line === '[qa:managed-database] status=cleanup-complete') {
-      context.managedDatabaseCleanup = 'complete'
-      return
-    }
-    if (line === '[qa:managed-database] status=cleanup-failed') {
-      context.managedDatabaseCleanup = 'failed'
-      return
-    }
-    const substepEvent =
-      typeof parseSubstepEvent === 'function' ? parseSubstepEvent(line) : null
-    if (substepEvent?.gate === context.profile) {
-      if (substepEvent.status !== 'failed') return
-      try {
-        const operation = readDevQualityGateOperation(store, operationId)
-        if (!DEV_QUALITY_GATE_ACTIVE_STATUSES.includes(operation.status)) return
-        if (operation.firstFailure) return
-        const timestamp = now().toISOString()
-        transitionDevQualityGateOperation(store, operationId, {
-          status: operation.status,
-          stage: substepEvent.stage,
-          message: `${substepEvent.label}未通过`,
-          firstFailure: `Web 测试与生产构建：${substepEvent.label}未通过`,
-          now: timestamp,
-        })
-      } catch {
-        // A concurrent terminal transition wins over late output.
-      }
-      return
-    }
-    const event = parseStageEvent(line)
-    if (!event || event.gate !== context.profile) return
-    try {
-      const operation = readDevQualityGateOperation(store, operationId)
-      if (!DEV_QUALITY_GATE_ACTIVE_STATUSES.includes(operation.status)) return
-      if (event.id === 'server') context.serverStarted = true
-      const timestamp = now().toISOString()
-      transitionDevQualityGateOperation(store, operationId, {
-        status: operation.status,
-        stage: event.id,
-        stageTimings: upsertStageTiming(operation, event, timestamp),
-        message:
-          event.status === 'running'
-            ? STAGE_MESSAGES[event.id] || `正在运行 ${event.label}`
-            : event.status === 'passed'
-              ? `${event.label}已通过`
-              : `${event.label}未通过`,
-        firstFailure:
-          event.status === 'failed'
-            ? operation.firstFailure || `${event.label}未通过`
-            : operation.firstFailure,
-        now: timestamp,
-      })
-    } catch {
-      // A concurrent terminal transition wins over late output.
-    }
-  }
-
-  async function stopResidualProcessGroup(context) {
-    const hadResidual = processGroupAlive(context.handle.pid)
-    if (!hadResidual) return { gone: true, hadResidual: false }
-    try {
-      context.handle.killGroup('SIGTERM')
-    } catch {
-      // The following process-group readback remains authoritative.
-    }
-    for (
-      let attempt = 0;
-      attempt < PROCESS_GROUP_TERM_READBACK_ATTEMPTS;
-      attempt += 1
-    ) {
-      if (!processGroupAlive(context.handle.pid)) {
-        return { gone: true, hadResidual: true }
-      }
-      await waitForProcessReadback(PROCESS_GROUP_READBACK_INTERVAL_MS)
-    }
-    try {
-      context.handle.killGroup('SIGKILL')
-    } catch {
-      // The final bounded readback decides whether cleanup is proven.
-    }
-    for (
-      let attempt = 0;
-      attempt < PROCESS_GROUP_KILL_READBACK_ATTEMPTS;
-      attempt += 1
-    ) {
-      if (!processGroupAlive(context.handle.pid)) {
-        return { gone: true, hadResidual: true }
-      }
-      await waitForProcessReadback(PROCESS_GROUP_READBACK_INTERVAL_MS)
-    }
-    return {
-      gone: !processGroupAlive(context.handle.pid),
-      hadResidual: true,
-    }
-  }
-
-  async function finishOperation(operationId, result) {
-    const context = active.get(operationId)
-    if (!context) return
-    active.delete(operationId)
-    clearTimer(context.timeoutTimer)
-    clearTimer(context.forceTimer)
-    let operation = readDevQualityGateOperation(store, operationId)
-    const processReadback = await stopResidualProcessGroup(context)
-    const groupGone = processReadback.gone
-    const cleanupComplete =
-      groupGone &&
-      (!context.serverStarted || context.databaseCleanup === 'complete') &&
-      context.managedDatabaseCleanup !== 'pending' &&
-      context.managedDatabaseCleanup !== 'failed'
-    const cleanup = cleanupComplete
-      ? {
-          status: 'complete',
-          message:
-            context.environmentMode === 'managed'
-              ? context.serverStarted
-                ? '一次性数据库、托管容器、进程组和运行锁已完成清理读回'
-                : '托管容器、进程组和运行锁已完成清理读回'
-              : context.serverStarted
-                ? '一次性数据库、进程组和运行锁已完成清理读回'
-                : '运行未进入数据库阶段，进程组和运行锁已完成清理读回',
-        }
-      : {
-          status: 'failed',
-          message:
-            context.environmentMode === 'managed'
-              ? '未取得一次性数据库、托管容器或进程组的完整清理读回'
-              : '未取得一次性数据库或进程组的完整清理读回',
-        }
-    try {
-      if (context.stopReason) {
-        const startupFailure = context.stopReason === 'startup'
-        transitionDevQualityGateOperation(store, operationId, {
-          status: startupFailure
-            ? 'failed'
-            : context.stopReason === 'timeout'
-              ? 'timed_out'
-              : 'cancelled',
-          message: startupFailure
-            ? cleanupComplete
-              ? '固定质量门禁启动失败，进程组已完成清理'
-              : '固定质量门禁启动失败，且清理结果未完整证明'
-            : context.stopReason === 'timeout'
-              ? cleanupComplete
-                ? '运行已超时并完成清理'
-                : '运行已超时，但清理结果未完整证明'
-              : cleanupComplete
-                ? '运行已取消并完成清理'
-                : '运行已取消，但清理结果未完整证明',
-          firstFailure: startupFailure
-            ? '运行进程未能安全启动'
-            : context.stopReason === 'timeout'
-              ? '运行超过固定时限'
-              : operation.firstFailure,
-          cleanup,
-          now: now().toISOString(),
-        })
-        return
-      }
-
-      const repository = await readRepositoryState(root)
-      if (!repositoryIdentitiesEqual(operation.repository, repository)) {
-        transitionDevQualityGateOperation(store, operationId, {
-          status: 'not_proven',
-          message: '执行期间代码发生变化，结果不能证明当前工作区',
-          firstFailure: '仓库身份在运行期间发生变化',
-          cleanup,
-          now: now().toISOString(),
-        })
-        return
-      }
-      let receipt = null
-      try {
-        receipt = projectQualityGateReceipt(loadReceipt(operation.profile))
-      } catch {
-        receipt = null
-      }
-      const receiptBelongsToRun =
-        receipt &&
-        Date.parse(receipt.finishedAt) >= Date.parse(operation.createdAt) &&
-        receipt.gitCommit === operation.repository.commit &&
-        receipt.treeState === (operation.repository.dirty ? 'dirty' : 'clean')
-      if (!receiptBelongsToRun) receipt = null
-      const passed = result.code === 0 && receipt?.status === 'passed'
-      if (passed && cleanupComplete && !processReadback.hadResidual) {
-        transitionDevQualityGateOperation(store, operationId, {
-          status: 'passed',
-          message: '质量门禁已通过，正式验证记录与仓库身份一致',
-          receipt,
-          stageTimings: receipt.stageTimings,
-          cleanup,
-          now: now().toISOString(),
-        })
-        return
-      }
-      operation = readDevQualityGateOperation(store, operationId)
-      const failedStage = operation.stageTimings.find(
-        (stage) => stage.status === 'failed'
-      )
-      const cleanupFailure = !cleanupComplete
-      const processResidualFailure =
-        passed && cleanupComplete && processReadback.hadResidual
-      transitionDevQualityGateOperation(store, operationId, {
-        status: 'failed',
-        message: cleanupFailure
-          ? '门禁阶段已结束，但未取得一次性数据库或进程组的完整清理读回'
-          : processResidualFailure
-            ? '门禁结束后发现残留进程组；已完成清理，但本次不能标为通过'
-            : failedStage
-              ? `${failedStage.label}未通过，请修复后重新运行`
-              : '质量门禁未通过，请查看技术详情后修复',
-        firstFailure:
-          (cleanupFailure
-            ? '未取得一次性数据库或进程组的完整清理读回'
-            : processResidualFailure
-              ? '门禁结束后发现残留进程组'
-              : operation.firstFailure) ||
-          (failedStage ? `${failedStage.label}未通过` : '未取得完整阶段结果'),
-        receipt,
-        cleanup,
-        now: now().toISOString(),
-      })
-    } catch {
-      const persisted = readDevQualityGateOperation(store, operationId)
-      if (DEV_QUALITY_GATE_ACTIVE_STATUSES.includes(persisted.status)) {
-        transitionDevQualityGateOperation(store, operationId, {
-          status: 'not_proven',
-          message: '运行终态读回失败，结果不能证明，请重新运行',
-          firstFailure: '终态读回失败',
-          cleanup,
-          now: now().toISOString(),
-        })
-      }
-    } finally {
-      operation = readDevQualityGateOperation(store, operationId)
-      releaseLock(operation)
-    }
-  }
-
-  function launchOperation(operation, receiptGateModule, environmentReadiness) {
-    let processHandle
-    try {
-      const nodeRuntime = resolveNodeRuntime(root)
-      const spec = buildDevQualityGateCommand({
-        environment: env,
-        environmentMode: environmentReadiness.mode,
-        nodeRuntime,
-        operationId: operation.id,
-        profile: operation.profile,
-        projectRoot: root,
-      })
-      processHandle = launchProcess({
-        ...spec,
-        onLine: (line) =>
-          handleLine(
-            operation.id,
-            line,
-            receiptGateModule.parseGateStageEvent,
-            receiptGateModule.parseGateSubstepEvent
-          ),
-      })
-      if (!Number.isSafeInteger(processHandle?.pid) || processHandle.pid < 1) {
-        throw new Error('quality gate child pid is unavailable')
-      }
-    } catch {
-      operation = transitionDevQualityGateOperation(store, operation.id, {
-        status: 'failed',
-        message: '固定质量门禁启动失败',
-        firstFailure: '运行进程未能安全启动',
-        cleanup: {
-          status: 'not_required',
-          message: '门禁进程未创建',
-        },
-        now: now().toISOString(),
-      })
-      releaseLock(operation)
-      return operation
-    }
-
-    const context = {
-      profile: operation.profile,
-      environmentMode: environmentReadiness.mode,
-      handle: processHandle,
-      stopReason: '',
-      serverStarted: false,
-      databaseCleanup: '',
-      managedDatabaseCleanup:
-        environmentReadiness.mode === 'managed' ? 'pending' : 'not_required',
-      timeoutTimer: null,
-      forceTimer: null,
-    }
-    active.set(operation.id, context)
-    Promise.resolve(processHandle.completion)
-      .then((result) => finishOperation(operation.id, result))
-      .catch(() => finishOperation(operation.id, { code: null, signal: '' }))
-
-    try {
-      attachExecutionChild(store, {
-        kind: 'quality',
-        profile: operation.profile,
-        operationId: operation.id,
-        childPid: processHandle.pid,
-      })
-      operation = transitionDevQualityGateOperation(store, operation.id, {
-        status: 'running',
-        stage: 'preparing',
-        message: `正在准备${operation.profile === 'strict' ? '严格' : '完整'}门禁`,
-        now: now().toISOString(),
-      })
-    } catch {
-      context.stopReason = 'startup'
-      try {
-        processHandle.killGroup('SIGTERM')
-      } catch {
-        // The bounded readback below remains authoritative.
-      }
-      context.forceTimer = setTimer(() => {
-        if (!processGroupAlive(processHandle.pid)) return
-        try {
-          processHandle.killGroup('SIGKILL')
-        } catch {
-          // finishOperation will report incomplete cleanup.
-        }
-      }, TERMINATION_GRACE_MS)
-      try {
-        operation = transitionDevQualityGateOperation(store, operation.id, {
-          status: 'running',
-          stage: 'preparing',
-          message: '启动未完成，正在停止进程并等待清理',
-          now: now().toISOString(),
-        })
-      } catch {
-        operation = readDevQualityGateOperation(store, operation.id)
-      }
-      return operation
-    }
-    context.timeoutTimer = setTimer(() => {
-      requestStop(operation.id, 'timeout')
-    }, timeoutMs[operation.profile])
-    return operation
-  }
-
-  async function start(profile, payload) {
-    recoverInterruptedOperation()
-    const existing = readDevQualityGateOperationByIdempotencyKey(
-      store,
-      payload.idempotencyKey
-    )
-    if (existing) {
-      return {
-        kind: 'plush.dev-quality-gate-action-result',
-        profile,
-        reused: true,
-        operation: publicOperation(existing),
-      }
-    }
-    const environmentReadiness = await loadEnvironmentReadiness({ fresh: true })
-    if (!environmentReadiness.disposableDatabaseReady) {
-      const error = new Error('quality gate database environment is blocked')
-      error.code = 'DEV_QUALITY_GATE_ENVIRONMENT_BLOCKED'
-      throw error
-    }
-    if (readDevQaExecutionLock(store)) {
-      const error = new Error('another DEV QA operation is running')
-      error.code = 'DEV_QA_EXECUTION_LOCKED'
-      throw error
-    }
-    const operationId = randomOperationId()
-    acquireDevQaExecutionLock(store, {
-      kind: 'quality',
-      profile,
-      operationId,
-      ownerPid: processId,
-      now: now().toISOString(),
-    })
-    try {
-      const repository = await readRepositoryState(root)
-      const receiptGateModule = await loadQaRuntimeModule('receiptGate')
-      const { operation } = createOrReuseDevQualityGateOperation(store, {
-        profile,
-        idempotencyKey: payload.idempotencyKey,
-        repository,
-        operationId,
-        now: now().toISOString(),
-      })
-      return {
-        kind: 'plush.dev-quality-gate-action-result',
-        profile,
-        reused: false,
-        operation: publicOperation(
-          launchOperation(operation, receiptGateModule, environmentReadiness)
-        ),
-      }
-    } catch (error) {
-      try {
-        releaseDevQaExecutionLock(store, {
-          kind: 'quality',
-          profile,
-          operationId,
-        })
-      } catch {
-        // Preserve a mismatched lock.
-      }
-      throw error
-    }
-  }
-
-  async function requestStop(operationId, reason = 'cancel') {
-    if (!['cancel', 'timeout'].includes(reason)) {
-      throw new Error('quality gate stop reason is invalid')
-    }
-    const context = active.get(operationId)
-    const operation = readDevQualityGateOperation(store, operationId)
-    if (
-      !context ||
-      !['running', 'cancelling'].includes(operation.status) ||
-      (context.stopReason && context.stopReason !== reason)
-    ) {
-      const error = new Error('quality gate operation is not cancellable')
-      error.code = 'DEV_QUALITY_GATE_NOT_CANCELLABLE'
-      throw error
-    }
-    if (context.stopReason) return publicOperation(operation)
-    context.stopReason = reason
-    clearTimer(context.timeoutTimer)
-    const cancelling = transitionDevQualityGateOperation(store, operationId, {
-      status: 'cancelling',
-      stage: operation.stage,
-      message:
-        reason === 'timeout'
-          ? '运行已超时，正在停止测试并等待清理'
-          : '正在停止测试并等待一次性数据库和进程清理',
-      cancelRequestedAt: now().toISOString(),
-      now: now().toISOString(),
-    })
-    try {
-      context.handle.killGroup('SIGTERM')
-      context.forceTimer = setTimer(() => {
-        if (!processGroupAlive(context.handle.pid)) return
-        try {
-          context.handle.killGroup('SIGKILL')
-        } catch {
-          // finishOperation will report incomplete cleanup.
-        }
-      }, TERMINATION_GRACE_MS)
-    } catch {
-      // finishOperation will fail closed on the process-group readback.
-    }
-    return publicOperation(cancelling)
-  }
-
   async function commonSummary() {
-    recoverInterruptedOperation()
     const repository = await readRepositoryState(root)
     const operations = listDevQualityGateOperations(store, { limit: 40 })
     const receipts = Object.fromEntries(
@@ -1326,7 +507,6 @@ export function createDevQualityGateService({
       return { ...summary, browserEnvironment }
     },
     readOperation(operationId) {
-      recoverInterruptedOperation()
       return publicOperation(readDevQualityGateOperation(store, operationId))
     },
     async governance({ filter = 'relevant', q = '' } = {}) {
@@ -1375,17 +555,6 @@ export function createDevQualityGateService({
         root,
       })
     },
-    async act(value) {
-      const action = validateDevQualityGateAction(value)
-      return start(action.payload.profile, action.payload)
-    },
-    async cancel(operationId, value) {
-      validateDevQualityGateCancel(value)
-      return {
-        kind: 'plush.dev-quality-gate-cancel-result',
-        operation: await requestStop(operationId, 'cancel'),
-      }
-    },
   }
 }
 
@@ -1429,7 +598,6 @@ export function createDevQualityGateMiddleware({
   projectRoot,
   service,
   readRPCReview = readDevRPCContractReview,
-  csrfToken = randomBytes(32).toString('base64url'),
 } = {}) {
   const qualityService = service || createDevQualityGateService({ projectRoot })
   return async (request, response, next) => {
@@ -1448,6 +616,11 @@ export function createDevQualityGateMiddleware({
       next()
       return
     }
+    const endpoint = requestPath.replace(/\/$/u, '')
+    if ([DEV_QUALITY_GATE_SESSION_API_PATH, DEV_QUALITY_GATE_ACTION_API_PATH].includes(endpoint) ||
+        /\/operations\/[^/]+\/cancel$/u.test(endpoint)) {
+      return sendJson(response, 403, EVIDENCE_WRITE_DENIED)
+    }
     if (!isDevWorkbenchRequest(request)) {
       sendJson(response, 403, {
         status: 'failed',
@@ -1456,32 +629,20 @@ export function createDevQualityGateMiddleware({
       return
     }
     try {
-      if (request.method === 'GET' && requestPath === RPC_CONTRACT_REVIEW_API) {
+      if (['GET', 'HEAD'].includes(request.method) && requestPath === RPC_CONTRACT_REVIEW_API) {
         const range = requestUrl.searchParams.get('range') || 'worktree'
         if ([...requestUrl.searchParams.keys()].some((key) => key !== 'range') || requestUrl.searchParams.getAll('range').length > 1 || !['worktree', 'staged'].includes(range)) throw new Error('unsupported RPC contract review query')
         const report = await readRPCReview(path.resolve(projectRoot || process.cwd()), { range })
         if (!response.destroyed) sendJson(response, 200, report)
         return
       }
-      if (request.method === 'GET' && requestPath === INTEGRATION_EVIDENCE_API) {
+      if (['GET', 'HEAD'].includes(request.method) && requestPath === INTEGRATION_EVIDENCE_API) {
         if (requestUrl.search) throw new Error('integration evidence query is unsupported')
         sendJson(response, 200, await readIntegrationRunEvidence(path.resolve(projectRoot || process.cwd())))
         return
       }
       if (
-        request.method === 'GET' &&
-        requestPath === DEV_QUALITY_GATE_SESSION_API_PATH
-      ) {
-        if (requestUrl.search) throw new Error('session query is unsupported')
-        sendJson(response, 200, {
-          kind: 'plush.dev-quality-gate-session',
-          apiPath: DEV_QUALITY_GATE_API_PATH,
-          csrfToken,
-        })
-        return
-      }
-      if (
-        request.method === 'GET' &&
+        ['GET', 'HEAD'].includes(request.method) &&
         requestPath === DEV_QUALITY_GATE_GOVERNANCE_API_PATH
       ) {
         sendJson(
@@ -1494,7 +655,7 @@ export function createDevQualityGateMiddleware({
         return
       }
       if (
-        request.method === 'GET' &&
+        ['GET', 'HEAD'].includes(request.method) &&
         requestPath === DEV_QUALITY_GATE_GAPS_API_PATH
       ) {
         sendJson(
@@ -1505,7 +666,7 @@ export function createDevQualityGateMiddleware({
         return
       }
       const operationMatch = OPERATION_PATH_PATTERN.exec(requestPath)
-      if (request.method === 'GET' && operationMatch) {
+      if (['GET', 'HEAD'].includes(request.method) && operationMatch) {
         if (requestUrl.search) throw new Error('operation query is unsupported')
         sendJson(response, 200, {
           kind: 'plush.dev-quality-gate-operation-result',
@@ -1513,57 +674,8 @@ export function createDevQualityGateMiddleware({
         })
         return
       }
-      const cancelMatch = CANCEL_PATH_PATTERN.exec(requestPath)
-      if (request.method === 'POST' && cancelMatch) {
-        if (!isSameOriginJsonAction(request, csrfToken) || requestUrl.search) {
-          sendJson(response, 403, {
-            status: 'failed',
-            message: '请求来源或会话校验失败',
-          })
-          return
-        }
-        sendJson(
-          response,
-          202,
-          await qualityService.cancel(
-            cancelMatch[1],
-            validateDevQualityGateCancel(
-              await readJsonBody(request, {
-                maxBytes: MAX_QUALITY_GATE_REQUEST_BYTES,
-                label: 'quality gate request',
-              })
-            )
-          )
-        )
-        return
-      }
       if (
-        request.method === 'POST' &&
-        requestPath === DEV_QUALITY_GATE_ACTION_API_PATH
-      ) {
-        if (!isSameOriginJsonAction(request, csrfToken) || requestUrl.search) {
-          sendJson(response, 403, {
-            status: 'failed',
-            message: '请求来源或会话校验失败',
-          })
-          return
-        }
-        sendJson(
-          response,
-          202,
-          await qualityService.act(
-            validateDevQualityGateAction(
-              await readJsonBody(request, {
-                maxBytes: MAX_QUALITY_GATE_REQUEST_BYTES,
-                label: 'quality gate request',
-              })
-            )
-          )
-        )
-        return
-      }
-      if (
-        request.method === 'GET' &&
+        ['GET', 'HEAD'].includes(request.method) &&
         requestPath === DEV_QUALITY_GATE_API_PATH
       ) {
         if (requestUrl.search) throw new Error('summary query is unsupported')
@@ -1574,33 +686,9 @@ export function createDevQualityGateMiddleware({
         response,
         405,
         { status: 'failed', message: '该开发接口不支持当前请求方法' },
-        {
-          Allow:
-            requestPath === DEV_QUALITY_GATE_ACTION_API_PATH ? 'POST' : 'GET',
-        }
+        { Allow: 'GET' }
       )
-    } catch (error) {
-      if (error?.code === 'DEV_QA_EXECUTION_LOCKED') {
-        sendJson(response, 409, {
-          status: 'blocked',
-          message: '已有本地验证或覆盖采集正在运行',
-        })
-        return
-      }
-      if (error?.code === 'DEV_QUALITY_GATE_ENVIRONMENT_BLOCKED') {
-        sendJson(response, 409, {
-          status: 'blocked',
-          message: '一次性数据库环境尚未就绪',
-        })
-        return
-      }
-      if (error?.code === 'DEV_QUALITY_GATE_NOT_CANCELLABLE') {
-        sendJson(response, 409, {
-          status: 'blocked',
-          message: '当前运行已经结束或不属于本开发服务',
-        })
-        return
-      }
+    } catch {
       sendJson(response, 400, {
         status: 'failed',
         message: '固定质量门禁请求无效或当前无法执行',

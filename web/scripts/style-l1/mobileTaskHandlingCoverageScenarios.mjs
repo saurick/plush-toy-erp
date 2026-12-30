@@ -1,6 +1,6 @@
+import fs from 'node:fs/promises'
 import { openTaskData, returnFromTaskData } from './taskInformationActions.mjs'
 import { workflowOrderScopeFixture } from '../test/workflowOrderScopeFixture.mjs'
-import fs from 'node:fs/promises'
 import { clickTaskCardContent } from './taskCopyAssertions.mjs'
 import { waitForFiniteAnimations } from './browserReadiness.mjs'
 import { stylePaginatedRpcData } from './rpcMockResult.mjs'
@@ -154,28 +154,22 @@ export function createMobileTaskHandlingCoverageScenarios({ assert, path, output
         const steps = page.getByRole('tablist', { name: '任务处理步骤', exact: true })
         await steps.waitFor()
         const tabs = steps.getByRole('tab')
-        assert.equal(await tabs.count(), 3)
-        const titles = await tabs.allTextContents()
-        for (const [index, label] of ['任务信息', '任务办理', '结果回执'].entries()) assert.ok(titles[index].includes(label))
+        const expected = ['任务详情', '同单关联', '处理记录']
+        assert.deepEqual(await tabs.allTextContents(), expected)
         assert.equal(await tabs.nth(0).getAttribute('aria-selected'), 'true')
         assert.equal(await page.locator('.mobile-task-flow-header').count(), 1)
-        let strip = await steps.elementHandle()
+        const strip = await steps.elementHandle()
         const information = page.getByTestId('workflow-task-business-information')
         const inventory = business === 'inventory'
         await page.getByTestId('mobile-task-detail-screen').getByRole('heading', { name: task.task_name, exact: true }).waitFor()
+        await returnFromTaskData(page)
         const records = page.getByTestId('workflow-task-event-trail').filter({ visible: true })
         await records.locator('.workflow-task-event-trail__body').first().waitFor()
         await records.getByText(source.pending ? '任务已创建' : '任务已完成', { exact: true }).first().waitFor()
         if (!source.pending) assert.match(await records.locator('.workflow-task-event-trail__reason').innerText(), /本次资料已核对/u)
         assert.equal(await page.getByText('暂时无法读取任务处理链，请重新读取。', { exact: true }).filter({ visible: true }).count(), 0)
-        await tabs.nth(1).click()
-        const businessPanel = page.getByTestId('mobile-task-fact-form')
-        await businessPanel.waitFor()
-        await page.waitForFunction(() => document.querySelector('[data-task-business-page]')?.getAttribute('aria-busy') !== 'true')
-        if (!inventory) {
-          await tabs.nth(0).click()
-          await openTaskData(page)
-        }
+        await openTaskData(page)
+        const businessPanel = information
         const sourceView = inventory
           ? businessPanel.locator('.erp-inventory-ledger-page')
           : information.getByTestId('mobile-task-business-source')
@@ -198,16 +192,8 @@ export function createMobileTaskHandlingCoverageScenarios({ assert, path, output
         const fields = await sourceView.locator(inventory ? '.ant-descriptions-item-label, .ant-descriptions-item-content' : 'dt, dd').allTextContents()
         assert.ok(fields.length >= 6, `${source.key} 保留来自原业务记录的完整只读资料`)
         assert.ok(fields.some((value) => value.includes(sourceValue)))
-        if (!inventory) {
-          await returnFromTaskData(page)
-          strip = await steps.elementHandle()
-        }
-        await tabs.nth(1).click()
-        await businessPanel.waitFor()
-        if (!inventory) {
-          assert.equal(await sourceView.isVisible(), false, '完整来源资料只在任务信息中展示')
-          assert.equal(await businessPanel.getByTestId('mobile-task-business-source').count(), 0)
-        }
+        assert.equal(await sourceView.isVisible(), true, '资料在任务详情原位展示')
+        assert.equal(await sourceView.count(), 1)
         assert.equal(await businessPanel.locator('input:not(:disabled):not([readonly]):not([type="range"]), textarea:not(:disabled):not([readonly])').filter({ visible: true }).count(), 0)
         await assertNoTaskReadFailures(page, businessPanel, assert)
         assert.equal(await page.locator('[data-business-action-role="primary"]:visible:not(:disabled)').count(), 0, '历史任务和当前无获准动作的待办不开放业务写入')
@@ -222,17 +208,15 @@ export function createMobileTaskHandlingCoverageScenarios({ assert, path, output
         assert.ok(attachmentBox.y >= 0 && attachmentBox.y + attachmentBox.height <= page.viewportSize().height + 1)
         const sourceRead = /^(?:get_(?:sales_order|purchase_order|outsourcing_order|purchase_receipt|quality_inspection|production_order|production_fact|shipment|finance_payment|inventory_operation)|list_production_facts)$/u
         const initialSourceReads = page.handlingRequests.filter((method) => sourceRead.test(method)).length
-        await tabs.nth(0).click()
-        await tabs.nth(1).click()
-        assert.equal(page.handlingRequests.filter((method) => sourceRead.test(method)).length, initialSourceReads, '资料与办理步骤往返不重复读取业务记录')
+        await returnFromTaskData(page)
+        await openTaskData(page)
+        assert.equal(page.handlingRequests.filter((method) => sourceRead.test(method)).length, initialSourceReads, '往返查阅记录不重复读取业务资料')
         let receiptText = null
         if (source.pending) {
-          assert.equal(await tabs.nth(2).isEnabled(), false, '尚未办理的任务不显示成功回执')
+          assert.equal(await page.getByTestId('workflow-task-action-receipt').count(), 0, '尚未办理的任务不显示成功回执')
           assert.equal(task.task_status_key, 'ready')
           assert.equal(task.version, 1)
         } else {
-          assert.equal(await tabs.nth(2).isEnabled(), true)
-          await tabs.nth(2).click()
           const receipt = page.getByTestId('workflow-task-action-receipt').filter({ visible: true })
           await receipt.getByText('本次资料已核对', { exact: true }).waitFor()
           await receipt.getByText(/核对员/u).waitFor()
@@ -241,29 +225,16 @@ export function createMobileTaskHandlingCoverageScenarios({ assert, path, output
           await receipt.getByRole('region', { name: '来源业务当前资料', exact: true }).getByText(source.no, { exact: true }).waitFor()
           receiptText = await receipt.innerText()
           await page.screenshot({ path: path.join(outputDir, `mobile-handling-${source.key}-receipt.png`) })
-          await tabs.nth(1).click()
-          assert.equal(await tabs.nth(2).isEnabled(), true, '查看历史回执后仍可再次进入')
-          await tabs.nth(2).click()
+          await returnFromTaskData(page)
+          await receipt.waitFor({ state: 'hidden' })
+          await openTaskData(page)
           await receipt.getByText('本次资料已核对', { exact: true }).waitFor()
           await receipt.getByText(recordedAt, { exact: true }).waitFor()
         }
         await tabs.nth(0).click()
         assert.equal(await tabs.nth(0).getAttribute('aria-selected'), 'true')
-        assert.equal(await steps.evaluate((node, previous) => node === previous, strip), true, '三步导航往返保持挂载')
-        if (!inventory) {
-          await openTaskData(page)
-          await verifyCurrentSource()
-          await returnFromTaskData(page)
-        }
-        await tabs.nth(1).click()
-        if (inventory) await sourceView.waitFor()
-        else {
-          await tabs.nth(0).click()
-          await openTaskData(page)
-          await sourceView.waitFor()
-        }
+        assert.equal(await steps.evaluate((node, previous) => node === previous, strip), true, '详情页签往返保持挂载')
         await verifyCurrentSource()
-        if (!inventory) await returnFromTaskData(page)
         const mutations = page.handlingRequests.filter((method) => /^(?:save_|post_|create_|execute_|submit_|ship_|start_|complete_|reject_|resume_|block_|urge_|reassign_|cancel_|update_|delete_|release_|confirm_)/u.test(method))
         assert.deepEqual(mutations, [], '浏览和步骤切换不得写业务或任务状态')
         assert.equal(new URL(page.url()).pathname, '/m/all/tasks')

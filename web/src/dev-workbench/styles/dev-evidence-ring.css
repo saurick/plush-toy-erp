@@ -84,8 +84,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  padding-block: 6px;
   font-variant-numeric: tabular-nums;
+}
+
+.erp-dev-breakdown:where(:not([data-toolbar-surface] *)) {
+  padding-block: 6px;
 }
 
 .erp-dev-breakdown [data-tone] {

@@ -20,16 +20,16 @@ export const ROLE_HELP_GUIDES = Object.freeze([
         actionLabel: '打开任务管理',
       },
       {
+        title: '跟踪交付进度',
+        description: '按订单与生产单查看交期、生产进展和实际出货。',
+        path: '/erp/business-dashboard',
+        actionLabel: '打开交付进度',
+      },
+      {
         title: '查看业务汇总',
         description: '核对销售订单明细与已提交的工程用料。',
         path: '/erp/dashboard',
         actionLabel: '打开业务汇总',
-      },
-      {
-        title: '跟踪交付进度',
-        description: '查订单和生产进度，定位交期、阻塞与当前办理人。',
-        path: '/erp/business-dashboard',
-        actionLabel: '打开交付进度',
       },
     ],
     workflow: [
@@ -132,7 +132,7 @@ export const ROLE_HELP_GUIDES = Object.freeze([
     workflow: [
       '先核对供应商付款 / 开票默认值、材料和单位；绑定厂商的材料只能向该厂商采购。',
       '创建采购订单，核对付款方式、是否需要发票、收货地址和到货日期后提交审核。',
-      '已审核单可单独“维护交期”，无需先补价；通过“采购跟进”跟催，实际到货交仓库登记、检验交品质办理。',
+      '已审核单可单独“维护交期”，无需先补价；在“采购明细”跟催，实际到货交仓库登记、检验交品质办理。',
       '收货各行办结且有实际入库后交财务办理应付。普通委外回货应先完成合格或让步判定。',
     ],
     completion:
@@ -172,8 +172,8 @@ export const ROLE_HELP_GUIDES = Object.freeze([
       {
         title: '办理异常处理',
         description: '查看报废、在制让步和超领申请，按审批结果执行或冲正。',
-        path: '/erp/production/exceptions',
-        actionLabel: '打开异常处理',
+        path: '/erp/production/progress',
+        actionLabel: '打开生产执行与异常',
       },
       {
         title: '跟进委外订单',
@@ -268,42 +268,36 @@ export const ROLE_HELP_GUIDES = Object.freeze([
     label: '财务',
     headline:
       '先核对老板已审核的工程用料并生成采购单，再按真实业务结果办理收付款和对账。',
-    recommendedPrimaryLimit: 4,
+    recommendedPrimaryLimit: 3,
     priorities: [
       {
         title: '跟进应收',
         description: '从已出货记录生成并办理应收。',
         path: '/erp/finance/receivables',
-        actionLabel: '打开应收管理',
+        actionLabel: '打开应收与对账',
       },
       {
         title: '跟进应付',
         description: '核对采购入库、普通委外回货及工序委外合同对应的应付。',
         path: '/erp/finance/payables',
-        actionLabel: '打开应付管理',
+        actionLabel: '打开应付与对账',
       },
       {
-        title: '办理发票',
-        description: '从已出货记录生成并办理发票业务记录。',
-        path: '/erp/finance/invoices',
-        actionLabel: '打开发票管理',
-      },
-      {
-        title: '处理对账',
-        description: '核对已过账财务记录，登记、确认和完成单笔核对。',
-        path: '/erp/finance/reconciliation',
-        actionLabel: '打开对账管理',
+        title: '收付款核销',
+        description: '按往来方和币种登记收付款，核对已过账的核销记录。',
+        path: '/erp/finance/payments',
+        actionLabel: '打开收付款',
       },
     ],
     workflow: [
       '在材料汇总中核对部位用料，审核通过后按应需数量、按厂商自动生成采购订单。',
       '先核对来源单号、往来方、金额和业务状态。',
-      '按已出货来源办理应收和发票。按对应的收货、普通回货或工序委外合同来源办理应付。',
+      '按已出货来源办理应收。按对应的收货、普通回货或工序委外合同来源办理应付。',
       '确认无误后过账；应收应付通过正式收付款核销或红冲派生结清，不能直接改成已结清。',
-      '发现差异时到对账页面记录并退回来源岗位核对。',
+      '发现差异时到对应账款页记录并退回来源岗位核对。',
     ],
     completion:
-      '应收、应付或发票记录的来源、往来方、金额和状态可查；这不等于银行收付款或税控开票已经完成。',
+      '应收、应付和收付款记录的来源、往来方、金额和状态可查；这不等于银行收付款或税控开票已经完成。',
     handoff:
       '采购与仓库提供已入库来源，委外经办人提供回货或合同来源，业务与仓库提供已出货来源。金额或往来方异常退回所属岗位核对。',
     exception: {
@@ -341,8 +335,8 @@ export const ROLE_HELP_GUIDES = Object.freeze([
       {
         title: '完成排产确认',
         description: '处理生产订单发布后生成的排产确认待办。',
-        path: '/erp/production/scheduling',
-        actionLabel: '打开排产确认',
+        path: '/erp/task-board',
+        actionLabel: '打开任务管理',
       },
       {
         title: '维护加工环节',
@@ -395,8 +389,8 @@ export const ROLE_HELP_GUIDES = Object.freeze([
       {
         title: '跟进异常处理',
         description: '核对报废、在制让步和超领申请的审批与执行状态。',
-        path: '/erp/production/exceptions',
-        actionLabel: '打开异常处理',
+        path: '/erp/production/progress',
+        actionLabel: '打开生产执行与异常',
       },
     ],
     workflow: [

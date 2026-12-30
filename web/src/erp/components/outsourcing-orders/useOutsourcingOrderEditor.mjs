@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Form } from 'antd'
+import { useReferenceHydration, useReferenceRecords } from '../../hooks/useReferenceRecords.js'
+import { canReadReference } from '../../utils/remoteReferences.mjs'
+import useSuggestedNumber from '../../hooks/useSuggestedNumber.js'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import useWorkflowTaskBusinessResult from '../../hooks/useWorkflowTaskBusinessResult.js'
 import { PermissionCode } from '../../../common/consts/permissions.generated.mjs'
 import {
   buildUnitSelectOptions,
-  buildSequentialDraftCode,
   createBlankOutsourcingLine,
   hasActionPermission,
   normalizeOutsourcingLineFormValue,
@@ -17,14 +19,8 @@ import { applyBusinessFormReadback } from '../../utils/businessFormReadback.mjs'
 import { currentBusinessDate } from '../../utils/businessDate.mjs'
 import {
   listAllOutsourcingOrderItems,
-  listAllMaterials,
-  listAllProcesses,
-  listAllProducts,
-  listAllProductSKUs,
   listAllContactsByOwner,
-  listAllSuppliers,
   listAllUnits,
-  listAllWarehouses,
   saveOutsourcingOrderWithItems,
 } from '../../api/masterDataOrderApi.mjs'
 import {
@@ -60,6 +56,7 @@ import { canEditOutsourcingOrder } from './outsourcingOrderPageConfig.mjs'
 import { materialOption, productOption, processOption, supplierOption } from '../../utils/referenceSelectOptions.mjs'
 
 export function useOutsourcingOrderEditor({
+  blocked,
   beginLatestRequest,
   adminProfile,
   rows,
@@ -83,7 +80,7 @@ export function useOutsourcingOrderEditor({
 
   const orderAttachmentRef = useRef(null)
 
-  const [suppliers, setSuppliers] = useState([])
+  const [suppliers, , mergeSuppliers] = useReferenceRecords(adminProfile)
 
   const [supplierContacts, setSupplierContacts] = useState([])
 
@@ -91,13 +88,13 @@ export function useOutsourcingOrderEditor({
 
   const supplierContactsRequestRef = useRef(0)
 
-  const [products, setProducts] = useState([])
+  const [products, , mergeProducts] = useReferenceRecords(adminProfile)
 
-  const [productSKUs, setProductSKUs] = useState([])
+  const [productSKUs, , mergeProductSKUs] = useReferenceRecords(adminProfile)
 
-  const [materials, setMaterials] = useState([])
+  const [materials, , mergeMaterials] = useReferenceRecords(adminProfile)
 
-  const [processes, setProcesses] = useState([])
+  const [processes, , mergeProcesses] = useReferenceRecords(adminProfile)
 
   const [units, setUnits] = useState([])
 
@@ -111,6 +108,10 @@ export function useOutsourcingOrderEditor({
       }),
     [beginLatestRequest]
   )
+
+  useLayoutEffect(() => {
+    if (blocked) sourceDocumentOpenEditController.invalidate()
+  }, [blocked, sourceDocumentOpenEditController])
 
   const supplierOptions = useMemo(
     () =>
@@ -168,39 +169,26 @@ export function useOutsourcingOrderEditor({
     [units]
   )
 
+  const referenceHandlers = {
+    products: mergeProducts,
+    suppliers: mergeSuppliers,
+    product_skus: mergeProductSKUs,
+    materials: mergeMaterials,
+    processes: mergeProcesses,
+  }
+  useReferenceHydration({
+    suppliers: { enabled: canReadReference(adminProfile, 'suppliers'), ids: rows.filter((row) => !row.supplier_snapshot?.name).map((row) => row.supplier_id), records: suppliers, onRecords: mergeSuppliers },
+  }, adminProfile, rows)
+
   const loadReferenceData = useCallback(async () => {
+    if (!canReadReference(adminProfile, 'units')) { setUnits([]); return }
     try {
-      const [
-        supplierData,
-        productData,
-        productSKUData,
-        materialData,
-        processData,
-        unitData,
-        warehouseData,
-      ] = await Promise.all([
-        listAllSuppliers({
-          active_only: true,
-          supplier_types: ['outsourcing', 'mixed'],
-        }),
-        listAllProducts({ active_only: true }),
-        listAllProductSKUs(),
-        listAllMaterials({ active_only: true }),
-        listAllProcesses({ active_only: true }),
-        listAllUnits(),
-        listAllWarehouses({ active_only: true }),
-      ])
-      setSuppliers(supplierData?.suppliers || [])
-      setProducts(productData?.products || [])
-      setProductSKUs(productSKUData?.product_skus || [])
-      setMaterials(materialData?.materials || [])
-      setProcesses(processData?.processes || [])
-      setUnits(unitData?.units || [])
-      setWarehouses(warehouseData?.warehouses || [])
+      const data = await listAllUnits()
+      setUnits(data.units)
     } catch (error) {
-      message.error(getActionErrorMessage(error, '加载加工基础资料失败'))
+      message.error(getActionErrorMessage(error, '加载加工计量单位'))
     }
-  }, [])
+  }, [adminProfile])
 
   const loadOrderItems = useCallback(async (order, options = {}) => {
     if (!order?.id) {
@@ -234,16 +222,13 @@ export function useOutsourcingOrderEditor({
     [adminProfile]
   )
 
+  useSuggestedNumber(form, modalOpen && !editingRow, 'outsourcing_orders', 'outsourcing_order_no')
   const openCreate = (draft) => {
     sourceDocumentOpenEditController.invalidate()
     orderAttachmentRef.current?.clearPendingAttachments()
     setEditingRow(null)
     form.resetFields()
     form.setFieldsValue({
-      outsourcing_order_no: buildSequentialDraftCode(rows, {
-        prefix: 'OUT',
-        field: 'outsourcing_order_no',
-      }),
       supplier_id: undefined,
       currency: 'CNY',
       payment_term_days: undefined,
@@ -260,11 +245,12 @@ export function useOutsourcingOrderEditor({
       items: draft ? draft.values.items.map((item) => ({ ...createBlankOutsourcingLine(item.line_no), ...item })) : [createBlankOutsourcingLine(1)],
     })
     setSupplierContacts([])
-    if (draft) handleSupplierChange(draft.partner.id)
+    if (draft) handleSupplierChange(draft.partner.id, { record: draft.partner })
     setModalOpen(true)
   }
 
   const openEdit = async (record) => {
+    if (blocked) return
     const editResult = await openSourceDocumentEditWithAccessGate({
       canUpdate,
       document: record,
@@ -364,8 +350,8 @@ export function useOutsourcingOrderEditor({
     )
   }
 
-  const handleProductChange = (fieldName, productID) => {
-    const product = products.find((item) => item.id === productID)
+  const handleProductChange = (fieldName, productID, option) => {
+    const product = option?.record || products.find((item) => item.id === productID)
     const unit = unitByID.get(product?.default_unit_id)
     setLineValues(
       fieldName,
@@ -373,8 +359,8 @@ export function useOutsourcingOrderEditor({
     )
   }
 
-  const handleProductSKUChange = (fieldName, productSKUID) => {
-    const productSKU = productSKUs.find((item) => item.id === productSKUID)
+  const handleProductSKUChange = (fieldName, productSKUID, option) => {
+    const productSKU = option?.record || productSKUs.find((item) => item.id === productSKUID)
     const productID = form.getFieldValue(['items', fieldName, 'product_id'])
     const product = products.find((item) => item.id === productID)
     const unit = unitByID.get(
@@ -386,8 +372,8 @@ export function useOutsourcingOrderEditor({
     )
   }
 
-  const handleMaterialChange = (fieldName, materialID) => {
-    const material = materials.find((item) => item.id === materialID)
+  const handleMaterialChange = (fieldName, materialID, option) => {
+    const material = option?.record || materials.find((item) => item.id === materialID)
     const unit = unitByID.get(material?.default_unit_id)
     setLineValues(
       fieldName,
@@ -395,8 +381,8 @@ export function useOutsourcingOrderEditor({
     )
   }
 
-  const handleProcessChange = (fieldName, processID) => {
-    const process = processes.find((item) => item.id === processID)
+  const handleProcessChange = (fieldName, processID, option) => {
+    const process = option?.record || processes.find((item) => item.id === processID)
     if (!process) {
       setLineValues(fieldName, {
         process_name_snapshot: '',
@@ -445,7 +431,7 @@ export function useOutsourcingOrderEditor({
   const loadSupplierContacts = useCallback(async (supplierID) => {
     const requestID = supplierContactsRequestRef.current + 1
     supplierContactsRequestRef.current = requestID
-    if (!Number(supplierID || 0)) {
+    if (!Number(supplierID || 0) || !hasActionPermission(adminProfile, PermissionCode.CONTACT_READ)) {
       setSupplierContacts([])
       setSupplierContactsLoading(false)
       return []
@@ -473,10 +459,10 @@ export function useOutsourcingOrderEditor({
         setSupplierContactsLoading(false)
       }
     }
-  }, [])
+  }, [adminProfile])
 
-  const handleSupplierChange = (supplierID) => {
-    const supplier = suppliers.find((item) => item.id === supplierID)
+  const handleSupplierChange = (supplierID, option) => {
+    const supplier = option?.record || suppliers.find((item) => item.id === supplierID)
     const initialSnapshot = buildSupplierSnapshot(supplier)
     const initialSnapshotKey = JSON.stringify(initialSnapshot)
     {
@@ -672,7 +658,8 @@ export function useOutsourcingOrderEditor({
     canUpdate,
     processingPrintTemplateDefaults,
     openCreate,
-    importReferences: { suppliers, materials, products, processes, units, skus: productSKUs },
+    referenceHandlers,
+    importReferences: { units },
     openEdit,
     openOutsourcingOrderDetails,
     openOutsourcingOrderRecord,

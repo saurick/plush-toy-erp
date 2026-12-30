@@ -28,6 +28,7 @@ const SlidingTabs = forwardRef(
         {...props}
         ref={setRef}
         animated={ANT_TABS_MOTION_DISABLED}
+        tabBarGutter={0}
         className={`erp-sliding-tabs ${className}`.trim()}
         style={style}
       />

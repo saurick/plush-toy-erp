@@ -44,7 +44,7 @@
 
 ## 试跑、发布与历史证据
 
-配置对照不请求操作历史和发布批次。链路核对有 ERP 会话时自动只读核对目标。进入「整包校验」查工作区结构、上次样本报告和影响图。报告直接列出来源与标准化行数、阻塞项、禁止自动导入项和未决队列，未记录的数量显示为未证明。在「流程与策略」核对当前登录环境的配置版本。「发布交接」只查所选客户、批次和目标的历史记录。草稿、候选、试跑、发布检查由会话按[开发服务合同](../../../../dev-server/README.md#本地访问与身份校验)办理。
+配置对照不请求操作历史和发布批次。链路核对有 ERP 会话时自动只读核对目标。候选配置影响图在「影响分析」右栏查看。进入「整包校验」查工作区结构与上次样本报告。报告直接列出来源与标准化行数、阻塞项、禁止自动导入项和未决队列，未记录的数量显示为未证明。在「流程与策略」核对当前登录环境的配置版本。「发布交接」只查所选客户、批次和目标的历史记录。草稿维护与候选校验另见[开发服务合同](../../../../dev-server/README.md#本地访问与身份校验)。
 
 `view=preflight&section=fields|declarations|flow` 恢复核对页签，`detail=preview|evidence|strategy` 恢复预览、校验与来源或策略依据。旧链接 `detail=export` 定位到「配置声明」。`view=import` 打开本地验证。`view=import&action=release` 打开发布交接，可带 `release` 批次。切回同一客户包的配置核对时保留核对页签与字段筛选。
 
@@ -52,4 +52,4 @@
 
 1. 页面和配置行为通过 [Web 定向测试入口](../../../../scripts/README.md#源码测试--unit-tests)执行 `DevCustomerConfigPage.test.mjs`、`customer-config/CustomerPreview.test.mjs`、`customer-config/customerConfigDeclarations.test.mjs`、`config/devCustomerConfig.test.mjs`。
 2. 浏览器回归使用 `STYLE_L1_SCENARIOS=dev-model-review-configuration,dev-model-review-recovery,dev-customer-chain-review,dev-customer-config-declarations,dev-customer-config-workspace-desktop pnpm style:l1`，点验整行查阅、右栏调宽与复位、流程与策略图、永绅和工程参考包的声明表、查询、窄窗与返回，以及读取失败重试、旧链接清理和批次失效。验证和发布操作使用浏览器夹具。
-3. 对本页和相关目录执行 ESLint 与 CSS 检查。运行合同见[客户配置包预检与发布](../../../../../docs/engineering/研发效能工作台设计.md#客户配置包预检与发布-__devcustomer-config)。
+3. 对本页和相关目录执行 ESLint 与 CSS 检查。运行合同见[客户配置包预检与发布](../../../../../docs/engineering/模块实施治理.md#客户配置包预检与发布-__devcustomer-config)。

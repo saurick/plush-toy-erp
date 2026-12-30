@@ -23,7 +23,7 @@ export async function verifyBusinessCoreProduction(page, deps) {
     waitUntil: 'domcontentloaded',
   })
 
-  await expectHeading(page, '生产订单（MO）')
+  await expectHeading(page, '生产订单')
 
   await expectText(page, 'MO-STYLE-L1-20260713')
 
@@ -125,10 +125,11 @@ export async function verifyBusinessCoreProduction(page, deps) {
 
   await page
     .locator('.erp-business-module-tabs')
-    .getByRole('tab', { name: '对账', exact: true })
+    .getByRole('tab', { name: '应收与对账', exact: true })
     .click()
 
-  await expectHeading(page, '对账')
+  await page.getByRole('tab', { name: '单笔核对', exact: true }).click()
+  await expectHeading(page, '应收与对账')
 
   await expectText(page, 'REC-STYLE-L1')
 
@@ -145,7 +146,7 @@ export async function verifyBusinessCoreProduction(page, deps) {
     'business-formal-production-to-reconciliation-navigation'
   )
 
-  await gotoScenarioPath(page, '/erp/warehouse/outbound', {
+  await gotoScenarioPath(page, '/erp/warehouse/inventory?view=reservations', {
     waitUntil: 'domcontentloaded',
   })
 
@@ -197,7 +198,6 @@ export async function verifyBusinessCoreProduction(page, deps) {
 export async function verifyProductionWorkspaces(page, deps) {
   const { assert, assertNoHorizontalOverflow, assertTextAbsent, expectHeading, expectNoButton,
     expectText, gotoScenarioPath, outputDir, path } = deps
-  const { assertUnifiedListToolbarShell } = createBusinessFormalAssertions(deps)
   const refresh = async () => {
     await page.getByRole('button', { name: '刷新当前页' }).click()
     const notice = page.getByText('当前页面数据已刷新', { exact: true })
@@ -205,22 +205,14 @@ export async function verifyProductionWorkspaces(page, deps) {
     assert.equal(await notice.count(), 1)
     await notice.waitFor({ state: 'hidden', timeout: 6500 })
   }
-  await gotoScenarioPath(page, '/erp/production/scheduling', { waitUntil: 'domcontentloaded' })
-  await expectText(page, '暂无排产确认任务。')
-  for (const text of ['业务处理分开完成', '发起排程协同', '新建排程单', '生成生产任务', '导出预览字段', '打印单据', '加工合同打印']) {
-    await assertTextAbsent(page, text)
-  }
-  await assertUnifiedListToolbarShell(page, { scenarioName: 'business-workflow-production-scheduling', exportVisible: false })
-  await refresh()
-  await expectNoButton(page, '删除')
-  await assertNoHorizontalOverflow(page, 'business-workflow-production-scheduling')
-  await gotoScenarioPath(page, '/erp/production/exceptions', {
+  await gotoScenarioPath(page, '/erp/production/progress?display=exceptions', {
     waitUntil: 'domcontentloaded',
   })
 
   await expectHeading(page, '异常处理')
 
-  const productionTabs = page.locator('.erp-business-module-tabs')
+  const productionTabs = page.getByRole('tablist', { name: '生产执行与异常', exact: true })
+  assert.deepEqual(await page.locator('.erp-business-module-tabs [role="tab"]').allTextContents(), ['生产订单', '生产执行与异常'])
   const productionExceptionTab = productionTabs.getByRole('tab', {
     name: '异常处理',
     exact: true,
@@ -232,8 +224,8 @@ export async function verifyProductionWorkspaces(page, deps) {
 
   assert.deepEqual(
     (await productionTabs.getByRole('tab').allTextContents()).map((label) => label.trim()),
-    ['生产订单（MO）', '生产执行', '生产记录', '异常处理', '月度成本'],
-    '生产业务入口保持五个同级工作区'
+    ['生产执行', '生产记录', '工序回货', '异常处理'],
+    '按授权选择生产执行与异常视图'
   )
   assert.equal(await productionExceptionTab.getAttribute('aria-selected'), 'true')
   assert.equal(await productionRecordTab.getAttribute('aria-selected'), 'false')

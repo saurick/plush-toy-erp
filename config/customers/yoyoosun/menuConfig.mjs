@@ -10,8 +10,8 @@ export const yoyoosunMenuConfig = Object.freeze({
   },
   desktopMenu: {
     presentation: "sectioned",
-    hiddenItemKeys: [],
-    routeOnlyItemKeys: ["production-scheduling", "production-exceptions"],
+    hiddenItemKeys: ["production-monthly-cost", "invoices"],
+    routeOnlyItemKeys: [],
     sections: [
       {
         title: "工作中心",
@@ -19,7 +19,7 @@ export const yoyoosunMenuConfig = Object.freeze({
       },
       {
         title: "基础资料",
-        items: ["customers", "suppliers", "products", "materials"],
+        items: ["customers", "suppliers", "products", "materials", "processes"],
       },
       {
         title: "销售管理",
@@ -27,7 +27,7 @@ export const yoyoosunMenuConfig = Object.freeze({
       },
       {
         title: "产品工程",
-        items: ["material-bom", "processes"],
+        items: ["material-bom"],
       },
       {
         title: "采购管理",
@@ -39,30 +39,19 @@ export const yoyoosunMenuConfig = Object.freeze({
       },
       {
         title: "生产管理",
-        items: ["production-orders", "production-progress", "production-monthly-cost"],
+        items: ["production-orders", "production-progress"],
       },
       {
-        title: "仓储管理",
-        items: ["inventory", "inbound", "outbound"],
+        title: "仓储与发运",
+        items: ["inventory", "inbound", "outbound", "shipments"],
       },
       {
         title: "质检管理",
         items: ["quality-inspections"],
       },
       {
-        title: "出货管理",
-        items: ["shipments"],
-      },
-      {
         title: "财务管理",
-        items: [
-          "receivables",
-          "payables",
-          "finance-payments",
-          "reconciliation",
-          "invoices",
-          "finance-month-end-check",
-        ],
+        items: ["receivables", "payables", "finance-payments"],
       },
       {
         title: "运营工具",

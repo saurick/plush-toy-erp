@@ -12,11 +12,12 @@ test('only material reviewers have a read-only summary; engineering tasks do not
   ])
   const calls = []
   let escaped = 0
+  let status = 'BOSS_APPROVED'
   const original = JsonRpc.prototype.call
   JsonRpc.prototype.call = async function callRpc(method, params, options) {
     calls.push({ method, params, options })
     assert.equal(method, 'get_engineering_material_request')
-    return { data: { order_no: `ORDER-${params.sales_order_id}`, status: 'BOSS_APPROVED', sources: [], items: [{ id: 1, material_id: 1, unit_id: 1, material_name: '测试布料', unit_name: '码', required_quantity: '3.125' }], issues: [], purchase_orders: [] } }
+    return { data: { id: params.request_id, sales_order_id: params.sales_order_id, order_no: `ORDER-${params.sales_order_id}`, status, sources: [], items: [{ id: 1, material_id: 1, unit_id: 1, material_name: '测试布料', unit_name: '码', required_quantity: '3.125' }], issues: [], purchase_orders: [] } }
   }
   const node = document.createElement('div'); document.body.appendChild(node)
   const root = createRoot(node)
@@ -49,25 +50,34 @@ required_capability_key: 'engineering.material.finance_approve',
   assert.deepEqual(calls[0].params, { sales_order_id: 8, request_id: 3, preview: false })
   assert.match(document.body.textContent, /测试布料/u)
   assert.match(document.body.textContent, /3\.125/u)
-  assert.equal(document.querySelector('.ant-modal-footer'), null)
+  const dialog = document.querySelector('.erp-business-details-modal')
+  assert.match(dialog.querySelector('.ant-modal-title').textContent, /材料汇总 · ORDER-8 · 待财务审核/u)
+  assert.deepEqual([...dialog.querySelectorAll('[data-form-section]')].map((node) => node.dataset.formSection), ['材料明细', '用料计算与采购生成依据'])
+  assert.deepEqual([...dialog.querySelectorAll('.ant-modal-footer button')].map((button) => button.textContent.replace(/\s/gu, '')), ['状态记录', '关闭'])
+  assert.equal(dialog.querySelector('.erp-status-history'), null)
   assert.equal(document.querySelector('textarea'), null)
   assert.doesNotMatch(document.body.textContent, /批准并生成采购订单|提交老板审核/u)
   await render({ task: { ...task, payload: { ...task.payload, sales_order_id: 11 } } })
-  assert.equal(document.querySelector('.erp-material-summary-modal'), null)
+  assert.equal(document.querySelector('.ant-modal'), null)
   assert.equal(calls[0].options.signal.aborted, true)
+  status = 'PREVIEW'
   await act(async () => button().click())
   assert.equal(calls.at(-1).params.sales_order_id, 11)
+  assert.match(document.querySelector('.ant-modal-title').textContent, /待资料齐全/u)
+  assert.doesNotMatch(document.querySelector('.ant-modal-footer').textContent, /状态记录/u)
   assert.match(document.body.textContent, /ORDER-11/u)
   assert.doesNotMatch(document.body.textContent, /ORDER-8/u)
   await render({ profile: { permissions: [] } })
   assert.equal(button(), null)
-  assert.equal(document.querySelector('.erp-material-summary-modal'), null)
+  assert.equal(document.querySelector('.ant-modal'), null)
+  status = 'BOSS_APPROVED'
   await render({ profile, task, mobile: true, buttonText: '材料汇总' })
   assert.equal(button().getAttribute('aria-label'), '查看材料汇总')
   await act(async () => button().click())
+  assert.equal(document.querySelector('.erp-material-summary-modal .ant-modal-footer'), null)
   await act(async () => button().dispatchEvent(new dom.runtimeWindow.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
   assert.equal(escaped, 0)
-  assert.equal(document.querySelector('.erp-material-summary-modal'), null)
+  assert.equal(document.querySelector('.ant-modal'), null)
   await render({ task: { ...task, task_group: 'engineering_material_revision', task_code: 'source-material-revision-3', owner_role_key: 'engineering', required_capability_key: 'engineering.material.submit' } })
   assert.equal(button(), null)
 })

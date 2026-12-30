@@ -1,8 +1,11 @@
 import React, { useMemo } from 'react'
 import { Button, Space, Typography } from 'antd'
 import { useLocation } from 'react-router-dom'
+import BusinessFormSection from '../business-list/BusinessFormSection.jsx'
+import { recordActionIcons } from '../business-list/recordActionIcons.jsx'
 import useBusinessPageContext from '../../hooks/useBusinessPageContext.js'
 import { MaterialRequestStatus } from '../../../common/consts/statuses.generated.mjs'
+import { purchasePrintSourceLabel } from '../../utils/purchaseOrderPrintDraft.mjs'
 import { usePurchaseOrderContractPrint } from '../purchase-orders/usePurchaseOrderContractPrint.mjs'
 import { getEffectivePrintTemplateDefaults } from '../../utils/adminProfileSync.mjs'
 import { MATERIAL_PURCHASE_CONTRACT_TEMPLATE_KEY } from '../../utils/printWorkspace.js'
@@ -11,6 +14,7 @@ import { mobileBusinessRole } from '../../utils/businessTaskRoute.mjs'
 export default function EngineeringMaterialPurchaseOrders({
   request,
   canPrint = false,
+  details = false,
 }) {
   const { adminProfile } = useBusinessPageContext() || {}
   const location = useLocation()
@@ -32,7 +36,7 @@ export default function EngineeringMaterialPurchaseOrders({
     })
   const orders = request?.purchase_orders || []
   if (request?.status !== MaterialRequestStatus.APPROVED || orders.length === 0) return null
-  return (
+  const content = (
     <Space
       direction="vertical"
       size={8}
@@ -44,6 +48,8 @@ export default function EngineeringMaterialPurchaseOrders({
       </Typography.Text>
       {canPrint && !roleKey ? (
         <Button
+          className="erp-icon-action"
+          icon={recordActionIcons.print}
           type="primary"
           loading={printingContract}
           onClick={() =>
@@ -53,14 +59,17 @@ export default function EngineeringMaterialPurchaseOrders({
           打印本次采购合同
         </Button>
       ) : null}
-      {orders.map((order) => (
+      {orders.map((order, index) => (
         <Space key={order.id} wrap size={[12, 4]}>
-          <Typography.Text>{order.purchase_order_no}</Typography.Text>
-          <Typography.Text type="secondary">
-            {order.supplier_name || '供应商名称未填写'}
-          </Typography.Text>
+          <Typography.Text>{purchasePrintSourceLabel(order, index)}</Typography.Text>
+          {order.purchase_order_no?.trim() && (
+            <Typography.Text type="secondary">{order.supplier_name || '供应商名称未填写'}</Typography.Text>
+          )}
         </Space>
       ))}
     </Space>
   )
+  return details ? (
+    <BusinessFormSection title="关联采购订单" layout="content">{content}</BusinessFormSection>
+  ) : content
 }

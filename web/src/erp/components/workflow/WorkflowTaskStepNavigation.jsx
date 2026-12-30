@@ -8,12 +8,10 @@ export function workflowTaskStepPanelId(prefix, step) {
 
 export default function WorkflowTaskStepNavigation({
   value,
-  availability,
   onChange,
   busy = false,
   panelPrefix,
   mobileStepKeys,
-  hidden = false,
 }) {
   const mobile = Boolean(mobileStepKeys)
   return (
@@ -21,9 +19,8 @@ export default function WorkflowTaskStepNavigation({
       className={mobile ? 'mobile-task-flow-steps' : 'erp-task-action-drawer__guide-steps'}
       aria-label="任务处理步骤"
       data-testid={mobile ? 'mobile-task-flow-steps' : undefined}
-      hidden={hidden}
     >
-      {Object.entries(WORKFLOW_TASK_ACTION_STEPS).filter(([step]) => availability[step]).map(([step, title]) => {
+      {Object.entries(WORKFLOW_TASK_ACTION_STEPS).map(([step, title]) => {
         const current = step === value
         const disabled = busy
         const panelId = panelPrefix ? workflowTaskStepPanelId(panelPrefix, step) : undefined

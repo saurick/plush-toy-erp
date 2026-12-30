@@ -34,11 +34,8 @@
 }
 
 .mobile-navigation-count-error {
-  display: flex;
   min-height: 44px;
   flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
   border: 0;
   background: #fff7ed;
   color: #9a3412;

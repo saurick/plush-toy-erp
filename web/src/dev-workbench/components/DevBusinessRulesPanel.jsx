@@ -258,7 +258,6 @@ export default function DevBusinessRulesPanel({ navigation, report, reportCurren
   }
   const controls = (
     <WorkbenchToolbar
-      surface={pageTabs}
       className="erp-dev-business-rules__toolbar"
       tools={(
         <>
@@ -335,14 +334,13 @@ export default function DevBusinessRulesPanel({ navigation, report, reportCurren
       aria-busy={loading || reportReadStatus === 'pending'}
     >
       <WorkbenchRecordList
-        controls={controls}
+        filters={controls}
+        beforeTable={feedback}
         chart={showChart && matching.length ? (
           <WorkbenchSurface>
-            {feedback}
             <DevRuleEvidenceChart rows={matching} onSelect={showDetails} />
           </WorkbenchSurface>
         ) : null}
-        tableHeader={feedback}
         actionLabel="查看测试与门禁"
         selectedKey={selected?.id}
         onOpen={openRule}

@@ -7,7 +7,7 @@ description: 实时环境与运行操作（plush-toy-erp），不用于仅核对
 
 # Plush 运行与发布治理 / Operations Governance
 
-**先定目标、允许动作和恢复点。** 诊断默认只读。只核已有材料时，直接查[产品能力证据表](../../../docs/product/产品能力进度台账.md#capability-evidence)。
+**先定目标、允许动作和恢复点。** 诊断默认只读。只核已有材料时，直接查[产品能力证据表](../../../docs/README.md#capability-evidence)。
 
 <a id="operations-routing"></a>
 

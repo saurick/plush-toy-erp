@@ -60,8 +60,12 @@ export function buildBOMVersionColumns({ productOptions = [] }) {
       exportTitle: '产品',
       dataIndex: 'product_id',
       width: 260,
-      sortType: 'number',
-      sorter: (a, b) => Number(a?.product_id || 0) - Number(b?.product_id || 0),
+      sortType: 'text',
+      sortValue: (row) => {
+        const identity = productsByID.get(Number(row.product_id))?.identity
+        return [identity?.name || referenceLabel(productOptions, row.product_id, '产品', { emptyText: '' }), identity?.code].filter(Boolean).join(' ')
+      },
+      sortTieBreaker: (row) => row.product_id,
       className: 'erp-product-identity-cell',
       render: renderProduct,
       detailValue: (record) => renderProduct(record.product_id),
@@ -70,6 +74,7 @@ export function buildBOMVersionColumns({ productOptions = [] }) {
     },
     {
       defaultPriority: 20,
+      align: 'center',
       title: BOM_VERSION_LABEL,
       exportTitle: 'BOM 版本',
       dataIndex: 'version',
@@ -81,6 +86,7 @@ export function buildBOMVersionColumns({ productOptions = [] }) {
     },
     {
       defaultPriority: 30,
+      align: 'center',
       title: '状态',
       exportTitle: '状态',
       dataIndex: 'status',
@@ -115,6 +121,7 @@ export function buildBOMVersionColumns({ productOptions = [] }) {
     },
     {
       defaultPriority: 80,
+      align: 'center',
       title: '制表日期',
       exportTitle: '制表日期',
       dataIndex: 'print_date',

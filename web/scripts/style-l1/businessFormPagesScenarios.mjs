@@ -105,7 +105,7 @@ export function createBusinessFormPagesScenarios(deps) {
       }
       if (page.viewportSize().width >= 768 && !new URL(page.url()).pathname.startsWith('/m/')) {
         const normal = await editor.boundingBox()
-        await editor.getByRole('button', { name: '全屏编辑', exact: true }).click()
+        await editor.getByRole('button', { name: '专注编辑', exact: true }).click()
         const full = await editor.boundingBox()
         const viewport = page.viewportSize()
         deps.assert.ok(
@@ -115,7 +115,7 @@ export function createBusinessFormPagesScenarios(deps) {
           `${key}: fullscreen fills the browser workspace ${JSON.stringify(full)}`
         )
         await assertBusinessFormScrollTracking(page, editor)
-        await editor.getByRole('button', { name: '退出全屏', exact: true }).click()
+        await editor.getByRole('button', { name: '退出专注', exact: true }).click()
         const restored = await editor.boundingBox()
         for (const dimension of ['x', 'y', 'width', 'height']) {
           deps.assert.ok(Math.abs(restored[dimension] - normal[dimension]) <= 1, `${key}: restores ${dimension}`)
@@ -347,11 +347,11 @@ export function createBusinessFormPagesScenarios(deps) {
           return visited
         }, reverse)
         for (const fullscreen of [false, true]) {
-          if (fullscreen) await editor.getByRole('button', { name: '全屏编辑', exact: true }).click()
+          if (fullscreen) await editor.getByRole('button', { name: '专注编辑', exact: true }).click()
           deps.assert.deepEqual(await scrollSections(false), titles, 'native scrolling visits short trailing sections in order')
           deps.assert.deepEqual(await scrollSections(true), titles.toReversed(), 'scrolling back restores each preceding section')
         }
-        await editor.getByRole('button', { name: '退出全屏', exact: true }).click()
+        await editor.getByRole('button', { name: '退出专注', exact: true }).click()
         await assertBusinessFormScrollTracking(page, editor)
         const geometry = () => editor.locator('[data-form-section]').evaluateAll((nodes) =>
           nodes.map((node) => [node.offsetTop, node.offsetHeight, node.offsetWidth])
@@ -1113,7 +1113,7 @@ export function createBusinessFormPagesScenarios(deps) {
         const body = editor.locator('.erp-business-form-page__body')
         await body.evaluate((node) => { node.scrollTop = node.scrollHeight })
         const top = await body.evaluate((node) => node.scrollTop)
-        for (const label of ['全屏编辑', '退出全屏']) {
+        for (const label of ['专注编辑', '退出专注']) {
           await editor.getByRole('button', { name: label, exact: true }).click()
           deps.assert.equal(await inputHandle.evaluate((node) => node.isConnected), true)
           await editor.getByText(file.name, { exact: true }).waitFor()

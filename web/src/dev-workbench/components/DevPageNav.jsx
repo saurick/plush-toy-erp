@@ -1,6 +1,8 @@
+import { createPortal } from 'react-dom'
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   BuildOutlined,
+  BookOutlined,
   CodeOutlined,
   DeploymentUnitOutlined,
   SafetyCertificateOutlined,
@@ -8,6 +10,7 @@ import {
 import { Button, Grid, theme } from 'antd'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Loading } from '@/common/components/loading'
+import { DEV_WORKSPACE_DOMAINS } from '../config/devWorkspaceDomains.mjs'
 import MainSidebarShell from '@/common/components/navigation/MainSidebarShell.jsx'
 import SlidingTabList from '@/common/components/navigation/SlidingTabList.jsx'
 import { revealChildInScrollContainer } from '@/common/components/scroll/revealChildInScrollContainer.mjs'
@@ -15,21 +18,21 @@ import ERPThemeToggle from '@/common/components/theme/ERPThemeToggle'
 import {
   DEV_PAGE_TITLE_BY_ROUTE,
   DEV_WORKBENCH_AREA_KEYS,
-  DEV_WORKSPACE_NAV_ITEMS,
   resolveDevWorkbenchAreaKey,
 } from '../config/devRoutes.mjs'
 import { DEV_DATABASE_MIGRATION_RECOVERY_ROUTE, isDevDatabaseMigrationRecoveryActive } from '../config/devRuntimeRecovery.mjs'
 import { preloadDevRoute } from '../config/devRouteModules.mjs'
-import { MODEL_VIEWS, devWorkspaceViewSearch, getDevWorkspaceAreaTools, resolveDevWorkspaceTool } from '../config/devWorkspaceTools.mjs'
+import { MODEL_VIEWS, devWorkspaceViewSearch, resolveDevWorkspaceTool } from '../config/devWorkspaceTools.mjs'
 import { resolveDevCustomerScope } from '../config/devCustomerScope.mjs'
 import { recordDevWorkbenchVisit } from '../config/devWorkbenchRecent.mjs'
 import { DiagramPresentationContext } from '@/common/components/diagram/DiagramPresentationContext.mjs'
 
 const navIcons = {
-  [DEV_WORKBENCH_AREA_KEYS.productEngineering]: <BuildOutlined />,
-  [DEV_WORKBENCH_AREA_KEYS.developmentResources]: <CodeOutlined />,
-  [DEV_WORKBENCH_AREA_KEYS.quality]: <SafetyCertificateOutlined />,
-  [DEV_WORKBENCH_AREA_KEYS.delivery]: <DeploymentUnitOutlined />,
+  'business-map': <BuildOutlined />,
+  'rules-contracts': <CodeOutlined />,
+  'quality-receipts': <SafetyCertificateOutlined />,
+  'config-release': <DeploymentUnitOutlined />,
+  'knowledge-collab': <BookOutlined />,
 }
 const EMPTY_NAVIGATION_INTENT = Object.freeze({
   sourcePathname: '',
@@ -66,6 +69,8 @@ export function DevWorkspaceNavigation({ children, source, reading = false }) {
   const location = source || current
   const desktopScrollTop = useRef(0)
   const [refreshTarget, setRefreshTarget] = useState(null)
+  const [reviewSlot, setReviewSlot] = useState(null)
+  const [reviewHost] = useState(() => document.createElement('div'))
   // 反例只在当前控制台会话内生效，不写客户配置或测试报告。
   const [reviewMode, setReviewMode] = useState('baseline')
 
@@ -159,6 +164,7 @@ export function DevWorkspaceNavigation({ children, source, reading = false }) {
     desktopScrollTop,
     refreshTarget,
     setRefreshTarget,
+    setReviewSlot,
     reviewMode,
     setReviewMode,
   }), [reviewMode, reading, refreshTarget, location, routedPathname, currentPathname, currentTool, routePending, selectTool, setRouteIntent])
@@ -167,8 +173,67 @@ export function DevWorkspaceNavigation({ children, source, reading = false }) {
     <DevWorkspaceNavigationContext.Provider value={value}>
       <DiagramPresentationContext.Provider value="workbench">
         {children}
+        {reviewSlot && currentTool?.tool.views.some((view) => view.review) && createPortal(
+          <ReviewTabs key={currentTool.tool.key} slot={reviewSlot} host={reviewHost} />, reviewHost
+        )}
       </DiagramPresentationContext.Provider>
     </DevWorkspaceNavigationContext.Provider>
+  )
+}
+
+// 核对专题与标准入口由不同页面渲染。只移动挂载点，保留页签节点、指示条和横向位置。
+function ReviewTabSlot({ register, disabled, children }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    register({ element: ref.current, disabled })
+    return () => register(null)
+  }, [register, disabled])
+  return <div className="erp-dev-page-header__navigation" ref={ref}>{children}</div>
+}
+
+function ReviewTabs({ slot, host }) {
+  const workspace = useDevWorkspaceNavigation()
+  const { currentTool } = workspace
+  const { tool } = currentTool
+  const { views } = tool
+  const { disabled, element } = slot
+  const navigate = useNavigate()
+  const compact = Grid.useBreakpoint().xs === true && views.every((view) => view.shortLabel)
+  useLayoutEffect(() => {
+    host.style.display = 'contents'
+    element.prepend(host)
+    return () => host.remove()
+  }, [element, host])
+  const active = currentTool.primaryView
+  const { state, search } = workspace.location
+  const customer = resolveDevCustomerScope(search).customerKey
+  const saved = state?.toolViews
+  const positions = customer && saved?.tool === tool.key && saved.customer === customer ? saved.positions : {}
+  const choose = (key) => {
+    const tab = views.find((item) => item.label === key)
+    if (!tab || tab === active || disabled) return
+    // 仅核对专题记住查询。报告一级页签始终按标准入口打开，避免被二级视图覆盖。
+    const restored = tab.review ? positions[tab.label] : undefined
+    const next = restored ?? devWorkspaceViewSearch(tab, workspace.routedPathname, search)
+    workspace.setRouteIntent(tab.route, next)
+    navigate({ pathname: tab.route, search: next }, {
+      state: {
+        ...state,
+        toolViews: { tool: tool.key, customer, positions: active.review ? { ...positions, [active.label]: search } : positions },
+      },
+      preventScrollReset: tab.route === workspace.routedPathname,
+    })
+  }
+  return (
+    <SlidingTabList
+      horizontalScroll
+      fitLabels={compact}
+      className="erp-navigation-tabs erp-dev-workspace-tool-views"
+      aria-label={`${tool.label}视图`}
+      value={active.label}
+      options={views.map((item) => ({ value: item.label, label: compact ? item.shortLabel : item.label, 'aria-label': compact ? item.label : undefined, disabled }))}
+      onChange={choose}
+    />
   )
 }
 
@@ -177,47 +242,13 @@ export function DevPageHeaderNavigation({ children, primaryNavigation, onViewCha
   const currentTool = workspace?.currentTool
   const tool = currentTool?.tool
   const views = !primaryNavigation && !currentTool?.view.standaloneDocument && tool?.views.length > 1 ? tool.views : null
-  const navigate = useNavigate()
   const narrow = Grid.useBreakpoint().xs === true
   const compact = narrow && views?.every((view) => view.shortLabel)
   const caption = (view) => compact ? view.shortLabel : view.label
   // 建模画布跨路由保留同一条页签及焦点，由画布挂载同源的 MODEL_VIEWS。
   if (views === MODEL_VIEWS && children) return <div className="erp-dev-page-header__navigation">{children}</div>
   if (views?.some((view) => view.review)) {
-    const active = currentTool.primaryView
-    const { state, search } = workspace.location
-    const customer = resolveDevCustomerScope(search).customerKey
-    const saved = state?.toolViews
-    const positions = customer && saved?.tool === tool.key && saved.customer === customer ? saved.positions : {}
-    const choose = (key) => {
-      const tab = views.find((item) => item.label === key)
-      if (!tab || tab === active || disabled) return
-      // 仅核对专题记住查询。报告一级页签始终按标准入口打开，避免被二级视图覆盖。
-      const restored = tab.review ? positions[tab.label] : undefined
-      const next = restored ?? devWorkspaceViewSearch(tab, workspace.routedPathname, search)
-      workspace.setRouteIntent(tab.route, next)
-      navigate({ pathname: tab.route, search: next }, {
-        state: {
-          ...state,
-          toolViews: { tool: tool.key, customer, positions: active.review ? { ...positions, [active.label]: search } : positions },
-        },
-        preventScrollReset: tab.route === workspace.routedPathname,
-      })
-    }
-    return (
-      <div className="erp-dev-page-header__navigation">
-        <SlidingTabList
-          horizontalScroll
-          fitLabels={compact}
-          className="erp-navigation-tabs erp-dev-workspace-tool-views"
-          aria-label={`${tool.label}视图`}
-          value={active.label}
-          options={views.map((item) => ({ value: item.label, label: caption(item), 'aria-label': compact ? item.label : undefined, disabled }))}
-          onChange={choose}
-        />
-        {children}
-      </div>
-    )
+    return <ReviewTabSlot disabled={disabled} register={workspace.setReviewSlot}>{children}</ReviewTabSlot>
   }
   if (!views && !children) return null
 
@@ -277,7 +308,7 @@ export default function DevPageNav(props) {
 
 function WorkspaceSidebar({ navRef = null, id, compactAction, onActiveRouteClick, onNavigate, inlineRouteTransition = false }) {
   const { token } = theme.useToken()
-  const { location, currentPathname, currentTool, routePending, selectTool, desktopScrollTop } = useContext(DevWorkspaceNavigationContext)
+  const { location, currentPathname, currentTool, routePending, selectTool, desktopScrollTop } = useDevWorkspaceNavigation()
   const currentAreaKey = currentTool?.tool.areaKey || resolveDevWorkbenchAreaKey(currentPathname)
   const pendingRouteLabel = DEV_PAGE_TITLE_BY_ROUTE[currentPathname] || '目标页面'
   const routesRef = useRef(null)
@@ -299,7 +330,7 @@ function WorkspaceSidebar({ navRef = null, id, compactAction, onActiveRouteClick
       revealChildInScrollContainer(routes, currentRoute)
       return
     }
-    const strip = currentRoute.closest('.erp-dev-workspace-nav__primary, .erp-dev-workspace-nav__secondary')
+    const strip = currentRoute.closest('.erp-dev-workspace-nav__secondary')
     if (strip && strip.scrollWidth > strip.clientWidth) revealChildInScrollContainer(strip, currentRoute, 'inline')
     if (routes.scrollWidth > routes.clientWidth) revealChildInScrollContainer(routes, currentRoute, 'inline')
   }, [currentPathname, currentTool])
@@ -367,55 +398,40 @@ function WorkspaceSidebar({ navRef = null, id, compactAction, onActiveRouteClick
           </>
         )}
       >
-        {DEV_WORKSPACE_NAV_ITEMS.map((area) => {
-          const tools = getDevWorkspaceAreaTools(area.key)
-          const areaActive = currentAreaKey === area.key
-          const delivery = area.key === DEV_WORKBENCH_AREA_KEYS.delivery
-          const taskArea = delivery || area.key === DEV_WORKBENCH_AREA_KEYS.quality
-          const areaTitle = (
-            <>
-              <span className="erp-dev-workspace-nav__route-mark" aria-hidden="true">{navIcons[area.key]}</span>
-              <span>{area.label}</span>
-            </>
-          )
-          return (
-            <div key={area.key} className="erp-dev-workspace-nav__group">
-              <div className="erp-dev-workspace-nav__area">{areaTitle}</div>
-              <div
-                className="erp-dev-workspace-nav__secondary"
-                role="group"
-                aria-label={`${area.label}工作入口`}
-              >
-                {tools.map((item) => {
-                  const isActive = currentTool?.tool === item
-                  const entry = item.views[0]
-                  const search = delivery && areaActive
-                    ? devWorkspaceViewSearch(entry, '', location.search)
-                    : item.search
-                  const atToolEntry = isActive && (!taskArea || currentTool.view === entry)
-                  return (
-                    <Link
-                      ref={isActive ? currentRouteRef : undefined}
-                      to={`${item.route}${search}`}
-                      key={item.key}
-                      onPointerEnter={() => preloadDevRoute(item.route)}
-                      onFocus={() => preloadDevRoute(item.route)}
-                      onClick={(event) => selectTool(event, { route: item.route, search }, atToolEntry, callbacks)}
-                      className={
-                        isActive
-                          ? 'erp-dev-workspace-nav__secondary-route erp-dev-workspace-nav__secondary-route--active'
-                          : 'erp-dev-workspace-nav__secondary-route'
-                      }
-                      aria-current={isActive ? 'page' : undefined}
-                    >
-                      {item.label}
-                    </Link>
-                  )
-                })}
-              </div>
+        {DEV_WORKSPACE_DOMAINS.map((domain) => (
+          <div key={domain.key} className="erp-dev-workspace-nav__group">
+            <div className="erp-dev-workspace-nav__area">
+              <span className="erp-dev-workspace-nav__route-mark" aria-hidden="true">{navIcons[domain.key]}</span>
+              <span>{domain.label}</span>
             </div>
-          )
-        })}
+            <div className="erp-dev-workspace-nav__secondary" role="group" aria-label={`${domain.label}工作入口`}>
+              {domain.tools.map((item) => {
+                const active = currentTool?.tool === item
+                const delivery = item.areaKey === DEV_WORKBENCH_AREA_KEYS.delivery
+                const taskArea = delivery || item.areaKey === DEV_WORKBENCH_AREA_KEYS.quality
+                const entry = item.views[0]
+                const search = delivery && currentAreaKey === item.areaKey
+                  ? devWorkspaceViewSearch(entry, '', location.search)
+                  : item.search
+                const atToolEntry = active && (!taskArea || currentTool.view === entry)
+                return (
+                  <Link
+                    key={item.key}
+                    ref={active ? currentRouteRef : undefined}
+                    className="erp-dev-workspace-nav__secondary-route"
+                    to={`${item.route}${search}`}
+                    onPointerEnter={() => preloadDevRoute(item.route)}
+                    onFocus={() => preloadDevRoute(item.route)}
+                    onClick={(event) => selectTool(event, { route: item.route, search }, atToolEntry, callbacks)}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    {item.label}
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
+        ))}
       </MainSidebarShell>
       {routePending && !inlineRouteTransition ? (
         <div

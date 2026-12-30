@@ -1,12 +1,22 @@
 // 常规变更复用页面测量。共享外观或容器变更另在代表页面切换密度、展开弹层。
 export const LAYOUT_SCENARIO = "page-layout-boundaries";
+export const DARK_WORKBENCH_SCENARIO = "page-layout-workbench-dark";
+
+export function layoutScenarios(routes) {
+  if (!routes.length) return [];
+  return routes.some((route) => route.startsWith("/__dev/"))
+    ? [LAYOUT_SCENARIO, DARK_WORKBENCH_SCENARIO]
+    : [LAYOUT_SCENARIO];
+}
+
 export const LAYOUT_WIDTHS = Object.freeze([1440, 1024]);
 const permission = "/erp/system/permissions";
 const purchase = "/erp/purchase/accessories";
 const flow = "/__dev/flow-explorer";
 const records = "/__dev/product-core";
 const design = "/__dev/ui-design?page=controls&control=workbench-layout";
-const erpSamples = [permission, purchase, "/erp/dashboard", "/erp/print-center"];
+const progress = "/erp/business-dashboard";
+const erpSamples = [permission, purchase, progress, "/erp/dashboard", "/erp/print-center"];
 export const DIAGNOSTIC_ROUTE = "/__dev/quality-gates?view=run";
 const workbenchSamples = [flow, records, design, DIAGNOSTIC_ROUTE];
 export const LAYOUT_SAMPLES = Object.freeze([...erpSamples, ...workbenchSamples].sort());
@@ -14,7 +24,7 @@ const owners = [
   [/permission|ApprovalResponsibility/iu, permission],
   [/Print|template/iu, "/erp/print-center"],
   [/Workbench/iu, "/erp/dashboard"],
-  [/BusinessDashboard/u, "/erp/business-dashboard"],
+  [/BusinessDashboard|progress-board/iu, progress],
   [/Dashboard|TaskBoard|task-board/iu, "/erp/task-board"],
   [/master-?data/iu, "/erp/master/materials"],
   [/SalesOrder|sales-order/iu, "/erp/sales/project-orders/sales-orders"],
@@ -23,16 +33,14 @@ const owners = [
   [/Purchase/iu, purchase],
   [/ProductionMonthly|MonthlyMaterialReview|ProductionCostPanel|ProductionBOMImpact|CostGrid/iu, "/erp/production/monthly-cost"],
   [/ProductionOrder/iu, "/erp/production/orders"],
-  [/WorkflowBusinessModule/iu, "/erp/production/scheduling"],
+  [/ProductionException/iu, "/erp/production/progress?display=exceptions"],
   [/OperationalFact/iu, "/erp/production/progress"],
   [/QualityInspection/iu, "/erp/production/quality-inspections"],
   [/Inventory/iu, "/erp/warehouse/inventory"],
   [/Shipment/iu, "/erp/warehouse/shipments"],
   [/Warehouse/iu, "/erp/warehouse/inbound"],
-  [/FinanceMonth/iu, "/erp/finance/month-end-check"],
   [/FinancePayment/iu, "/erp/finance/payments"],
   [/AuditLog/iu, "/erp/system/audit-logs"],
-  [/HistoryRecord/iu, "/erp/history"],
 ];
 
 const sharedLayout = [
@@ -63,7 +71,7 @@ export function selectLayoutPlan(files) {
       if (/DevProductCore|product-changes/u.test(file)) routes.add(records);
       else if (/BusinessScenarioMap|DevFlowExplorer|flow-explorer/u.test(file)) routes.add(flow);
       else workbenchSamples.forEach((route) => routes.add(route));
-    } else if (/^web\/src\/|^web\/scripts\/style-l1\/(globalSurfaceScenarios|pageLayout|buttonSpacingAssertions)|^scripts\/qa\/(lib\/(?:page-layout-plan|browser-evidence)|ci-quality-stage-lane|ci-quality-shard|ci-quality-aggregate)\.mjs$/u.test(file)) {
+    } else if (/^web\/src\/|^web\/scripts\/style-l1\/(globalSurfaceScenarios|pageLayout|buttonSpacingAssertions|businessTableAssertions)|^scripts\/qa\/(lib\/(?:page-layout-plan|browser-evidence)|ci-quality-stage-lane|ci-quality-shard|ci-quality-aggregate)\.mjs$/u.test(file)) {
       LAYOUT_SAMPLES.forEach((route) => routes.add(route));
     }
   }

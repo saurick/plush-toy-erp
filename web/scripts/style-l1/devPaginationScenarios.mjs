@@ -1,4 +1,5 @@
 import { expect } from 'playwright/test'
+import { chooseWorkspaceTool } from './devWorkspaceNavigation.mjs'
 import { TASK_HANDLING_PAGE_SIZE, TASK_HANDLING_ROWS } from '../../src/dev-workbench/config/devTaskHandling.mjs'
 import { getContrastRatio, parseRgb } from './colorAssertions.mjs'
 import { captureBusinessView } from './businessViewDetailAssertions.mjs'
@@ -130,7 +131,7 @@ export function createDevPaginationScenarios({ assert, assertNoHorizontalOverflo
       assert.deepEqual(businessRequests, [], '分页示例不读取或写入业务数据')
       await assertNoHorizontalOverflow(page)
 
-      await page.getByRole('link', { name: '岗位与任务', exact: true }).click()
+      await chooseWorkspaceTool(page, '岗位与任务')
       const taskPager = page.locator('.erp-dev-task-catalog .app-pagination')
       const size = TASK_HANDLING_PAGE_SIZE
       const total = TASK_HANDLING_ROWS.length

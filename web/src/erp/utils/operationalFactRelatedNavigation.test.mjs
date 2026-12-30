@@ -84,3 +84,17 @@ test('finance source navigation fails closed when related history is ambiguous',
     null
   )
 })
+
+test('应收 AR-1 精确定位不接受同来源 AR-10 或不同来源', () => {
+  const rows = [10, 1].map((id) => ({ id, fact_no: `AR-${id}`, source_type: 'SHIPMENT', source_id: 8 }))
+  const query = { activeKey: 'finance', factID: 1, sourceType: 'SHIPMENT', sourceID: 8 }
+  assert.equal(resolveOperationalFactRouteRecord(rows, query)?.fact_no, 'AR-1')
+  assert.equal(resolveOperationalFactRouteRecord(rows, { ...query, sourceID: 9 }), null)
+})
+
+test('单笔核对定位不能跨往来类型选中另一页的记录', () => {
+  const customer = { id: 7, counterparty_type: 'CUSTOMER' }
+  const options = { activeKey: 'finance', factID: 7, partyType: 'SUPPLIER' }
+  assert.equal(resolveOperationalFactRouteRecord([customer], options), null)
+  assert.equal(resolveOperationalFactRouteRecord([customer], { ...options, partyType: 'CUSTOMER' }), customer)
+})

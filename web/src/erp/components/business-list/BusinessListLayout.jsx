@@ -19,6 +19,8 @@ import {
   Typography,
   theme,
 } from 'antd'
+import { PageTabContent } from '../PageTabHierarchy.jsx'
+import ToolbarGroups from '@/common/components/layout/ToolbarGroups.jsx'
 import { ToolbarButton } from '@/common/components/ToolbarButton.jsx'
 import { deferSplitMeasure } from '@/common/components/layout/splitMeasure.mjs'
 import { recordActionIcons } from './recordActionIcons.jsx'
@@ -53,7 +55,7 @@ import { WorkflowTaskSelectionActions, WorkflowTaskSourceDetails } from '../work
 import ERPPageActions from '../ERPPageActions.jsx'
 import { BusinessSplitPageTitle } from '../BusinessSplitHeader.jsx'
 import useBusinessListStickyHeader from './useBusinessListStickyHeader.js'
-import { BusinessLineageBar, BusinessHelpLabel, BusinessPageHelpTrigger } from '../help/BusinessContextHelp.jsx'
+import { BusinessHelpLabel, useBusinessLineage } from '../help/BusinessContextHelp.jsx'
 import { selectStableBusinessActionIndexes } from '../../utils/businessActionAvailability.mjs'
 import { assertBusinessMainColumn } from '../../utils/businessMainTableColumns.mjs'
 import { filterBusinessListColumns } from '../../utils/moduleTableColumns.mjs'
@@ -717,9 +719,6 @@ export function BusinessPageLayout({ children, className = '', inWorkspace = fal
 
 export function PageHeaderCard({
   title,
-  helpKey = '',
-  helpViewKey = '',
-  onHelpParent,
   compact = false,
   viewSwitch = null,
   className = '',
@@ -744,7 +743,6 @@ export function PageHeaderCard({
             <div>
               <div className="erp-business-page-header-card__title-row">
                 <h1 aria-label={typeof title === 'string' ? title : undefined}><BusinessSplitPageTitle title={title} /></h1>
-                <BusinessPageHelpTrigger pageKey={helpKey} viewKey={helpViewKey} onParent={onHelpParent} />
               </div>
             </div>
           </div>
@@ -911,27 +909,32 @@ export function BusinessToolbarWorkspace({ contentSwitch, search, children, comp
   const { taskBusiness } = useBusinessPageContext() || {}
   const toolbarRef = React.useRef(null)
   const measureHeaderRef = React.useRef(null)
+  // 分类和快捷条件始终排在搜索前。挂载点只决定控件归属，换行由 ToolbarGroups 处理。
+  const [viewHost, setViewHost] = React.useState(null)
   const [commandHost, setCommandHost] = React.useState(null)
   const [selectionHost, setSelectionHost] = React.useState(null)
-  const sharedSearch = Boolean(search)
   const hosts = React.useMemo(
-    () => ({ commandHost, selectionHost, toolbarRef, measureHeaderRef, sharedSearch }),
-    [commandHost, selectionHost, sharedSearch]
+    () => ({ viewHost, commandHost, selectionHost, toolbarRef, measureHeaderRef }),
+    [viewHost, commandHost, selectionHost]
   )
   if (taskBusiness) return children
+  const paused = { inert: switching ? '' : undefined, 'aria-hidden': switching || undefined, 'data-business-switch-paused': switching || undefined }
 
   return (
     <BusinessToolbarContext.Provider value={hosts}>
       <div className={joinClassNames('erp-business-toolbar-workspace', separated && 'erp-business-toolbar-workspace--separated')} role={label ? 'region' : undefined} aria-label={label} data-page-table-region data-table-scroll-scope>
         <Card ref={toolbarRef} className={joinClassNames('erp-business-operation-panel', compact && 'erp-business-operation-panel--compact')}>
-          <div className="erp-business-operation-panel__command">
+          <ToolbarGroups data-toolbar-surface="" className="erp-business-operation-panel__command">
             {contentSwitch ? <div className="erp-business-operation-panel__content-switch" role="group" aria-label="内容分类">{contentSwitch}</div> : null}
-            {search ? <div className="erp-business-operation-panel__search erp-business-operation-panel__search--shared" inert={switching ? '' : undefined} aria-hidden={switching || undefined}>{search}</div> : null}
-            <div className="erp-business-operation-panel__command-host" ref={setCommandHost} inert={switching ? '' : undefined} aria-hidden={switching || undefined} data-business-switch-paused={switching || undefined} />
-          </div>
-          <div className="erp-business-operation-panel__selection-host" ref={setSelectionHost} inert={switching ? '' : undefined} aria-hidden={switching || undefined} data-business-switch-paused={switching || undefined} />
+            <div data-toolbar-host="" className="erp-business-operation-panel__command-host" ref={setViewHost} {...paused} />
+            {search ? <div data-toolbar-group="search" className="erp-business-operation-panel__search" inert={paused.inert} aria-hidden={paused['aria-hidden']}>{search}</div> : null}
+            <div data-toolbar-host="" className="erp-business-operation-panel__command-host" ref={setCommandHost} {...paused} />
+          </ToolbarGroups>
+          <div className="erp-business-operation-panel__selection-host" ref={setSelectionHost} {...paused} />
         </Card>
-        <BusinessSwitchContent pending={switching}>{children}</BusinessSwitchContent>
+        <PageTabContent active={Boolean(contentSwitch)}>
+          <BusinessSwitchContent pending={switching}>{children}</BusinessSwitchContent>
+        </PageTabContent>
       </div>
     </BusinessToolbarContext.Provider>
   )
@@ -941,6 +944,8 @@ export function BusinessOperationPanel({
   lineage,
   filters,
   commandSummary,
+  summary,
+  toolbarProps,
   contentSwitch,
   viewSwitch,
   inWorkspace = false,
@@ -960,6 +965,7 @@ export function BusinessOperationPanel({
   const { taskBusiness, taskCommand } = useBusinessPageContext() || {}
   const workspace = React.useContext(BusinessToolbarContext)
   const toolbar = inWorkspace ? workspace : null
+  const source = useBusinessLineage(hidden || taskBusiness || switching ? null : lineage)
   const selectionAvailability = React.useContext(BusinessSelectionAvailabilityContext)
   const hasToolbar = Boolean(actions || primaryAction)
   const childActions = React.Children.toArray(flattenSelectionActions(children))
@@ -1000,28 +1006,28 @@ export function BusinessOperationPanel({
       </BusinessFilterPopover>
     </div>
   ) : null
-  const sourceBar = lineage && <BusinessLineageBar {...lineage} />
-  const command = (
+  const viewControls = (contentSwitch || viewSwitch || commandSummary || quickFilters.length > 0) && (
     <>
-      {toolbar?.sharedSearch && filterTrigger}
       {contentSwitch ? <div className="erp-business-operation-panel__content-switch" role="group" aria-label="内容分类">{contentSwitch}</div> : null}
-      {viewSwitch ? <div className="erp-business-operation-panel__view-switch" role="group" aria-label="展示方式">{viewSwitch}</div> : null}
+      {viewSwitch ? (
+        <div className="erp-business-operation-panel__view-switch" role="group" aria-label="展示方式">
+          <PageTabContent active={Boolean(contentSwitch)}>{viewSwitch}</PageTabContent>
+        </div>
+      ) : null}
       {commandSummary}
       {quickFilters.length ? (
-        <div className="erp-business-operation-panel__quick" role="group" aria-label="快捷筛选">
+        <div data-toolbar-group="quick" className="erp-business-operation-panel__quick" role="group" aria-label="快捷筛选">
           {quickFilters.length > 1 ? <Flex wrap align="center" gap="small">{quickFilters}</Flex> : quickFilters}
         </div>
       ) : null}
-      {primarySearch ? (
-        <div className="erp-business-operation-panel__search">
-          {searchControls}
-        </div>
-      ) : null}
-      {!toolbar?.sharedSearch && filterTrigger}
-      {lineage?.inline && sourceBar}
+    </>
+  )
+  const tools = (
+    <>
+      {source.button}
       {!actions ? <span data-table-scroll-toolbar /> : null}
       {hasToolbar ? (
-        <div className="erp-business-operation-panel__toolbar">
+        <div data-toolbar-group="tools" className="erp-business-operation-panel__toolbar">
           {actions ? (
             <div className="erp-business-operation-panel__actions" role="group" aria-label="列表工具">
               {actions}
@@ -1037,12 +1043,28 @@ export function BusinessOperationPanel({
       ) : null}
     </>
   )
-  const pausedCommand = React.Children.map(command.props.children, (child) => {
+  const command = (
+    <>
+      {primarySearch ? (
+        <div data-toolbar-group="search" className="erp-business-operation-panel__search">
+          {searchControls}
+        </div>
+      ) : null}
+      {filterTrigger}
+      {source.button && hasToolbar
+        ? <div data-toolbar-group="tools" className="erp-business-operation-panel__tools">{tools}</div>
+        : tools.props.children}
+    </>
+  )
+  const pauseControls = (controls) => React.Children.map(controls, (child) => {
     if (!React.isValidElement(child) || child.props.className?.includes('erp-business-operation-panel__content-switch')) return child
     return React.cloneElement(child, { inert: switching ? '' : undefined, 'aria-hidden': switching || undefined, 'data-business-switch-paused': switching || undefined })
   })
+  const views = viewControls && pauseControls(viewControls.props.children)
+  const pausedCommand = pauseControls(command.props.children)
   const selection = showSelection && childActions.length > 0 ? (
     <div
+      data-toolbar-surface=""
       className="erp-business-operation-panel__selection"
       inert={switching ? '' : undefined}
       aria-hidden={switching || undefined}
@@ -1053,15 +1075,17 @@ export function BusinessOperationPanel({
       {childActions}
     </div>
   ) : null
-  const belowCommand = lineage && !lineage.inline ? (
+  const belowCommand = (
     <>
-      {sourceBar}
+      {source.panel}
+      {summary ? <div className="erp-business-operation-panel__summary" data-toolbar-surface="">{summary}</div> : null}
       {selection}
     </>
-  ) : selection
+  )
   if (toolbar) {
     return (
       <>
+        {toolbar.viewHost && views ? createPortal(views, toolbar.viewHost) : null}
         {toolbar.commandHost ? createPortal(pausedCommand, toolbar.commandHost) : null}
         {toolbar.selectionHost ? createPortal(belowCommand, toolbar.selectionHost) : null}
       </>
@@ -1071,11 +1095,13 @@ export function BusinessOperationPanel({
     <Card
       className={joinClassNames(
         'erp-business-operation-panel',
-        compact ? 'erp-business-operation-panel--compact' : '',
-        hasRecordActions ? 'erp-business-operation-panel--record-actions' : ''
+        compact ? 'erp-business-operation-panel--compact' : ''
       )}
     >
-      <div className="erp-business-operation-panel__command">{pausedCommand}</div>
+      <ToolbarGroups {...toolbarProps} data-toolbar-surface="" className="erp-business-operation-panel__command">
+        {views}
+        {pausedCommand}
+      </ToolbarGroups>
       {belowCommand}
     </Card>
   )
@@ -1135,7 +1161,7 @@ export function SelectionActionBar({
     loading ? 'erp-business-selection-action-bar--loading' : ''
   )
   const content = (
-    <div className="erp-business-selection-action-bar__row">
+    <div data-toolbar-surface={embedded ? undefined : ''} className="erp-business-selection-action-bar__row">
       <div className="erp-business-selection-action-bar__copy erp-business-module-selection-block">
         <div className="erp-business-selection-action-bar__primary">
           {!hasSelection ? <Text strong>当前操作</Text> : null}
@@ -1452,7 +1478,6 @@ export function useBusinessSelectionAvailability({ rowSelection, dataSource, loa
 export function BusinessDataTable({
   className,
   'aria-label': ariaLabel,
-  tableHeader,
   loading,
   rowKey,
   columns,
@@ -1546,7 +1571,6 @@ export function BusinessDataTable({
       ref={tableCardRef}
       inert={interactionBlocked ? '' : undefined}
       data-split-table=""
-      data-table-header={tableHeader ? 'present' : undefined}
       data-table-rows={dataSource?.length || 0}
       data-table-pagination={paginated ? (pagination.hideOnSinglePage ? 'multiple' : 'enabled') : 'none'}
       data-table-total={pagination?.total}
@@ -1555,9 +1579,6 @@ export function BusinessDataTable({
       onClickCapture={captureRowClick}
       onDoubleClickCapture={captureRowClick}
     >
-      {tableHeader ? (
-        <div className="erp-business-data-table-card__header">{tableHeader}</div>
-      ) : null}
       {renderedTable}
     </Card>
   )
