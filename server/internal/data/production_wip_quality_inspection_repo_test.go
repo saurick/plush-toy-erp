@@ -94,28 +94,41 @@ func (f productionWIPQualityTestFixture) createWaitingBatch(
 		SetProductNameSnapshot("在制品质检产品").
 		SetUnitNameSnapshot("件").
 		SaveX(f.ctx)
-	process := f.client.Process.Create().
-		SetCode("WIP-Q-PROC-" + label).
-		SetName("手工-" + label).
-		SetCategory(biz.ProductionWIPOperationHandwork).
-		SetInhouseEnabled(true).
-		SetOutsourcingEnabled(true).
-		SaveX(f.ctx)
-	operation := f.client.ProductionOrderOperation.Create().
+	// 已下达的质检样本也会被跨工单查询读到。按正式路线冻结四道工序，仅替换手工环节的历史质检要求。
+	ensureProductionWIPRouteProcessesForPostgresRace(t, f.ctx, f.client, postgresTestSuffix())
+	processes, err := resolveProductionWIPRouteProcesses(f.ctx, f.client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshots, err := biz.BuildPlushSewHandV1OperationSnapshots(biz.ProductionWIPRouteSnapshotInput{
+		ProductionOrderID: order.ID, ProductionOrderItemID: item.ID,
+		PlannedQuantity: item.PlannedQuantity, Processes: processes,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var operation *ent.ProductionOrderOperation
+	for _, snapshot := range snapshots {
+		handwork := snapshot.OperationCode == biz.ProductionWIPOperationHandwork
+		if handwork {
+			snapshot.RequiredQualityGates = gates
+		}
+		row, err := saveProductionWIPOperationSnapshot(f.ctx, f.client, snapshot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if handwork {
+			operation = row
+		}
+	}
+	if operation == nil {
+		t.Fatal("WIP quality fixture requires a handwork operation")
+	}
+	f.client.ProductionPackagingConfirmation.Create().
 		SetProductionOrderID(order.ID).
 		SetProductionOrderItemID(item.ID).
-		SetRouteCode(biz.ProductionWIPRoutePlushSewHandV1).
-		SetRouteVersion(biz.ProductionWIPRoutePlushSewHandV1Version).
-		SetStepNo(30).
-		SetOperationCode(biz.ProductionWIPOperationHandwork).
-		SetProcessID(process.ID).
-		SetProcessCodeSnapshot(process.Code).
-		SetProcessNameSnapshot(process.Name).
-		SetOutputCode(biz.ProductionWIPOutputFinishedGoods).
-		SetInhouseAllowed(true).
-		SetOutsourcingAllowed(true).
-		SetPlannedQuantity(decimal.NewFromInt(12)).
-		SetRequiredQualityGates(gates).
+		SetStatus(biz.ProductionPackagingConfirmationPending).
+		SetVersion(1).
 		SaveX(f.ctx)
 	batch := f.client.ProductionWIPBatch.Create().
 		SetProductionOrderID(order.ID).
@@ -134,6 +147,9 @@ func (f productionWIPQualityTestFixture) createWaitingBatch(
 	inspection, err := createProductionWIPQualityGateDraft(f.ctx, f.client, batch.ID, gates[0], false)
 	if err != nil {
 		t.Fatalf("create initial WIP quality gate: %v", err)
+	}
+	if _, err := loadProductionWIPAggregate(f.ctx, f.client, order.ID); err != nil {
+		t.Fatalf("load waiting quality order %s: %v", label, err)
 	}
 	return productionWIPQualityBatchFixture{
 		order: order, item: item, operation: operation, batch: batch, inspection: inspection,

@@ -138,23 +138,7 @@ func freezeProductionOrderWIPRoute(ctx context.Context, client *ent.Client, orde
 		}
 		var firstOperation *ent.ProductionOrderOperation
 		for _, operation := range operations {
-			row, err := client.ProductionOrderOperation.Create().
-				SetProductionOrderID(operation.ProductionOrderID).
-				SetProductionOrderItemID(operation.ProductionOrderItemID).
-				SetRouteCode(operation.RouteCode).
-				SetRouteVersion(operation.RouteVersion).
-				SetStepNo(operation.StepNo).
-				SetOperationCode(operation.OperationCode).
-				SetProcessID(operation.ProcessID).
-				SetProcessCodeSnapshot(operation.ProcessCodeSnapshot).
-				SetProcessNameSnapshot(operation.ProcessNameSnapshot).
-				SetOutputCode(operation.OutputCode).
-				SetInhouseAllowed(operation.InhouseAllowed).
-				SetOutsourcingAllowed(operation.OutsourcingAllowed).
-				SetPlannedQuantity(operation.PlannedQuantity).
-				SetRequiredQualityGates(append([]string(nil), operation.RequiredQualityGates...)).
-				SetNillableBusinessConfirmationCode(operation.BusinessConfirmationCode).
-				Save(ctx)
+			row, err := saveProductionWIPOperationSnapshot(ctx, client, operation)
 			if err != nil {
 				return err
 			}
@@ -192,6 +176,26 @@ func freezeProductionOrderWIPRoute(ctx context.Context, client *ent.Client, orde
 		}
 	}
 	return syncProductionHandoffs(ctx, client, orderID, actorID)
+}
+
+func saveProductionWIPOperationSnapshot(ctx context.Context, client *ent.Client, operation *biz.ProductionOrderOperation) (*ent.ProductionOrderOperation, error) {
+	return client.ProductionOrderOperation.Create().
+		SetProductionOrderID(operation.ProductionOrderID).
+		SetProductionOrderItemID(operation.ProductionOrderItemID).
+		SetRouteCode(operation.RouteCode).
+		SetRouteVersion(operation.RouteVersion).
+		SetStepNo(operation.StepNo).
+		SetOperationCode(operation.OperationCode).
+		SetProcessID(operation.ProcessID).
+		SetProcessCodeSnapshot(operation.ProcessCodeSnapshot).
+		SetProcessNameSnapshot(operation.ProcessNameSnapshot).
+		SetOutputCode(operation.OutputCode).
+		SetInhouseAllowed(operation.InhouseAllowed).
+		SetOutsourcingAllowed(operation.OutsourcingAllowed).
+		SetPlannedQuantity(operation.PlannedQuantity).
+		SetRequiredQualityGates(append([]string(nil), operation.RequiredQualityGates...)).
+		SetNillableBusinessConfirmationCode(operation.BusinessConfirmationCode).
+		Save(ctx)
 }
 
 func requireProductionWIPRouteEmpty(ctx context.Context, client *ent.Client, orderID int) error {

@@ -1530,6 +1530,8 @@ STYLE_L1_SCENARIOS=mobile-workbench-tabs,mobile-workbench-material-return pnpm -
 
 在仓库根运行 `bash scripts/qa/affected.sh --plan` 查看当前差异命中的测试。按[测试分组](node-test-groups.mjs)查岗位入口、账号授权和销售订单字段链的具体用例，用[统一门禁](#node-test-resource-limits)执行。核对账号越权、停用和手机拒绝场景时，区分无后端单测与真实登录回执。
 
+无后端单测拒绝多角色、多 mobile 权限、admin mobile 泄漏、debug 权限、super admin 和 disabled 账号。九个业务账号各有一个对应岗位的手机权限，`demo_admin` 不得拥有手机权限。另核对桌面菜单和老板的三个必需入口。
+
 fast 保留试用账号 RBAC、浏览器 smoke 脚本语法与真实登录共享 URL 的无后端边界单测，不触发真实登录；实际分组以 `node-test-groups.mjs` 和 `fast.sh` 为准。
 
 ## 常用入口

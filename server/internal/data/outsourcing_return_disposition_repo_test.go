@@ -199,7 +199,9 @@ func testOutsourcingRejectedReturnReworkRequiresApproval(t *testing.T, data *Dat
 	}
 	wip := newProductionWIPQualityTestFixture(t, ctx, data, client, "OUT-REWORK")
 	wipSource := wip.createWaitingBatch(t, "OUT-REWORK", []string{biz.ProductionWIPQualityGateFinishedGoods})
-	client.ProductionWIPBatch.UpdateOneID(wipSource.batch.ID).SetStatus(biz.ProductionWIPStatusRejected).SaveX(ctx)
+	client.ProductionWIPBatch.UpdateOneID(wipSource.batch.ID).
+		SetExecutionMode(biz.ProductionWIPExecutionOutsourced).
+		SetStatus(biz.ProductionWIPStatusRejected).SaveX(ctx)
 	client.ProductionWIPOutsourcingAllocation.Create().SetProductionWipBatchID(wipSource.batch.ID).SetOutsourcingOrderItemID(*fact.SourceLineID).SetSubjectType(biz.OutsourcingOrderSubjectProduct).SetAllocatedQuantity(wipSource.batch.Quantity).SetUnitID(wip.unitID).SetCreatedBy(wip.actorID).SaveX(ctx)
 	batchID := wipSource.batch.ID
 	input := &biz.OutsourcingReturnDispositionCreate{DispositionNo: "OD-REWORK-1", QualityInspectionID: rejected.ID, DispositionType: biz.OutsourcingDispositionRework, Quantity: decimal.NewFromInt(1), ProductionWIPBatchID: &batchID, Reason: "返工处理", IdempotencyKey: "od-rework-1", CreatedBy: wip.actorID}
@@ -241,7 +243,9 @@ func linkRejectedOutsourcingReturnBatchForDisposition(
 	}
 	wip := newProductionWIPQualityTestFixture(t, ctx, data, client, suffix)
 	source := wip.createWaitingBatch(t, suffix, []string{biz.ProductionWIPQualityGateFinishedGoods})
-	client.ProductionWIPBatch.UpdateOneID(source.batch.ID).SetStatus(biz.ProductionWIPStatusRejected).SaveX(ctx)
+	client.ProductionWIPBatch.UpdateOneID(source.batch.ID).
+		SetExecutionMode(biz.ProductionWIPExecutionOutsourced).
+		SetStatus(biz.ProductionWIPStatusRejected).SaveX(ctx)
 	client.ProductionWIPOutsourcingAllocation.Create().
 		SetProductionWipBatchID(source.batch.ID).
 		SetOutsourcingOrderItemID(*fact.SourceLineID).
