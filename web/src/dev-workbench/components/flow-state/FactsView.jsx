@@ -64,7 +64,7 @@ function FactsView({
     </WorkbenchToolbar>
   )
   return (
-    <WorkbenchSection flat data-table-scroll-scope controls={selector} aria-label="业务事实目录">
+    <WorkbenchSection flat={view === 'directory'} data-table-scroll-scope controls={selector} aria-label="业务事实目录">
       {view === 'boundary' ? <PostingBoundary /> : (
         <WorkbenchRecordList
           selectedKey={fact?.factKey}

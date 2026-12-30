@@ -5,6 +5,7 @@ import { Simulate } from 'react-dom/test-utils'
 import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { createReactTestHarness } from '../../../../scripts/test/reactRuntime.mjs'
 import { registerMermaidTestRenderer } from '../../../../scripts/test/mermaidRuntime.mjs'
+import { workbenchAreas } from '../../../../scripts/style-l1/pageLayoutAreas.mjs'
 import { DEV_FLOW_STATE_CATALOG as catalog } from '../../config/devFlowStateCatalog.mjs'
 
 registerMermaidTestRenderer()
@@ -322,8 +323,11 @@ test('事实目录给出协同和入账边界，点选节点可查约束', async
     await harness.act(() => [...buttons].find((button) => button.textContent.trim() === name).click())
   }
   const table = harness.container.querySelector('.erp-business-data-table-card')
-  assert(table.closest('[data-workbench-area="content"]'))
-  assert.deepEqual([...harness.container.querySelectorAll('[data-workbench-area]')].map((node) => node.dataset.workbenchArea), ['operations', 'content'])
+  const section = table.closest('section[aria-label="业务事实目录"]')
+  const surfaces = section.querySelectorAll(`${workbenchAreas.operations}, ${workbenchAreas.content}`)
+  assert.equal(surfaces.length, 2)
+  assert(surfaces[0].matches(workbenchAreas.operations))
+  assert.equal(surfaces[1] === table, true, '事实目录的主表直接作为内容区，不能嵌套第二层面板')
   const rows = table.querySelectorAll('tr[data-row-action]')
   const panel = harness.container.querySelector('.app-side-target')
   assert(panel.hidden)
